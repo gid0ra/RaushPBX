@@ -30,7 +30,7 @@ RUN ./configure --with-pjproject-bundled \
     && menuselect/menuselect \
          --disable BUILD_NATIVE \
          --enable CORE-SOUNDS-EN-ULAW --enable CORE-SOUNDS-EN-ALAW --enable CORE-SOUNDS-EN-G722 \
-         --disable chan_iax2 --disable chan_unistim --disable chan_mgcp --disable chan_skinny \
+         --disable chan_iax2 --disable chan_unistim \
          --disable chan_motif --disable res_xmpp \
          menuselect.makeopts \
     && make -j"$(nproc)" \
