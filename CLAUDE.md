@@ -43,6 +43,13 @@ RaushPBX is an open-source PBX built on **Asterisk 24 LTS** (license: GPLv3).
   (`envsubst` with an explicit variable list, so dialplan `${...}` stays intact).
 - Persistent data under `/mnt/ai-data/raush-pbx/asterisk/{log,spool,db}`.
 
+## Open items
+
+- **Firewall (from Phase 0):** the LAN-only rules for SIP/RTP (`deploy/firewall/`) are written but
+  **not installed**. `ufw` on raush-dev is inactive and must stay off until the owner decides.
+  Before any firewall change: show `ufw status verbose`, confirm SSH (22) stays open from
+  `172.30.20.0/24`, and afterwards confirm Raush Desk / Raush Verity are still reachable via SSH tunnel.
+
 ## Common commands (server)
 
 ```bash
