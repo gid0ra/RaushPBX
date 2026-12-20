@@ -34,7 +34,8 @@ RaushPBX یک مرکز تلفن IP متن‌باز بر پایه **Asterisk 24 L
 cp .env.example .env
 ./deploy/gen-secrets.sh        # رمزهای تصادفی را در .env می‌نویسد
 docker compose -f deploy/docker-compose.yml --env-file .env up -d --build
-docker exec -it rpbx-asterisk asterisk -rvvv
+docker exec -it rpbx_asterisk asterisk -rvvv
+sudo deploy/firewall/install.sh 172.30.20.0/24   # SIP و RTP فقط از شبکه داخلی
 ```
 
 سافت‌فون را با IP سرور، پورت `5060/UDP`، نام کاربری `1001` یا `1002` و رمز موجود در `.env` ثبت کنید. برای تست اکو `600` و برای تماس داخلی شماره داخلی دیگر را بگیرید.

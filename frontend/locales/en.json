@@ -1,0 +1,9 @@
+{
+  "app.name": "RaushPBX",
+  "app.tagline": "Open-source PBX on Asterisk",
+  "extensions.title": "Extensions",
+  "extensions.number": "Extension",
+  "extensions.password": "Password",
+  "common.save": "Save",
+  "common.cancel": "Cancel"
+}

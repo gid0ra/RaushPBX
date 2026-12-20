@@ -1,0 +1,65 @@
+; RaushPBX — PJSIP (rendered at container start; secrets come from .env)
+
+[global]
+type = global
+user_agent = RaushPBX
+endpoint_identifier_order = username,ip,anonymous
+
+[transport-udp]
+type = transport
+protocol = udp
+bind = 0.0.0.0:5060
+
+; Accept SIP only from the LAN (defense in depth; the host firewall does the same)
+[lan-only]
+type = acl
+deny = 0.0.0.0/0.0.0.0
+permit = ${RPBX_LAN_CIDR}
+permit = 127.0.0.1/32
+
+;---------------------------------------------------------------- templates
+[endpoint-internal](!)
+type = endpoint
+transport = transport-udp
+context = internal
+disallow = all
+allow = g722,ulaw,alaw
+direct_media = no
+rtp_symmetric = yes
+force_rport = yes
+rewrite_contact = yes
+dtmf_mode = rfc4733
+
+[aor-single](!)
+type = aor
+max_contacts = 2
+remove_existing = yes
+qualify_frequency = 30
+
+[auth-userpass](!)
+type = auth
+auth_type = userpass
+
+;---------------------------------------------------------------- 1001
+[1001](endpoint-internal)
+auth = 1001
+aors = 1001
+callerid = "Test 1001" <1001>
+
+[1001](auth-userpass)
+username = 1001
+password = ${RPBX_EXT_1001_PASSWORD}
+
+[1001](aor-single)
+
+;---------------------------------------------------------------- 1002
+[1002](endpoint-internal)
+auth = 1002
+aors = 1002
+callerid = "Test 1002" <1002>
+
+[1002](auth-userpass)
+username = 1002
+password = ${RPBX_EXT_1002_PASSWORD}
+
+[1002](aor-single)

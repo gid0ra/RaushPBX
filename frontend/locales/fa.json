@@ -1,0 +1,9 @@
+{
+  "app.name": "RaushPBX",
+  "app.tagline": "مرکز تلفن متن‌باز بر پایه Asterisk",
+  "extensions.title": "داخلی‌ها",
+  "extensions.number": "شماره داخلی",
+  "extensions.password": "رمز",
+  "common.save": "ذخیره",
+  "common.cancel": "انصراف"
+}

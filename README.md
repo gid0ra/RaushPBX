@@ -32,7 +32,8 @@ RaushPBX is an open-source IP-PBX built on **Asterisk 24 LTS**, packaged with Do
 cp .env.example .env
 ./deploy/gen-secrets.sh        # fills random passwords into .env
 docker compose -f deploy/docker-compose.yml --env-file .env up -d --build
-docker exec -it rpbx-asterisk asterisk -rvvv
+docker exec -it rpbx_asterisk asterisk -rvvv
+sudo deploy/firewall/install.sh 172.30.20.0/24   # SIP/RTP from LAN only
 ```
 
 Register a softphone with server IP, port `5060/UDP`, username `1001` or `1002`, and the password from `.env`. Dial `600` for the echo test or the other extension.

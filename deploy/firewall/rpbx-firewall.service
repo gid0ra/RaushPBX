@@ -1,0 +1,13 @@
+[Unit]
+Description=RaushPBX firewall (SIP/RTP from LAN only)
+After=network-pre.target docker.service
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/rpbx/rpbx.nft
+ExecStop=/usr/sbin/nft delete table inet rpbx
+
+[Install]
+WantedBy=multi-user.target
