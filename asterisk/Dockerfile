@@ -35,7 +35,7 @@ RUN ./configure --with-pjproject-bundled \
          menuselect.makeopts \
     && make -j"$(nproc)" \
     && make install DESTDIR=/opt/asterisk-root \
-    && rm -rf /opt/asterisk-root/usr/include
+    && rm -rf /opt/asterisk-root/usr/include /opt/asterisk-root/var/run
 
 ############################ runtime ############################
 FROM debian:${DEBIAN_RELEASE}-slim
