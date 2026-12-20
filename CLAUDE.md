@@ -37,11 +37,25 @@ RaushPBX is an open-source PBX built on **Asterisk 24 LTS** (license: GPLv3).
 
 - Asterisk 24.0.0 built from source (tarball pinned by SHA-256) — `asterisk/Dockerfile`.
 - Compose project `rpbx`, container `rpbx_asterisk`, `network_mode: host`.
-- SIP: PJSIP UDP `5060`. RTP: `10000-10999`. Both reachable from the LAN (`172.30.20.0/24`) only:
-  PJSIP ACL in config + nftables table `inet rpbx` on the server.
+- SIP: PJSIP UDP `5060`. RTP: `10000-10999`. PJSIP ACL accepts SIP only from `172.30.20.0/24`.
+  The host firewall (`deploy/firewall/`) is **not installed** yet — see Open items.
 - Config files with secrets (`pjsip.conf`) are rendered from templates at container start
   (`envsubst` with an explicit variable list, so dialplan `${...}` stays intact).
 - Persistent data under `/mnt/ai-data/raush-pbx/asterisk/{log,spool,db}`.
+
+## Phase 1 decisions (owner, 2026-12-20)
+
+- Milestone `v0.1 Core`, issues #1–#15, done **in order**. One branch per issue (`feat/<n>-<slug>`),
+  tests, then a PR with `Closes #n`, assigned to `gid0ra`. The owner merges.
+- **At most one PR waiting for merge.** If the previous PR is not merged, wait and remind the owner.
+- After each merge: auto-deploy on raush-dev (`git pull` + `docker compose -p rpbx up -d --build`),
+  touching only `rpbx_*` containers. Then tell the owner step by step what to test and how to merge.
+- Roles: `admin` = everything; `operator` = **read-only** (dashboard + extension list, no secrets).
+- SIP passwords: stored **encrypted** (key `RPBX_SECRET_KEY` in `.env`); admin may reveal them,
+  every reveal is written to the audit log (needed for phone provisioning in Phase 2).
+- Extension range: **1000–1999**.
+- Ports (all `127.0.0.1` on raush-dev): web 8480, API 8481, ARI 8482, PostgreSQL 5482, Redis 6382.
+- Out of scope for Phase 1: trunks, queues, IVR, CDR.
 
 ## Open items
 
