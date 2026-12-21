@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from rpbx.api.asterisk import request_apply
 from rpbx.audit import audit
 from rpbx.auth.deps import client_ip, require_admin, require_viewer
 from rpbx.crypto import SecretBox
@@ -126,6 +127,7 @@ async def create_extension(
     db.add(ext)
     audit(db, "extension.create", actor=user, target=number, ip=client_ip(request))
     await db.commit()
+    request_apply(request)
     await db.refresh(ext)
     return ExtensionCreated(**ExtensionOut.model_validate(ext).model_dump(), password=password)
 
@@ -160,6 +162,7 @@ async def update_extension(
             details={"fields": changed},
         )
         await db.commit()
+        request_apply(request)
         await db.refresh(ext)
     return ext
 
@@ -172,6 +175,7 @@ async def delete_extension(number: Number, request: Request, db: Db, user: Admin
     await db.delete(ext)
     audit(db, "extension.delete", actor=user, target=number, ip=client_ip(request))
     await db.commit()
+    request_apply(request)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -196,4 +200,5 @@ async def regenerate_secret(number: Number, request: Request, db: Db, user: Admi
     ext.secret_enc = box(request).encrypt(password)
     audit(db, "extension.regenerate_secret", actor=user, target=number, ip=client_ip(request))
     await db.commit()
+    request_apply(request)
     return SecretOut(number=number, password=password)

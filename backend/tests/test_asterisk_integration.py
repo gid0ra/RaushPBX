@@ -1,0 +1,146 @@
+"""Config generator end to end against real PostgreSQL + Redis (Asterisk replaced by a fake)."""
+
+import asyncio
+import time
+
+import pytest
+import redis as redis_sync
+import redis.asyncio as aioredis
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+
+from rpbx.asterisk.apply import LOCK_KEY
+from rpbx.asterisk.render import PJSIP_FILE
+from rpbx.main import create_app
+from rpbx.models import AuditLog
+
+from .conftest import TEST_REDIS_URL
+from .test_asterisk_unit import FakeAri
+from .test_extensions_integration import PW, _clean, _query, _schema, as_user  # noqa: F401
+
+pytestmark = pytest.mark.integration
+
+
+@pytest.fixture
+def gen_dir(tmp_path):
+    return tmp_path
+
+
+@pytest.fixture
+def client(settings, gen_dir):
+    settings = settings.model_copy(
+        update={"asterisk_config_dir": str(gen_dir), "asterisk_apply_debounce_seconds": 0.2}
+    )
+    with TestClient(create_app(settings)) as c:
+        c.app.state.applier.ari = FakeAri(gen_dir)  # before the first (debounced) apply runs
+        yield c
+
+
+def wait_for(predicate, timeout=5.0):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if predicate():
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def settled(gen_dir):
+    """The startup apply has written the files and released the lock."""
+
+    def done():
+        if not (gen_dir / PJSIP_FILE).exists():
+            return False
+        r = redis_sync.from_url(TEST_REDIS_URL)
+        try:
+            return not r.exists(LOCK_KEY)
+        finally:
+            r.close()
+
+    return wait_for(done)
+
+
+def pjsip(gen_dir):
+    path = gen_dir / PJSIP_FILE
+    return path.read_text() if path.exists() else ""
+
+
+def test_extension_changes_are_applied(client, gen_dir):
+    admin = as_user(client, "admin")
+    ari = client.app.state.applier.ari
+
+    assert (
+        admin.post("/api/extensions", json={"number": "1010", "display_name": "Desk"}).status_code
+        == 201
+    )
+    assert wait_for(lambda: "[1010](endpoint-internal)" in pjsip(gen_dir))
+    assert wait_for(lambda: ari.loaded == {"1010"})
+
+    admin.patch("/api/extensions/1010", json={"enabled": False})
+    assert wait_for(lambda: "1010" not in pjsip(gen_dir))
+
+    admin.patch("/api/extensions/1010", json={"enabled": True})
+    admin.delete("/api/extensions/1010")
+    assert wait_for(lambda: ari.loaded == set())
+
+    actions = [a.action for a in asyncio.run(_query(select(AuditLog).order_by(AuditLog.id)))]
+    assert "asterisk.apply" in actions
+
+
+def test_burst_of_changes_is_one_apply(client, gen_dir):
+    admin = as_user(client, "admin")
+    ari = client.app.state.applier.ari
+    assert settled(gen_dir)  # startup apply
+    start = len(ari.reloads)
+    for n in range(1100, 1105):
+        admin.post("/api/extensions", json={"number": str(n), "display_name": f"E{n}"})
+    assert wait_for(lambda: len(ari.loaded) == 5)
+    time.sleep(0.5)
+    assert len(ari.reloads) - start == 2  # res_pjsip + pbx_config once
+
+
+def test_manual_apply(client, gen_dir):
+    admin = as_user(client, "admin")
+    assert settled(gen_dir)
+    resp = admin.post("/api/asterisk/apply")
+    assert resp.status_code == 200
+    assert resp.json() == {"status": "unchanged", "extensions": 0}
+    resp = admin.post("/api/asterisk/apply?force=true")
+    assert resp.json()["status"] == "applied"
+
+
+def test_manual_apply_busy_and_failed(client, gen_dir):
+    admin = as_user(client, "admin")
+    assert settled(gen_dir)
+
+    async def lock(value):
+        r = aioredis.from_url(TEST_REDIS_URL)
+        await (r.set(LOCK_KEY, "x") if value else r.delete(LOCK_KEY))
+        await r.aclose()
+
+    asyncio.run(lock(True))
+    resp = admin.post("/api/asterisk/apply?force=true")
+    assert resp.status_code == 409
+    assert resp.json()["error"]["code"] == "asterisk.apply_busy"
+    asyncio.run(lock(False))
+
+    client.app.state.applier.ari.fail_reloads = 1
+    resp = admin.post("/api/asterisk/apply?force=true")
+    assert resp.status_code == 502
+    assert resp.json()["error"]["code"] == "asterisk.apply_failed"
+    actions = [a.action for a in asyncio.run(_query(select(AuditLog)))]
+    assert "asterisk.apply_failed" in actions
+
+
+def test_manual_apply_permissions(client):
+    assert client.post("/api/asterisk/apply").status_code == 401
+    oper = as_user(client, "oper")
+    assert oper.post("/api/asterisk/apply").status_code == 403
+
+
+def test_apply_disabled_without_directory(settings):
+    with TestClient(create_app(settings)) as c:
+        admin = as_user(c, "admin")
+        resp = admin.post("/api/asterisk/apply")
+        assert resp.status_code == 503
+        assert resp.json()["error"]["code"] == "asterisk.not_configured"

@@ -42,6 +42,11 @@ RaushPBX is an open-source PBX built on **Asterisk 24 LTS** (license: GPLv3).
 - Config files with secrets (`pjsip.conf`) are rendered from templates at container start
   (`envsubst` with an explicit variable list, so dialplan `${...}` stays intact).
 - Persistent data under `/mnt/ai-data/raush-pbx/asterisk/{log,spool,db}`.
+- Extensions from the database are written by `rpbx_api` to `/mnt/ai-data/raush-pbx/asterisk/generated`
+  (`pjsip_rpbx.conf`, `extensions_rpbx.conf`, plus `.bak`), mounted read-only into Asterisk at
+  `/etc/asterisk/rpbx` and loaded via `#tryinclude`. After each change the API reloads `res_pjsip.so`
+  and `pbx_config.so` through ARI (`127.0.0.1:8482`), checks the endpoints and rolls back on error.
+  Never edit the generated files by hand. Manual re-apply: `POST /api/asterisk/apply` (admin).
 
 ## Phase 1 decisions (owner, 2026-12-20)
 

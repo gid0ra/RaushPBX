@@ -1,0 +1,209 @@
+"""Apply the database to Asterisk: render, write, reload through ARI, verify, roll back on error.
+
+Only one apply runs at a time (Redis lock). Changes to extensions call ``Applier.request()``,
+which coalesces bursts (e.g. a CSV import) into one apply after a short debounce.
+"""
+
+import asyncio
+import contextlib
+import logging
+import secrets
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Literal, Protocol
+
+from redis.asyncio import Redis
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from rpbx.asterisk import files
+from rpbx.asterisk.render import STATIC_EXTENSIONS, RenderedExtension, render
+from rpbx.audit import audit
+from rpbx.crypto import SecretBox
+from rpbx.models import Extension, User
+
+log = logging.getLogger(__name__)
+
+LOCK_KEY = "rpbx:lock:asterisk_apply"
+# Longer than the worst case: 4 reloads + 10 verify calls, each up to the 10 s ARI timeout.
+LOCK_TTL_MS = 300_000
+# A failed background apply is retried (the database is the truth: e.g. a deleted extension must
+# disappear from Asterisk), with growing delays up to this many seconds.
+RETRY_MAX_SECONDS = 300
+RELOAD_MODULES = ("res_pjsip.so", "pbx_config.so")
+VERIFY_ATTEMPTS = 10
+VERIFY_DELAY = 0.3
+
+# Delete the lock only if we still own it.
+_RELEASE = "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) end"
+
+
+class Ari(Protocol):
+    async def reload_module(self, module: str) -> None: ...
+    async def pjsip_endpoints(self) -> set[str]: ...
+
+
+class ApplyBusy(Exception):
+    pass
+
+
+class ApplyFailed(Exception):
+    def __init__(self, message: str, rolled_back: bool) -> None:
+        super().__init__(message)
+        self.rolled_back = rolled_back
+
+
+@dataclass
+class ApplyResult:
+    status: Literal["applied", "unchanged"]
+    extensions: int
+
+
+async def _reload_and_verify(ari: Ari, expected: set[str], sleep=asyncio.sleep) -> None:
+    for module in RELOAD_MODULES:
+        await ari.reload_module(module)
+    missing: set[str] = set()
+    extra: set[str] = set()
+    for _ in range(VERIFY_ATTEMPTS):
+        present = await ari.pjsip_endpoints() - STATIC_EXTENSIONS
+        missing, extra = expected - present, present - expected
+        if not missing and not extra:
+            return
+        await sleep(VERIFY_DELAY)
+    raise RuntimeError(
+        f"PJSIP endpoints differ after reload: missing {sorted(missing)[:10]}, "
+        f"unexpected {sorted(extra)[:10]}"
+    )
+
+
+async def write_and_reload(
+    directory: Path,
+    contents: dict[str, str],
+    expected: set[str],
+    ari: Ari,
+    *,
+    force: bool = False,
+    sleep=asyncio.sleep,
+) -> bool:
+    """Write files and reload. Returns False when nothing changed (and not forced).
+    On any reload/verify error the previous files are restored and reloaded, then ApplyFailed.
+    """
+    snapshot = files.write_all(directory, contents)
+    if snapshot is None and not force:
+        return False
+    try:
+        await _reload_and_verify(ari, expected, sleep)
+    except Exception as exc:
+        if not snapshot:
+            raise ApplyFailed(str(exc), rolled_back=False) from exc
+        log.error("asterisk apply failed, rolling back: %s", exc)
+        files.restore(directory, snapshot)
+        try:
+            for module in RELOAD_MODULES:
+                await ari.reload_module(module)
+        except Exception as exc2:
+            raise ApplyFailed(f"{exc}; rollback reload failed: {exc2}", rolled_back=True) from exc
+        raise ApplyFailed(str(exc), rolled_back=True) from exc
+    return True
+
+
+class Applier:
+    def __init__(
+        self,
+        *,
+        directory: Path,
+        ari: Ari,
+        redis: Redis,
+        sessionmaker: async_sessionmaker[AsyncSession],
+        secret_box: SecretBox,
+        debounce: float = 2.0,
+    ) -> None:
+        self.directory = directory
+        self.ari = ari
+        self.redis = redis
+        self.sessionmaker = sessionmaker
+        self.secret_box = secret_box
+        self.debounce = debounce
+        self._pending = asyncio.Event()
+        self._task: asyncio.Task[None] | None = None
+
+    # ------------------------------------------------------------------ background
+    def start(self) -> None:
+        self._task = asyncio.create_task(self._run(), name="asterisk-apply")
+        self.request()  # bring Asterisk in line with the database after every API start
+
+    async def stop(self) -> None:
+        if self._task:
+            self._task.cancel()
+            await asyncio.gather(self._task, return_exceptions=True)
+
+    def request(self) -> None:
+        """Ask for an apply soon. Cheap; call it after every committed extension change."""
+        self._pending.set()
+
+    async def _run(self) -> None:
+        failures = 0
+        while True:
+            if failures:
+                # Retry after a failure, sooner if another change arrives meanwhile.
+                delay = min(RETRY_MAX_SECONDS, 5 * 2 ** (failures - 1))
+                with contextlib.suppress(TimeoutError):
+                    await asyncio.wait_for(self._pending.wait(), timeout=delay)
+            else:
+                await self._pending.wait()
+            await asyncio.sleep(self.debounce)
+            self._pending.clear()
+            try:
+                await self.apply(actor="system")
+                failures = 0
+            except ApplyBusy:
+                self._pending.set()  # someone else is applying: try again after the debounce
+            except ApplyFailed:
+                failures += 1  # logged and audited in apply(); retried with backoff
+            except Exception:
+                failures += 1
+                log.exception("asterisk apply crashed")
+
+    # ------------------------------------------------------------------ apply
+    async def _render(self) -> tuple[dict[str, str], set[str]]:
+        async with self.sessionmaker() as db:
+            rows = (await db.scalars(select(Extension).where(Extension.enabled))).all()
+            exts = [
+                RenderedExtension(
+                    number=e.number,
+                    display_name=e.display_name,
+                    password=self.secret_box.decrypt(e.secret_enc),
+                )
+                for e in rows
+            ]
+        expected = {e.number for e in exts} - STATIC_EXTENSIONS
+        return render(exts), expected
+
+    async def _audit(self, actor: User | str, action: str, details: dict) -> None:
+        async with self.sessionmaker() as db:
+            audit(db, action, actor=actor, target="asterisk", details=details)
+            await db.commit()
+
+    async def apply(self, *, actor: User | str, force: bool = False) -> ApplyResult:
+        token = secrets.token_hex(16)
+        if not await self.redis.set(LOCK_KEY, token, nx=True, px=LOCK_TTL_MS):
+            raise ApplyBusy
+        try:
+            contents, expected = await self._render()
+            try:
+                changed = await write_and_reload(
+                    self.directory, contents, expected, self.ari, force=force
+                )
+            except ApplyFailed as exc:
+                await self._audit(
+                    actor,
+                    "asterisk.apply_failed",
+                    {"error": str(exc)[:500], "rolled_back": exc.rolled_back},
+                )
+                raise
+            if changed:
+                await self._audit(actor, "asterisk.apply", {"extensions": len(expected)})
+                log.info("asterisk config applied: %d extensions", len(expected))
+            return ApplyResult("applied" if changed else "unchanged", len(expected))
+        finally:
+            await self.redis.eval(_RELEASE, 1, LOCK_KEY, token)

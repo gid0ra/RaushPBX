@@ -2,12 +2,15 @@
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import redis.asyncio as aioredis
 from fastapi import FastAPI
 
 from rpbx import __version__
-from rpbx.api import auth, extensions, extensions_csv, health
+from rpbx.api import asterisk, auth, extensions, extensions_csv, health
+from rpbx.asterisk.apply import Applier
+from rpbx.asterisk.ari import AriClient
 from rpbx.config import Settings, get_settings
 from rpbx.crypto import SecretBox
 from rpbx.db import make_engine, make_sessionmaker
@@ -25,9 +28,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.engine = make_engine(settings.database_url)
         app.state.sessionmaker = make_sessionmaker(app.state.engine)
         app.state.redis = aioredis.from_url(settings.redis_url, decode_responses=True)
+        app.state.applier = None
+        if settings.asterisk_config_dir:
+            app.state.applier = Applier(
+                directory=Path(settings.asterisk_config_dir),
+                ari=AriClient(settings.ari_url, settings.ari_user, settings.ari_password),
+                redis=app.state.redis,
+                sessionmaker=app.state.sessionmaker,
+                secret_box=app.state.secret_box,
+                debounce=settings.asterisk_apply_debounce_seconds,
+            )
+            app.state.applier.start()
         try:
             yield
         finally:
+            if app.state.applier:
+                await app.state.applier.stop()
             await app.state.redis.aclose()
             await app.state.engine.dispose()
 
@@ -47,4 +63,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # CSV routes first: their fixed paths must win over /extensions/{number}.
     app.include_router(extensions_csv.router, prefix="/api")
     app.include_router(extensions.router, prefix="/api")
+    app.include_router(asterisk.router, prefix="/api")
     return app
