@@ -1,0 +1,44 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "rpbx"
+version = "0.1.0.dev0"
+description = "RaushPBX management API"
+license = "GPL-3.0-or-later"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi>=0.168,<1",
+  "uvicorn[standard]>=0.58,<1",
+  "pydantic-settings>=2.16,<3",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=9.2",
+  "httpx2>=2.18",
+  "ruff>=0.17",
+]
+
+[project.scripts]
+rpbx-api = "rpbx.__main__:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/rpbx"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF"]
+ignore = ["S104"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]

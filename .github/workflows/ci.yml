@@ -71,6 +71,12 @@ jobs:
       - run: pip install -e ".[dev]"
       - run: ruff check . && ruff format --check .
       - run: pytest -q
+      - name: Docker image smoke test
+        run: |
+          docker build -t rpbx/api:ci .
+          docker run -d --name rpbx_api_ci --network host rpbx/api:ci
+          for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8481/api/health && exit 0; sleep 1; done
+          docker logs rpbx_api_ci; exit 1
 
   frontend:
     name: Frontend (lint + test + build)
