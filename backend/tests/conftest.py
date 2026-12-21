@@ -26,6 +26,7 @@ def settings() -> Settings:
         log_level="warning",
         database_url=TEST_DATABASE_URL or "postgresql+asyncpg://rpbx@127.0.0.1:1/none",
         redis_url=TEST_REDIS_URL or "redis://127.0.0.1:1/0",
+        secret_key="test-secret-key-0123456789abcdefghijklmnop",
     )
 
 

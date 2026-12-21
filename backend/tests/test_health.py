@@ -42,6 +42,7 @@ def test_health_reports_error_for_unreachable_services():
         log_level="warning",
         database_url="postgresql+asyncpg://rpbx@127.0.0.1:1/none",
         redis_url="redis://127.0.0.1:1/0",
+        secret_key="test-secret-key-0123456789abcdefghijklmnop",
     )
     with TestClient(create_app(settings)) as client:
         resp = client.get("/api/health")

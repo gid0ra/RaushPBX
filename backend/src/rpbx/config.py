@@ -29,6 +29,12 @@ class Settings(BaseSettings):
     login_max_failures: int = 5
     login_lock_minutes: int = 15
 
+    # Encrypts SIP passwords at rest. Required in production (generated into .env).
+    secret_key: str = ""
+    # Allowed extension numbers.
+    extension_min: int = 1000
+    extension_max: int = 1999
+
 
 @lru_cache
 def get_settings() -> Settings:

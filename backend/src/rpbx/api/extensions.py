@@ -1,0 +1,199 @@
+from datetime import datetime
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Path, Query, Request, Response, status
+from pydantic import BaseModel, Field
+from sqlalchemy import func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from rpbx.audit import audit
+from rpbx.auth.deps import client_ip, require_admin, require_viewer
+from rpbx.crypto import SecretBox
+from rpbx.deps import get_session as get_db
+from rpbx.errors import AppError
+from rpbx.extensions import (
+    new_sip_password,
+    validate_display_name,
+    validate_number,
+    validate_sip_password,
+)
+from rpbx.models import Extension, User
+
+router = APIRouter(prefix="/extensions", tags=["extensions"])
+
+Db = Annotated[AsyncSession, Depends(get_db)]
+Viewer = Annotated[User, Depends(require_viewer)]
+Admin = Annotated[User, Depends(require_admin)]
+Number = Annotated[str, Path(pattern=r"^\d{1,8}$")]
+
+
+class ExtensionOut(BaseModel):
+    number: str
+    display_name: str
+    enabled: bool
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class ExtensionCreated(ExtensionOut):
+    password: str = Field(description="SIP password, shown once here and later via /secret")
+
+
+class ExtensionPage(BaseModel):
+    items: list[ExtensionOut]
+    total: int
+    page: int
+    page_size: int
+
+
+class ExtensionCreate(BaseModel):
+    number: str = Field(max_length=8, examples=["1010"])
+    display_name: str = Field(max_length=200, examples=["Reception"])
+    password: str | None = Field(default=None, description="Leave empty to generate one")
+    enabled: bool = True
+
+
+class ExtensionUpdate(BaseModel):
+    display_name: str | None = Field(default=None, max_length=200)
+    enabled: bool | None = None
+    password: str | None = None
+
+
+class SecretOut(BaseModel):
+    number: str
+    password: str
+
+
+def box(request: Request) -> SecretBox:
+    return request.app.state.secret_box
+
+
+async def _get(db: AsyncSession, number: str) -> Extension:
+    ext = await db.scalar(select(Extension).where(Extension.number == number))
+    if ext is None:
+        raise AppError(404, "extension.not_found", f"Extension {number} does not exist")
+    return ext
+
+
+@router.get("", response_model=ExtensionPage, summary="List extensions")
+async def list_extensions(
+    db: Db,
+    _user: Viewer,
+    search: Annotated[str | None, Query(max_length=64)] = None,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> ExtensionPage:
+    query = select(Extension)
+    if search:
+        like = f"%{search.strip()}%"
+        query = query.where(or_(Extension.number.like(like), Extension.display_name.ilike(like)))
+    total = await db.scalar(select(func.count()).select_from(query.subquery())) or 0
+    rows = await db.scalars(
+        query.order_by(Extension.number).offset((page - 1) * page_size).limit(page_size)
+    )
+    return ExtensionPage(
+        items=[ExtensionOut.model_validate(e) for e in rows],
+        total=total,
+        page=page,
+        page_size=page_size,
+    )
+
+
+@router.post(
+    "",
+    response_model=ExtensionCreated,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create an extension (admin)",
+)
+async def create_extension(
+    body: ExtensionCreate, request: Request, db: Db, user: Admin
+) -> ExtensionCreated:
+    settings = request.app.state.settings
+    number = validate_number(body.number.strip(), settings.extension_min, settings.extension_max)
+    name = validate_display_name(body.display_name)
+    password = validate_sip_password(body.password) if body.password else new_sip_password()
+    if await db.scalar(select(Extension.id).where(Extension.number == number)):
+        raise AppError(409, "extension.exists", f"Extension {number} already exists")
+
+    ext = Extension(
+        number=number,
+        display_name=name,
+        secret_enc=box(request).encrypt(password),
+        enabled=body.enabled,
+    )
+    db.add(ext)
+    audit(db, "extension.create", actor=user, target=number, ip=client_ip(request))
+    await db.commit()
+    await db.refresh(ext)
+    return ExtensionCreated(**ExtensionOut.model_validate(ext).model_dump(), password=password)
+
+
+@router.get("/{number}", response_model=ExtensionOut, summary="Get one extension")
+async def get_extension(number: Number, db: Db, _user: Viewer) -> Extension:
+    return await _get(db, number)
+
+
+@router.patch("/{number}", response_model=ExtensionOut, summary="Update an extension (admin)")
+async def update_extension(
+    number: Number, body: ExtensionUpdate, request: Request, db: Db, user: Admin
+) -> Extension:
+    ext = await _get(db, number)
+    changed: list[str] = []
+    if body.display_name is not None:
+        ext.display_name = validate_display_name(body.display_name)
+        changed.append("display_name")
+    if body.enabled is not None:
+        ext.enabled = body.enabled
+        changed.append("enabled")
+    if body.password is not None:
+        ext.secret_enc = box(request).encrypt(validate_sip_password(body.password))
+        changed.append("password")
+    if changed:
+        audit(
+            db,
+            "extension.update",
+            actor=user,
+            target=number,
+            ip=client_ip(request),
+            details={"fields": changed},
+        )
+        await db.commit()
+        await db.refresh(ext)
+    return ext
+
+
+@router.delete(
+    "/{number}", status_code=status.HTTP_204_NO_CONTENT, summary="Delete an extension (admin)"
+)
+async def delete_extension(number: Number, request: Request, db: Db, user: Admin) -> Response:
+    ext = await _get(db, number)
+    await db.delete(ext)
+    audit(db, "extension.delete", actor=user, target=number, ip=client_ip(request))
+    await db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get(
+    "/{number}/secret", response_model=SecretOut, summary="Reveal the SIP password (admin, audited)"
+)
+async def reveal_secret(number: Number, request: Request, db: Db, user: Admin) -> SecretOut:
+    ext = await _get(db, number)
+    audit(db, "extension.reveal_secret", actor=user, target=number, ip=client_ip(request))
+    await db.commit()
+    return SecretOut(number=number, password=box(request).decrypt(ext.secret_enc))
+
+
+@router.post(
+    "/{number}/regenerate-secret",
+    response_model=SecretOut,
+    summary="Generate a new SIP password (admin, audited)",
+)
+async def regenerate_secret(number: Number, request: Request, db: Db, user: Admin) -> SecretOut:
+    ext = await _get(db, number)
+    password = new_sip_password()
+    ext.secret_enc = box(request).encrypt(password)
+    audit(db, "extension.regenerate_secret", actor=user, target=number, ip=client_ip(request))
+    await db.commit()
+    return SecretOut(number=number, password=password)

@@ -94,6 +94,7 @@ jobs:
           docker build -t rpbx/api:ci .
           docker run -d --name rpbx_api_ci --network host \
             -e RPBX_DATABASE_URL="$RPBX_TEST_DATABASE_URL" -e RPBX_REDIS_URL="$RPBX_TEST_REDIS_URL" \
+            -e RPBX_SECRET_KEY=ci-secret-key-0123456789abcdefghijkl \
             rpbx/api:ci
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8481/api/health && exit 0; sleep 1; done
           docker logs rpbx_api_ci; exit 1

@@ -1,0 +1,53 @@
+"""Extension rules shared by the API and (later) CSV import and the config generator."""
+
+import re
+
+from rpbx.auth.passwords import generate_password
+from rpbx.errors import AppError
+
+# Characters that are safe inside pjsip.conf values and easy to type on a phone keypad UI.
+SIP_PASSWORD_RE = re.compile(r"^[A-Za-z0-9._~@#%+=-]{16,64}$")
+# Forbidden in caller ID names: they would break `callerid = "Name" <1001>` in pjsip.conf.
+FORBIDDEN_NAME_CHARS = set('"<>;\\') | {chr(c) for c in range(32)} | {chr(127)}
+
+
+def validate_number(number: str, minimum: int, maximum: int) -> str:
+    if not (number.isascii() and number.isdigit()) or number.startswith("0"):
+        raise AppError(422, "extension.invalid_number", "Extension must be digits only")
+    if not minimum <= int(number) <= maximum:
+        raise AppError(
+            422,
+            "extension.out_of_range",
+            f"Extension must be between {minimum} and {maximum}",
+        )
+    return number
+
+
+def validate_display_name(name: str) -> str:
+    name = " ".join(name.split())
+    if not 1 <= len(name) <= 64 or any(c in FORBIDDEN_NAME_CHARS for c in name):
+        raise AppError(
+            422,
+            "extension.invalid_name",
+            'Display name: 1-64 characters, without " < > ; \\',
+        )
+    return name
+
+
+def validate_sip_password(password: str) -> str:
+    if not SIP_PASSWORD_RE.match(password) or not (
+        any(c.isalpha() for c in password) and any(c.isdigit() for c in password)
+    ):
+        raise AppError(
+            422,
+            "extension.weak_password",
+            "SIP password: 16-64 characters, letters and digits, symbols ._~@#%+=- only",
+        )
+    return password
+
+
+def new_sip_password() -> str:
+    while True:  # 24 alphanumeric chars; retry the rare draw without a letter or a digit
+        pw = generate_password(24)
+        if any(c.isalpha() for c in pw) and any(c.isdigit() for c in pw):
+            return pw

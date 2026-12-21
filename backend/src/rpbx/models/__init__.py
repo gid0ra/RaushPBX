@@ -2,6 +2,7 @@
 
 from rpbx.models.app_setting import AppSetting
 from rpbx.models.audit import AuditLog
+from rpbx.models.extension import Extension
 from rpbx.models.user import Role, User
 
-__all__ = ["AppSetting", "AuditLog", "Role", "User"]
+__all__ = ["AppSetting", "AuditLog", "Extension", "Role", "User"]
