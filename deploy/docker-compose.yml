@@ -44,6 +44,7 @@ services:
       RPBX_LOG_LEVEL: info
       RPBX_DATABASE_URL: postgresql+asyncpg://rpbx:${RPBX_DB_PASSWORD:?set in .env}@127.0.0.1:5482/rpbx
       RPBX_REDIS_URL: redis://:${RPBX_REDIS_PASSWORD:?set in .env}@127.0.0.1:6382/0
+      RPBX_SECRET_KEY: ${RPBX_SECRET_KEY:?set in .env}
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "5" }
