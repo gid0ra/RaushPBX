@@ -1,10 +1,15 @@
 """FastAPI application factory."""
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+import redis.asyncio as aioredis
 from fastapi import FastAPI
 
 from rpbx import __version__
 from rpbx.api import health
 from rpbx.config import Settings, get_settings
+from rpbx.db import make_engine, make_sessionmaker
 from rpbx.log import configure_logging
 
 
@@ -12,12 +17,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(settings.log_level)
 
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        # Clients connect lazily: the app starts even if db/redis are briefly unavailable.
+        app.state.engine = make_engine(settings.database_url)
+        app.state.sessionmaker = make_sessionmaker(app.state.engine)
+        app.state.redis = aioredis.from_url(settings.redis_url, decode_responses=True)
+        try:
+            yield
+        finally:
+            await app.state.redis.aclose()
+            await app.state.engine.dispose()
+
     app = FastAPI(
         title="RaushPBX API",
         version=__version__,
         docs_url="/api/docs",
         redoc_url=None,
         openapi_url="/api/openapi.json",
+        lifespan=lifespan,
     )
     app.state.settings = settings
     app.include_router(health.router, prefix="/api")

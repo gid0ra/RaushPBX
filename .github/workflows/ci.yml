@@ -60,6 +60,24 @@ jobs:
     needs: changes
     if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: rpbx
+          POSTGRES_PASSWORD: ci-db-pass
+          POSTGRES_DB: rpbx
+        ports: ["5482:5432"]
+        options: >-
+          --health-cmd "pg_isready -U rpbx" --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:8-alpine
+        ports: ["6382:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      RPBX_TEST_DATABASE_URL: postgresql+asyncpg://rpbx:ci-db-pass@127.0.0.1:5482/rpbx
+      RPBX_TEST_REDIS_URL: redis://127.0.0.1:6382/0
     defaults:
       run:
         working-directory: backend
@@ -74,8 +92,10 @@ jobs:
       - name: Docker image smoke test
         run: |
           docker build -t rpbx/api:ci .
-          docker run -d --name rpbx_api_ci --network host rpbx/api:ci
-          for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8481/api/health && exit 0; sleep 1; done
+          docker run -d --name rpbx_api_ci --network host \
+            -e RPBX_DATABASE_URL="$RPBX_TEST_DATABASE_URL" -e RPBX_REDIS_URL="$RPBX_TEST_REDIS_URL" \
+            rpbx/api:ci
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8481/api/health && exit 0; sleep 1; done
           docker logs rpbx_api_ci; exit 1
 
   frontend:

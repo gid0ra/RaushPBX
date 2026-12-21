@@ -15,6 +15,12 @@ class Settings(BaseSettings):
     log_level: Literal["debug", "info", "warning", "error"] = "info"
     environment: Literal["dev", "test", "prod"] = "dev"
 
+    # PostgreSQL (rpbx_db) and Redis (rpbx_redis), both on loopback.
+    database_url: str = "postgresql+asyncpg://rpbx@127.0.0.1:5482/rpbx"
+    redis_url: str = "redis://127.0.0.1:6382/0"
+    # Apply pending Alembic migrations before the API starts serving.
+    migrate_on_start: bool = True
+
 
 @lru_cache
 def get_settings() -> Settings:

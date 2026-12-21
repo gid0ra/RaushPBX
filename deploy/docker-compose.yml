@@ -34,11 +34,64 @@ services:
     container_name: rpbx_api
     network_mode: host          # listens on 127.0.0.1:8481 only; reach it through an SSH tunnel
     restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
     environment:
       RPBX_API_HOST: 127.0.0.1
       RPBX_API_PORT: "8481"
       RPBX_ENVIRONMENT: prod
       RPBX_LOG_LEVEL: info
+      RPBX_DATABASE_URL: postgresql+asyncpg://rpbx:${RPBX_DB_PASSWORD:?set in .env}@127.0.0.1:5482/rpbx
+      RPBX_REDIS_URL: redis://:${RPBX_REDIS_PASSWORD:?set in .env}@127.0.0.1:6382/0
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+
+  db:
+    image: postgres:17-alpine
+    container_name: rpbx_db
+    network_mode: host          # 127.0.0.1:5482 only
+    restart: unless-stopped
+    command: ["postgres", "-c", "listen_addresses=127.0.0.1", "-c", "port=5482"]
+    environment:
+      POSTGRES_USER: rpbx
+      POSTGRES_DB: rpbx
+      POSTGRES_PASSWORD: ${RPBX_DB_PASSWORD:?set in .env}
+    volumes:
+      - ${RPBX_DATA_DIR}/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-p", "5482", "-U", "rpbx", "-d", "rpbx"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+
+  redis:
+    image: redis:8-alpine
+    container_name: rpbx_redis
+    network_mode: host          # 127.0.0.1:6382 only
+    restart: unless-stopped
+    # Shell only to read the password from the environment; the image entrypoint then drops to the redis user.
+    command:
+      - sh
+      - -c
+      - >-
+        exec docker-entrypoint.sh redis-server --bind 127.0.0.1 --port 6382
+        --requirepass "$$RPBX_REDIS_PASSWORD" --appendonly yes --dir /data
+    environment:
+      RPBX_REDIS_PASSWORD: ${RPBX_REDIS_PASSWORD:?set in .env}
+      REDISCLI_AUTH: ${RPBX_REDIS_PASSWORD}
+    volumes:
+      - ${RPBX_DATA_DIR}/redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-p", "6382", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "5" }
