@@ -69,8 +69,7 @@ sudo tee "$GEN/extensions_rpbx.conf" >/dev/null <<'CONF'
 [rpbx-extensions](+)
 exten => 1099,1,NoOp(rpbx-generated)
 CONF
-sudo chown 2001:2000 "$GEN"/*.conf
-sudo chmod 0640 "$GEN"/*.conf
+sudo sh -c "chown 2001:2000 $GEN/*.conf && chmod 0640 $GEN/*.conf"
 
 curl -fsS -X PUT -u "rpbx:$ARI_PW" "$ARI/asterisk/modules/res_pjsip.so"
 curl -fsS -X PUT -u "rpbx:$ARI_PW" "$ARI/asterisk/modules/pbx_config.so"
