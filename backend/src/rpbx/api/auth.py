@@ -49,7 +49,9 @@ async def login(body: LoginRequest, request: Request, response: Response, db: Db
     ip = client_ip(request)
     username = body.username.strip().lower()
 
-    wait = await ratelimit.locked_for(redis, username, ip, settings.login_max_failures)
+    wait = await ratelimit.reserve_attempt(
+        redis, username, ip, settings.login_max_failures, settings.login_lock_minutes * 60
+    )
     if wait:
         raise AppError(
             429,
@@ -61,7 +63,6 @@ async def login(body: LoginRequest, request: Request, response: Response, db: Db
     user = await db.scalar(select(User).where(User.username == username))
     valid = verify_password(user.password_hash if user else DUMMY_HASH, body.password)
     if not (user and valid and user.is_active):
-        await ratelimit.record_failure(redis, username, ip, settings.login_lock_minutes * 60)
         audit(db, "auth.login_failed", actor=username, ip=ip)
         await db.commit()
         raise AppError(401, "auth.invalid_credentials", "Wrong username or password")

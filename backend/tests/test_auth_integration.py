@@ -193,3 +193,24 @@ def test_cli_set_role_kills_sessions(client, settings):
     assert client.get("/api/auth/me").status_code == 401
     login(client, "oper")
     assert client.post("/api/_test/admin").status_code == 200
+
+
+def test_parallel_attempts_cannot_exceed_limit(settings):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from rpbx.auth import ratelimit
+
+    async def burst() -> list[int]:
+        r = aioredis.from_url(TEST_REDIS_URL, decode_responses=True)
+        try:
+            return list(
+                await asyncio.gather(
+                    *(ratelimit.reserve_attempt(r, "admin", "10.0.0.1", 5, 900) for _ in range(20))
+                )
+            )
+        finally:
+            await r.aclose()
+
+    with ThreadPoolExecutor(1) as ex:
+        results = ex.submit(asyncio.run, burst()).result()
+    assert sum(1 for w in results if w == 0) == settings.login_max_failures
