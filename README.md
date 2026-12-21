@@ -10,7 +10,7 @@ RaushPBX is an open-source IP-PBX built on **Asterisk 24 LTS**, packaged with Do
 
 - Asterisk 24.0.0 LTS built from source in a Docker image
 - PJSIP over UDP 5060, RTP on 10000–10999
-- Test extensions `1001` and `1002` with random strong passwords
+- Extensions (1000–1999) managed through the API, stored with encrypted SIP passwords, applied to Asterisk without restart
 - Echo test on `600`
 - All secrets in `.env` (never committed)
 
@@ -31,12 +31,14 @@ RaushPBX is an open-source IP-PBX built on **Asterisk 24 LTS**, packaged with Do
 ```bash
 cp .env.example .env
 ./deploy/gen-secrets.sh        # fills random passwords into .env
+sudo deploy/prepare-host.sh    # data directories
 docker compose -f deploy/docker-compose.yml --env-file .env up -d --build
-docker exec -it rpbx_asterisk asterisk -rvvv
+docker exec rpbx_api rpbx-admin create-user admin --role admin          # prints the password
+docker exec rpbx_api rpbx-admin create-extension 1001 --name "Test 1001" # prints the SIP password
 sudo deploy/firewall/install.sh 172.30.20.0/24   # SIP/RTP from LAN only
 ```
 
-Register a softphone with server IP, port `5060/UDP`, username `1001` or `1002`, and the password from `.env`. Dial `600` for the echo test or the other extension.
+Register a softphone with server IP, port `5060/UDP`, the extension number as username and its SIP password. Dial `600` for the echo test or another extension.
 
 ## Security
 

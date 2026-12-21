@@ -56,7 +56,6 @@ exten => 1200,1,NoOp(RaushPBX call ${CALLERID(num)} -> 1200)
 EXTS = [
     RenderedExtension("1200", "Sales Desk", PW_B),
     RenderedExtension("1010", "Reception", PW_A),
-    RenderedExtension("1001", "Static", PW_A),  # still static in pjsip.conf: skipped
 ]
 
 
@@ -143,7 +142,7 @@ class FakeAri:
             }
 
     async def pjsip_endpoints(self):
-        return self.loaded | {"1001", "1002"}
+        return set(self.loaded)
 
 
 async def _no_sleep(_):
@@ -152,7 +151,7 @@ async def _no_sleep(_):
 
 def _apply(tmp_path, ari, exts, **kw):
     contents = render(exts)
-    expected = {e.number for e in exts} - {"1001", "1002"}
+    expected = {e.number for e in exts}
     return asyncio.run(write_and_reload(tmp_path, contents, expected, ari, sleep=_no_sleep, **kw))
 
 

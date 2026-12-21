@@ -144,3 +144,31 @@ def test_apply_disabled_without_directory(settings):
         resp = admin.post("/api/asterisk/apply")
         assert resp.status_code == 503
         assert resp.json()["error"]["code"] == "asterisk.not_configured"
+
+
+def test_cli_create_extension_and_apply(settings, gen_dir):
+    from rpbx.cli import CliError, build_parser, run
+
+    def cli(*argv, **overrides):
+        s = settings.model_copy(update=overrides)
+        return asyncio.run(run(build_parser().parse_args(list(argv)), s))
+
+    out = cli("create-extension", "1001", "--name", "Test 1001")
+    assert "created extension 1001" in out
+    assert "generator disabled" in out
+    pw = out.split("sip password: ")[1].split("\n")[0]
+    assert len(pw) == 24
+
+    with pytest.raises(CliError, match="already exists"):
+        cli("create-extension", "1001", "--name", "Again")
+    with pytest.raises(CliError, match="between"):
+        cli("create-extension", "999", "--name", "Low")
+
+    # With the generator configured, the CLI applies itself (here Asterisk is unreachable).
+    with pytest.raises(CliError, match="apply failed"):
+        cli(
+            "apply-asterisk",
+            asterisk_config_dir=str(gen_dir),
+            ari_url="http://127.0.0.1:1/ari",
+        )
+    assert "[1001](endpoint-internal)" not in pjsip(gen_dir)  # rolled back (file was new)

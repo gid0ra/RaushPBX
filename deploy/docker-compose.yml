@@ -15,8 +15,6 @@ services:
     restart: unless-stopped
     environment:
       RPBX_LAN_CIDR: ${RPBX_LAN_CIDR:?set in .env}
-      RPBX_EXT_1001_PASSWORD: ${RPBX_EXT_1001_PASSWORD:?set in .env}
-      RPBX_EXT_1002_PASSWORD: ${RPBX_EXT_1002_PASSWORD:?set in .env}
       RPBX_ARI_PASSWORD: ${RPBX_ARI_PASSWORD:?set in .env}
     volumes:
       - ${RPBX_DATA_DIR:?set in .env}/asterisk/log:/var/log/asterisk
