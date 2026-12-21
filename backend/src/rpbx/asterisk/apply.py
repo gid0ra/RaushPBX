@@ -17,7 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from rpbx.asterisk import files
-from rpbx.asterisk.render import STATIC_EXTENSIONS, RenderedExtension, render
+from rpbx.asterisk.render import RenderedExtension, render
 from rpbx.audit import audit
 from rpbx.crypto import SecretBox
 from rpbx.models import Extension, User
@@ -65,7 +65,7 @@ async def _reload_and_verify(ari: Ari, expected: set[str], sleep=asyncio.sleep) 
     missing: set[str] = set()
     extra: set[str] = set()
     for _ in range(VERIFY_ATTEMPTS):
-        present = await ari.pjsip_endpoints() - STATIC_EXTENSIONS
+        present = await ari.pjsip_endpoints()
         missing, extra = expected - present, present - expected
         if not missing and not extra:
             return
@@ -176,7 +176,7 @@ class Applier:
                 )
                 for e in rows
             ]
-        expected = {e.number for e in exts} - STATIC_EXTENSIONS
+        expected = {e.number for e in exts}
         return render(exts), expected
 
     async def _audit(self, actor: User | str, action: str, details: dict) -> None:

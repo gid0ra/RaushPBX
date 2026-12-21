@@ -6,23 +6,31 @@ Examples:
   rpbx-admin set-password admin
   rpbx-admin disable ali
   rpbx-admin list-users
+  rpbx-admin create-extension 1001 --name "Test 1001"   # prints a generated SIP password
+  rpbx-admin apply-asterisk                             # write config and reload Asterisk now
 """
 
 import argparse
 import asyncio
 import re
 import sys
+from pathlib import Path
 
 import redis.asyncio as aioredis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from rpbx.asterisk.apply import Applier, ApplyBusy, ApplyFailed
+from rpbx.asterisk.ari import AriClient
 from rpbx.audit import audit
 from rpbx.auth.passwords import MIN_PANEL_PASSWORD_LENGTH, generate_password, hash_password
 from rpbx.auth.sessions import delete_user_sessions
 from rpbx.config import Settings, get_settings
+from rpbx.crypto import SecretBox
 from rpbx.db import make_engine, make_sessionmaker
-from rpbx.models import Role, User
+from rpbx.errors import AppError
+from rpbx.extensions import new_sip_password, validate_display_name, validate_number
+from rpbx.models import Extension, Role, User
 
 USERNAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{2,63}$")
 CLI_ACTOR = "cli"
@@ -49,18 +57,66 @@ async def _get_user(db: AsyncSession, username: str) -> User:
     return user
 
 
+async def _apply_asterisk(settings: Settings, redis: aioredis.Redis, sessionmaker) -> str:
+    if not settings.asterisk_config_dir:
+        return "asterisk config generator disabled (RPBX_ASTERISK_CONFIG_DIR not set)"
+    applier = Applier(
+        directory=Path(settings.asterisk_config_dir),
+        ari=AriClient(settings.ari_url, settings.ari_user, settings.ari_password),
+        redis=redis,
+        sessionmaker=sessionmaker,
+        secret_box=SecretBox(settings.secret_key),
+    )
+    try:
+        result = await applier.apply(actor=CLI_ACTOR)
+    except ApplyBusy as exc:
+        raise CliError("another apply is running; the API applies the change shortly") from exc
+    except ApplyFailed as exc:
+        raise CliError(f"asterisk apply failed (rolled back: {exc.rolled_back}): {exc}") from exc
+    return f"asterisk: {result.status}, {result.extensions} extensions"
+
+
 async def run(args: argparse.Namespace, settings: Settings) -> str:
     engine = make_engine(settings.database_url)
     redis = aioredis.from_url(settings.redis_url, decode_responses=True)
+    sessionmaker = make_sessionmaker(engine)
     try:
-        async with make_sessionmaker(engine)() as db:
-            return await _dispatch(args, db, redis)
+        if args.command == "apply-asterisk":
+            return await _apply_asterisk(settings, redis, sessionmaker)
+        async with sessionmaker() as db:
+            out = await _dispatch(args, db, redis, settings)
+        if args.command == "create-extension":
+            out += "\n" + await _apply_asterisk(settings, redis, sessionmaker)
+        return out
     finally:
         await redis.aclose()
         await engine.dispose()
 
 
-async def _dispatch(args: argparse.Namespace, db: AsyncSession, redis: aioredis.Redis) -> str:
+async def _dispatch(
+    args: argparse.Namespace, db: AsyncSession, redis: aioredis.Redis, settings: Settings
+) -> str:
+    if args.command == "create-extension":
+        try:
+            number = validate_number(args.number, settings.extension_min, settings.extension_max)
+            name = validate_display_name(args.name)
+        except AppError as exc:
+            raise CliError(exc.message) from exc
+        if await db.scalar(select(Extension.id).where(Extension.number == number)):
+            raise CliError(f"extension {number} already exists")
+        pw = new_sip_password()
+        db.add(
+            Extension(
+                number=number,
+                display_name=name,
+                secret_enc=SecretBox(settings.secret_key).encrypt(pw),
+                enabled=True,
+            )
+        )
+        audit(db, "extension.create", actor=CLI_ACTOR, target=number)
+        await db.commit()
+        return f"created extension {number}\nsip password: {pw}"
+
     if args.command == "create-user":
         username = args.username.lower()
         if not USERNAME_RE.match(username):
@@ -141,6 +197,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--role", choices=roles, required=True)
 
     sub.add_parser("list-users", help="list panel users")
+
+    p = sub.add_parser("create-extension", help="create an extension with a generated password")
+    p.add_argument("number")
+    p.add_argument("--name", required=True, help="display name (caller ID)")
+
+    sub.add_parser("apply-asterisk", help="write the Asterisk config and reload Asterisk now")
     return parser
 
 

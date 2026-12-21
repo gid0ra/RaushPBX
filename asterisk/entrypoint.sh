@@ -3,8 +3,6 @@
 set -eu
 
 : "${RPBX_LAN_CIDR:?RPBX_LAN_CIDR is required}"
-: "${RPBX_EXT_1001_PASSWORD:?RPBX_EXT_1001_PASSWORD is required}"
-: "${RPBX_EXT_1002_PASSWORD:?RPBX_EXT_1002_PASSWORD is required}"
 : "${RPBX_ARI_PASSWORD:?RPBX_ARI_PASSWORD is required}"
 
 SRC=/usr/share/rpbx/config
@@ -13,7 +11,7 @@ DST=/etc/asterisk
 GEN="$DST/rpbx"
 # Only these variables are substituted; dialplan variables like ${EXTEN} are left untouched.
 # shellcheck disable=SC2016
-VARS='$RPBX_LAN_CIDR $RPBX_EXT_1001_PASSWORD $RPBX_EXT_1002_PASSWORD $RPBX_ARI_PASSWORD'
+VARS='$RPBX_LAN_CIDR $RPBX_ARI_PASSWORD'
 
 mkdir -p "$DST" "$GEN"
 for f in "$SRC"/*.conf; do

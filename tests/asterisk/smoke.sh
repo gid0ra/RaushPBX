@@ -28,8 +28,6 @@ sudo chmod 2750 "$GEN"
 
 docker run -d --name "$NAME" --network host \
   -e RPBX_LAN_CIDR=127.0.0.0/8 \
-  -e RPBX_EXT_1001_PASSWORD=ci1001password1234 \
-  -e RPBX_EXT_1002_PASSWORD=ci1002password1234 \
   -e RPBX_ARI_PASSWORD="$ARI_PW" \
   -v "$GEN:/etc/asterisk/rpbx:ro" \
   "$IMAGE" >/dev/null
@@ -41,9 +39,10 @@ for _ in $(seq 1 60); do
 done
 ax "core show version" | grep -q "Asterisk 24"
 
-step "static endpoints and dialplan"
-ax "pjsip show endpoints" | grep -q "1001/1001"
-ax "pjsip show endpoints" | grep -q "1002/1002"
+step "base config: no static extensions, echo test, generated context"
+if ax "pjsip show endpoints" | grep -q "Endpoint:  1"; then
+  echo "unexpected static extension in pjsip.conf"; exit 1
+fi
 ax "dialplan show 600@internal" | grep -q "Echo"
 ax "dialplan show rpbx-extensions" | grep -q "Context 'rpbx-extensions'"
 
@@ -76,6 +75,5 @@ curl -fsS -X PUT -u "rpbx:$ARI_PW" "$ARI/asterisk/modules/pbx_config.so"
 sleep 2
 ax "pjsip show endpoints" | grep -q "1099/1099"
 ax "dialplan show 1099@internal" | grep -q "rpbx-generated"
-ax "pjsip show endpoints" | grep -q "1001/1001"
 
 echo "OK: Asterisk smoke test passed"

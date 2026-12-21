@@ -12,7 +12,7 @@ RaushPBX یک مرکز تلفن IP متن‌باز بر پایه **Asterisk 24 L
 
 - Asterisk نسخه 24.0.0 LTS ساخته‌شده از سورس در ایمیج Docker
 - PJSIP روی UDP 5060 و RTP روی 10000 تا 10999
-- داخلی‌های تستی `1001` و `1002` با رمز قوی تصادفی
+- داخلی‌ها (1000 تا 1999) از راه API مدیریت می‌شوند، رمز SIP رمزنگاری‌شده ذخیره می‌شود و بدون راه‌اندازی دوباره روی Asterisk اعمال می‌شود
 - تست اکو روی `600`
 - همه رمزها در فایل `.env` (هرگز در Git ثبت نمی‌شود)
 
@@ -33,12 +33,14 @@ RaushPBX یک مرکز تلفن IP متن‌باز بر پایه **Asterisk 24 L
 ```bash
 cp .env.example .env
 ./deploy/gen-secrets.sh        # رمزهای تصادفی را در .env می‌نویسد
+sudo deploy/prepare-host.sh    # پوشه‌های داده
 docker compose -f deploy/docker-compose.yml --env-file .env up -d --build
-docker exec -it rpbx_asterisk asterisk -rvvv
+docker exec rpbx_api rpbx-admin create-user admin --role admin          # رمز را چاپ می‌کند
+docker exec rpbx_api rpbx-admin create-extension 1001 --name "Test 1001" # رمز SIP را چاپ می‌کند
 sudo deploy/firewall/install.sh 172.30.20.0/24   # SIP و RTP فقط از شبکه داخلی
 ```
 
-سافت‌فون را با IP سرور، پورت `5060/UDP`، نام کاربری `1001` یا `1002` و رمز موجود در `.env` ثبت کنید. برای تست اکو `600` و برای تماس داخلی شماره داخلی دیگر را بگیرید.
+سافت‌فون را با IP سرور، پورت `5060/UDP`، شماره داخلی به‌عنوان نام کاربری و رمز SIP آن ثبت کنید. برای تست اکو `600` و برای تماس، شماره داخلی دیگر را بگیرید.
 
 ## امنیت
 
