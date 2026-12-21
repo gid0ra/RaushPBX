@@ -1,0 +1,12 @@
+; RaushPBX — Asterisk REST Interface (rendered at container start; password from .env)
+[general]
+enabled = yes
+pretty = no
+; No browser origins: only the RaushPBX API (server side) talks to ARI.
+allowed_origins =
+
+[rpbx]
+type = user
+read_only = no
+password = ${RPBX_ARI_PASSWORD}
+password_format = plain
