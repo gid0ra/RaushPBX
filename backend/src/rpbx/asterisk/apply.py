@@ -5,6 +5,7 @@ which coalesces bursts (e.g. a CSV import) into one apply after a short debounce
 """
 
 import asyncio
+import contextlib
 import logging
 import secrets
 from dataclasses import dataclass
@@ -24,7 +25,11 @@ from rpbx.models import Extension, User
 log = logging.getLogger(__name__)
 
 LOCK_KEY = "rpbx:lock:asterisk_apply"
-LOCK_TTL_MS = 60_000
+# Longer than the worst case: 4 reloads + 10 verify calls, each up to the 10 s ARI timeout.
+LOCK_TTL_MS = 300_000
+# A failed background apply is retried (the database is the truth: e.g. a deleted extension must
+# disappear from Asterisk), with growing delays up to this many seconds.
+RETRY_MAX_SECONDS = 300
 RELOAD_MODULES = ("res_pjsip.so", "pbx_config.so")
 VERIFY_ATTEMPTS = 10
 VERIFY_DELAY = 0.3
@@ -137,17 +142,26 @@ class Applier:
         self._pending.set()
 
     async def _run(self) -> None:
+        failures = 0
         while True:
-            await self._pending.wait()
+            if failures:
+                # Retry after a failure, sooner if another change arrives meanwhile.
+                delay = min(RETRY_MAX_SECONDS, 5 * 2 ** (failures - 1))
+                with contextlib.suppress(TimeoutError):
+                    await asyncio.wait_for(self._pending.wait(), timeout=delay)
+            else:
+                await self._pending.wait()
             await asyncio.sleep(self.debounce)
             self._pending.clear()
             try:
                 await self.apply(actor="system")
+                failures = 0
             except ApplyBusy:
                 self._pending.set()  # someone else is applying: try again after the debounce
             except ApplyFailed:
-                pass  # logged and audited in apply()
+                failures += 1  # logged and audited in apply(); retried with backoff
             except Exception:
+                failures += 1
                 log.exception("asterisk apply crashed")
 
     # ------------------------------------------------------------------ apply

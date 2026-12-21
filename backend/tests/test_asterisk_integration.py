@@ -83,7 +83,7 @@ def test_extension_changes_are_applied(client, gen_dir):
     admin.delete("/api/extensions/1010")
     assert wait_for(lambda: ari.loaded == set())
 
-    actions = [a.action for a in _query(select(AuditLog).order_by(AuditLog.id))]
+    actions = [a.action for a in asyncio.run(_query(select(AuditLog).order_by(AuditLog.id)))]
     assert "asterisk.apply" in actions
 
 
@@ -128,7 +128,7 @@ def test_manual_apply_busy_and_failed(client, gen_dir):
     resp = admin.post("/api/asterisk/apply?force=true")
     assert resp.status_code == 502
     assert resp.json()["error"]["code"] == "asterisk.apply_failed"
-    actions = [a.action for a in _query(select(AuditLog))]
+    actions = [a.action for a in asyncio.run(_query(select(AuditLog)))]
     assert "asterisk.apply_failed" in actions
 
 
