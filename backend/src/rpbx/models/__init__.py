@@ -1,5 +1,7 @@
 """ORM models. Import every model module here so Alembic sees all tables."""
 
 from rpbx.models.app_setting import AppSetting
+from rpbx.models.audit import AuditLog
+from rpbx.models.user import Role, User
 
-__all__ = ["AppSetting"]
+__all__ = ["AppSetting", "AuditLog", "Role", "User"]

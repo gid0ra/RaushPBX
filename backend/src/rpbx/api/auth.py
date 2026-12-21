@@ -1,0 +1,105 @@
+from datetime import UTC, datetime
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Request, Response, status
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from rpbx.audit import audit
+from rpbx.auth import ratelimit
+from rpbx.auth.deps import client_ip, current_session, current_user
+from rpbx.auth.passwords import DUMMY_HASH, hash_password, needs_rehash, verify_password
+from rpbx.auth.sessions import COOKIE_NAME, Session, create_session, delete_session
+from rpbx.deps import get_session as get_db
+from rpbx.errors import AppError
+from rpbx.models import Role, User
+
+router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+class LoginRequest(BaseModel):
+    username: str = Field(min_length=1, max_length=64)
+    password: str = Field(min_length=1, max_length=256)
+
+
+class UserOut(BaseModel):
+    id: int
+    username: str
+    role: Role
+    last_login_at: datetime | None
+
+    model_config = {"from_attributes": True}
+
+
+Db = Annotated[AsyncSession, Depends(get_db)]
+
+
+@router.post(
+    "/login",
+    response_model=UserOut,
+    responses={
+        401: {"description": "auth.invalid_credentials"},
+        429: {"description": "auth.too_many_attempts"},
+    },
+)
+async def login(body: LoginRequest, request: Request, response: Response, db: Db) -> User:
+    settings = request.app.state.settings
+    redis = request.app.state.redis
+    ip = client_ip(request)
+    username = body.username.strip().lower()
+
+    wait = await ratelimit.locked_for(redis, username, ip, settings.login_max_failures)
+    if wait:
+        raise AppError(
+            429,
+            "auth.too_many_attempts",
+            "Too many failed logins, try again later",
+            headers={"Retry-After": str(wait)},
+        )
+
+    user = await db.scalar(select(User).where(User.username == username))
+    valid = verify_password(user.password_hash if user else DUMMY_HASH, body.password)
+    if not (user and valid and user.is_active):
+        await ratelimit.record_failure(redis, username, ip, settings.login_lock_minutes * 60)
+        audit(db, "auth.login_failed", actor=username, ip=ip)
+        await db.commit()
+        raise AppError(401, "auth.invalid_credentials", "Wrong username or password")
+
+    await ratelimit.reset(redis, username, ip)
+    if needs_rehash(user.password_hash):
+        user.password_hash = hash_password(body.password)
+    user.last_login_at = datetime.now(UTC)
+    audit(db, "auth.login", actor=user, ip=ip)
+    await db.commit()
+
+    token = await create_session(redis, user.id, settings.session_idle_minutes * 60)
+    response.set_cookie(
+        COOKIE_NAME,
+        token,
+        max_age=settings.session_absolute_hours * 3600,
+        httponly=True,
+        secure=settings.cookie_secure,
+        samesite="strict",
+        path="/",
+    )
+    return user
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+async def logout(
+    request: Request,
+    response: Response,
+    db: Db,
+    session: Annotated[Session, Depends(current_session)],
+) -> None:
+    await delete_session(request.app.state.redis, session)
+    user = await db.get(User, session.user_id)
+    audit(db, "auth.logout", actor=user or f"user:{session.user_id}", ip=client_ip(request))
+    await db.commit()
+    response.delete_cookie(COOKIE_NAME, path="/")
+
+
+@router.get("/me", response_model=UserOut)
+async def me(user: Annotated[User, Depends(current_user)]) -> User:
+    return user

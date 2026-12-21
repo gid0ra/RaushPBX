@@ -21,6 +21,14 @@ class Settings(BaseSettings):
     # Apply pending Alembic migrations before the API starts serving.
     migrate_on_start: bool = True
 
+    # Panel sessions (opaque token in an httpOnly cookie, state in Redis).
+    session_idle_minutes: int = 480
+    session_absolute_hours: int = 24
+    # The panel is reached over an SSH tunnel on http://127.0.0.1, so Secure is off by default.
+    cookie_secure: bool = False
+    login_max_failures: int = 5
+    login_lock_minutes: int = 15
+
 
 @lru_cache
 def get_settings() -> Settings:
