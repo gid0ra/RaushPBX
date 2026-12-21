@@ -48,6 +48,13 @@ services:
       RPBX_DATABASE_URL: postgresql+asyncpg://rpbx:${RPBX_DB_PASSWORD:?set in .env}@127.0.0.1:5482/rpbx
       RPBX_REDIS_URL: redis://:${RPBX_REDIS_PASSWORD:?set in .env}@127.0.0.1:6382/0
       RPBX_SECRET_KEY: ${RPBX_SECRET_KEY:?set in .env}
+      # Generated Asterisk config (#8): written here, read by rpbx_asterisk from /etc/asterisk/rpbx
+      RPBX_ASTERISK_CONFIG_DIR: /var/lib/rpbx/asterisk-generated
+      RPBX_ARI_URL: http://127.0.0.1:8482/ari
+      RPBX_ARI_USER: rpbx
+      RPBX_ARI_PASSWORD: ${RPBX_ARI_PASSWORD:?set in .env}
+    volumes:
+      - ${RPBX_DATA_DIR:?set in .env}/asterisk/generated:/var/lib/rpbx/asterisk-generated
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "5" }

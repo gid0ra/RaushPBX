@@ -35,6 +35,14 @@ class Settings(BaseSettings):
     extension_min: int = 1000
     extension_max: int = 1999
 
+    # Generated Asterisk config (#8). Empty directory = generator off (tests, CI without Asterisk).
+    asterisk_config_dir: str = ""
+    ari_url: str = "http://127.0.0.1:8482/ari"
+    ari_user: str = "rpbx"
+    ari_password: str = ""
+    # Wait this long after a change before applying, so bursts become one reload.
+    asterisk_apply_debounce_seconds: float = 2.0
+
 
 @lru_cache
 def get_settings() -> Settings:

@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from rpbx import csv_io
+from rpbx.api.asterisk import request_apply
 from rpbx.audit import audit
 from rpbx.auth.deps import client_ip, require_admin, require_viewer
 from rpbx.deps import get_session as get_db
@@ -113,6 +114,7 @@ async def import_extensions(
         details={"count": len(valid), "file": (file.filename or "")[:100]},
     )
     await db.commit()
+    request_apply(request)
     report.created = len(valid)
     return report
 
