@@ -1,6 +1,9 @@
 import pytest
+from fastapi.testclient import TestClient
 
 from rpbx import __version__
+from rpbx.config import Settings
+from rpbx.main import create_app
 
 
 async def ok(_request):
@@ -32,9 +35,16 @@ def test_health_degraded_when_a_dependency_fails(app, client, db, redis, expecte
     assert body["checks"][expected] == "error"
 
 
-def test_health_reports_error_for_unreachable_services(client):
-    # Default checks against closed ports (no services configured in unit tests).
-    resp = client.get("/api/health")
+def test_health_reports_error_for_unreachable_services():
+    # Real checks against closed ports, independent of any test services.
+    settings = Settings(
+        environment="test",
+        log_level="warning",
+        database_url="postgresql+asyncpg://rpbx@127.0.0.1:1/none",
+        redis_url="redis://127.0.0.1:1/0",
+    )
+    with TestClient(create_app(settings)) as client:
+        resp = client.get("/api/health")
     assert resp.status_code == 503
     assert resp.json()["checks"] == {"db": "error", "redis": "error"}
 
