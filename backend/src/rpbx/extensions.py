@@ -5,8 +5,9 @@ import re
 from rpbx.auth.passwords import generate_password
 from rpbx.errors import AppError
 
-# Characters that are safe inside pjsip.conf values and easy to type on a phone keypad UI.
-SIP_PASSWORD_RE = re.compile(r"^[A-Za-z0-9._~@#%+=-]{16,64}$")
+# Characters that are safe inside pjsip.conf values. Must start with a letter or digit, so a
+# CSV export never begins a cell with a formula character.
+SIP_PASSWORD_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._~@#%+=-]{15,63}$")
 # Forbidden in caller ID names: they would break `callerid = "Name" <1001>` in pjsip.conf.
 FORBIDDEN_NAME_CHARS = set('"<>;\\') | {chr(c) for c in range(32)} | {chr(127)}
 
@@ -41,7 +42,8 @@ def validate_sip_password(password: str) -> str:
         raise AppError(
             422,
             "extension.weak_password",
-            "SIP password: 16-64 characters, letters and digits, symbols ._~@#%+=- only",
+            "SIP password: 16-64 characters, letters and digits, symbols ._~@#%+=- only "
+            "(not first)",
         )
     return password
 
