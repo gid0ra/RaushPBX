@@ -7,7 +7,7 @@ import redis.asyncio as aioredis
 from fastapi import FastAPI
 
 from rpbx import __version__
-from rpbx.api import auth, extensions, health
+from rpbx.api import auth, extensions, extensions_csv, health
 from rpbx.config import Settings, get_settings
 from rpbx.crypto import SecretBox
 from rpbx.db import make_engine, make_sessionmaker
@@ -44,5 +44,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     install_error_handlers(app)
     app.include_router(health.router, prefix="/api")
     app.include_router(auth.router, prefix="/api")
+    # CSV routes first: their fixed paths must win over /extensions/{number}.
+    app.include_router(extensions_csv.router, prefix="/api")
     app.include_router(extensions.router, prefix="/api")
     return app
