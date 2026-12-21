@@ -19,12 +19,27 @@ jobs:
     outputs:
       backend: ${{ steps.detect.outputs.backend }}
       frontend: ${{ steps.detect.outputs.frontend }}
+      asterisk: ${{ steps.detect.outputs.asterisk }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - id: detect
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
         run: |
           echo "backend=$([ -f backend/pyproject.toml ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "frontend=$([ -f frontend/package.json ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          # The Asterisk image is slow to build: test it only when its inputs change.
+          if changed=$(git diff --name-only "$BASE" HEAD 2>/dev/null); then
+            if echo "$changed" | grep -qE '^(asterisk/|tests/asterisk/|\.github/workflows/)'; then
+              echo "asterisk=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "asterisk=false" >> "$GITHUB_OUTPUT"
+            fi
+          else
+            echo "asterisk=true" >> "$GITHUB_OUTPUT"
+          fi
 
   repo:
     name: Repo checks
@@ -118,3 +133,23 @@ jobs:
       - run: npm run lint
       - run: npm test -- --run
       - run: npm run build
+
+  asterisk:
+    name: Asterisk (build + smoke test)
+    needs: changes
+    if: needs.changes.outputs.asterisk == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - name: Build image (cached)
+        uses: docker/build-push-action@v7
+        with:
+          context: asterisk
+          load: true
+          tags: rpbx/asterisk:ci
+          cache-from: type=gha,scope=asterisk
+          cache-to: type=gha,mode=max,scope=asterisk
+      - name: Smoke test
+        run: tests/asterisk/smoke.sh rpbx/asterisk:ci
