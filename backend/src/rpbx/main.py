@@ -7,9 +7,10 @@ import redis.asyncio as aioredis
 from fastapi import FastAPI
 
 from rpbx import __version__
-from rpbx.api import health
+from rpbx.api import auth, health
 from rpbx.config import Settings, get_settings
 from rpbx.db import make_engine, make_sessionmaker
+from rpbx.errors import install_error_handlers
 from rpbx.log import configure_logging
 
 
@@ -38,5 +39,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     app.state.settings = settings
+    install_error_handlers(app)
     app.include_router(health.router, prefix="/api")
+    app.include_router(auth.router, prefix="/api")
     return app

@@ -1,0 +1,158 @@
+"""Administration CLI: ``rpbx-admin`` (run inside the rpbx_api container).
+
+Examples:
+  rpbx-admin create-user admin --role admin          # prints a generated password
+  rpbx-admin create-user ali --role operator --password-stdin < pw.txt
+  rpbx-admin set-password admin
+  rpbx-admin disable ali
+  rpbx-admin list-users
+"""
+
+import argparse
+import asyncio
+import re
+import sys
+
+import redis.asyncio as aioredis
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from rpbx.audit import audit
+from rpbx.auth.passwords import MIN_PANEL_PASSWORD_LENGTH, generate_password, hash_password
+from rpbx.auth.sessions import delete_user_sessions
+from rpbx.config import Settings, get_settings
+from rpbx.db import make_engine, make_sessionmaker
+from rpbx.models import Role, User
+
+USERNAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{2,63}$")
+CLI_ACTOR = "cli"
+
+
+class CliError(Exception):
+    pass
+
+
+def _password(args: argparse.Namespace) -> tuple[str, bool]:
+    """Return (password, generated)."""
+    if getattr(args, "password_stdin", False):
+        pw = sys.stdin.readline().rstrip("\r\n")
+        if len(pw) < MIN_PANEL_PASSWORD_LENGTH:
+            raise CliError(f"password must be at least {MIN_PANEL_PASSWORD_LENGTH} characters")
+        return pw, False
+    return generate_password(), True
+
+
+async def _get_user(db: AsyncSession, username: str) -> User:
+    user = await db.scalar(select(User).where(User.username == username.lower()))
+    if user is None:
+        raise CliError(f"user '{username}' not found")
+    return user
+
+
+async def run(args: argparse.Namespace, settings: Settings) -> str:
+    engine = make_engine(settings.database_url)
+    redis = aioredis.from_url(settings.redis_url, decode_responses=True)
+    try:
+        async with make_sessionmaker(engine)() as db:
+            return await _dispatch(args, db, redis)
+    finally:
+        await redis.aclose()
+        await engine.dispose()
+
+
+async def _dispatch(args: argparse.Namespace, db: AsyncSession, redis: aioredis.Redis) -> str:
+    if args.command == "create-user":
+        username = args.username.lower()
+        if not USERNAME_RE.match(username):
+            raise CliError("username: 3-64 chars, a-z 0-9 . _ - , starting with a letter or digit")
+        if await db.scalar(select(User.id).where(User.username == username)):
+            raise CliError(f"user '{username}' already exists")
+        pw, generated = _password(args)
+        user = User(username=username, password_hash=hash_password(pw), role=Role(args.role))
+        db.add(user)
+        await db.flush()
+        audit(db, "user.create", actor=CLI_ACTOR, target=username, details={"role": args.role})
+        await db.commit()
+        out = f"created {args.role} '{username}'"
+        return out + (f"\npassword: {pw}" if generated else "")
+
+    if args.command == "set-password":
+        user = await _get_user(db, args.username)
+        pw, generated = _password(args)
+        user.password_hash = hash_password(pw)
+        audit(db, "user.set_password", actor=CLI_ACTOR, target=user.username)
+        await db.commit()
+        await delete_user_sessions(redis, user.id)
+        return f"password changed for '{user.username}'" + (
+            f"\npassword: {pw}" if generated else ""
+        )
+
+    if args.command in ("disable", "enable"):
+        user = await _get_user(db, args.username)
+        user.is_active = args.command == "enable"
+        audit(db, f"user.{args.command}", actor=CLI_ACTOR, target=user.username)
+        await db.commit()
+        if not user.is_active:
+            await delete_user_sessions(redis, user.id)
+        return f"user '{user.username}' {args.command}d"
+
+    if args.command == "set-role":
+        user = await _get_user(db, args.username)
+        user.role = Role(args.role)
+        audit(
+            db, "user.set_role", actor=CLI_ACTOR, target=user.username, details={"role": args.role}
+        )
+        await db.commit()
+        await delete_user_sessions(redis, user.id)
+        return f"user '{user.username}' is now {args.role}"
+
+    if args.command == "list-users":
+        users = (await db.scalars(select(User).order_by(User.username))).all()
+        lines = [f"{'USERNAME':<24}{'ROLE':<10}{'ACTIVE':<8}LAST LOGIN"]
+        for u in users:
+            last = u.last_login_at.isoformat(timespec="seconds") if u.last_login_at else "-"
+            lines.append(
+                f"{u.username:<24}{u.role.value:<10}{'yes' if u.is_active else 'no':<8}{last}"
+            )
+        return "\n".join(lines)
+
+    raise CliError(f"unknown command {args.command}")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="rpbx-admin", description="RaushPBX administration")
+    sub = parser.add_subparsers(dest="command", required=True)
+    roles = [r.value for r in Role]
+
+    p = sub.add_parser("create-user", help="create a panel user (password generated by default)")
+    p.add_argument("username")
+    p.add_argument("--role", choices=roles, required=True)
+    p.add_argument("--password-stdin", action="store_true", help="read password from stdin")
+
+    p = sub.add_parser("set-password", help="set a new password and log the user out")
+    p.add_argument("username")
+    p.add_argument("--password-stdin", action="store_true")
+
+    for name in ("disable", "enable"):
+        sub.add_parser(name, help=f"{name} a user").add_argument("username")
+
+    p = sub.add_parser("set-role", help="change role and log the user out")
+    p.add_argument("username")
+    p.add_argument("--role", choices=roles, required=True)
+
+    sub.add_parser("list-users", help="list panel users")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    try:
+        print(asyncio.run(run(args, get_settings())))
+    except CliError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

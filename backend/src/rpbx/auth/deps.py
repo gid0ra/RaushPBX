@@ -1,0 +1,57 @@
+"""Authentication and role dependencies for routes."""
+
+from collections.abc import Awaitable, Callable
+
+from fastapi import Depends, Request
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from rpbx.auth.sessions import COOKIE_NAME, Session, load_session
+from rpbx.deps import get_session as get_db
+from rpbx.errors import AppError
+from rpbx.models import Role, User
+
+NOT_AUTHENTICATED = AppError(401, "auth.not_authenticated", "Login required")
+
+
+def client_ip(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
+
+
+async def current_session(request: Request) -> Session:
+    token = request.cookies.get(COOKIE_NAME)
+    if not token:
+        raise NOT_AUTHENTICATED
+    s = request.app.state.settings
+    session = await load_session(
+        request.app.state.redis,
+        token,
+        s.session_idle_minutes * 60,
+        s.session_absolute_hours * 3600,
+    )
+    if session is None:
+        raise NOT_AUTHENTICATED
+    return session
+
+
+async def current_user(
+    session: Session = Depends(current_session),  # noqa: B008
+    db: AsyncSession = Depends(get_db),  # noqa: B008
+) -> User:
+    user = await db.get(User, session.user_id)
+    if user is None or not user.is_active:
+        raise NOT_AUTHENTICATED
+    return user
+
+
+def require_role(*roles: Role) -> Callable[..., Awaitable[User]]:
+    async def dependency(user: User = Depends(current_user)) -> User:  # noqa: B008
+        if user.role not in roles:
+            raise AppError(403, "auth.forbidden", "Not allowed for your role")
+        return user
+
+    return dependency
+
+
+# Read access: any logged-in panel user. Write access: admin only (operator is read-only).
+require_viewer = require_role(Role.admin, Role.operator)
+require_admin = require_role(Role.admin)
