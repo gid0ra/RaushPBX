@@ -1,0 +1,21 @@
+{
+  "description": "Provider that gives you a username and password (most VoIP providers). Fill in host, username and password; the rest are common defaults.",
+  "trunk": {
+    "name": "provider1",
+    "label": "Main provider",
+    "type": "registration",
+    "host": "sip.provider.example",
+    "port": 5060,
+    "username": "YOUR-ACCOUNT",
+    "password": "",
+    "codecs": ["alaw", "ulaw"],
+    "caller_id": null,
+    "max_channels": null
+  },
+  "outbound_route": {
+    "name": "outside",
+    "label": "Outside calls",
+    "patterns": [{ "prefix": "9", "match": "X.", "prepend": "" }],
+    "trunks": ["provider1"]
+  }
+}

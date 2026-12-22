@@ -2,6 +2,23 @@
 
 **English** · [فارسی](CHANGELOG.fa.md)
 
+## v0.2.0 — 2026-12-22
+
+Telephone providers ("v0.2 Trunks").
+
+### Added
+- Trunks: registration (username and password) and IP trunks with encrypted passwords, codecs, caller ID and a concurrent-call limit; live status (registered, rejected, reachable) on the trunks page and the dashboard; provider address added to the SIP access list automatically
+- Outbound routes: number patterns with prefix and prepend, ordered trunks with failover when a trunk is down, refuses or is full; caller ID per extension or per trunk
+- Inbound routes: number called → extension; other numbers go to a default extension (1001 at first) or are refused; the caller's number is shown on the phone
+- Call permission per extension (internal, local, mobile, national, international; default national); emergency numbers 110, 112, 115, 125 always allowed; transfers only reach extensions
+- Limits on concurrent outside calls per trunk and in total
+- Panel pages: Trunks, Call routes (outbound, inbound, call settings); permission and caller ID in the extension dialog
+- Trunk templates in `templates/trunks/`; a test provider (`tests/trunksim`) for the smoke test and the dev server
+- Admin guide sections on trunks, routes, permissions and network notes
+
+### Not yet
+- A server behind NAT (external address settings); queues, IVR and call records
+
 ## v0.1.0 — 2026-12-22
 
 First usable version ("v0.1 Core").

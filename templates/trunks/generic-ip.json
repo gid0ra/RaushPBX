@@ -1,0 +1,19 @@
+{
+  "description": "Provider that recognises this server by its IP address (no registration). Give the provider this server's public IP; fill in the provider's address.",
+  "trunk": {
+    "name": "iptrunk",
+    "label": "IP provider",
+    "type": "ip",
+    "host": "203.0.113.10",
+    "port": 5060,
+    "codecs": ["alaw", "ulaw"],
+    "caller_id": "02100000000",
+    "max_channels": 30
+  },
+  "outbound_route": {
+    "name": "outside",
+    "label": "Outside calls",
+    "patterns": [{ "prefix": "9", "match": "X.", "prepend": "" }],
+    "trunks": ["iptrunk"]
+  }
+}
