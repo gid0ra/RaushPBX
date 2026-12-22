@@ -243,13 +243,36 @@ async def _no_apply(*_args):
     return "apply skipped"
 
 
-def test_cli_firewall_sources_fails_when_nothing_resolves(settings, monkeypatch):
-    async def broken(host):
-        raise OSError("DNS down")
+def test_cli_firewall_sources_keeps_last_known_address(settings, monkeypatch):
+    dns = {"sip.example.net": ["198.51.100.20"], "other.example.net": ["198.51.100.30"]}
+
+    async def resolve(host):
+        if host not in dns:
+            raise OSError("DNS down")
+        return dns[host]
+
+    def sources():
+        args = cli.build_parser().parse_args(["firewall-sources"])
+        return asyncio.run(cli.run(args, settings)).splitlines()
 
     monkeypatch.setattr(cli, "_apply_asterisk", _no_apply)
-    args = ["create-trunk", "td", "--type", "ip", "--host", "sip.example.net"]
-    asyncio.run(cli.run(cli.build_parser().parse_args(args), settings))
-    monkeypatch.setattr(cli, "resolve_ipv4", broken)
-    with pytest.raises(cli.CliError):
-        asyncio.run(cli.run(cli.build_parser().parse_args(["firewall-sources"]), settings))
+    monkeypatch.setattr(cli, "resolve_ipv4", resolve)
+    for name, host in (("td", "sip.example.net"), ("te", "other.example.net")):
+        args = ["create-trunk", name, "--type", "ip", "--host", host]
+        asyncio.run(cli.run(cli.build_parser().parse_args(args), settings))
+    assert sources() == ["198.51.100.20", "198.51.100.30"]
+
+    # DNS for one provider fails: its last known address stays allowed.
+    del dns["sip.example.net"]
+    assert sources() == ["198.51.100.20", "198.51.100.30"]
+
+    # A provider that is removed drops out at once, even while another one fails to resolve.
+    asyncio.run(_delete_trunk("te"))
+    assert sources() == ["198.51.100.20"]
+
+
+async def _delete_trunk(name):
+    engine = make_engine(TEST_DATABASE_URL)
+    async with engine.begin() as conn:
+        await conn.execute(text("DELETE FROM trunks WHERE name = :n"), {"n": name})
+    await engine.dispose()
