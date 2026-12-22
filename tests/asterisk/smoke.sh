@@ -85,7 +85,7 @@ sleep 2
 ax "pjsip show endpoints" | has "1099/1099"
 ax "dialplan show 1099@internal" | has "rpbx-generated"
 # Phones transfer into [rpbx-transfer], which has internal numbers only.
-ax "pjsip show endpoint 1099" | has "TRANSFER_CONTEXT=rpbx-transfer"
+ax "pjsip show endpoint 1099" | has "TRANSFER_CONTEXT  *: rpbx-transfer"
 ax "dialplan show 1099@rpbx-transfer" | has "rpbx-generated"
 
 code() { curl -s -o /dev/null -w '%{http_code}' -u "rpbx:$ARI_PW" "$ARI$1"; }
