@@ -4,13 +4,10 @@ import { Navigate, useNavigate, useSearchParams } from "react-router";
 
 import { errorKey } from "../api/client";
 import { useAuth } from "../auth";
+import { safeNext } from "../safeNext";
 
 const LOGIN_ERRORS = ["auth.invalid_credentials", "auth.too_many_attempts"] as const;
 
-/** Only same-site paths are accepted as a return address after login. */
-function safeNext(next: string | null): string {
-  return next && next.startsWith("/") && !next.startsWith("//") ? next : "/";
-}
 
 export function LoginPage() {
   const { t } = useTranslation();

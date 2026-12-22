@@ -120,8 +120,22 @@ describe("App", () => {
       expect(screen.getByRole("heading", { name: en["login.title"] })).toBeInTheDocument(),
     );
     expect(window.location.pathname).toBe("/login");
+    expect(window.location.search).toBe("");
     expect(screen.queryByTestId("current-user")).not.toBeInTheDocument();
     expect(screen.queryByText(en["login.expired"])).not.toBeInTheDocument();
+  });
+
+  it("stays signed in and says so when sign-out fails", async () => {
+    fakeApi({
+      "GET /auth/me": { status: 200, body: ADMIN },
+      "POST /auth/logout": { status: 500, body: { error: { code: "internal" } } },
+      "GET /health": HEALTH,
+    });
+    renderApp("/");
+    await userEvent.click(await screen.findByRole("button", { name: en["auth.logout"] }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(en["auth.logoutFailed"]);
+    expect(screen.getByTestId("current-user")).toHaveTextContent("admin");
+    expect(window.location.pathname).toBe("/");
   });
 
   it("switches to Persian: RTL layout, translated text, remembered", async () => {

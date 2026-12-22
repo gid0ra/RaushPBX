@@ -8,9 +8,10 @@ import { Spinner } from "./Spinner";
 
 /** Only for signed-in users; others go to /login and come back afterwards. */
 export function RequireAuth({ children }: { children: ReactNode }) {
-  const { user, loading } = useAuth();
+  const { user, loading, signedOut } = useAuth();
   const location = useLocation();
   if (loading) return <Spinner />;
+  if (!user && signedOut) return <Navigate to="/login" replace />;
   if (!user) {
     const next = location.pathname + location.search;
     return <Navigate to={`/login?next=${encodeURIComponent(next)}`} replace />;

@@ -8,6 +8,8 @@ type AuthState = {
   loading: boolean;
   /** True after the server ended the session (expired or logged out elsewhere). */
   expired: boolean;
+  /** True right after the user signed out here (no return address is kept). */
+  signedOut: boolean;
   login: (username: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   can: (role: Role) => boolean;
@@ -35,6 +37,7 @@ async function fetchMe(): Promise<Me | null> {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [expired, setExpired] = useState(false);
+  const [signedOut, setSignedOut] = useState(false);
   const { data, isPending } = useQuery({ queryKey: ME_KEY, queryFn: fetchMe, staleTime: 60_000 });
   const user = data ?? null;
 
@@ -50,18 +53,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (username: string, password: string) => {
       const me = await apiPost<Me>("/auth/login", { username, password });
       setExpired(false);
+      setSignedOut(false);
       forgetData(queryClient, me);
     },
     [queryClient],
   );
 
+  /**
+   * Ends the session on the server first. Local state is cleared only when the server
+   * confirmed it (or the session was already gone); any other failure is thrown, so the
+   * user is not told they are signed out while the session is still valid.
+   */
   const logout = useCallback(async () => {
     try {
       await apiPost("/auth/logout");
-    } finally {
-      setExpired(false);
-      forgetData(queryClient, null);
+    } catch (e) {
+      if (!(e instanceof ApiError && e.status === 401)) throw e;
     }
+    setExpired(false);
+    setSignedOut(true);
+    forgetData(queryClient, null);
   }, [queryClient]);
 
   // admin may do everything; operator only what is open to operators.
@@ -71,7 +82,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <AuthContext.Provider value={{ user, loading: isPending, expired, login, logout, can }}>
+    <AuthContext.Provider value={{ user, loading: isPending, expired, signedOut, login, logout, can }}>
       {children}
     </AuthContext.Provider>
   );
