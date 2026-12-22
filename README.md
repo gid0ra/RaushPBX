@@ -9,13 +9,14 @@ RaushPBX is an open-source IP-PBX built on **Asterisk 24 LTS**, packaged with Do
 ## Features
 
 - Asterisk 24.0.0 LTS built from source in a Docker image
-- PJSIP over UDP 5060, RTP on 10000–10999, SIP accepted from the LAN only
+- PJSIP over UDP 5060, RTP on 10000–10999, SIP accepted from the LAN and the trunk providers only; works behind a router (NAT) with the public address set in the panel
 - Web panel (English and Persian, right-to-left, light and dark theme):
-  - dashboard: Asterisk state, phones online, registered phones with address and latency, refreshed every 5 s
+  - dashboard: Asterisk state, phones online, calls today, registered phones with address and latency, refreshed every 5 s
   - extensions: search, create, edit, delete, show or renew the SIP password, CSV import with a check before saving, CSV export
   - trunks: connect a provider by username and password or by IP, starting from a template; live registration status
   - call routes: outbound routes with number patterns and trunk failover, inbound routes from a number to an extension, call limits
   - call permission per extension (internal, local, mobile, national, international) and outside caller ID; emergency numbers always allowed
+  - call records: every call with direction, numbers, extension, trunk, result and talk time; filters and CSV export; kept 365 days
   - two roles: **admin** (everything) and **operator** (read-only)
 - Extension changes reach Asterisk within seconds without a restart; a failed change is rolled back
 - SIP passwords stored encrypted; every reveal is written to the audit log

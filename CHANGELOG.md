@@ -2,6 +2,27 @@
 
 **English** · [فارسی](CHANGELOG.fa.md)
 
+## v0.3.0 — 2026-12-22
+
+NAT and call records ("v0.3 NAT and call records").
+
+### Added
+- Public address for a server behind a router (System page → Network (NAT)), with a Detect button (STUN); applied by a reload, no Asterisk restart
+- Router guide in the admin guide: port forwarding, SIP ALG, checks
+- Call records: Asterisk writes every call to PostgreSQL with an insert-only role, including unanswered, busy, failed and refused calls. Each record has direction, numbers, extension, trunk and result.
+- Panel page Call records: filters, one row per call, CSV download in your time zone. "Calls today" on the dashboard. Retention setting (default 365 days) with automatic daily cleanup.
+- API: `/api/cdr` (filters, paging), `/api/cdr/summary`, `/api/cdr/export.csv`, `/api/settings/call-records`, `/api/settings/network`
+- Host firewall rules also allow the trunk providers (refreshed every 5 minutes, `rpbx-admin firewall-sources`), with an option to accept voice from anywhere. They are still not installed by default.
+
+### Security
+- PostgreSQL trusted every loopback connection without a password (the image default). With host networking, that meant every program on the server. A password is now required for all TCP connections (`deploy/postgres/pg_hba.conf`).
+
+### Upgrade
+- Run `deploy/gen-secrets.sh`: it adds `RPBX_CDR_DB_PASSWORD`. Backups with `pg_dump` now use the socket (see the admin guide).
+
+### Not yet
+- Queues, IVR, call recording, phone provisioning
+
 ## v0.2.0 — 2026-12-22
 
 Telephone providers ("v0.2 Trunks").
