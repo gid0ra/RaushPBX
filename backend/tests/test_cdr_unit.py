@@ -21,6 +21,21 @@ def test_ensure_writer_refuses_unsafe_passwords(password):
         cdr.ensure_writer("postgresql+asyncpg://rpbx@127.0.0.1:1/none", password)
 
 
+def test_scram_verifier():
+    # Format: SCRAM-SHA-256$<iterations>:<salt>$<StoredKey>:<ServerKey> (base64). That
+    # PostgreSQL accepts it is checked by the Asterisk smoke test (rpbx_cdr logs in with it).
+    verifier = cdr.scram_verifier("pencil", salt=b"0123456789abcdef")
+    method, rest = verifier.split("$", 1)
+    params, keys = rest.split("$")
+    iterations, salt = params.split(":")
+    stored, server = keys.split(":")
+    assert method == "SCRAM-SHA-256" and iterations == "4096"
+    assert salt == "MDEyMzQ1Njc4OWFiY2RlZg=="
+    assert len(stored) == len(server) == 44
+    assert "pencil" not in verifier
+    assert cdr.scram_verifier("pencil") != cdr.scram_verifier("pencil")  # random salt
+
+
 class FakeAri:
     def __init__(self, failures: int) -> None:
         self.failures = failures
