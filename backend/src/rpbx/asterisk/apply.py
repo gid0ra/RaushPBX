@@ -50,6 +50,10 @@ class ApplyBusy(Exception):
     pass
 
 
+class VerifyIncomplete(Exception):
+    pass
+
+
 class ApplyFailed(Exception):
     def __init__(self, message: str, rolled_back: bool) -> None:
         super().__init__(message)
@@ -69,19 +73,28 @@ async def _reload_and_verify(ari: Ari, expected: set[str], sleep=asyncio.sleep) 
     # endpoints in its list until a restart) must be gone from the configuration.
     to_check = {n: True for n in expected}
     to_check.update({n: False for n in await ari.pjsip_endpoints() - expected})
+    wrong: dict[str, bool] = {}  # last check said: not as expected
     try:
         async with asyncio.timeout(VERIFY_DEADLINE_SECONDS):
             for _ in range(VERIFY_ATTEMPTS):
                 for number, should_exist in list(to_check.items()):
                     if await ari.endpoint_configured(number) == should_exist:
                         del to_check[number]
+                        wrong.pop(number, None)
+                    else:
+                        wrong[number] = should_exist
                 if not to_check:
                     return
                 await sleep(VERIFY_DELAY)
     except TimeoutError:
-        pass  # report what is still unverified below
-    missing = sorted(n for n, want in to_check.items() if want)
-    extra = sorted(n for n, want in to_check.items() if not want)
+        if not wrong:
+            # Nothing found wrong, only not finished: keep the new config (never bring back
+            # removed extensions or old passwords for that) and let the caller retry.
+            raise VerifyIncomplete(
+                f"verification unfinished for {len(to_check)} endpoints"
+            ) from None
+    missing = sorted(n for n, want in wrong.items() if want)
+    extra = sorted(n for n, want in wrong.items() if not want)
     raise RuntimeError(
         f"PJSIP endpoints differ after reload: missing {missing[:10]}, unexpected {extra[:10]}"
     )
@@ -104,6 +117,8 @@ async def write_and_reload(
         return False
     try:
         await _reload_and_verify(ari, expected, sleep)
+    except VerifyIncomplete as exc:
+        raise ApplyFailed(str(exc), rolled_back=False) from exc
     except Exception as exc:
         if not snapshot:
             raise ApplyFailed(str(exc), rolled_back=False) from exc

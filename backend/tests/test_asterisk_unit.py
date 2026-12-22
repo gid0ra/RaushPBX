@@ -210,3 +210,21 @@ def test_apply_rolls_back_when_removed_endpoint_stays_configured(tmp_path):
     with pytest.raises(ApplyFailed, match="unexpected \\['1010'\\]"):
         _apply(tmp_path, ari, [EXTS[0]])
     assert "1010" in (tmp_path / PJSIP_FILE).read_text()
+
+
+def test_unfinished_verification_keeps_new_config(tmp_path, monkeypatch):
+    from rpbx.asterisk import apply as apply_mod
+
+    ari = FakeAri(tmp_path)
+    _apply(tmp_path, ari, EXTS)
+
+    async def slow(_endpoint):
+        await asyncio.sleep(1)
+        return True
+
+    monkeypatch.setattr(apply_mod, "VERIFY_DEADLINE_SECONDS", 0.05)
+    ari.endpoint_configured = slow
+    with pytest.raises(ApplyFailed, match="unfinished") as err:
+        _apply(tmp_path, ari, [EXTS[0]])  # removes 1010
+    assert not err.value.rolled_back
+    assert "1010" not in (tmp_path / PJSIP_FILE).read_text()  # removal kept, not rolled back
