@@ -1,5 +1,6 @@
 """Render the generated Asterisk files from extension and trunk rows."""
 
+import hashlib
 import ipaddress
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -59,6 +60,15 @@ class RenderedTrunk:
     def id(self) -> str:
         """PJSIP object id; extension ids are digits, so they never collide."""
         return TRUNK_PREFIX + self.name
+
+    @property
+    def auth_id(self) -> str:
+        """Auth section id. It changes with the credentials, so the registration object changes
+        too and Asterisk registers again at once on reload (an unchanged registration would keep
+        the old state until its next refresh)."""
+        user = self.auth_username or self.username or ""
+        digest = hashlib.sha256(f"{user}:{self.password}".encode()).hexdigest()[:8]
+        return f"{self.id}-auth-{digest}"
 
     def __post_init__(self) -> None:
         # Same rules as the API; a bad row must never inject config.

@@ -25,7 +25,7 @@ disallow = all
 allow = {{ t.codecs }}
 aors = {{ t.id }}
 {% if t.password %}
-outbound_auth = {{ t.id }}-auth
+outbound_auth = {{ t.auth_id }}
 {% endif %}
 {% if t.from_user %}
 from_user = {{ t.from_user }}
@@ -51,7 +51,7 @@ endpoint = {{ t.id }}
 match = {{ t.host }}
 {% if t.password %}
 
-[{{ t.id }}-auth]
+[{{ t.auth_id }}]
 type = auth
 auth_type = userpass
 username = {{ t.auth_username or t.username }}
@@ -62,7 +62,7 @@ password = {{ t.password }}
 [{{ t.id }}]
 type = registration
 transport = transport-udp
-outbound_auth = {{ t.id }}-auth
+outbound_auth = {{ t.auth_id }}
 server_uri = sip:{{ t.host }}:{{ t.port }}
 client_uri = sip:{{ t.username }}@{{ t.host }}:{{ t.port }}
 contact_user = {{ t.username }}

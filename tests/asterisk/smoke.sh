@@ -146,7 +146,7 @@ context = from-trunk
 disallow = all
 allow = alaw,ulaw
 aors = trunk-sim
-outbound_auth = trunk-sim-auth
+outbound_auth = trunk-sim-auth-$2
 direct_media = no
 rtp_symmetric = yes
 force_rport = yes
@@ -164,7 +164,7 @@ type = identify
 endpoint = trunk-sim
 match = 127.0.0.1
 
-[trunk-sim-auth]
+[trunk-sim-auth-$2]
 type = auth
 auth_type = userpass
 username = 9000
@@ -173,7 +173,7 @@ password = $1
 [trunk-sim]
 type = registration
 transport = transport-udp
-outbound_auth = trunk-sim-auth
+outbound_auth = trunk-sim-auth-$2
 server_uri = sip:127.0.0.1:5090
 client_uri = sip:9000@127.0.0.1:5090
 contact_user = 9000
@@ -200,7 +200,7 @@ wait_registration() {
   ax "pjsip show registrations"; return 1
 }
 
-trunk_conf SimTrunk-Pass-123
+trunk_conf SimTrunk-Pass-123 a1
 wait_registration "Registered"
 test "$(code /asterisk/config/dynamic/res_pjsip/endpoint/trunk-sim)" = 200
 
@@ -240,7 +240,8 @@ done
 docker logs "$SIM" 2>&1 | has "RPBX-SIM-IN 5551234"
 
 step "trunk: a wrong password is rejected by the provider"
-trunk_conf wrong-password-1
+# A new auth id (as rpbx_api renders on a password change) makes Asterisk register again now.
+trunk_conf wrong-password-1 b2
 wait_registration "Rejected"
 
 echo "OK: Asterisk smoke test passed"

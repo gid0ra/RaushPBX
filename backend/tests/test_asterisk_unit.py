@@ -276,7 +276,8 @@ IP_TRUNK = RenderedTrunk(
     codecs="g722,alaw",
 )
 
-REG_TRUNK_SNAPSHOT = """\
+AUTH = REG_TRUNK.auth_id
+REG_TRUNK_SNAPSHOT = f"""\
 
 ;---------------------------------------------------------------- trunk prov1 (registration)
 [trunk-prov1]
@@ -286,7 +287,7 @@ context = from-trunk
 disallow = all
 allow = alaw,ulaw
 aors = trunk-prov1
-outbound_auth = trunk-prov1-auth
+outbound_auth = {AUTH}
 direct_media = no
 rtp_symmetric = yes
 force_rport = yes
@@ -304,7 +305,7 @@ type = identify
 endpoint = trunk-prov1
 match = sip.example.net
 
-[trunk-prov1-auth]
+[{AUTH}]
 type = auth
 auth_type = userpass
 username = 2100
@@ -313,7 +314,7 @@ password = Prov!der#Pass-1
 [trunk-prov1]
 type = registration
 transport = transport-udp
-outbound_auth = trunk-prov1-auth
+outbound_auth = {AUTH}
 server_uri = sip:sip.example.net:5060
 client_uri = sip:2100@sip.example.net:5060
 contact_user = 2100
@@ -335,6 +336,13 @@ def test_render_registration_trunk_snapshot():
         "; The base ACL only accepts the LAN; let the trunk providers in as well.\n"
         "[lan-only](+)\npermit = 198.51.100.7/32\n"
     )
+
+
+def test_auth_id_changes_with_credentials():
+    assert AUTH.startswith("trunk-prov1-auth-") and len(AUTH) == len("trunk-prov1-auth-") + 8
+    other = RenderedTrunk(**{**REG_TRUNK.__dict__, "password": "Other-Pass-1"})
+    assert other.auth_id != AUTH
+    assert REG_TRUNK.password not in AUTH
 
 
 def test_render_ip_trunk_has_no_registration_or_auth():
