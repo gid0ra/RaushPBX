@@ -41,6 +41,17 @@ class FakeContacts:
             raise OSError("down")
         return self.contacts
 
+    async def pjsip_registrations(self):
+        if self.fail:
+            raise OSError("down")
+        return [
+            {
+                "Event": "OutboundRegistrationDetail",
+                "ObjectName": "trunk-prov1",
+                "Status": "Rejected",
+            }
+        ]
+
 
 @pytest.fixture
 def client(settings):
@@ -108,3 +119,46 @@ def test_status_unconfigured(client):
 def test_status_requires_login(client):
     assert client.get("/api/status").status_code == 401
     assert client.get("/api/status/extensions").status_code == 401
+
+
+def test_trunk_status(client):
+    contacts = FakeContacts(
+        [
+            {
+                "Event": "ContactList",
+                "ObjectName": "trunk-carrier@@ab12",
+                "Uri": "sip:203.0.113.10:5060",
+                "Status": "Reachable",
+                "RoundtripUsec": "20500",
+            }
+        ]
+    )
+    client.app.state.status_contact_source = contacts
+    admin = as_user(client, "admin")
+    body = {"type": "registration", "host": "sip.example.net", "username": "2100"}
+    admin.post("/api/trunks", json={"name": "prov1", "password": "Prov-Pass-1", **body})
+    admin.post("/api/trunks", json={"name": "carrier", "type": "ip", "host": "203.0.113.10"})
+    admin.post("/api/trunks", json={"name": "off", "type": "ip", "host": "203.0.113.11"})
+    admin.patch("/api/trunks/off", json={"enabled": False})
+    admin.post("/api/auth/logout")
+
+    oper = as_user(client, "oper")
+    resp = oper.get("/api/status/trunks")
+    assert resp.status_code == 200
+    assert resp.json()["asterisk_state"] == "up"
+    items = {i["name"]: i for i in resp.json()["items"]}
+    assert items["prov1"]["state"] == "rejected"
+    assert items["prov1"]["registration"] == "Rejected"
+    assert items["carrier"]["state"] == "reachable"
+    assert items["carrier"]["rtt_ms"] == 20.5
+    assert items["off"]["state"] == "disabled"
+    assert "password" not in resp.text and "secret" not in resp.text
+
+
+def test_trunk_status_asterisk_down(client):
+    client.app.state.status_contact_source = FakeContacts([], fail=True)
+    admin = as_user(client, "admin")
+    admin.post("/api/trunks", json={"name": "carrier", "type": "ip", "host": "203.0.113.10"})
+    body = admin.get("/api/status/trunks").json()
+    assert body["asterisk_state"] == "down"
+    assert body["items"][0]["state"] == "unknown"

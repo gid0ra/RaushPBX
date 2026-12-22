@@ -77,7 +77,7 @@ async def _apply_asterisk(settings: Settings, redis: aioredis.Redis, sessionmake
         raise CliError("another apply is running; the API applies the change shortly") from exc
     except ApplyFailed as exc:
         raise CliError(f"asterisk apply failed (rolled back: {exc.rolled_back}): {exc}") from exc
-    return f"asterisk: {result.status}, {result.extensions} extensions"
+    return f"asterisk: {result.status}, {result.extensions} extensions, {result.trunks} trunks"
 
 
 async def run(args: argparse.Namespace, settings: Settings) -> str:
@@ -89,7 +89,7 @@ async def run(args: argparse.Namespace, settings: Settings) -> str:
             return await _apply_asterisk(settings, redis, sessionmaker)
         async with sessionmaker() as db:
             out = await _dispatch(args, db, redis, settings)
-        if args.command == "create-extension":
+        if args.command in ("create-extension", "create-trunk"):
             out += "\n" + await _apply_asterisk(settings, redis, sessionmaker)
         return out
     finally:

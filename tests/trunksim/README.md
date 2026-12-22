@@ -1,0 +1,14 @@
+# Test provider (`rpbx_trunksim`)
+
+A second Asterisk, started from the RaushPBX image with this folder as `/etc/asterisk`. It plays a
+SIP provider for tests: only on `127.0.0.1:5090`, RTP `11000-11099`, no ARI/AMI.
+
+| Account | Value |
+|---|---|
+| Registration user | `9000` |
+| Password | `SimTrunk-Pass-123` (test value, not a secret) |
+
+- Calls from RaushPBX to any number are answered and logged as `RPBX-SIM-IN <number> FROM <caller id>`.
+- Inbound test call to RaushPBX: `docker exec rpbx_trunksim asterisk -rx "channel originate PJSIP/<number>@9000 application Wait 5"`
+
+Start on the dev server (never in production): `docker compose -p rpbx -f deploy/docker-compose.yml --profile test up -d trunksim`.

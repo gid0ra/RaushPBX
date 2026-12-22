@@ -32,7 +32,7 @@ jobs:
           echo "frontend=$([ -f frontend/package.json ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           # The Asterisk image is slow to build: test it only when its inputs change.
           if changed=$(git diff --name-only "$BASE" HEAD 2>/dev/null); then
-            if echo "$changed" | grep -qE '^(asterisk/|tests/asterisk/|\.github/workflows/)'; then
+            if echo "$changed" | grep -qE '^(asterisk/|tests/asterisk/|tests/trunksim/|\.github/workflows/)'; then
               echo "asterisk=true" >> "$GITHUB_OUTPUT"
             else
               echo "asterisk=false" >> "$GITHUB_OUTPUT"

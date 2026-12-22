@@ -16,6 +16,7 @@ Admin = Annotated[User, Depends(require_admin)]
 class ApplyOut(BaseModel):
     status: Literal["applied", "unchanged"]
     extensions: int
+    trunks: int = 0
 
 
 def request_apply(request: Request) -> None:
@@ -45,4 +46,4 @@ async def apply_now(
     except ApplyFailed as exc:
         code = "asterisk.apply_rolled_back" if exc.rolled_back else "asterisk.apply_failed"
         raise AppError(502, code, f"Asterisk reload failed: {exc}") from exc
-    return ApplyOut(status=result.status, extensions=result.extensions)
+    return ApplyOut(status=result.status, extensions=result.extensions, trunks=result.trunks)

@@ -6,6 +6,8 @@ set -euo pipefail
 
 IMAGE="${1:-rpbx/asterisk:ci}"
 NAME=rpbx_asterisk_ci
+SIM=rpbx_trunksim_ci
+REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 ARI_PW=ci-ari-password
 AMI_PW=ci-ami-password
 ARI=http://127.0.0.1:8482/ari
@@ -13,8 +15,11 @@ GEN="$(mktemp -d)"
 
 cleanup() {
   status=$?
-  if [ "$status" -ne 0 ]; then docker logs "$NAME" 2>&1 | tail -80 || true; fi
-  docker rm -f "$NAME" >/dev/null 2>&1 || true
+  if [ "$status" -ne 0 ]; then
+    docker logs "$NAME" 2>&1 | tail -80 || true
+    echo "--- test provider"; docker logs "$SIM" 2>&1 | tail -30 || true
+  fi
+  docker rm -f "$NAME" "$SIM" >/dev/null 2>&1 || true
   sudo rm -rf "$GEN"
   exit "$status"
 }
@@ -118,5 +123,125 @@ PY
 }
 ami "$AMI_PW"
 if ami wrong-password 2>/dev/null; then echo "AMI accepted a wrong password"; exit 1; fi
+
+step "trunk: registration at the test provider (tests/trunksim)"
+docker run -d --name "$SIM" --network host \
+  -v "$REPO/tests/trunksim:/etc/asterisk:ro" \
+  --entrypoint /usr/bin/tini "$IMAGE" -- sh -c \
+  'mkdir -p /var/lib/asterisk/db /var/log/asterisk /var/spool/asterisk /var/run/asterisk /var/cache/asterisk &&
+   chown -R asterisk:asterisk /var/lib/asterisk/db /var/log/asterisk /var/spool/asterisk /var/run/asterisk /var/cache/asterisk &&
+   exec asterisk -f -vvv' >/dev/null
+for _ in $(seq 1 60); do
+  if docker exec "$SIM" asterisk -rx "core waitfullybooted" >/dev/null 2>&1; then break; fi
+  sleep 1
+done
+
+# Same shape as backend/src/rpbx/asterisk/templates/pjsip_rpbx.conf.j2 renders a trunk.
+trunk_conf() {
+  sudo tee "$GEN/pjsip_rpbx.conf" >/dev/null <<CONF
+[trunk-sim]
+type = endpoint
+transport = transport-udp
+context = from-trunk
+disallow = all
+allow = alaw,ulaw
+aors = trunk-sim
+outbound_auth = trunk-sim-auth
+direct_media = no
+rtp_symmetric = yes
+force_rport = yes
+rewrite_contact = yes
+dtmf_mode = rfc4733
+send_pai = yes
+
+[trunk-sim]
+type = aor
+contact = sip:127.0.0.1:5090
+qualify_frequency = 60
+
+[trunk-sim]
+type = identify
+endpoint = trunk-sim
+match = 127.0.0.1
+
+[trunk-sim-auth]
+type = auth
+auth_type = userpass
+username = 9000
+password = $1
+
+[trunk-sim]
+type = registration
+transport = transport-udp
+outbound_auth = trunk-sim-auth
+server_uri = sip:127.0.0.1:5090
+client_uri = sip:9000@127.0.0.1:5090
+contact_user = 9000
+endpoint = trunk-sim
+line = yes
+expiration = 300
+retry_interval = 60
+forbidden_retry_interval = 300
+max_retries = 1000000
+
+[lan-only](+)
+permit = 192.0.2.10/32
+CONF
+  sudo sh -c "chown 2001:2000 $GEN/*.conf && chmod 0640 $GEN/*.conf"
+  for m in res_pjsip.so res_pjsip_outbound_registration.so; do
+    curl -fsS -X PUT -u "rpbx:$ARI_PW" "$ARI/asterisk/modules/$m"
+  done
+}
+wait_registration() {
+  for _ in $(seq 1 20); do
+    if ax "pjsip show registrations" | has "$1"; then return 0; fi
+    sleep 1
+  done
+  ax "pjsip show registrations"; return 1
+}
+
+trunk_conf SimTrunk-Pass-123
+wait_registration "Registered"
+test "$(code /asterisk/config/dynamic/res_pjsip/endpoint/trunk-sim)" = 200
+curl -fsS -u "rpbx:$ARI_PW" "$ARI/asterisk/config/dynamic/res_pjsip/acl/lan-only" | has "192.0.2.10"
+
+step "trunk: registration status through AMI (as rpbx_api reads it)"
+python3 - "$AMI_PW" <<'PY'
+import socket, sys
+s = socket.create_connection(("127.0.0.1", 8483), timeout=5)
+f = s.makefile("rb")
+f.readline()
+def send(**kv):
+    s.sendall(("".join(f"{k}: {v}\r\n" for k, v in kv.items()) + "\r\n").encode())
+def read():
+    lines = []
+    while (line := f.readline().decode().strip()):
+        lines.append(line)
+    return dict(l.split(": ", 1) for l in lines if ": " in l)
+send(Action="Login", Username="rpbx", Secret=sys.argv[1], Events="off")
+assert read().get("Response") == "Success"
+send(Action="PJSIPShowRegistrationsOutbound", ActionID="r")
+status = None
+while True:
+    m = read()
+    if m.get("Event") == "OutboundRegistrationDetail" and m.get("ObjectName") == "trunk-sim":
+        status = m.get("Status")
+    if m.get("EventList") == "Complete" or m.get("Response") == "Error":
+        break
+print("registration:", status)
+sys.exit(0 if status == "Registered" else f"unexpected registration status {status}")
+PY
+
+step "trunk: outbound call reaches the provider with the dialed number"
+ax "channel originate PJSIP/5551234@trunk-sim application Wait 3" >/dev/null
+for _ in $(seq 1 10); do
+  if docker logs "$SIM" 2>&1 | has "RPBX-SIM-IN 5551234"; then break; fi
+  sleep 1
+done
+docker logs "$SIM" 2>&1 | has "RPBX-SIM-IN 5551234"
+
+step "trunk: a wrong password is rejected by the provider"
+trunk_conf wrong-password-1
+wait_registration "Rejected"
 
 echo "OK: Asterisk smoke test passed"

@@ -14,3 +14,72 @@ password = {{ e.password }}
 
 [{{ e.number }}](aor-single)
 {% endfor %}
+{% for t in trunks %}
+
+;---------------------------------------------------------------- trunk {{ t.name }} ({{ t.type }})
+[{{ t.id }}]
+type = endpoint
+transport = transport-udp
+context = from-trunk
+disallow = all
+allow = {{ t.codecs }}
+aors = {{ t.id }}
+{% if t.password %}
+outbound_auth = {{ t.id }}-auth
+{% endif %}
+{% if t.from_user %}
+from_user = {{ t.from_user }}
+{% endif %}
+{% if t.from_domain %}
+from_domain = {{ t.from_domain }}
+{% endif %}
+direct_media = no
+rtp_symmetric = yes
+force_rport = yes
+rewrite_contact = yes
+dtmf_mode = rfc4733
+send_pai = yes
+
+[{{ t.id }}]
+type = aor
+contact = sip:{{ t.host }}:{{ t.port }}
+qualify_frequency = 60
+
+[{{ t.id }}]
+type = identify
+endpoint = {{ t.id }}
+match = {{ t.host }}
+{% if t.password %}
+
+[{{ t.id }}-auth]
+type = auth
+auth_type = userpass
+username = {{ t.auth_username or t.username }}
+password = {{ t.password }}
+{% endif %}
+{% if t.type == "registration" %}
+
+[{{ t.id }}]
+type = registration
+transport = transport-udp
+outbound_auth = {{ t.id }}-auth
+server_uri = sip:{{ t.host }}:{{ t.port }}
+client_uri = sip:{{ t.username }}@{{ t.host }}:{{ t.port }}
+contact_user = {{ t.username }}
+endpoint = {{ t.id }}
+line = yes
+expiration = 300
+retry_interval = 60
+forbidden_retry_interval = 300
+max_retries = 1000000
+{% endif %}
+{% endfor %}
+{% if acl_permits %}
+
+;---------------------------------------------------------------- provider addresses
+; The base ACL only accepts the LAN; let the trunk providers in as well.
+[lan-only](+)
+{% for ip in acl_permits %}
+permit = {{ ip }}/32
+{% endfor %}
+{% endif %}

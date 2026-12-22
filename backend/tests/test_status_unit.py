@@ -5,7 +5,7 @@ import asyncio
 import pytest
 
 from rpbx.asterisk.ami import AmiClient, AmiError, parse_message
-from rpbx.status import contact_from_ami, extension_state
+from rpbx.status import contact_from_ami, extension_state, trunk_state
 
 CONTACT = {
     "Event": "ContactList",
@@ -135,3 +135,29 @@ def test_ami_bad_login():
 def test_ami_unreachable():
     with pytest.raises(AmiError):
         asyncio.run(AmiClient("127.0.0.1", 1, "rpbx", "pw", timeout=1).pjsip_contacts())
+
+
+def test_static_trunk_contact_maps_to_its_aor():
+    event = {**CONTACT, "ObjectName": "trunk-sim@@9f2c", "Uri": "sip:127.0.0.1:5090"}
+    contact = contact_from_ami(event)
+    assert contact["aor"] == "trunk-sim"
+    assert (contact["ip"], contact["port"]) == ("127.0.0.1", 5090)
+
+
+@pytest.mark.parametrize(
+    ("enabled", "type_", "registration", "statuses", "up", "expected"),
+    [
+        (False, "registration", "Registered", [], True, "disabled"),
+        (True, "registration", "Registered", [], False, "unknown"),
+        (True, "registration", "Registered", [], True, "registered"),
+        (True, "registration", "Rejected", ["Reachable"], True, "rejected"),
+        (True, "registration", "Unregistered", [], True, "not_registered"),
+        (True, "registration", None, [], True, "not_registered"),
+        (True, "ip", None, ["Reachable"], True, "reachable"),
+        (True, "ip", None, ["Unreachable"], True, "unreachable"),
+        (True, "ip", None, [], True, "unknown"),
+    ],
+)
+def test_trunk_state(enabled, type_, registration, statuses, up, expected):
+    contacts = [{"status": s} for s in statuses]
+    assert trunk_state(enabled, type_, registration, contacts, up) == expected

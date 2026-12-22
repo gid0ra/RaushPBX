@@ -3,7 +3,9 @@
 [global]
 type = global
 user_agent = RaushPBX
-endpoint_identifier_order = username,ip,anonymous
+; Trunks are recognised by the provider's address first, so a caller number can never
+; be mistaken for an extension user name.
+endpoint_identifier_order = ip,username,anonymous
 
 [transport-udp]
 type = transport

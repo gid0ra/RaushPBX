@@ -1,11 +1,14 @@
-"""Render the generated Asterisk files from extension rows."""
+"""Render the generated Asterisk files from extension and trunk rows."""
 
+import ipaddress
 from collections.abc import Iterable
 from dataclasses import dataclass
 from importlib.resources import files
 
 from jinja2 import Environment, StrictUndefined
 
+from rpbx import trunks as trunk_rules
+from rpbx.errors import AppError
 from rpbx.extensions import FORBIDDEN_NAME_CHARS, SIP_PASSWORD_RE
 
 PJSIP_FILE = "pjsip_rpbx.conf"
@@ -36,15 +39,73 @@ class RenderedExtension:
             raise ValueError(f"invalid SIP password for extension {self.number}")
 
 
+TRUNK_PREFIX = "trunk-"
+
+
+@dataclass(frozen=True)
+class RenderedTrunk:
+    name: str
+    type: str
+    host: str
+    port: int
+    username: str | None
+    auth_username: str | None
+    password: str | None
+    from_user: str | None
+    from_domain: str | None
+    codecs: str
+
+    @property
+    def id(self) -> str:
+        """PJSIP object id; extension ids are digits, so they never collide."""
+        return TRUNK_PREFIX + self.name
+
+    def __post_init__(self) -> None:
+        # Same rules as the API; a bad row must never inject config.
+        try:
+            checks = [
+                trunk_rules.validate_name(self.name) == self.name,
+                self.type in ("registration", "ip"),
+                trunk_rules.validate_host(self.host) == self.host,
+                isinstance(self.port, int) and 1 <= self.port <= 65535,
+                trunk_rules.validate_sip_user(self.username, "username") == self.username,
+                trunk_rules.validate_sip_user(self.auth_username, "auth_username")
+                == self.auth_username,
+                self.password is None
+                or trunk_rules.validate_password(self.password) == self.password,
+                trunk_rules.validate_sip_user(self.from_user, "from_user") == self.from_user,
+                self.from_domain is None
+                or trunk_rules.validate_host(self.from_domain) == self.from_domain,
+                trunk_rules.validate_codecs(self.codecs.split(",")) == self.codecs,
+            ]
+            trunk_rules.check_credentials(self.type, self.username, self.password is not None)
+        except AppError as exc:
+            raise ValueError(f"invalid trunk {self.name!r}: {exc.code}") from exc
+        if not all(checks):
+            raise ValueError(f"invalid trunk {self.name!r}")
+
+
 def _template(name: str):
     source = files("rpbx.asterisk").joinpath("templates", f"{name}.j2").read_text("utf-8")
     return _env.from_string(source)
 
 
-def render(extensions: Iterable[RenderedExtension]) -> dict[str, str]:
-    """Return {file name: content} for all generated files, sorted by extension number."""
+def render(
+    extensions: Iterable[RenderedExtension],
+    trunks: Iterable[RenderedTrunk] = (),
+    acl_permits: Iterable[str] = (),
+) -> dict[str, str]:
+    """Return {file name: content} for all generated files, sorted for stable output.
+
+    ``acl_permits`` are provider IPv4 addresses added to the LAN-only ACL.
+    """
     rows = sorted(extensions, key=lambda e: int(e.number))
+    trunk_rows = sorted(trunks, key=lambda t: t.name)
+    addresses = {ipaddress.IPv4Address(ip) for ip in acl_permits}
+    permits = [str(ip) for ip in sorted(addresses)]
     return {
-        PJSIP_FILE: _template(PJSIP_FILE).render(extensions=rows),
-        DIALPLAN_FILE: _template(DIALPLAN_FILE).render(extensions=rows),
+        PJSIP_FILE: _template(PJSIP_FILE).render(
+            extensions=rows, trunks=trunk_rows, acl_permits=permits
+        ),
+        DIALPLAN_FILE: _template(DIALPLAN_FILE).render(extensions=rows, trunks=trunk_rows),
     }
