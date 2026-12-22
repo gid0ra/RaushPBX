@@ -264,12 +264,12 @@ sudo tee "$GEN/extensions_rpbx.conf" >/dev/null <<'CONF'
 include => rpbx-out-outside
 
 [rpbx-out-outside]
-exten => _9X.,1,Set(RPBX_NUM=${EXTEN:1})
- same => n,Goto(rpbx-dial-outside,s,1)
+exten => _9X.,1,Set(RPBX_NUM=${FILTER(0-9*#+,${EXTEN:1})})
+ same => n,GotoIf($[${LEN(${RPBX_NUM})} = ${LEN(${EXTEN:1})}]?rpbx-dial-outside,s,1)
+ same => n,Goto(rpbx-dial-outside,refused,1)
 
 [rpbx-dial-outside]
-exten => s,1,GotoIf($["${FILTER(0-9*#+,${RPBX_NUM})}" != "${RPBX_NUM}"]?refused)
- same => n,Gosub(rpbx-category,${RPBX_NUM},1)
+exten => s,1,Gosub(rpbx-category,${RPBX_NUM},1)
  same => n,Set(RPBX_CAT=${GOSUB_RETVAL})
  same => n,Set(RPBX_ORIG_CID=${CALLERID(num)})
  same => n,NoOp(RaushPBX outbound outside: ${RPBX_ORIG_CID} -> ${RPBX_NUM} (${RPBX_CAT}))
@@ -285,7 +285,8 @@ exten => s,1,GotoIf($["${FILTER(0-9*#+,${RPBX_NUM})}" != "${RPBX_NUM}"]?refused)
  same => n,Hangup()
  same => n(failed),Congestion(5)
  same => n,Hangup()
- same => n(refused),NoOp(RaushPBX outbound outside: invalid characters in ${RPBX_NUM})
+
+exten => refused,1,NoOp(RaushPBX outbound outside: number refused, invalid characters)
  same => n,Congestion(5)
  same => n,Hangup()
 
@@ -317,13 +318,29 @@ ax "channel originate Local/905557777@rpbx-smoke-cid application Wait 5" >/dev/n
 sim_log "RPBX-SIM-IN 05557777 FROM +982155550001"
 
 step "outbound route: a dialed number with other characters never reaches Dial"
-ax "channel originate Local/95551&x@internal application Wait 2" >/dev/null || true
-for _ in $(seq 1 10); do
-  if docker logs "$NAME" 2>&1 | has "invalid characters in 5551&x"; then break; fi
-  sleep 1
+refused_count() { docker logs "$NAME" 2>&1 | grep -c "number refused, invalid characters" || true; }
+# Through ARI, so the number reaches the dialplan exactly as written (quotes, & and spaces).
+for num in '95551&x' '95552"' '95553" = "' '95554)' '95555 x'; do
+  before="$(refused_count)"
+  python3 - "$num" "$ARI_PW" <<'PY'
+import base64, json, sys, urllib.request
+body = json.dumps({"endpoint": f"Local/{sys.argv[1]}@internal", "extension": "600",
+                   "context": "internal"}).encode()
+req = urllib.request.Request("http://127.0.0.1:8482/ari/channels", data=body, method="POST",
+                             headers={"Content-Type": "application/json"})
+token = base64.b64encode(f"rpbx:{sys.argv[2]}".encode()).decode()
+req.add_header("Authorization", "Basic " + token)
+urllib.request.urlopen(req, timeout=5).read()
+PY
+  for _ in $(seq 1 10); do
+    if [ "$(refused_count)" -gt "$before" ]; then break; fi
+    sleep 1
+  done
+  if [ "$(refused_count)" -le "$before" ]; then echo "not refused: $num"; exit 1; fi
 done
-docker logs "$NAME" 2>&1 | has "invalid characters in 5551&x"
-if docker logs "$SIM" 2>&1 | has "5551&x"; then echo "filtered number reached the provider"; exit 1; fi
+if docker logs "$SIM" 2>&1 | has "RPBX-SIM-IN 555[1-5]"; then
+  echo "a filtered number reached the provider"; exit 1
+fi
 
 step "trunk: a wrong password is rejected by the provider"
 # A new auth id (as rpbx_api renders on a password change) makes Asterisk register again now.

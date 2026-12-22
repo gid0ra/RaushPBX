@@ -16,15 +16,16 @@ include => rpbx-out-{{ r.name }}
 
 ;---------------------------------------------------------------- route {{ r.name }}
 [rpbx-out-{{ r.name }}]
+; Only digits, * # and + reach the Dial string ("." patterns match anything): the number is
+; filtered, and refused if filtering removed something (lengths are compared, never the text).
 {% for p in r.patterns %}
-exten => _{{ p.prefix }}{{ p.match }},1,Set(RPBX_NUM={{ p.prepend }}${EXTEN:{{ p.prefix | length }}})
- same => n,Goto(rpbx-dial-{{ r.name }},s,1)
+exten => _{{ p.prefix }}{{ p.match }},1,Set(RPBX_NUM={{ p.prepend }}${FILTER(0-9*#+,${EXTEN:{{ p.prefix | length }}})})
+ same => n,GotoIf($[${LEN(${RPBX_NUM})} = ${LEN({{ p.prepend }}${EXTEN:{{ p.prefix | length }}})}]?rpbx-dial-{{ r.name }},s,1)
+ same => n,Goto(rpbx-dial-{{ r.name }},refused,1)
 {% endfor %}
 
 [rpbx-dial-{{ r.name }}]
-; Only digits, * # and + may reach the Dial string ("." patterns match anything).
-exten => s,1,GotoIf($["${FILTER(0-9*#+,${RPBX_NUM})}" != "${RPBX_NUM}"]?refused)
- same => n,Gosub(rpbx-category,${RPBX_NUM},1)
+exten => s,1,Gosub(rpbx-category,${RPBX_NUM},1)
  same => n,Set(RPBX_CAT=${GOSUB_RETVAL})
  same => n,Set(RPBX_ORIG_CID=${CALLERID(num)})
  same => n,NoOp(RaushPBX outbound {{ r.name }}: ${RPBX_ORIG_CID} -> ${RPBX_NUM} (${RPBX_CAT}))
@@ -46,7 +47,8 @@ exten => s,1,GotoIf($["${FILTER(0-9*#+,${RPBX_NUM})}" != "${RPBX_NUM}"]?refused)
  same => n,Hangup()
  same => n(failed),Congestion(5)
  same => n,Hangup()
- same => n(refused),NoOp(RaushPBX outbound {{ r.name }}: invalid characters in ${RPBX_NUM})
+
+exten => refused,1,NoOp(RaushPBX outbound {{ r.name }}: number refused, invalid characters)
  same => n,Congestion(5)
  same => n,Hangup()
 {% endfor %}
