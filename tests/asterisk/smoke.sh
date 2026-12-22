@@ -239,6 +239,79 @@ for _ in $(seq 1 10); do
 done
 docker logs "$SIM" 2>&1 | has "RPBX-SIM-IN 5551234"
 
+step "outbound route: 9 + number, failover to the second trunk, caller ID per trunk and extension"
+# Same shape as backend/src/rpbx/asterisk/templates/*.j2 render (see test_asterisk_unit.py).
+# trunk-bad sends caller ID 666, which the test provider refuses with 503.
+sudo tee -a "$GEN/pjsip_rpbx.conf" >/dev/null <<'CONF'
+
+[trunk-bad]
+type = endpoint
+transport = transport-udp
+context = from-trunk
+disallow = all
+allow = alaw,ulaw
+aors = trunk-bad
+outbound_auth = trunk-sim-auth-a1
+
+[trunk-bad]
+type = aor
+contact = sip:127.0.0.1:5090
+CONF
+sudo tee "$GEN/extensions_rpbx.conf" >/dev/null <<'CONF'
+[rpbx-extensions](+)
+
+[rpbx-outbound](+)
+include => rpbx-out-outside
+
+[rpbx-out-outside]
+exten => _9X.,1,Set(RPBX_NUM=${EXTEN:1})
+ same => n,Goto(rpbx-dial-outside,s,1)
+
+[rpbx-dial-outside]
+exten => s,1,Gosub(rpbx-category,${RPBX_NUM},1)
+ same => n,Set(RPBX_CAT=${GOSUB_RETVAL})
+ same => n,Set(RPBX_ORIG_CID=${CALLERID(num)})
+ same => n,NoOp(RaushPBX outbound outside: ${RPBX_ORIG_CID} -> ${RPBX_NUM} (${RPBX_CAT}))
+ same => n,Set(CALLERID(num)=${IF($["${RPBX_OUT_CID}" != ""]?${RPBX_OUT_CID}:666)})
+ same => n,Dial(PJSIP/${RPBX_NUM}@trunk-bad,120)
+ same => n,GotoIf($["${DIALSTATUS}" != "CHANUNAVAIL" & "${DIALSTATUS}" != "CONGESTION"]?done)
+ same => n,Set(CALLERID(num)=${IF($["${RPBX_OUT_CID}" != ""]?${RPBX_OUT_CID}:02155550000)})
+ same => n,Dial(PJSIP/${RPBX_NUM}@trunk-sim,120)
+ same => n(done),GotoIf($["${DIALSTATUS}" = "BUSY"]?busy)
+ same => n,GotoIf($["${DIALSTATUS}" = "CHANUNAVAIL" | "${DIALSTATUS}" = "CONGESTION"]?failed)
+ same => n,Hangup()
+ same => n(busy),Busy(5)
+ same => n,Hangup()
+ same => n(failed),Congestion(5)
+ same => n,Hangup()
+
+; Test only: a caller whose extension has its own outbound caller ID (set_var in pjsip).
+[rpbx-smoke-cid]
+exten => _9X.,1,Set(RPBX_OUT_CID=+982155550001)
+ same => n,Goto(internal,${EXTEN},1)
+CONF
+sudo sh -c "chown 2001:2000 $GEN/*.conf && chmod 0640 $GEN/*.conf"
+for m in res_pjsip.so pbx_config.so; do curl -fsS -X PUT -u "rpbx:$ARI_PW" "$ARI/asterisk/modules/$m"; done
+sleep 2
+ax "dialplan show 905551234@internal" | has "rpbx-out-outside"
+test "$(ax "dialplan show 09121234567@rpbx-category" | grep -o 'Return(mobile)')" = "Return(mobile)"
+test "$(ax "dialplan show 0044123@rpbx-category" | grep -o 'Return(international)')" = "Return(international)"
+test "$(ax "dialplan show 02155551234@rpbx-category" | grep -o 'Return(national)')" = "Return(national)"
+test "$(ax "dialplan show 115@rpbx-category" | grep -o 'Return(emergency)')" = "Return(emergency)"
+
+sim_log() {
+  for _ in $(seq 1 15); do
+    if docker logs "$SIM" 2>&1 | has "$1"; then return 0; fi
+    sleep 1
+  done
+  echo "provider did not log: $1"; return 1
+}
+ax "channel originate Local/905551234@internal application Wait 5" >/dev/null
+sim_log "RPBX-SIM-REFUSED 05551234"
+sim_log "RPBX-SIM-IN 05551234 FROM 02155550000"
+ax "channel originate Local/905557777@rpbx-smoke-cid application Wait 5" >/dev/null
+sim_log "RPBX-SIM-IN 05557777 FROM +982155550001"
+
 step "trunk: a wrong password is rejected by the provider"
 # A new auth id (as rpbx_api renders on a password change) makes Asterisk register again now.
 trunk_conf wrong-password-1 b2

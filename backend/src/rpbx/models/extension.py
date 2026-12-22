@@ -14,6 +14,8 @@ class Extension(Base):
     display_name: Mapped[str] = mapped_column(String(64), nullable=False)
     # Fernet token (see rpbx.crypto); never returned by the API except via the audited reveal.
     secret_enc: Mapped[str] = mapped_column(Text, nullable=False)
+    # Caller ID number for outside calls; None = the trunk's caller ID.
+    outbound_caller_id: Mapped[str | None] = mapped_column(String(24))
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False

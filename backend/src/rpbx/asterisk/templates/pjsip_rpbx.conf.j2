@@ -7,6 +7,9 @@
 auth = {{ e.number }}
 aors = {{ e.number }}
 callerid = "{{ e.display_name }}" <{{ e.number }}>
+{% if e.outbound_caller_id %}
+set_var = RPBX_OUT_CID={{ e.outbound_caller_id }}
+{% endif %}
 
 [{{ e.number }}](auth-userpass)
 username = {{ e.number }}

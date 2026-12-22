@@ -19,6 +19,7 @@ from rpbx.extensions import (
     validate_sip_password,
 )
 from rpbx.models import Extension, User
+from rpbx.routes import validate_caller_id
 
 router = APIRouter(prefix="/extensions", tags=["extensions"])
 
@@ -31,6 +32,7 @@ Number = Annotated[str, Path(pattern=r"^\d{1,8}$")]
 class ExtensionOut(BaseModel):
     number: str
     display_name: str
+    outbound_caller_id: str | None = None
     enabled: bool
     created_at: datetime
     updated_at: datetime
@@ -53,6 +55,9 @@ class ExtensionCreate(BaseModel):
     number: str = Field(max_length=8, examples=["1010"])
     display_name: str = Field(max_length=200, examples=["Reception"])
     password: str | None = Field(default=None, description="Leave empty to generate one")
+    outbound_caller_id: str | None = Field(
+        default=None, max_length=24, description="Caller ID for outside calls; empty = trunk's"
+    )
     enabled: bool = True
 
 
@@ -60,6 +65,9 @@ class ExtensionUpdate(BaseModel):
     display_name: str | None = Field(default=None, max_length=200)
     enabled: bool | None = None
     password: str | None = None
+    outbound_caller_id: str | None = Field(
+        default=None, max_length=24, description='Send "" to remove'
+    )
 
 
 class SecretOut(BaseModel):
@@ -122,6 +130,9 @@ async def create_extension(
         number=number,
         display_name=name,
         secret_enc=box(request).encrypt(password),
+        outbound_caller_id=validate_caller_id(
+            body.outbound_caller_id, "extension.invalid_caller_id"
+        ),
         enabled=body.enabled,
     )
     db.add(ext)
@@ -152,6 +163,11 @@ async def update_extension(
     if body.password is not None:
         ext.secret_enc = box(request).encrypt(validate_sip_password(body.password))
         changed.append("password")
+    if "outbound_caller_id" in body.model_fields_set:
+        cid = validate_caller_id(body.outbound_caller_id, "extension.invalid_caller_id")
+        if cid != ext.outbound_caller_id:
+            ext.outbound_caller_id = cid
+            changed.append("outbound_caller_id")
     if changed:
         audit(
             db,

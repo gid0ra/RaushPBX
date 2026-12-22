@@ -26,7 +26,9 @@ PROVIDER_PW = "Prov!der#Pass-1"
 async def _reset() -> None:
     engine = make_engine(TEST_DATABASE_URL)
     async with engine.begin() as conn:
-        await conn.execute(text("TRUNCATE audit_log, users, trunks RESTART IDENTITY CASCADE"))
+        await conn.execute(
+            text("TRUNCATE audit_log, users, trunks, outbound_routes RESTART IDENTITY CASCADE")
+        )
     async with make_sessionmaker(engine)() as db:
         db.add(User(username="admin", password_hash=hash_password(PW), role=Role.admin))
         db.add(User(username="oper", password_hash=hash_password(PW), role=Role.operator))

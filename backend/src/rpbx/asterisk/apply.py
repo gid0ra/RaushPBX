@@ -21,10 +21,17 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from rpbx.asterisk import files
-from rpbx.asterisk.render import RenderedExtension, RenderedTrunk, render
+from rpbx.asterisk.render import (
+    RenderedExtension,
+    RenderedRoute,
+    RenderedTrunk,
+    RoutePattern,
+    RouteTrunk,
+    render,
+)
 from rpbx.audit import audit
 from rpbx.crypto import SecretBox
-from rpbx.models import Extension, Trunk, User
+from rpbx.models import Extension, OutboundRoute, Trunk, User
 
 log = logging.getLogger(__name__)
 
@@ -233,6 +240,7 @@ class Applier:
                     number=e.number,
                     display_name=e.display_name,
                     password=self.secret_box.decrypt(e.secret_enc),
+                    outbound_caller_id=e.outbound_caller_id,
                 )
                 for e in rows
             ]
@@ -252,6 +260,26 @@ class Applier:
                 )
                 for t in trunk_rows
             ]
+            route_rows = await db.scalars(
+                select(OutboundRoute)
+                .where(OutboundRoute.enabled)
+                .order_by(OutboundRoute.position, OutboundRoute.id)
+            )
+            routes = []
+            for r in route_rows:
+                route_trunks = tuple(
+                    RouteTrunk(rt.trunk.name, rt.trunk.caller_id)
+                    for rt in r.trunks
+                    if rt.trunk.enabled
+                )
+                if route_trunks:  # a route without a usable trunk is left out
+                    routes.append(
+                        RenderedRoute(
+                            name=r.name,
+                            patterns=tuple(RoutePattern(**p) for p in r.patterns),
+                            trunks=route_trunks,
+                        )
+                    )
         permits: set[str] = set()
         for t in trunks:
             try:
@@ -261,7 +289,7 @@ class Applier:
                 # name resolves again (the next apply tries again).
                 log.warning("trunk %s: cannot resolve %s: %s", t.name, t.host, exc)
         expected = {e.number for e in exts} | {t.id for t in trunks}
-        return render(exts, trunks, permits), expected, len(trunks)
+        return render(exts, trunks, permits, routes), expected, len(trunks)
 
     async def _audit(self, actor: User | str, action: str, details: dict) -> None:
         async with self.sessionmaker() as db:
