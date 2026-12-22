@@ -2,6 +2,7 @@
   "app.name": "RaushPBX",
   "app.tagline": "مرکز تلفن متن‌باز بر پایه Asterisk",
   "auth.logout": "خروج",
+  "auth.logoutFailed": "خروج انجام نشد و ممکن است هنوز وارد باشید. دوباره امتحان کنید.",
   "common.cancel": "انصراف",
   "common.loading": "در حال بارگذاری…",
   "common.save": "ذخیره",

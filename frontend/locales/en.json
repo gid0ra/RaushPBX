@@ -2,6 +2,7 @@
   "app.name": "RaushPBX",
   "app.tagline": "Open-source PBX on Asterisk",
   "auth.logout": "Sign out",
+  "auth.logoutFailed": "Sign-out failed; you may still be signed in. Try again.",
   "common.cancel": "Cancel",
   "common.loading": "Loading…",
   "common.save": "Save",

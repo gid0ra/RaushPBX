@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { NavLink, Outlet, useNavigate } from "react-router";
 
@@ -17,8 +18,16 @@ export function Layout() {
   const { user, can, logout } = useAuth();
   const navigate = useNavigate();
 
+  const [logoutFailed, setLogoutFailed] = useState(false);
+
   async function onLogout() {
-    await logout().catch(() => undefined);
+    setLogoutFailed(false);
+    try {
+      await logout();
+    } catch {
+      setLogoutFailed(true);
+      return;
+    }
     navigate("/login", { replace: true });
   }
 
@@ -64,6 +73,11 @@ export function Layout() {
           </div>
         </div>
       </header>
+      {logoutFailed && (
+        <p role="alert" className="bg-red-100 px-4 py-2 text-center text-red-900 dark:bg-red-900/40 dark:text-red-100">
+          {t("auth.logoutFailed")}
+        </p>
+      )}
       <main className="mx-auto max-w-6xl px-4 py-8">
         <Outlet />
       </main>
