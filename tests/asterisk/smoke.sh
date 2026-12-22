@@ -7,6 +7,7 @@ set -euo pipefail
 IMAGE="${1:-rpbx/asterisk:ci}"
 NAME=rpbx_asterisk_ci
 ARI_PW=ci-ari-password
+AMI_PW=ci-ami-password
 ARI=http://127.0.0.1:8482/ari
 GEN="$(mktemp -d)"
 
@@ -29,6 +30,7 @@ sudo chmod 2750 "$GEN"
 docker run -d --name "$NAME" --network host \
   -e RPBX_LAN_CIDR=127.0.0.0/8 \
   -e RPBX_ARI_PASSWORD="$ARI_PW" \
+  -e RPBX_AMI_PASSWORD="$AMI_PW" \
   -v "$GEN:/etc/asterisk/rpbx:ro" \
   "$IMAGE" >/dev/null
 
@@ -76,6 +78,7 @@ sleep 2
 ax "pjsip show endpoints" | grep -q "1099/1099"
 ax "dialplan show 1099@internal" | grep -q "rpbx-generated"
 
+<<<<<<< HEAD
 code() { curl -s -o /dev/null -w '%{http_code}' -u "rpbx:$ARI_PW" "$ARI$1"; }
 test "$(code /asterisk/config/dynamic/res_pjsip/endpoint/1099)" = 200
 
@@ -85,5 +88,35 @@ curl -fsS -X PUT -u "rpbx:$ARI_PW" "$ARI/asterisk/modules/res_pjsip.so"
 sleep 2
 test "$(code /asterisk/config/dynamic/res_pjsip/endpoint/1099)" = 404
 if ax "pjsip show endpoints" | grep -q "1099/1099"; then echo "1099 still configured"; exit 1; fi
+=======
+step "AMI on loopback: login and PJSIPShowContacts (as rpbx_api uses it)"
+ss -tln | grep -q "127.0.0.1:8483"
+ami() {
+  python3 - "$1" <<'PY'
+import socket, sys
+s = socket.create_connection(("127.0.0.1", 8483), timeout=5)
+f = s.makefile("rb")
+f.readline()
+def send(**kv):
+    s.sendall(("".join(f"{k}: {v}\r\n" for k, v in kv.items()) + "\r\n").encode())
+def read():
+    lines = []
+    while (line := f.readline().decode().strip()):
+        lines.append(line)
+    return dict(l.split(": ", 1) for l in lines if ": " in l)
+send(Action="Login", Username="rpbx", Secret=sys.argv[1], Events="off")
+r = read()
+if r.get("Response") != "Success":
+    sys.exit("login: " + str(r))
+send(Action="PJSIPShowContacts", ActionID="t")
+r = read()
+ok = r.get("Response") == "Success" or "No Contacts" in r.get("Message", "")
+print("contacts:", r.get("Response"), r.get("Message"))
+sys.exit(0 if ok else "PJSIPShowContacts: " + str(r))
+PY
+}
+ami "$AMI_PW"
+if ami wrong-password 2>/dev/null; then echo "AMI accepted a wrong password"; exit 1; fi
+>>>>>>> a6310de (Status API: Asterisk info (ARI) and per-extension registration (AMI PJSIPShowContacts), cached 5 s)
 
 echo "OK: Asterisk smoke test passed"

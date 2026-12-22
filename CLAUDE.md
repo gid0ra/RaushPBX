@@ -59,7 +59,8 @@ RaushPBX is an open-source PBX built on **Asterisk 24 LTS** (license: GPLv3).
 - SIP passwords: stored **encrypted** (key `RPBX_SECRET_KEY` in `.env`); admin may reveal them,
   every reveal is written to the audit log (needed for phone provisioning in Phase 2).
 - Extension range: **1000–1999**.
-- Ports (all `127.0.0.1` on raush-dev): web 8480, API 8481, ARI 8482, PostgreSQL 5482, Redis 6382.
+- Ports (all `127.0.0.1` on raush-dev): web 8480, API 8481, ARI 8482, AMI 8483 (contact status only),
+  PostgreSQL 5482, Redis 6382.
 - Out of scope for Phase 1: trunks, queues, IVR, CDR.
 
 ## Open items

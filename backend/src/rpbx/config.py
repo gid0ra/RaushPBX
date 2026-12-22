@@ -43,6 +43,14 @@ class Settings(BaseSettings):
     # Wait this long after a change before applying, so bursts become one reload.
     asterisk_apply_debounce_seconds: float = 2.0
 
+    # AMI on loopback: PJSIP contact status for the dashboard (#10). Empty password = not used.
+    ami_host: str = "127.0.0.1"
+    ami_port: int = 8483
+    ami_user: str = "rpbx"
+    ami_password: str = ""
+    # Status answers are cached this long in Redis.
+    status_cache_seconds: float = 5.0
+
 
 @lru_cache
 def get_settings() -> Settings:
