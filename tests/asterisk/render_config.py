@@ -1,0 +1,67 @@
+"""Render generated Asterisk config with the real generator (rpbx.asterisk.render) for the
+smoke test. Usage: render_config.py <out dir> <scenario> [trunk password]
+
+Scenarios (the test provider is tests/trunksim on 127.0.0.1:5090, account 9000):
+  trunk   registration trunk "sim"
+  routes  + IP trunk "bad" (caller ID 666, refused by the provider) and route "outside":
+          9 + number over bad, then sim (caller ID 02155550000)
+  limits  as routes, plus at most 1 call on sim and 1 outside call in total
+"""
+
+import sys
+from pathlib import Path
+
+from rpbx.asterisk.render import RenderedRoute, RenderedTrunk, RoutePattern, RouteTrunk, render
+
+SIM_PASSWORD = "SimTrunk-Pass-123"  # noqa: S105 - test provider account (tests/trunksim)
+
+
+def main() -> None:
+    out, scenario = Path(sys.argv[1]), sys.argv[2]
+    password = sys.argv[3] if len(sys.argv) > 3 else SIM_PASSWORD
+    sim = RenderedTrunk(
+        name="sim",
+        type="registration",
+        host="127.0.0.1",
+        port=5090,
+        username="9000",
+        auth_username=None,
+        password=password,
+        from_user=None,
+        from_domain=None,
+        codecs="alaw,ulaw",
+    )
+    trunks, routes, max_outbound = [sim], [], None
+    if scenario in ("routes", "limits"):
+        # Same account, so the provider's challenge is answered; caller ID 666 is refused.
+        trunks.append(
+            RenderedTrunk(
+                name="bad",
+                type="ip",
+                host="127.0.0.1",
+                port=5090,
+                username="9000",
+                auth_username=None,
+                password=SIM_PASSWORD,
+                from_user=None,
+                from_domain=None,
+                codecs="alaw,ulaw",
+            )
+        )
+        limit = 1 if scenario == "limits" else None
+        routes.append(
+            RenderedRoute(
+                "outside",
+                (RoutePattern("9", "X."),),
+                (RouteTrunk("bad", "666"), RouteTrunk("sim", "02155550000", limit)),
+            )
+        )
+        max_outbound = limit
+    elif scenario != "trunk":
+        sys.exit(f"unknown scenario {scenario}")
+    for name, content in render([], trunks, ["127.0.0.1"], routes, max_outbound).items():
+        (out / name).write_text(content, encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()

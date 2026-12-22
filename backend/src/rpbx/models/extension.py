@@ -14,6 +14,10 @@ class Extension(Base):
     display_name: Mapped[str] = mapped_column(String(64), nullable=False)
     # Fernet token (see rpbx.crypto); never returned by the API except via the audited reveal.
     secret_enc: Mapped[str] = mapped_column(Text, nullable=False)
+    # Highest call category allowed (rpbx.routes.PERMISSIONS); international only by an admin.
+    call_permission: Mapped[str] = mapped_column(
+        String(16), nullable=False, server_default="national"
+    )
     # Caller ID number for outside calls; None = the trunk's caller ID.
     outbound_caller_id: Mapped[str | None] = mapped_column(String(24))
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")

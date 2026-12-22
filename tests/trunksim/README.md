@@ -10,6 +10,7 @@ SIP provider for tests: only on `127.0.0.1:5090`, RTP `11000-11099`, no ARI/AMI.
 
 - Calls from RaushPBX to any number are answered and logged as `RPBX-SIM-IN <number> FROM <caller id>`.
 - A call with caller ID `666` is refused with 503 and logged as `RPBX-SIM-REFUSED <number>` (a broken provider, for failover tests).
+- Numbers starting with `0559` are held for 15 seconds (concurrent call limit tests).
 - Inbound test call to RaushPBX: `docker exec rpbx_trunksim asterisk -rx "channel originate PJSIP/<number>@9000 application Wait 5"`
 
 Start on the dev server (never in production): `docker compose -p rpbx -f deploy/docker-compose.yml --profile test up -d trunksim`.

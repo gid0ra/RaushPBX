@@ -31,6 +31,7 @@ class RenderedExtension:
     display_name: str
     password: str
     outbound_caller_id: str | None = None
+    call_permission: str = route_rules.DEFAULT_PERMISSION
 
     def __post_init__(self) -> None:
         # The API validates these on input; check again so a bad row can never inject config.
@@ -44,6 +45,8 @@ class RenderedExtension:
             self.outbound_caller_id
         ):
             raise ValueError(f"invalid caller ID for extension {self.number}")
+        if self.call_permission not in route_rules.PERMISSIONS:
+            raise ValueError(f"invalid call permission for extension {self.number}")
 
 
 TRUNK_PREFIX = "trunk-"
@@ -105,6 +108,7 @@ class RenderedTrunk:
 class RouteTrunk:
     name: str
     caller_id: str | None = None
+    max_channels: int | None = None
 
     @property
     def id(self) -> str:
@@ -115,6 +119,10 @@ class RouteTrunk:
             raise ValueError(f"invalid trunk name {self.name!r}")
         if self.caller_id is not None and not route_rules.CALLER_ID_RE.match(self.caller_id):
             raise ValueError(f"invalid caller ID for trunk {self.name}")
+        if self.max_channels is not None and not (
+            type(self.max_channels) is int and 1 <= self.max_channels <= trunk_rules.MAX_CHANNELS
+        ):
+            raise ValueError(f"invalid call limit for trunk {self.name}")
 
 
 @dataclass(frozen=True)
@@ -163,12 +171,18 @@ def render(
     trunks: Iterable[RenderedTrunk] = (),
     acl_permits: Iterable[str] = (),
     routes: Iterable[RenderedRoute] = (),
+    max_outbound: int | None = None,
 ) -> dict[str, str]:
     """Return {file name: content} for all generated files, sorted for stable output.
 
     ``acl_permits`` are provider IPv4 addresses added to the LAN-only ACL. ``routes`` are used
-    in the order given (the caller sorts them by position).
+    in the order given (the caller sorts them by position). ``max_outbound`` limits outside
+    calls at the same time over all trunks (None = no limit).
     """
+    if max_outbound is not None and not (
+        type(max_outbound) is int and 1 <= max_outbound <= route_rules.MAX_OUTBOUND_CALLS
+    ):
+        raise ValueError("invalid total call limit")
     rows = sorted(extensions, key=lambda e: int(e.number))
     trunk_rows = sorted(trunks, key=lambda t: t.name)
     addresses = {ipaddress.IPv4Address(ip) for ip in acl_permits}
@@ -177,5 +191,7 @@ def render(
         PJSIP_FILE: _template(PJSIP_FILE).render(
             extensions=rows, trunks=trunk_rows, acl_permits=permits
         ),
-        DIALPLAN_FILE: _template(DIALPLAN_FILE).render(extensions=rows, routes=list(routes)),
+        DIALPLAN_FILE: _template(DIALPLAN_FILE).render(
+            extensions=rows, routes=list(routes), max_outbound=max_outbound
+        ),
     }

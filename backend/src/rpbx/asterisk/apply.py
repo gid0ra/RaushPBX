@@ -30,6 +30,7 @@ from rpbx.asterisk.render import (
     render,
 )
 from rpbx.audit import audit
+from rpbx.call_settings import max_outbound_calls
 from rpbx.crypto import SecretBox
 from rpbx.models import Extension, OutboundRoute, Trunk, User
 
@@ -241,6 +242,7 @@ class Applier:
                     display_name=e.display_name,
                     password=self.secret_box.decrypt(e.secret_enc),
                     outbound_caller_id=e.outbound_caller_id,
+                    call_permission=e.call_permission,
                 )
                 for e in rows
             ]
@@ -268,7 +270,7 @@ class Applier:
             routes = []
             for r in route_rows:
                 route_trunks = tuple(
-                    RouteTrunk(rt.trunk.name, rt.trunk.caller_id)
+                    RouteTrunk(rt.trunk.name, rt.trunk.caller_id, rt.trunk.max_channels)
                     for rt in r.trunks
                     if rt.trunk.enabled
                 )
@@ -281,6 +283,7 @@ class Applier:
                         trunks=route_trunks,
                     )
                 )
+            max_outbound = await max_outbound_calls(db)
         permits: set[str] = set()
         for t in trunks:
             try:
@@ -290,7 +293,7 @@ class Applier:
                 # name resolves again (the next apply tries again).
                 log.warning("trunk %s: cannot resolve %s: %s", t.name, t.host, exc)
         expected = {e.number for e in exts} | {t.id for t in trunks}
-        return render(exts, trunks, permits, routes), expected, len(trunks)
+        return render(exts, trunks, permits, routes, max_outbound), expected, len(trunks)
 
     async def _audit(self, actor: User | str, action: str, details: dict) -> None:
         async with self.sessionmaker() as db:

@@ -22,6 +22,35 @@ MAX_TRUNKS = 10
 # extensions.conf) on the number sent to the trunk. Defaults fit Iran.
 CATEGORIES = ("emergency", "local", "mobile", "national", "international")
 
+# Per-extension call permission: the highest category the extension may call (emergency is
+# always allowed). International only when an admin sets it for that extension.
+PERMISSIONS = ("internal", "local", "mobile", "national", "international")
+DEFAULT_PERMISSION = "national"
+MAX_OUTBOUND_CALLS = 1000
+
+
+def validate_permission(value: str) -> str:
+    value = value.strip().lower()
+    if value not in PERMISSIONS:
+        raise AppError(
+            422,
+            "extension.invalid_call_permission",
+            f"Call permission: one of {', '.join(PERMISSIONS)}",
+        )
+    return value
+
+
+def validate_max_outbound(value: int | None) -> int | None:
+    if value is None:
+        return None
+    if not 1 <= value <= MAX_OUTBOUND_CALLS:
+        raise AppError(
+            422,
+            "settings.invalid_max_outbound_calls",
+            f"Outside calls at the same time: 1-{MAX_OUTBOUND_CALLS} or empty",
+        )
+    return value
+
 
 def validate_name(name: str) -> str:
     name = name.strip().lower()

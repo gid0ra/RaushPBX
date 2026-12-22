@@ -123,3 +123,37 @@ def test_caller_ids(client):
     assert resp.json()["error"]["code"] == "extension.invalid_caller_id"
     resp = admin.patch("/api/extensions/1010", json={"outbound_caller_id": ""})
     assert resp.json()["outbound_caller_id"] is None
+
+
+def test_call_permission_default_and_audit(client):
+    admin = login(client, "admin")
+    resp = admin.post("/api/extensions", json={"number": "1010", "display_name": "Desk"})
+    assert resp.json()["call_permission"] == "national"  # default: up to national, no international
+    resp = admin.patch("/api/extensions/1010", json={"call_permission": "international"})
+    assert resp.json()["call_permission"] == "international"
+    resp = admin.patch("/api/extensions/1010", json={"call_permission": "everything"})
+    assert resp.json()["error"]["code"] == "extension.invalid_call_permission"
+    rows = asyncio.run(_query(select(AuditLog).where(AuditLog.action == "extension.update")))
+    assert rows[-1].details["call_permission"] == {"from": "national", "to": "international"}
+    admin.post("/api/auth/logout")
+    oper = login(client, "oper")
+    assert oper.patch("/api/extensions/1010", json={"call_permission": "local"}).status_code == 403
+
+
+def test_call_settings(client):
+    admin = login(client, "admin")
+    assert admin.get("/api/settings/calls").json() == {"max_outbound_calls": None}
+    assert admin.put("/api/settings/calls", json={"max_outbound_calls": 4}).json() == {
+        "max_outbound_calls": 4
+    }
+    assert admin.get("/api/settings/calls").json() == {"max_outbound_calls": 4}
+    resp = admin.put("/api/settings/calls", json={"max_outbound_calls": 0})
+    assert resp.json()["error"]["code"] == "settings.invalid_max_outbound_calls"
+    assert admin.put("/api/settings/calls", json={"max_outbound_calls": None}).status_code == 200
+    assert admin.get("/api/settings/calls").json() == {"max_outbound_calls": None}
+    rows = asyncio.run(_query(select(AuditLog).where(AuditLog.action == "settings.update")))
+    assert len(rows) == 2
+    admin.post("/api/auth/logout")
+    oper = login(client, "oper")
+    assert oper.get("/api/settings/calls").status_code == 200
+    assert oper.put("/api/settings/calls", json={"max_outbound_calls": 1}).status_code == 403

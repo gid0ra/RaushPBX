@@ -25,8 +25,10 @@ exten => _{{ p.prefix }}{{ p.match }},1,Set(RPBX_NUM={{ p.prepend }}${FILTER(0-9
 {% endfor %}
 
 [rpbx-dial-{{ r.name }}]
-exten => s,1,Gosub(rpbx-category,${RPBX_NUM},1)
- same => n,Set(RPBX_CAT=${GOSUB_RETVAL})
+; Permission, category and total limit: see [rpbx-outbound-check] in extensions.conf.
+exten => s,1,Gosub(rpbx-outbound-check,s,1(${RPBX_NUM},{{ max_outbound or "" }}))
+ same => n,GotoIf($["${GOSUB_RETVAL}" = "denied"]?denied)
+ same => n,GotoIf($["${GOSUB_RETVAL}" != "ok"]?allbusy)
  same => n,Set(RPBX_ORIG_CID=${CALLERID(num)})
  same => n,NoOp(RaushPBX outbound {{ r.name }}: ${RPBX_ORIG_CID} -> ${RPBX_NUM} (${RPBX_CAT}))
 {% if not r.trunks %}
@@ -34,8 +36,14 @@ exten => s,1,Gosub(rpbx-category,${RPBX_NUM},1)
  same => n,Goto(failed)
 {% endif %}
 {% for t in r.trunks %}
+ same => n,Set(DIALSTATUS=CONGESTION)
+{% if t.max_channels %}
+ same => n,GotoIf($["${RPBX_CAT}" != "emergency" & ${GROUP_COUNT({{ t.id }}@rpbx-trunk)} >= {{ t.max_channels }}]?next{{ loop.index }})
+{% endif %}
+ same => n,Set(GROUP(rpbx-trunk)={{ t.id }})
  same => n,Set(CALLERID(num)=${IF($["${RPBX_OUT_CID}" != ""]?${RPBX_OUT_CID}:{{ t.caller_id or "${RPBX_ORIG_CID}" }})})
  same => n,Dial(PJSIP/${RPBX_NUM}@{{ t.id }},120)
+ same => n(next{{ loop.index }}),NoOp(RaushPBX outbound {{ r.name }}: {{ t.name }} ${DIALSTATUS})
 {% if not loop.last %}
  same => n,GotoIf($["${DIALSTATUS}" != "CHANUNAVAIL" & "${DIALSTATUS}" != "CONGESTION"]?done)
 {% endif %}
@@ -46,6 +54,14 @@ exten => s,1,Gosub(rpbx-category,${RPBX_NUM},1)
  same => n(busy),Busy(5)
  same => n,Hangup()
  same => n(failed),Congestion(5)
+ same => n,Hangup()
+ same => n(denied),Progress()
+ same => n,Playback(cannot-complete-as-dialed,noanswer)
+ same => n,Congestion(5)
+ same => n,Hangup()
+ same => n(allbusy),Progress()
+ same => n,Playback(all-circuits-busy-now,noanswer)
+ same => n,Congestion(5)
  same => n,Hangup()
 
 exten => refused,1,NoOp(RaushPBX outbound {{ r.name }}: number refused, invalid characters)

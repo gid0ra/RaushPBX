@@ -130,3 +130,16 @@ def test_caller_id_rejects(value):
 def test_caller_id_empty_means_unset():
     assert routes.validate_caller_id("", "x") is None
     assert routes.validate_caller_id(" +982155550000 ", "x") == "+982155550000"
+
+
+def test_call_permission():
+    assert routes.validate_permission(" International ") == "international"
+    with pytest.raises(AppError):
+        routes.validate_permission("all")
+
+
+def test_max_outbound():
+    assert routes.validate_max_outbound(None) is None
+    assert routes.validate_max_outbound(30) == 30
+    with pytest.raises(AppError):
+        routes.validate_max_outbound(0)
