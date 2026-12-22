@@ -22,10 +22,16 @@ exten => _{{ p.prefix }}{{ p.match }},1,Set(RPBX_NUM={{ p.prepend }}${EXTEN:{{ p
 {% endfor %}
 
 [rpbx-dial-{{ r.name }}]
-exten => s,1,Gosub(rpbx-category,${RPBX_NUM},1)
+; Only digits, * # and + may reach the Dial string ("." patterns match anything).
+exten => s,1,GotoIf($["${FILTER(0-9*#+,${RPBX_NUM})}" != "${RPBX_NUM}"]?refused)
+ same => n,Gosub(rpbx-category,${RPBX_NUM},1)
  same => n,Set(RPBX_CAT=${GOSUB_RETVAL})
  same => n,Set(RPBX_ORIG_CID=${CALLERID(num)})
  same => n,NoOp(RaushPBX outbound {{ r.name }}: ${RPBX_ORIG_CID} -> ${RPBX_NUM} (${RPBX_CAT}))
+{% if not r.trunks %}
+ same => n,NoOp(RaushPBX outbound {{ r.name }}: no enabled trunk, call refused)
+ same => n,Goto(failed)
+{% endif %}
 {% for t in r.trunks %}
  same => n,Set(CALLERID(num)=${IF($["${RPBX_OUT_CID}" != ""]?${RPBX_OUT_CID}:{{ t.caller_id or "${RPBX_ORIG_CID}" }})})
  same => n,Dial(PJSIP/${RPBX_NUM}@{{ t.id }},120)
@@ -39,5 +45,8 @@ exten => s,1,Gosub(rpbx-category,${RPBX_NUM},1)
  same => n(busy),Busy(5)
  same => n,Hangup()
  same => n(failed),Congestion(5)
+ same => n,Hangup()
+ same => n(refused),NoOp(RaushPBX outbound {{ r.name }}: invalid characters in ${RPBX_NUM})
+ same => n,Congestion(5)
  same => n,Hangup()
 {% endfor %}

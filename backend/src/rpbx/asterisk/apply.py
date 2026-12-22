@@ -272,14 +272,15 @@ class Applier:
                     for rt in r.trunks
                     if rt.trunk.enabled
                 )
-                if route_trunks:  # a route without a usable trunk is left out
-                    routes.append(
-                        RenderedRoute(
-                            name=r.name,
-                            patterns=tuple(RoutePattern(**p) for p in r.patterns),
-                            trunks=route_trunks,
-                        )
+                if not route_trunks:
+                    log.warning("outbound route %s has no enabled trunk: calls refused", r.name)
+                routes.append(
+                    RenderedRoute(
+                        name=r.name,
+                        patterns=tuple(RoutePattern(**p) for p in r.patterns),
+                        trunks=route_trunks,
                     )
+                )
         permits: set[str] = set()
         for t in trunks:
             try:

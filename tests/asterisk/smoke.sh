@@ -268,7 +268,8 @@ exten => _9X.,1,Set(RPBX_NUM=${EXTEN:1})
  same => n,Goto(rpbx-dial-outside,s,1)
 
 [rpbx-dial-outside]
-exten => s,1,Gosub(rpbx-category,${RPBX_NUM},1)
+exten => s,1,GotoIf($["${FILTER(0-9*#+,${RPBX_NUM})}" != "${RPBX_NUM}"]?refused)
+ same => n,Gosub(rpbx-category,${RPBX_NUM},1)
  same => n,Set(RPBX_CAT=${GOSUB_RETVAL})
  same => n,Set(RPBX_ORIG_CID=${CALLERID(num)})
  same => n,NoOp(RaushPBX outbound outside: ${RPBX_ORIG_CID} -> ${RPBX_NUM} (${RPBX_CAT}))
@@ -283,6 +284,9 @@ exten => s,1,Gosub(rpbx-category,${RPBX_NUM},1)
  same => n(busy),Busy(5)
  same => n,Hangup()
  same => n(failed),Congestion(5)
+ same => n,Hangup()
+ same => n(refused),NoOp(RaushPBX outbound outside: invalid characters in ${RPBX_NUM})
+ same => n,Congestion(5)
  same => n,Hangup()
 
 ; Test only: a caller whose extension has its own outbound caller ID (set_var in pjsip).
@@ -311,6 +315,15 @@ sim_log "RPBX-SIM-REFUSED 05551234"
 sim_log "RPBX-SIM-IN 05551234 FROM 02155550000"
 ax "channel originate Local/905557777@rpbx-smoke-cid application Wait 5" >/dev/null
 sim_log "RPBX-SIM-IN 05557777 FROM +982155550001"
+
+step "outbound route: a dialed number with other characters never reaches Dial"
+ax "channel originate Local/95551&x@internal application Wait 2" >/dev/null || true
+for _ in $(seq 1 10); do
+  if docker logs "$NAME" 2>&1 | has "invalid characters in 5551&x"; then break; fi
+  sleep 1
+done
+docker logs "$NAME" 2>&1 | has "invalid characters in 5551&x"
+if docker logs "$SIM" 2>&1 | has "5551&x"; then echo "filtered number reached the provider"; exit 1; fi
 
 step "trunk: a wrong password is rejected by the provider"
 # A new auth id (as rpbx_api renders on a password change) makes Asterisk register again now.

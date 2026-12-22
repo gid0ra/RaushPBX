@@ -138,7 +138,9 @@ class RoutePattern:
 
 @dataclass(frozen=True)
 class RenderedRoute:
-    """An enabled outbound route with its enabled trunks, in failover order."""
+    """An enabled outbound route with its enabled trunks, in failover order. A route whose
+    trunks are all disabled is still rendered with no trunks: its numbers are refused instead
+    of falling through to a later route."""
 
     name: str
     patterns: tuple[RoutePattern, ...]
@@ -147,8 +149,8 @@ class RenderedRoute:
     def __post_init__(self) -> None:
         if not route_rules.NAME_RE.match(self.name):
             raise ValueError(f"invalid route name {self.name!r}")
-        if not self.patterns or not self.trunks:
-            raise ValueError(f"route {self.name} needs patterns and trunks")
+        if not self.patterns:
+            raise ValueError(f"route {self.name} needs patterns")
 
 
 def _template(name: str):

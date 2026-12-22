@@ -417,7 +417,9 @@ exten => _900X.,1,Set(RPBX_NUM=${EXTEN:1})
  same => n,Goto(rpbx-dial-intl,s,1)
 
 [rpbx-dial-intl]
-exten => s,1,Gosub(rpbx-category,${RPBX_NUM},1)
+; Only digits, * # and + may reach the Dial string ("." patterns match anything).
+exten => s,1,GotoIf($["${FILTER(0-9*#+,${RPBX_NUM})}" != "${RPBX_NUM}"]?refused)
+ same => n,Gosub(rpbx-category,${RPBX_NUM},1)
  same => n,Set(RPBX_CAT=${GOSUB_RETVAL})
  same => n,Set(RPBX_ORIG_CID=${CALLERID(num)})
  same => n,NoOp(RaushPBX outbound intl: ${RPBX_ORIG_CID} -> ${RPBX_NUM} (${RPBX_CAT}))
@@ -430,6 +432,9 @@ exten => s,1,Gosub(rpbx-category,${RPBX_NUM},1)
  same => n,Hangup()
  same => n(failed),Congestion(5)
  same => n,Hangup()
+ same => n(refused),NoOp(RaushPBX outbound intl: invalid characters in ${RPBX_NUM})
+ same => n,Congestion(5)
+ same => n,Hangup()
 
 ;---------------------------------------------------------------- route outside
 [rpbx-out-outside]
@@ -439,7 +444,9 @@ exten => _*7NXX,1,Set(RPBX_NUM=021${EXTEN:2})
  same => n,Goto(rpbx-dial-outside,s,1)
 
 [rpbx-dial-outside]
-exten => s,1,Gosub(rpbx-category,${RPBX_NUM},1)
+; Only digits, * # and + may reach the Dial string ("." patterns match anything).
+exten => s,1,GotoIf($["${FILTER(0-9*#+,${RPBX_NUM})}" != "${RPBX_NUM}"]?refused)
+ same => n,Gosub(rpbx-category,${RPBX_NUM},1)
  same => n,Set(RPBX_CAT=${GOSUB_RETVAL})
  same => n,Set(RPBX_ORIG_CID=${CALLERID(num)})
  same => n,NoOp(RaushPBX outbound outside: ${RPBX_ORIG_CID} -> ${RPBX_NUM} (${RPBX_CAT}))
@@ -454,6 +461,9 @@ exten => s,1,Gosub(rpbx-category,${RPBX_NUM},1)
  same => n(busy),Busy(5)
  same => n,Hangup()
  same => n(failed),Congestion(5)
+ same => n,Hangup()
+ same => n(refused),NoOp(RaushPBX outbound outside: invalid characters in ${RPBX_NUM})
+ same => n,Congestion(5)
  same => n,Hangup()
 """
 
@@ -498,11 +508,16 @@ def test_route_pattern_rejects_bad_values(prefix, match, prepend):
         RoutePattern(prefix, match, prepend)
 
 
+def test_route_without_trunks_refuses_calls():
+    out = render([], routes=[RenderedRoute("r1", (RoutePattern("9", "X."),), ())])
+    dial = out[DIALPLAN_FILE].split("[rpbx-dial-r1]", 1)[1]
+    assert "no enabled trunk, call refused)\n same => n,Goto(failed)" in dial
+    assert "Dial(" not in dial
+
+
 def test_route_needs_valid_trunks_and_patterns():
     with pytest.raises(ValueError):
         RenderedRoute("r1", (), (RouteTrunk("prov1"),))
-    with pytest.raises(ValueError):
-        RenderedRoute("r1", (RoutePattern("9", "X."),), ())
     with pytest.raises(ValueError):
         RouteTrunk("Bad Name")
     with pytest.raises(ValueError):
