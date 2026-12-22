@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ApiError, apiGet, type Health } from "../api/client";
+import { callRecordsApi, emptyFilters } from "../api/callRecords";
 import { type ExtensionState, extensionsApi } from "../api/extensions";
 import { trunksApi } from "../api/trunks";
 import { TrunkStateLabel } from "./trunks/TrunksPage";
@@ -103,6 +104,16 @@ export function HomePage() {
     refetchInterval: REFRESH_MS,
   });
 
+  // Today in the browser's time zone; the filter is rebuilt each render, so it moves to the next
+  // day after midnight.
+  const today = emptyFilters();
+  const calls = useQuery({
+    queryKey: ["cdr", "summary", "today", today.dayFrom],
+    queryFn: () => callRecordsApi.summary(today),
+    refetchInterval: REFRESH_MS,
+  });
+  const c = calls.data;
+
   const a = status.data?.asterisk;
   const counts = status.data?.extensions;
   const registered = (extStatus.data?.items ?? []).filter((e) => e.contacts.length > 0);
@@ -113,7 +124,7 @@ export function HomePage() {
     <section className="space-y-6">
       <h1 className="text-2xl font-bold">{t("dashboard.title")}</h1>
 
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <Card title={t("dashboard.asterisk")} testId="card-asterisk">
           <p className="flex items-center gap-2 font-semibold">
             <Dot className={a ? ASTERISK_DOT[a.state] : "bg-slate-400"} />
@@ -145,6 +156,27 @@ export function HomePage() {
             </>
           ) : (
             <p>{t("common.loading")}</p>
+          )}
+        </Card>
+
+        <Card title={t("dashboard.callsToday")} testId="card-calls">
+          {c ? (
+            <>
+              <p className="text-2xl font-bold">{num(c.total)}</p>
+              <p className="text-sm text-slate-600 dark:text-slate-300">
+                {t("dashboard.callsAnswered", { count: c.answered, n: num(c.answered) })}
+              </p>
+              <p className="text-sm text-slate-600 dark:text-slate-300">
+                {t("dashboard.callsOutside", { inbound: num(c.inbound), outbound: num(c.outbound) })}
+              </p>
+              {c.inbound_missed > 0 && (
+                <p className="text-sm text-amber-700 dark:text-amber-400">
+                  {t("dashboard.callsMissed", { count: c.inbound_missed, n: num(c.inbound_missed) })}
+                </p>
+              )}
+            </>
+          ) : (
+            <p>{t(calls.isError ? "common.unknown" : "common.loading")}</p>
           )}
         </Card>
 
