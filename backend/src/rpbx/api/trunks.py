@@ -15,6 +15,7 @@ from rpbx.crypto import SecretBox
 from rpbx.deps import get_session as get_db
 from rpbx.errors import AppError
 from rpbx.models import Trunk, TrunkType, User
+from rpbx.routes import validate_caller_id
 from rpbx.trunks import (
     check_credentials,
     validate_codecs,
@@ -46,6 +47,7 @@ class TrunkOut(BaseModel):
     from_user: str | None
     from_domain: str | None
     codecs: list[str]
+    caller_id: str | None
     max_channels: int | None
     enabled: bool
     has_password: bool
@@ -66,6 +68,7 @@ class TrunkOut(BaseModel):
             from_user=t.from_user,
             from_domain=t.from_domain,
             codecs=t.codecs.split(","),
+            caller_id=t.caller_id,
             max_channels=t.max_channels,
             enabled=t.enabled,
             has_password=t.secret_enc is not None,
@@ -87,6 +90,7 @@ class TrunkCreate(BaseModel):
     from_user: str | None = Field(default=None, max_length=200)
     from_domain: str | None = Field(default=None, max_length=253)
     codecs: list[str] | None = Field(default=None, max_length=6)
+    caller_id: str | None = Field(default=None, max_length=24, examples=["02155550000"])
     max_channels: int | None = None
     enabled: bool = True
 
@@ -104,6 +108,7 @@ class TrunkUpdate(BaseModel):
     from_user: str | None = Field(default=None, max_length=200)
     from_domain: str | None = Field(default=None, max_length=253)
     codecs: list[str] | None = Field(default=None, max_length=6)
+    caller_id: str | None = Field(default=None, max_length=24)
     max_channels: int | None = None
     enabled: bool | None = None
 
@@ -154,6 +159,7 @@ async def create_trunk(body: TrunkCreate, request: Request, db: Db, user: Admin)
         from_user=validate_sip_user(body.from_user, "from_user"),
         from_domain=validate_host(body.from_domain) if body.from_domain else None,
         codecs=validate_codecs(body.codecs),
+        caller_id=validate_caller_id(body.caller_id, "trunk.invalid_caller_id"),
         max_channels=validate_max_channels(body.max_channels),
         enabled=body.enabled,
     )
@@ -210,6 +216,8 @@ async def update_trunk(
         set_("from_domain", validate_host(body.from_domain) if body.from_domain else None)
     if "codecs" in sent:
         set_("codecs", validate_codecs(body.codecs))
+    if "caller_id" in sent:
+        set_("caller_id", validate_caller_id(body.caller_id, "trunk.invalid_caller_id"))
     if "max_channels" in sent:
         set_("max_channels", validate_max_channels(body.max_channels))
     if "enabled" in sent and body.enabled is not None:

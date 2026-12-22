@@ -8,7 +8,16 @@ import redis.asyncio as aioredis
 from fastapi import FastAPI
 
 from rpbx import __version__
-from rpbx.api import asterisk, auth, extensions, extensions_csv, health, status, trunks
+from rpbx.api import (
+    asterisk,
+    auth,
+    extensions,
+    extensions_csv,
+    health,
+    outbound_routes,
+    status,
+    trunks,
+)
 from rpbx.asterisk.ami import AmiClient
 from rpbx.asterisk.apply import Applier
 from rpbx.asterisk.ari import AriClient
@@ -80,4 +89,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(asterisk.router, prefix="/api")
     app.include_router(status.router, prefix="/api")
     app.include_router(trunks.router, prefix="/api")
+    app.include_router(outbound_routes.router, prefix="/api")
     return app

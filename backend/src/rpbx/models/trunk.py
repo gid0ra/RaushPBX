@@ -32,6 +32,8 @@ class Trunk(Base):
     from_user: Mapped[str | None] = mapped_column(String(64))
     from_domain: Mapped[str | None] = mapped_column(String(253))
     codecs: Mapped[str] = mapped_column(String(64), nullable=False, server_default="alaw,ulaw")
+    # Caller ID number sent on outgoing calls (unless the extension has its own); None = as is.
+    caller_id: Mapped[str | None] = mapped_column(String(24))
     # Concurrent call limit for this trunk (enforced by the dialplan); None = no limit.
     max_channels: Mapped[int | None] = mapped_column(Integer)
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")

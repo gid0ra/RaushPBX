@@ -24,7 +24,10 @@ async def _reset() -> None:
     engine = make_engine(TEST_DATABASE_URL)
     async with engine.begin() as conn:
         await conn.execute(
-            text("TRUNCATE audit_log, users, extensions, trunks RESTART IDENTITY CASCADE")
+            text(
+                "TRUNCATE audit_log, users, extensions, trunks, outbound_routes"
+                " RESTART IDENTITY CASCADE"
+            )
         )
     async with make_sessionmaker(engine)() as db:
         db.add(User(username="admin", password_hash=hash_password(PW), role=Role.admin))

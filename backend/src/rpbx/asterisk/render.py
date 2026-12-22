@@ -8,6 +8,7 @@ from importlib.resources import files
 
 from jinja2 import Environment, StrictUndefined
 
+from rpbx import routes as route_rules
 from rpbx import trunks as trunk_rules
 from rpbx.errors import AppError
 from rpbx.extensions import FORBIDDEN_NAME_CHARS, SIP_PASSWORD_RE
@@ -29,6 +30,7 @@ class RenderedExtension:
     number: str
     display_name: str
     password: str
+    outbound_caller_id: str | None = None
 
     def __post_init__(self) -> None:
         # The API validates these on input; check again so a bad row can never inject config.
@@ -38,6 +40,10 @@ class RenderedExtension:
             raise ValueError(f"invalid display name for extension {self.number}")
         if not SIP_PASSWORD_RE.match(self.password):
             raise ValueError(f"invalid SIP password for extension {self.number}")
+        if self.outbound_caller_id is not None and not route_rules.CALLER_ID_RE.match(
+            self.outbound_caller_id
+        ):
+            raise ValueError(f"invalid caller ID for extension {self.number}")
 
 
 TRUNK_PREFIX = "trunk-"
@@ -95,6 +101,58 @@ class RenderedTrunk:
             raise ValueError(f"invalid trunk {self.name!r}")
 
 
+@dataclass(frozen=True)
+class RouteTrunk:
+    name: str
+    caller_id: str | None = None
+
+    @property
+    def id(self) -> str:
+        return TRUNK_PREFIX + self.name
+
+    def __post_init__(self) -> None:
+        if not trunk_rules.NAME_RE.match(self.name):
+            raise ValueError(f"invalid trunk name {self.name!r}")
+        if self.caller_id is not None and not route_rules.CALLER_ID_RE.match(self.caller_id):
+            raise ValueError(f"invalid caller ID for trunk {self.name}")
+
+
+@dataclass(frozen=True)
+class RoutePattern:
+    prefix: str
+    match: str
+    prepend: str = ""
+
+    def __post_init__(self) -> None:
+        try:
+            ok = route_rules.validate_pattern(self.prefix, self.match, self.prepend) == {
+                "prefix": self.prefix,
+                "match": self.match,
+                "prepend": self.prepend,
+            }
+        except AppError as exc:
+            raise ValueError(f"invalid dial pattern: {exc.code}") from exc
+        if not ok:
+            raise ValueError("invalid dial pattern")
+
+
+@dataclass(frozen=True)
+class RenderedRoute:
+    """An enabled outbound route with its enabled trunks, in failover order. A route whose
+    trunks are all disabled is still rendered with no trunks: its numbers are refused instead
+    of falling through to a later route."""
+
+    name: str
+    patterns: tuple[RoutePattern, ...]
+    trunks: tuple[RouteTrunk, ...]
+
+    def __post_init__(self) -> None:
+        if not route_rules.NAME_RE.match(self.name):
+            raise ValueError(f"invalid route name {self.name!r}")
+        if not self.patterns:
+            raise ValueError(f"route {self.name} needs patterns")
+
+
 def _template(name: str):
     source = files("rpbx.asterisk").joinpath("templates", f"{name}.j2").read_text("utf-8")
     return _env.from_string(source)
@@ -104,10 +162,12 @@ def render(
     extensions: Iterable[RenderedExtension],
     trunks: Iterable[RenderedTrunk] = (),
     acl_permits: Iterable[str] = (),
+    routes: Iterable[RenderedRoute] = (),
 ) -> dict[str, str]:
     """Return {file name: content} for all generated files, sorted for stable output.
 
-    ``acl_permits`` are provider IPv4 addresses added to the LAN-only ACL.
+    ``acl_permits`` are provider IPv4 addresses added to the LAN-only ACL. ``routes`` are used
+    in the order given (the caller sorts them by position).
     """
     rows = sorted(extensions, key=lambda e: int(e.number))
     trunk_rows = sorted(trunks, key=lambda t: t.name)
@@ -117,5 +177,5 @@ def render(
         PJSIP_FILE: _template(PJSIP_FILE).render(
             extensions=rows, trunks=trunk_rows, acl_permits=permits
         ),
-        DIALPLAN_FILE: _template(DIALPLAN_FILE).render(extensions=rows, trunks=trunk_rows),
+        DIALPLAN_FILE: _template(DIALPLAN_FILE).render(extensions=rows, routes=list(routes)),
     }

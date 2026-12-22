@@ -1,8 +1,8 @@
-"""Trunk validation rules (no database)."""
+"""Trunk and outbound route validation rules (no database)."""
 
 import pytest
 
-from rpbx import trunks
+from rpbx import routes, trunks
 from rpbx.errors import AppError
 
 
@@ -92,3 +92,41 @@ def test_registration_needs_credentials():
     assert code(trunks.check_credentials, "registration", "2100", False) == (
         "trunk.missing_credentials"
     )
+
+
+# ---------------------------------------------------------------------------- route rules
+
+
+def test_route_pattern_normalises():
+    assert routes.validate_pattern(" 9 ", "0x.", "") == {
+        "prefix": "9",
+        "match": "0X.",
+        "prepend": "",
+    }
+    assert routes.validate_pattern("", "[1-8]XXXXXXX", "021")["match"] == "[1-8]XXXXXXX"
+
+
+def test_route_patterns_dedup_and_limits():
+    p = {"prefix": "9", "match": "X.", "prepend": ""}
+    assert routes.validate_patterns([p, p]) == [p]
+    with pytest.raises(AppError):
+        routes.validate_patterns([])
+
+
+def test_route_trunk_list():
+    assert routes.validate_trunk_list([" Prov1", "prov2"]) == ["prov1", "prov2"]
+    with pytest.raises(AppError):
+        routes.validate_trunk_list(["prov1", "prov1"])
+    with pytest.raises(AppError):
+        routes.validate_trunk_list([])
+
+
+@pytest.mark.parametrize("value", ["1", "02-155", "+", "abc", "0215555000012345678901"])
+def test_caller_id_rejects(value):
+    with pytest.raises(AppError):
+        routes.validate_caller_id(value, "x.invalid_caller_id")
+
+
+def test_caller_id_empty_means_unset():
+    assert routes.validate_caller_id("", "x") is None
+    assert routes.validate_caller_id(" +982155550000 ", "x") == "+982155550000"
