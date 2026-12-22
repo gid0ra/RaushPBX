@@ -113,13 +113,16 @@ async def write_and_reload(
     """Write files and reload. Returns False when nothing changed (and not forced).
     On any reload/verify error the previous files are restored and reloaded, then ApplyFailed.
     """
-    snapshot = files.write_all(directory, contents)
-    # The marker survives API restarts and CLI runs: while it exists, the files on disk are not
-    # known to be loaded, so the next apply reloads and verifies even if nothing changed.
+    # The marker survives crashes, API restarts and CLI runs: while it exists, the files on disk
+    # are not known to be loaded, so the next apply reloads and verifies even if nothing changed.
+    # It is created before any file is replaced and removed only after a successful verification.
     marker = directory / UNVERIFIED_MARKER
-    if snapshot is None and not force and not marker.exists():
-        return False
+    pending = marker.exists()
     marker.touch()
+    snapshot = files.write_all(directory, contents)
+    if snapshot is None and not force and not pending:
+        marker.unlink(missing_ok=True)
+        return False
     try:
         await _reload_and_verify(ari, expected, sleep)
     except VerifyIncomplete as exc:
