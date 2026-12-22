@@ -25,13 +25,16 @@ from rpbx.models import Extension, User
 log = logging.getLogger(__name__)
 
 LOCK_KEY = "rpbx:lock:asterisk_apply"
-# Longer than the worst case: 4 reloads + 10 verify calls, each up to the 10 s ARI timeout.
+# Verification gives up after this long, so reload + verify + rollback stay well inside the lock.
+VERIFY_DEADLINE_SECONDS = 60
+# Longer than the worst case: 4 reloads (10 s ARI timeout each) + the verify deadline + margin.
 LOCK_TTL_MS = 300_000
 # A failed background apply is retried (the database is the truth: e.g. a deleted extension must
 # disappear from Asterisk), with growing delays up to this many seconds.
 RETRY_MAX_SECONDS = 300
 RELOAD_MODULES = ("res_pjsip.so", "pbx_config.so")
 VERIFY_ATTEMPTS = 10
+UNVERIFIED_MARKER = ".unverified"
 VERIFY_DELAY = 0.3
 
 # Delete the lock only if we still own it.
@@ -41,9 +44,14 @@ _RELEASE = "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del
 class Ari(Protocol):
     async def reload_module(self, module: str) -> None: ...
     async def pjsip_endpoints(self) -> set[str]: ...
+    async def endpoint_configured(self, endpoint: str) -> bool: ...
 
 
 class ApplyBusy(Exception):
+    pass
+
+
+class VerifyIncomplete(Exception):
     pass
 
 
@@ -62,17 +70,34 @@ class ApplyResult:
 async def _reload_and_verify(ari: Ari, expected: set[str], sleep=asyncio.sleep) -> None:
     for module in RELOAD_MODULES:
         await ari.reload_module(module)
-    missing: set[str] = set()
-    extra: set[str] = set()
-    for _ in range(VERIFY_ATTEMPTS):
-        present = await ari.pjsip_endpoints()
-        missing, extra = expected - present, present - expected
-        if not missing and not extra:
-            return
-        await sleep(VERIFY_DELAY)
+    # Every expected endpoint must be configured; every other one Asterisk knows (it keeps removed
+    # endpoints in its list until a restart) must be gone from the configuration.
+    to_check = {n: True for n in expected}
+    to_check.update({n: False for n in await ari.pjsip_endpoints() - expected})
+    wrong: dict[str, bool] = {}  # last check said: not as expected
+    try:
+        async with asyncio.timeout(VERIFY_DEADLINE_SECONDS):
+            for _ in range(VERIFY_ATTEMPTS):
+                for number, should_exist in list(to_check.items()):
+                    if await ari.endpoint_configured(number) == should_exist:
+                        del to_check[number]
+                        wrong.pop(number, None)
+                    else:
+                        wrong[number] = should_exist
+                if not to_check:
+                    return
+                await sleep(VERIFY_DELAY)
+    except TimeoutError:
+        if not wrong:
+            # Nothing found wrong, only not finished: keep the new config (never bring back
+            # removed extensions or old passwords for that) and let the caller retry.
+            raise VerifyIncomplete(
+                f"verification unfinished for {len(to_check)} endpoints"
+            ) from None
+    missing = sorted(n for n, want in wrong.items() if want)
+    extra = sorted(n for n, want in wrong.items() if not want)
     raise RuntimeError(
-        f"PJSIP endpoints differ after reload: missing {sorted(missing)[:10]}, "
-        f"unexpected {sorted(extra)[:10]}"
+        f"PJSIP endpoints differ after reload: missing {missing[:10]}, unexpected {extra[:10]}"
     )
 
 
@@ -88,11 +113,20 @@ async def write_and_reload(
     """Write files and reload. Returns False when nothing changed (and not forced).
     On any reload/verify error the previous files are restored and reloaded, then ApplyFailed.
     """
+    # The marker survives crashes, API restarts and CLI runs: while it exists, the files on disk
+    # are not known to be loaded, so the next apply reloads and verifies even if nothing changed.
+    # It is created before any file is replaced and removed only after a successful verification.
+    marker = directory / UNVERIFIED_MARKER
+    pending = marker.exists()
+    marker.touch()
     snapshot = files.write_all(directory, contents)
-    if snapshot is None and not force:
+    if snapshot is None and not force and not pending:
+        marker.unlink(missing_ok=True)
         return False
     try:
         await _reload_and_verify(ari, expected, sleep)
+    except VerifyIncomplete as exc:
+        raise ApplyFailed(str(exc), rolled_back=False) from exc
     except Exception as exc:
         if not snapshot:
             raise ApplyFailed(str(exc), rolled_back=False) from exc
@@ -104,6 +138,7 @@ async def write_and_reload(
         except Exception as exc2:
             raise ApplyFailed(f"{exc}; rollback reload failed: {exc2}", rolled_back=True) from exc
         raise ApplyFailed(str(exc), rolled_back=True) from exc
+    marker.unlink(missing_ok=True)
     return True
 
 
