@@ -36,6 +36,61 @@ def test_scram_verifier():
     assert cdr.scram_verifier("pencil") != cdr.scram_verifier("pencil")  # random salt
 
 
+def test_writer_statement_is_sent_unchanged(monkeypatch):
+    sent: list[str] = []
+
+    class Conn:
+        async def exec_driver_sql(self, statement):
+            sent.append(statement)
+
+    class Begin:
+        async def __aenter__(self):
+            return Conn()
+
+        async def __aexit__(self, *exc):
+            return False
+
+    class Engine:
+        def begin(self):
+            return Begin()
+
+        async def dispose(self):
+            pass
+
+    monkeypatch.setattr(cdr, "make_engine", lambda url: Engine())
+    cdr.ensure_writer("postgresql+asyncpg://unused", "abcdefghij0123456789")
+    (statement,) = sent
+    assert statement.startswith("ALTER ROLE rpbx_cdr WITH LOGIN PASSWORD 'SCRAM-SHA-256$4096:")
+    assert "abcdefghij0123456789" not in statement
+
+
+def test_writer_errors_hide_the_statement(monkeypatch):
+    from sqlalchemy.exc import ProgrammingError
+
+    class Conn:
+        async def exec_driver_sql(self, statement):
+            raise ProgrammingError(statement, None, Exception("boom"))
+
+    class Begin:
+        async def __aenter__(self):
+            return Conn()
+
+        async def __aexit__(self, *exc):
+            return False
+
+    class Engine:
+        def begin(self):
+            return Begin()
+
+        async def dispose(self):
+            pass
+
+    monkeypatch.setattr(cdr, "make_engine", lambda url: Engine())
+    with pytest.raises(RuntimeError) as info:
+        cdr.ensure_writer("postgresql+asyncpg://unused", "abcdefghij0123456789")
+    assert "SCRAM" not in str(info.value) and info.value.__cause__ is None
+
+
 class FakeAri:
     def __init__(self, failures: int) -> None:
         self.failures = failures

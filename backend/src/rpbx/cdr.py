@@ -9,8 +9,7 @@ import os
 import re
 from typing import Protocol
 
-from sqlalchemy import text
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import SQLAlchemyError
 
 from rpbx.asterisk.ari import AriError
 from rpbx.db import make_engine
@@ -42,15 +41,17 @@ def scram_verifier(password: str, salt: bytes | None = None) -> str:
 
 
 async def _ensure_writer(database_url: str, password: str) -> None:
-    # ALTER ROLE takes no bind parameters; the verifier holds only base64, $ and :.
+    # ALTER ROLE takes no bind parameters; the verifier holds only base64, $ and :. Sent
+    # unchanged with exec_driver_sql (text() would read ":xyz" in it as a bind parameter).
     statement = f"ALTER ROLE {WRITER_ROLE} WITH LOGIN PASSWORD '{scram_verifier(password)}'"
     engine = make_engine(database_url)
     try:
         async with engine.begin() as conn:
-            await conn.execute(text(statement))
-    except DBAPIError as exc:
+            await conn.exec_driver_sql(statement)
+    except SQLAlchemyError as exc:
         # The exception text would repeat the statement: report the error class only.
-        reason = type(exc.orig).__name__ if exc.orig is not None else type(exc).__name__
+        orig = getattr(exc, "orig", None)
+        reason = type(orig).__name__ if orig is not None else type(exc).__name__
         raise RuntimeError(f"cannot set the password of role {WRITER_ROLE}: {reason}") from None
     finally:
         await engine.dispose()
