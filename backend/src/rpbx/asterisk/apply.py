@@ -25,7 +25,9 @@ from rpbx.models import Extension, User
 log = logging.getLogger(__name__)
 
 LOCK_KEY = "rpbx:lock:asterisk_apply"
-# Longer than the worst case: 4 reloads + 10 verify calls, each up to the 10 s ARI timeout.
+# Verification gives up after this long, so reload + verify + rollback stay well inside the lock.
+VERIFY_DEADLINE_SECONDS = 60
+# Longer than the worst case: 4 reloads (10 s ARI timeout each) + the verify deadline + margin.
 LOCK_TTL_MS = 300_000
 # A failed background apply is retried (the database is the truth: e.g. a deleted extension must
 # disappear from Asterisk), with growing delays up to this many seconds.
@@ -67,13 +69,17 @@ async def _reload_and_verify(ari: Ari, expected: set[str], sleep=asyncio.sleep) 
     # endpoints in its list until a restart) must be gone from the configuration.
     to_check = {n: True for n in expected}
     to_check.update({n: False for n in await ari.pjsip_endpoints() - expected})
-    for _ in range(VERIFY_ATTEMPTS):
-        for number, should_exist in list(to_check.items()):
-            if await ari.endpoint_configured(number) == should_exist:
-                del to_check[number]
-        if not to_check:
-            return
-        await sleep(VERIFY_DELAY)
+    try:
+        async with asyncio.timeout(VERIFY_DEADLINE_SECONDS):
+            for _ in range(VERIFY_ATTEMPTS):
+                for number, should_exist in list(to_check.items()):
+                    if await ari.endpoint_configured(number) == should_exist:
+                        del to_check[number]
+                if not to_check:
+                    return
+                await sleep(VERIFY_DELAY)
+    except TimeoutError:
+        pass  # report what is still unverified below
     missing = sorted(n for n, want in to_check.items() if want)
     extra = sorted(n for n, want in to_check.items() if not want)
     raise RuntimeError(
