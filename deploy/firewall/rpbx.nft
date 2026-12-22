@@ -1,20 +1,28 @@
 #!/usr/sbin/nft -f
-# RaushPBX — allow SIP (5060) and RTP (10000-10999) only from the LAN.
+# RaushPBX — allow SIP (5060) and RTP (10000-10999) only from the LAN and the trunk providers.
 # Self-contained table "inet rpbx": it does not touch Docker's or any other rules.
-# LAN_CIDR is substituted by install.sh.
+# @LAN_CIDR@ and @RTP_ANY@ are substituted by install.sh; the "providers" set is filled by
+# update-providers.sh from the trunks in the database.
 
 table inet rpbx
 delete table inet rpbx
 
 table inet rpbx {
+  set providers {
+    type ipv4_addr
+  }
+
   chain input {
     type filter hook input priority filter - 5; policy accept;
 
     iifname "lo" accept
 
-    # IPv4: LAN only
+    # IPv4: LAN and providers
     ip saddr @LAN_CIDR@ udp dport { 5060, 10000-10999 } accept
     ip saddr @LAN_CIDR@ tcp dport 5060 accept
+    ip saddr @providers udp dport { 5060, 10000-10999 } accept
+    ip saddr @providers tcp dport 5060 accept
+    @RTP_ANY@
     meta nfproto ipv4 udp dport { 5060, 10000-10999 } counter drop
     meta nfproto ipv4 tcp dport 5060 counter drop
 
