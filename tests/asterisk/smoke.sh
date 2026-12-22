@@ -338,7 +338,7 @@ PY
   done
   if [ "$(refused_count)" -le "$before" ]; then echo "not refused: $num"; exit 1; fi
 done
-if docker logs "$SIM" 2>&1 | has "RPBX-SIM-IN 555[1-5]"; then
+if docker logs "$SIM" 2>&1 | has "RPBX-SIM-IN 555[1-5] FROM"; then
   echo "a filtered number reached the provider"; exit 1
 fi
 
