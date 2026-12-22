@@ -4,7 +4,7 @@
 
 RaushPBX is an open-source IP-PBX built on **Asterisk 24 LTS**, packaged with Docker, with a web panel in English and Persian.
 
-> Status: **v0.1.0 — core**. Extensions, web panel, live dashboard. Trunks, queues, IVR and call records come in later versions.
+> Status: **v0.2.0 — trunks**. Extensions, telephone providers (trunks), outbound and inbound call routes, call permissions, web panel, live dashboard. Queues, IVR and call records come in later versions.
 
 ## Features
 
@@ -13,6 +13,9 @@ RaushPBX is an open-source IP-PBX built on **Asterisk 24 LTS**, packaged with Do
 - Web panel (English and Persian, right-to-left, light and dark theme):
   - dashboard: Asterisk state, phones online, registered phones with address and latency, refreshed every 5 s
   - extensions: search, create, edit, delete, show or renew the SIP password, CSV import with a check before saving, CSV export
+  - trunks: connect a provider by username and password or by IP, starting from a template; live registration status
+  - call routes: outbound routes with number patterns and trunk failover, inbound routes from a number to an extension, call limits
+  - call permission per extension (internal, local, mobile, national, international) and outside caller ID; emergency numbers always allowed
   - two roles: **admin** (everything) and **operator** (read-only)
 - Extension changes reach Asterisk within seconds without a restart; a failed change is rolled back
 - SIP passwords stored encrypted; every reveal is written to the audit log
@@ -23,7 +26,7 @@ RaushPBX is an open-source IP-PBX built on **Asterisk 24 LTS**, packaged with Do
 
 | Document | English | فارسی |
 |---|---|---|
-| Admin guide (install, panel access, extensions, CSV, troubleshooting) | [docs/admin-guide.md](docs/admin-guide.md) | [docs/admin-guide.fa.md](docs/admin-guide.fa.md) |
+| Admin guide (install, panel access, extensions, CSV, trunks, call routes and permissions, troubleshooting) | [docs/admin-guide.md](docs/admin-guide.md) | [docs/admin-guide.fa.md](docs/admin-guide.fa.md) |
 | Architecture | [docs/architecture.md](docs/architecture.md) | [docs/architecture.fa.md](docs/architecture.fa.md) |
 | Changes | [CHANGELOG.md](CHANGELOG.md) | [CHANGELOG.fa.md](CHANGELOG.fa.md) |
 

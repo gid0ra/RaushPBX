@@ -2,7 +2,7 @@
 
 **English** · [فارسی](admin-guide.fa.md)
 
-This guide covers version **v0.1.0**: installing RaushPBX, opening the web panel, managing extensions and fixing common problems.
+This guide covers version **v0.2.0**: installing RaushPBX, opening the web panel, managing extensions, connecting a telephone provider, call routes and permissions, and fixing common problems.
 
 ## 1. What you need
 
@@ -65,6 +65,8 @@ This works the same in Windows PowerShell, macOS and Linux. Then open **http://1
 | Dashboard, extension list, CSV export without passwords | ✓ | ✓ |
 | Create, edit, delete extensions; CSV import | ✓ | |
 | Show, copy or renew SIP passwords; export with passwords | ✓ | |
+| Trunk and route lists, trunk status, call settings (read-only) | ✓ | ✓ |
+| Create, edit, delete trunks and routes; show trunk passwords; change call settings and permissions | ✓ | |
 | System page (apply configuration) | ✓ | |
 
 ## 5. Dashboard
@@ -74,6 +76,7 @@ Refreshes every 5 seconds and shows:
 - **Asterisk**: running or not reachable, version, time since start
 - **Phones online**: how many enabled extensions have a registered phone
 - **Server status**: API, database and Redis
+- **Trunks**: the status of each provider connection (see section 8)
 - **Registered phones**: number, name, address, phone or app, latency
 
 Extension states: **Online** (registered and answering), **Not responding** (registered but the phone stopped answering, e.g. switched off), **Offline** (not registered), **Disabled**.
@@ -121,7 +124,76 @@ The file must be UTF-8, at most 1 MB and 2000 rows. After you choose the file, i
 
 **Export CSV** downloads all extensions. **Export CSV with passwords** (admin) includes the SIP passwords and is written to the audit log; keep that file safe and delete it after use.
 
-## 8. Update
+## 8. Trunks (outside lines)
+
+A **trunk** connects RaushPBX to a telephone provider. Menu **Trunks** → **New trunk**.
+
+1. **Start from**: *Provider with username and password* (most providers) or *Provider by IP address*. The same templates are in `templates/trunks/`.
+2. **ID**: a short name such as `provider1` (lowercase letters, digits, `-`, `_`; cannot be changed later). **Name**: what the panel shows.
+3. **Provider address** and **Port**: from your provider, usually port `5060`.
+4. For a registration trunk, the **Username** and **Password** from your provider. The password is stored encrypted; **Password** in the list shows it again (written to the audit log).
+5. **Codecs**: keep `alaw` and `ulaw` unless the provider asks for something else.
+6. **Caller ID** (optional): the number the provider should show for your calls. **Concurrent calls** (optional): the most calls this trunk may carry at once.
+7. **Advanced settings**, only when the provider asks for them: a different authentication username, *From user* and *From domain*.
+
+After saving, the list shows the status within a few seconds:
+
+| Status | Meaning |
+|---|---|
+| Registered | The provider accepted the username and password |
+| Rejected by the provider | Wrong username or password, or the account is blocked |
+| Not registered | No answer yet, or the provider cannot be reached |
+| Reachable / Unreachable | IP trunk: the provider answers (or not) the regular check |
+
+The provider's address is added to the SIP access list automatically, so calls from it are accepted even though it is outside the LAN.
+
+### Network notes
+
+- RaushPBX must reach the provider on its SIP port, and the provider must be able to send audio to the RTP ports `10000–10999/udp` of this server.
+- Version 0.2 works when the server has a public IP, or when the provider is on the same network or over a VPN. A server behind a home or office router (NAT) is not supported yet: calls may connect without audio.
+- The optional host firewall in `deploy/firewall/` (section 14) allows the LAN only; if you install it, the provider's traffic is blocked until the provider is allowed as well.
+
+## 9. Call routes
+
+Menu **Call routes**.
+
+### Outbound routes
+
+A number dialed on a phone that is not an extension goes to the first **active** route (lowest **Order**) whose pattern matches. Each route has:
+
+- **Number patterns**: **Prefix (removed)** is dialed but not sent, **Number** is the pattern, **Add in front** is put before the number that is sent. In patterns, `X` = any digit, `Z` = 1–9, `N` = 2–9, `[1-5]` = a range, and `.` at the end = one or more digits.
+- **Trunks**, tried from top to bottom: when a trunk is down, refuses the call or is full, the next one is used.
+
+Example: prefix `9`, number `X.` means a phone dials `9` + the number, and the provider receives the number without the `9`.
+
+### Inbound routes
+
+A call from a provider to a **Number called** rings the chosen extension. The number must be written as the provider sends it (for example `02155550000` or `+982155550000`; the provider can tell you). The caller's number is shown on the phone.
+
+Calls to other numbers go to the **default extension** in **Call settings** at the bottom of the page (`1001` at first). Choose **Refuse** to reject them.
+
+### Call settings
+
+- **Outside calls at the same time (all trunks)**: an overall limit; empty = no limit.
+- Emergency numbers (`110`, `112`, `115`, `125`) are never blocked by a limit or a permission.
+
+## 10. Call permissions
+
+Each extension has an **Outside calls** setting in its dialog:
+
+| Setting | May call |
+|---|---|
+| Internal only | Extensions only |
+| Up to local (city) | + city numbers |
+| Up to mobile | + mobile numbers (`09…`) |
+| Up to national | + other cities (`0[1-8]…`) — the default |
+| International too | + international (`00…` or `+…`) |
+
+Emergency numbers always work. A call that is not allowed is refused with an announcement and written to the Asterisk log. Transferring a call does not get around the permission: a transfer can only go to an extension.
+
+**Outside caller ID** (optional) is the number shown when this phone calls outside; empty = the trunk's caller ID.
+
+## 11. Update
 
 ```bash
 cd raush-pbx
@@ -130,7 +202,7 @@ git pull --ff-only
 docker compose -p rpbx -f deploy/docker-compose.yml --env-file .env up -d --build
 ```
 
-## 9. Backup
+## 12. Backup
 
 ```bash
 docker exec rpbx_db pg_dump -h 127.0.0.1 -p 5482 -U rpbx rpbx > rpbx-$(date +%F).sql
@@ -139,7 +211,7 @@ cp .env rpbx-env-$(date +%F).backup
 
 Keep both files together and in a safe place: the database without the matching `RPBX_SECRET_KEY` cannot decrypt SIP passwords.
 
-## 10. Troubleshooting
+## 13. Troubleshooting
 
 | Problem | What to check |
 |---|---|
@@ -149,10 +221,15 @@ Keep both files together and in a safe place: the database without the matching 
 | Phone does not register | Is the phone on the LAN given in `RPBX_LAN_CIDR`? Is the extension enabled? Number and password exactly as in the panel? Run `docker exec rpbx_asterisk asterisk -rx "pjsip show endpoints"`. |
 | Dashboard says Asterisk is not reachable | `docker ps --filter name=rpbx_asterisk`; `docker logs --tail 50 rpbx_asterisk`. |
 | A change in the panel does not reach the phones | **System** page → **Apply configuration now**, or `docker exec rpbx_api rpbx-admin apply-asterisk`; then `docker logs --tail 50 rpbx_api`. |
+| Trunk stays "Rejected by the provider" | Username and password exactly as the provider gave them? Some providers need the *Authentication username* or *From user* under Advanced settings. `docker exec rpbx_asterisk asterisk -rx "pjsip show registrations"` |
+| Trunk stays "Not registered" | Can the server reach the provider? Address and port right? `docker logs --tail 50 rpbx_asterisk` |
+| Outside call says the number cannot be dialed | The extension's call permission does not allow that number, or no outbound route matches it. The Asterisk log shows `RaushPBX call denied`. |
+| Outside call says all lines are busy | A concurrent-call limit is reached, or every trunk of the route is down. |
+| Calls connect without audio | The provider cannot reach the RTP ports, or the server is behind NAT (see *Network notes* in section 8). |
 | Logs | `docker logs -f rpbx_api`, `docker logs -f rpbx_asterisk`, `docker logs -f rpbx_web` |
 | Asterisk console | `docker exec -it rpbx_asterisk asterisk -rvvv` |
 
-## 11. Host firewall (optional)
+## 14. Host firewall (optional)
 
 Asterisk accepts SIP only from `RPBX_LAN_CIDR`, but the ports are still open on the host. `deploy/firewall/` adds its own nftables table (`inet rpbx`) that allows SIP and RTP from the LAN only and leaves all other rules alone:
 

@@ -2,7 +2,7 @@
 
 **English** · [فارسی](architecture.fa.md)
 
-State of version **v0.1.0**.
+State of version **v0.2.0**.
 
 ## Containers
 
@@ -24,20 +24,41 @@ All containers belong to the Compose project `rpbx` and use host networking. Eve
 |---|---|
 | `rpbx_asterisk` | Asterisk 24.0.0 built from source. PJSIP on UDP 5060, RTP 10000–10999, ACL limited to `RPBX_LAN_CIDR`. ARI on 8482 and AMI on 8483, both loopback only |
 | `rpbx_api` | REST API under `/api` (OpenAPI at `/api/docs`). Users, sessions, extensions, CSV, Asterisk configuration, status. `rpbx-admin` CLI |
-| `rpbx_db` | PostgreSQL: users, extensions (SIP passwords encrypted), audit log |
+| `rpbx_db` | PostgreSQL: users, extensions (SIP passwords encrypted), trunks (passwords encrypted), routes, call settings, audit log |
 | `rpbx_redis` | Sessions, login rate limits, locks, short status cache |
 | `rpbx_web` | Unprivileged nginx serving the React panel, proxying `/api` to `rpbx_api`; strict CSP and security headers |
 
 ## Configuration of Asterisk
 
 - Static files in `asterisk/config/` are part of the image. Files with secrets (`pjsip.conf`, `ari.conf`, `manager.conf`) are rendered from `*.tmpl` at container start with `envsubst` and an explicit variable list, so dialplan `${...}` stays untouched.
-- Extensions live in the database. On every change `rpbx_api`:
+- Extensions, trunks, routes and call settings live in the database. On every change `rpbx_api`:
   1. renders `pjsip_rpbx.conf` and `extensions_rpbx.conf` from Jinja2 templates (all values validated again),
   2. writes them atomically to the generated directory (mode 0640, previous version kept as `.bak`, an `.unverified` marker until verified),
-  3. reloads `res_pjsip.so` and `pbx_config.so` through ARI,
-  4. checks every endpoint through ARI and restores the previous files if Asterisk disagrees.
+  3. reloads `res_pjsip.so`, `res_pjsip_outbound_registration.so` and `pbx_config.so` through ARI,
+  4. checks every endpoint (extensions and `trunk-<id>`) through ARI and restores the previous files if Asterisk disagrees.
 - Changes are debounced (2 s); a Redis lock prevents two applies at the same time; failed background applies are retried with backoff. The API also applies once at start.
 - The generated directory is owned by `2001:2000` with mode `2750`: the API (uid 2001) writes, Asterisk (gid 2000) reads, nobody else.
+
+## Calls
+
+```text
+ phone ──► [internal] ──► extension? ──► ring it
+                │
+                └──► [rpbx-outbound]: first route whose pattern matches
+                        ├─ number cleaned to digits * # +, checked for length (fails closed)
+                        ├─ category (emergency, local, mobile, national, international) vs. the extension's permission
+                        ├─ limits: per trunk and in total, counted on the trunk call (emergency is exempt)
+                        └─ Dial trunk 1 ─(down / refused / full)─► trunk 2 ─► …
+
+ provider ──► [from-trunk] (only trunk endpoints, matched by provider address)
+                └──► number called (request URI, or To header) ──► [rpbx-inbound] route ──► extension
+                                                                       └── no route ──► default (1001) or refuse
+```
+
+- Trunks: a registration trunk has an outbound registration whose auth section name includes a hash of the credentials, so a changed password re-registers on reload. The provider's IPv4 address (resolved for host names) is added to the SIP ACL.
+- Phones transfer into `[rpbx-transfer]`, which only has extensions, so a transfer cannot reach an outside number around the permission.
+- Trunk status comes from AMI: `PJSIPShowRegistrationsOutbound` for registration trunks, the qualify result for IP trunks.
+- `tests/trunksim` is a second, small Asterisk used as a test provider by the smoke test and on the dev server (Compose profile `test`).
 
 ## Security
 
@@ -54,6 +75,6 @@ React, Vite, TypeScript, Tailwind CSS, TanStack Query, React Router, i18next. Tr
 
 GitHub Actions on every pull request: shell and Compose checks, translation key parity, Ruff and pytest with real PostgreSQL and Redis, an Asterisk build with a smoke test (boot, dialplan, ARI and AMI on loopback, config reload), and frontend lint, tests and image build.
 
-## Not in v0.1.0
+## Not in v0.2.0
 
-Trunks, queues, IVR, call records, phone provisioning. The host firewall rules in `deploy/firewall/` are ready but not installed by default.
+Queues, IVR, call records, phone provisioning, servers behind NAT (external address settings). The host firewall rules in `deploy/firewall/` are ready but not installed by default, and they allow the LAN only.
