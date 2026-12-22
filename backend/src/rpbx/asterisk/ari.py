@@ -30,6 +30,12 @@ class AriClient:
     async def reload_module(self, module: str) -> None:
         await self._request("PUT", f"/asterisk/modules/{module}")
 
+    async def restart_module(self, module: str) -> None:
+        """Unload and load a module again. A reload skips a module whose config file did not
+        change; this makes it start from scratch (connect, read its table, ...)."""
+        await self._request("DELETE", f"/asterisk/modules/{module}", ok_statuses=(404, 409))
+        await self._request("POST", f"/asterisk/modules/{module}")
+
     async def pjsip_endpoints(self) -> set[str]:
         """Endpoints Asterisk has seen since it started. Removed ones stay in this list until a
         restart, so use ``endpoint_configured`` to know whether one is really configured."""

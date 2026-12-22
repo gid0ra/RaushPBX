@@ -13,10 +13,15 @@ services:
     container_name: rpbx_asterisk
     network_mode: host          # SIP 5060/udp, RTP 10000-10999/udp; ARI 127.0.0.1:8482, AMI 127.0.0.1:8483
     restart: unless-stopped
+    # Call records are written to the database; start once it is ready (calls work without it).
+    depends_on:
+      db: { condition: service_healthy }
     environment:
       RPBX_LAN_CIDR: ${RPBX_LAN_CIDR:?set in .env}
       RPBX_ARI_PASSWORD: ${RPBX_ARI_PASSWORD:?set in .env}
       RPBX_AMI_PASSWORD: ${RPBX_AMI_PASSWORD:?set in .env}
+      # Call records: PostgreSQL role rpbx_cdr (insert only) on 127.0.0.1:5482
+      RPBX_CDR_DB_PASSWORD: ${RPBX_CDR_DB_PASSWORD:?set in .env, run deploy/gen-secrets.sh}
     volumes:
       - ${RPBX_DATA_DIR:?set in .env}/asterisk/log:/var/log/asterisk
       - ${RPBX_DATA_DIR}/asterisk/spool:/var/spool/asterisk
@@ -78,6 +83,8 @@ services:
       RPBX_AMI_PORT: "8483"
       RPBX_AMI_USER: rpbx
       RPBX_AMI_PASSWORD: ${RPBX_AMI_PASSWORD:?set in .env}
+      # Sets the password of the rpbx_cdr role at start-up (call records written by Asterisk)
+      RPBX_CDR_DB_PASSWORD: ${RPBX_CDR_DB_PASSWORD:?set in .env, run deploy/gen-secrets.sh}
     volumes:
       - ${RPBX_DATA_DIR:?set in .env}/asterisk/generated:/var/lib/rpbx/asterisk-generated
     logging:
@@ -102,13 +109,22 @@ services:
     container_name: rpbx_db
     network_mode: host          # 127.0.0.1:5482 only
     restart: unless-stopped
-    command: ["postgres", "-c", "listen_addresses=127.0.0.1", "-c", "port=5482"]
+    command:
+      - postgres
+      - -c
+      - listen_addresses=127.0.0.1
+      - -c
+      - port=5482
+      # Password for every TCP connection, also from loopback (see deploy/postgres/pg_hba.conf)
+      - -c
+      - hba_file=/etc/rpbx/pg_hba.conf
     environment:
       POSTGRES_USER: rpbx
       POSTGRES_DB: rpbx
       POSTGRES_PASSWORD: ${RPBX_DB_PASSWORD:?set in .env}
     volumes:
       - ${RPBX_DATA_DIR}/postgres:/var/lib/postgresql/data
+      - ./postgres/pg_hba.conf:/etc/rpbx/pg_hba.conf:ro
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-p", "5482", "-U", "rpbx", "-d", "rpbx"]
       interval: 10s

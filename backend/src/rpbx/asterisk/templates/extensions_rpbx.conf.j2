@@ -4,6 +4,7 @@
 [rpbx-extensions](+)
 {% for e in extensions %}
 exten => {{ e.number }},1,NoOp(RaushPBX call ${CALLERID(num)} -> {{ e.number }})
+ same => n,Gosub(rpbx-cdr-extension,s,1({{ e.number }}))
  same => n,Dial(PJSIP/{{ e.number }},30)
  same => n,Hangup()
 {% endfor %}
@@ -27,13 +28,15 @@ exten => _{{ p.prefix }}{{ p.match }},1,Set(RPBX_NUM={{ p.prepend }}${FILTER(0-9
 
 [rpbx-dial-{{ r.name }}]
 ; Permission, category and total limit: see [rpbx-outbound-check] in extensions.conf.
-exten => s,1,Gosub(rpbx-outbound-check,s,1(${RPBX_NUM},{{ max_outbound or "" }}))
+exten => s,1,Gosub(rpbx-cdr-outbound,s,1(${RPBX_NUM}))
+ same => n,Gosub(rpbx-outbound-check,s,1(${RPBX_NUM},{{ max_outbound or "" }}))
  same => n,GotoIf($["${GOSUB_RETVAL}" = "denied"]?denied)
  same => n,GotoIf($["${GOSUB_RETVAL}" != "ok"]?allbusy)
  same => n,Set(RPBX_ORIG_CID=${CALLERID(num)})
  same => n,NoOp(RaushPBX outbound {{ r.name }}: ${RPBX_ORIG_CID} -> ${RPBX_NUM} (${RPBX_CAT}))
 {% if not r.trunks %}
  same => n,NoOp(RaushPBX outbound {{ r.name }}: no enabled trunk, call refused)
+ same => n,Set(CDR(rpbx_result)=failed)
  same => n,Goto(failed)
 {% endif %}
 {% for t in r.trunks %}
@@ -42,6 +45,7 @@ exten => s,1,Gosub(rpbx-outbound-check,s,1(${RPBX_NUM},{{ max_outbound or "" }})
  same => n,GotoIf($["${RPBX_CAT}" != "emergency" & ${GROUP_COUNT({{ t.id }}@rpbx-trunk)} >= {{ t.max_channels }}]?next{{ loop.index }})
 {% endif %}
  same => n,Set(CALLERID(num)=${IF($["${RPBX_OUT_CID}" != ""]?${RPBX_OUT_CID}:{{ t.caller_id or "${RPBX_ORIG_CID}" }})})
+ same => n,Set(CDR(rpbx_trunk)={{ t.id }})
  same => n,Dial(PJSIP/${RPBX_NUM}@{{ t.id }},120,b(rpbx-predial^s^1({{ t.id }})))
  same => n(next{{ loop.index }}),NoOp(RaushPBX outbound {{ r.name }}: {{ t.name }} ${DIALSTATUS})
 {% if not loop.last %}
@@ -65,6 +69,8 @@ exten => s,1,Gosub(rpbx-outbound-check,s,1(${RPBX_NUM},{{ max_outbound or "" }})
  same => n,Hangup()
 
 exten => refused,1,NoOp(RaushPBX outbound {{ r.name }}: number refused, invalid characters)
+ same => n,Gosub(rpbx-cdr-outbound,s,1(${FILTER(0-9*#+,${RPBX_NUM})}))
+ same => n,Set(CDR(rpbx_result)=invalid)
  same => n,Congestion(5)
  same => n,Hangup()
 {% endfor %}
@@ -79,6 +85,7 @@ exten => default,1,NoOp(RaushPBX inbound ${CALLERID(num)} -> ${RPBX_DID}: no rou
 {% if inbound_default %}
  same => n,Goto(rpbx-extensions,{{ inbound_default }},1)
 {% else %}
+ same => n,Set(CDR(rpbx_result)=no-route)
  same => n,Log(NOTICE,RaushPBX inbound call refused: no route for ${RPBX_DID})
  same => n,Hangup(1)
 {% endif %}

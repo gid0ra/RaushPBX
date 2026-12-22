@@ -1,0 +1,12 @@
+; RaushPBX — call records into the rpbx database (table cdr, see backend migration 0008).
+; Role rpbx_cdr may only insert. Times are written in UTC (the role's time zone is UTC too).
+; Not written when RPBX_CDR_DB_PASSWORD is empty (then no call records are kept).
+[global]
+hostname = 127.0.0.1
+port = 5482
+dbname = rpbx
+user = rpbx_cdr
+password = ${RPBX_CDR_DB_PASSWORD}
+appname = rpbx-asterisk
+table = cdr
+timezone = UTC

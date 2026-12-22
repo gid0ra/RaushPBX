@@ -1,5 +1,6 @@
 """FastAPI application factory."""
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -24,6 +25,7 @@ from rpbx.api import (
 from rpbx.asterisk.ami import AmiClient
 from rpbx.asterisk.apply import Applier
 from rpbx.asterisk.ari import AriClient
+from rpbx.cdr import refresh_asterisk_writer
 from rpbx.config import Settings, get_settings
 from rpbx.crypto import SecretBox
 from rpbx.db import make_engine, make_sessionmaker
@@ -65,9 +67,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 debounce=settings.asterisk_apply_debounce_seconds,
             )
             app.state.applier.start()
+        # Call records: Asterisk may have started before its database role could log in.
+        cdr_refresh = None
+        if settings.cdr_db_password and settings.ari_password:
+            cdr_refresh = asyncio.create_task(
+                refresh_asterisk_writer(
+                    AriClient(settings.ari_url, settings.ari_user, settings.ari_password)
+                )
+            )
         try:
             yield
         finally:
+            if cdr_refresh:
+                cdr_refresh.cancel()
             if app.state.applier:
                 await app.state.applier.stop()
             await app.state.redis.aclose()

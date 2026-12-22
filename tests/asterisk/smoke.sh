@@ -2,11 +2,15 @@
 # Smoke test for the rpbx/asterisk image: starts it, checks PJSIP, dialplan and ARI, then
 # writes generated config files and reloads them through ARI (as rpbx_api will do).
 # Usage: tests/asterisk/smoke.sh [image]   (needs docker, sudo, curl; uses host network)
+# Call records go to a throwaway PostgreSQL; the schema comes from the backend (pip install ./backend).
 set -euo pipefail
 
 IMAGE="${1:-rpbx/asterisk:ci}"
 NAME=rpbx_asterisk_ci
 SIM=rpbx_trunksim_ci
+PG=rpbx_pg_ci
+DB_URL=postgresql+asyncpg://rpbx:ci-db-password@127.0.0.1:5482/rpbx
+CDR_PW=ciCdrPassword12345
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 ARI_PW=ci-ari-password
 AMI_PW=ci-ami-password
@@ -18,14 +22,19 @@ cleanup() {
   if [ "$status" -ne 0 ]; then
     docker logs "$NAME" 2>&1 | tail -80 || true
     echo "--- test provider"; docker logs "$SIM" 2>&1 | tail -30 || true
+    echo "--- call records"; cdr "select * from cdr order by id" 2>&1 | tail -40 || true
   fi
-  docker rm -f "$NAME" "$SIM" >/dev/null 2>&1 || true
+  docker rm -f "$NAME" "$SIM" "$PG" >/dev/null 2>&1 || true
   sudo rm -rf "$GEN"
   exit "$status"
 }
 trap cleanup EXIT
 
 ax() { docker exec "$NAME" asterisk -rx "$1"; }
+cdr() {
+  docker exec -e PGPASSWORD=ci-db-password "$PG" \
+    psql -h 127.0.0.1 -p 5482 -U rpbx -d rpbx -At -F '|' -c "$1"
+}
 step() { echo "--- $*"; }
 # Reads all input (grep -q may exit early and break the pipe under pipefail: exit 141).
 has() { grep -c -- "$1" >/dev/null; }
@@ -34,10 +43,29 @@ has() { grep -c -- "$1" >/dev/null; }
 sudo chown 2001:2000 "$GEN"
 sudo chmod 2750 "$GEN"
 
+step "database for call records (schema and the rpbx_cdr role from the backend)"
+# Same authentication as rpbx_db (deploy/postgres/pg_hba.conf): a password also on loopback.
+docker run -d --name "$PG" --network host \
+  -e POSTGRES_USER=rpbx -e POSTGRES_DB=rpbx -e POSTGRES_PASSWORD=ci-db-password \
+  -v "$REPO/deploy/postgres/pg_hba.conf:/etc/rpbx/pg_hba.conf:ro" \
+  postgres:17-alpine postgres -c listen_addresses=127.0.0.1 -c port=5482 \
+  -c hba_file=/etc/rpbx/pg_hba.conf >/dev/null
+for _ in $(seq 1 60); do
+  if docker exec "$PG" pg_isready -h 127.0.0.1 -p 5482 -q; then break; fi
+  sleep 1
+done
+if docker exec "$PG" psql -h 127.0.0.1 -p 5482 -U rpbx -d rpbx -w -c "select 1" >/dev/null 2>&1; then
+  echo "PostgreSQL accepts loopback connections without a password"; exit 1
+fi
+RPBX_DATABASE_URL="$DB_URL" python3 -m rpbx.db.migrate upgrade
+python3 -c 'import sys; from rpbx.cdr import ensure_writer; ensure_writer(sys.argv[1], sys.argv[2])' \
+  "$DB_URL" "$CDR_PW"
+
 docker run -d --name "$NAME" --network host \
   -e RPBX_LAN_CIDR=127.0.0.0/8 \
   -e RPBX_ARI_PASSWORD="$ARI_PW" \
   -e RPBX_AMI_PASSWORD="$AMI_PW" \
+  -e RPBX_CDR_DB_PASSWORD="$CDR_PW" \
   -v "$GEN:/etc/asterisk/rpbx:ro" \
   "$IMAGE" >/dev/null
 
@@ -309,6 +337,35 @@ ast_log "RaushPBX call 09123334444 -> 1098"
 apply_conf inbound-refuse
 sim_call 02188888888
 ast_log "inbound call refused: no route for 02188888888"
+
+call 1098@internal  # an internal call (the extension has no phone: not answered)
+
+step "call records: written by Asterisk for internal, outbound and inbound calls and refusals"
+ax "module show like cdr_pgsql" | has "cdr_pgsql.so"
+count() { cdr "select count(*) from cdr where $1"; }
+expect() {  # expect <min count> <where>
+  for _ in $(seq 1 15); do
+    if [ "$(count "$2")" -ge "$1" ]; then return 0; fi
+    sleep 1
+  done
+  echo "expected at least $1 call records where $2, found $(count "$2")"; exit 1
+}
+expect 1 "rpbx_direction='outbound' and rpbx_to='05551234' and rpbx_trunk='trunk-sim' and disposition='ANSWERED' and billsec >= 1"
+expect 1 "rpbx_direction='outbound' and rpbx_to='05551234' and rpbx_trunk='trunk-bad' and disposition<>'ANSWERED'"
+expect 1 "rpbx_to='0044123456' and rpbx_result='denied'"
+expect 1 "rpbx_to='05551999' and rpbx_result='limit'"
+expect 5 "rpbx_direction='outbound' and rpbx_result='invalid'"
+expect 1 "rpbx_direction='inbound' and rpbx_trunk='trunk-sim' and rpbx_from='09123334444' and rpbx_to='02155550000' and rpbx_extension='1099'"
+expect 1 "rpbx_direction='inbound' and rpbx_to='02199999999' and rpbx_extension='1098'"
+expect 1 "rpbx_direction='inbound' and rpbx_to='02188888888' and rpbx_result='no-route'"
+expect 1 "rpbx_direction='internal' and rpbx_to='1098' and disposition<>'ANSWERED'"
+# Times are UTC: every record started in the last 15 minutes.
+test "$(count "start > now() - interval '15 minutes'")" = "$(count "true")"
+# The role Asterisk uses can add records but not read them.
+if docker exec -e PGPASSWORD="$CDR_PW" "$PG" psql -h 127.0.0.1 -p 5482 -U rpbx_cdr -d rpbx \
+    -At -c "select count(*) from cdr" >/dev/null 2>&1; then
+  echo "rpbx_cdr can read call records"; exit 1
+fi
 
 step "NAT: the public address is applied by a reload; the provider on loopback is local"
 ax "pjsip show transport transport-udp" | has "local_net  *: 127.0.0.0/255.0.0.0"

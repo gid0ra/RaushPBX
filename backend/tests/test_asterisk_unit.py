@@ -60,9 +60,11 @@ DIALPLAN_SNAPSHOT = """\
 ; extensions.conf.
 [rpbx-extensions](+)
 exten => 1010,1,NoOp(RaushPBX call ${CALLERID(num)} -> 1010)
+ same => n,Gosub(rpbx-cdr-extension,s,1(1010))
  same => n,Dial(PJSIP/1010,30)
  same => n,Hangup()
 exten => 1200,1,NoOp(RaushPBX call ${CALLERID(num)} -> 1200)
+ same => n,Gosub(rpbx-cdr-extension,s,1(1200))
  same => n,Dial(PJSIP/1200,30)
  same => n,Hangup()
 
@@ -72,6 +74,7 @@ exten => 1200,1,NoOp(RaushPBX call ${CALLERID(num)} -> 1200)
 ; Inbound routes: number called -> extension. RPBX_DID is set in [from-trunk].
 [rpbx-inbound](+)
 exten => default,1,NoOp(RaushPBX inbound ${CALLERID(num)} -> ${RPBX_DID}: no route)
+ same => n,Set(CDR(rpbx_result)=no-route)
  same => n,Log(NOTICE,RaushPBX inbound call refused: no route for ${RPBX_DID})
  same => n,Hangup(1)
 """
@@ -432,13 +435,15 @@ exten => _900X.,1,Set(RPBX_NUM=${FILTER(0-9*#+,${EXTEN:1})})
 
 [rpbx-dial-intl]
 ; Permission, category and total limit: see [rpbx-outbound-check] in extensions.conf.
-exten => s,1,Gosub(rpbx-outbound-check,s,1(${RPBX_NUM},))
+exten => s,1,Gosub(rpbx-cdr-outbound,s,1(${RPBX_NUM}))
+ same => n,Gosub(rpbx-outbound-check,s,1(${RPBX_NUM},))
  same => n,GotoIf($["${GOSUB_RETVAL}" = "denied"]?denied)
  same => n,GotoIf($["${GOSUB_RETVAL}" != "ok"]?allbusy)
  same => n,Set(RPBX_ORIG_CID=${CALLERID(num)})
  same => n,NoOp(RaushPBX outbound intl: ${RPBX_ORIG_CID} -> ${RPBX_NUM} (${RPBX_CAT}))
  same => n,Set(DIALSTATUS=CONGESTION)
  same => n,Set(CALLERID(num)=${IF($["${RPBX_OUT_CID}" != ""]?${RPBX_OUT_CID}:${RPBX_ORIG_CID})})
+ same => n,Set(CDR(rpbx_trunk)=trunk-prov2)
  same => n,Dial(PJSIP/${RPBX_NUM}@trunk-prov2,120,b(rpbx-predial^s^1(trunk-prov2)))
  same => n(next1),NoOp(RaushPBX outbound intl: prov2 ${DIALSTATUS})
  same => n(done),GotoIf($["${DIALSTATUS}" = "BUSY"]?busy)
@@ -458,6 +463,8 @@ exten => s,1,Gosub(rpbx-outbound-check,s,1(${RPBX_NUM},))
  same => n,Hangup()
 
 exten => refused,1,NoOp(RaushPBX outbound intl: number refused, invalid characters)
+ same => n,Gosub(rpbx-cdr-outbound,s,1(${FILTER(0-9*#+,${RPBX_NUM})}))
+ same => n,Set(CDR(rpbx_result)=invalid)
  same => n,Congestion(5)
  same => n,Hangup()
 
@@ -474,18 +481,21 @@ exten => _*7NXX,1,Set(RPBX_NUM=021${FILTER(0-9*#+,${EXTEN:2})})
 
 [rpbx-dial-outside]
 ; Permission, category and total limit: see [rpbx-outbound-check] in extensions.conf.
-exten => s,1,Gosub(rpbx-outbound-check,s,1(${RPBX_NUM},))
+exten => s,1,Gosub(rpbx-cdr-outbound,s,1(${RPBX_NUM}))
+ same => n,Gosub(rpbx-outbound-check,s,1(${RPBX_NUM},))
  same => n,GotoIf($["${GOSUB_RETVAL}" = "denied"]?denied)
  same => n,GotoIf($["${GOSUB_RETVAL}" != "ok"]?allbusy)
  same => n,Set(RPBX_ORIG_CID=${CALLERID(num)})
  same => n,NoOp(RaushPBX outbound outside: ${RPBX_ORIG_CID} -> ${RPBX_NUM} (${RPBX_CAT}))
  same => n,Set(DIALSTATUS=CONGESTION)
  same => n,Set(CALLERID(num)=${IF($["${RPBX_OUT_CID}" != ""]?${RPBX_OUT_CID}:02155550000)})
+ same => n,Set(CDR(rpbx_trunk)=trunk-prov1)
  same => n,Dial(PJSIP/${RPBX_NUM}@trunk-prov1,120,b(rpbx-predial^s^1(trunk-prov1)))
  same => n(next1),NoOp(RaushPBX outbound outside: prov1 ${DIALSTATUS})
  same => n,GotoIf($["${DIALSTATUS}" != "CHANUNAVAIL" & "${DIALSTATUS}" != "CONGESTION"]?done)
  same => n,Set(DIALSTATUS=CONGESTION)
  same => n,Set(CALLERID(num)=${IF($["${RPBX_OUT_CID}" != ""]?${RPBX_OUT_CID}:${RPBX_ORIG_CID})})
+ same => n,Set(CDR(rpbx_trunk)=trunk-prov2)
  same => n,Dial(PJSIP/${RPBX_NUM}@trunk-prov2,120,b(rpbx-predial^s^1(trunk-prov2)))
  same => n(next2),NoOp(RaushPBX outbound outside: prov2 ${DIALSTATUS})
  same => n(done),GotoIf($["${DIALSTATUS}" = "BUSY"]?busy)
@@ -505,6 +515,8 @@ exten => s,1,Gosub(rpbx-outbound-check,s,1(${RPBX_NUM},))
  same => n,Hangup()
 
 exten => refused,1,NoOp(RaushPBX outbound outside: number refused, invalid characters)
+ same => n,Gosub(rpbx-cdr-outbound,s,1(${FILTER(0-9*#+,${RPBX_NUM})}))
+ same => n,Set(CDR(rpbx_result)=invalid)
  same => n,Congestion(5)
  same => n,Hangup()
 """
@@ -554,7 +566,10 @@ def test_route_pattern_rejects_bad_values(prefix, match, prepend):
 def test_route_without_trunks_refuses_calls():
     out = render([], routes=[RenderedRoute("r1", (RoutePattern("9", "X."),), ())])
     dial = out[DIALPLAN_FILE].split("[rpbx-dial-r1]", 1)[1]
-    assert "no enabled trunk, call refused)\n same => n,Goto(failed)" in dial
+    assert (
+        "no enabled trunk, call refused)\n same => n,Set(CDR(rpbx_result)=failed)\n same => n,Goto(failed)"
+        in dial
+    )
     assert "Dial(" not in dial
 
 
