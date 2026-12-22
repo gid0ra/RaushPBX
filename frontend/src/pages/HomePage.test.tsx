@@ -26,6 +26,17 @@ function api(opts: { up?: boolean; registered?: boolean }) {
         checked_at: "2026-12-22T00:00:00Z",
       },
     }),
+    "GET /status/trunks": () => ({
+      status: 200,
+      body: {
+        asterisk_state: up ? "up" : "down",
+        error: null,
+        checked_at: "2026-12-22T00:00:00Z",
+        items: up
+          ? [{ name: "main", label: "Main provider", type: "registration", enabled: true, state: "registered", registration: "Registered", rtt_ms: null }]
+          : [],
+      },
+    }),
     "GET /status/extensions": () => ({
       status: 200,
       body: {
@@ -67,6 +78,9 @@ describe("Dashboard", () => {
     expect(row).toHaveTextContent("Zoiper 5");
     expect(row).toHaveTextContent("3.4 ms");
     expect(within(screen.getByTestId("registered")).queryByText("Sales")).not.toBeInTheDocument();
+    const trunk = await screen.findByTestId("trunk-status-main");
+    expect(trunk).toHaveTextContent("Main provider");
+    expect(trunk).toHaveTextContent(en["trunks.state.registered"]);
   });
 
   it("shows when Asterisk is down and nothing is registered", async () => {

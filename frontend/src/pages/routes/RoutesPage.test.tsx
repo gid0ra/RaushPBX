@@ -1,0 +1,148 @@
+import { QueryClient } from "@tanstack/react-query";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it } from "vitest";
+
+import en from "../../../locales/en.json";
+import { validateRoute } from "../../api/trunks";
+import { App } from "../../App";
+import i18n, { initI18n } from "../../i18n";
+import { ADMIN, fakeApi, OPERATOR } from "../../test/fakeApi";
+
+const NOW = "2026-12-22T00:00:00Z";
+const T = (name: string, label: string) => ({ name, label, type: "registration", host: "h", port: 5060, codecs: ["alaw"], enabled: true, has_password: true });
+const E = (number: string, display_name: string) => ({ number, display_name, enabled: true, call_permission: "national", outbound_caller_id: null, created_at: NOW, updated_at: NOW });
+
+function backend(me: object) {
+  const outbound = new Map<string, Record<string, unknown>>();
+  const inbound = new Map<string, Record<string, unknown>>();
+  let settings: Record<string, unknown> = { max_outbound_calls: null, inbound_default_extension: "1001" };
+  const sent: Record<string, unknown>[] = [];
+  fakeApi({
+    "GET /auth/me": { status: 200, body: me },
+    "GET /trunks": { status: 200, body: [T("main", "Main provider"), T("backup", "Backup provider")] },
+    "GET /extensions": { status: 200, body: { items: [E("1001", "Reception"), E("1002", "Sales")], total: 2, page: 1, page_size: 200 } },
+    "GET /outbound-routes": () => ({ status: 200, body: [...outbound.values()] }),
+    "POST /outbound-routes": (init) => {
+      const body = JSON.parse(String(init?.body));
+      sent.push(body);
+      outbound.set(body.name, body);
+      return { status: 201, body };
+    },
+    "GET /inbound-routes": () => ({ status: 200, body: [...inbound.values()] }),
+    "POST /inbound-routes": (init) => {
+      const body = JSON.parse(String(init?.body));
+      sent.push(body);
+      inbound.set(body.did, body);
+      return { status: 201, body };
+    },
+    "DELETE /inbound-routes/02155550000": () => {
+      inbound.delete("02155550000");
+      return { status: 204 };
+    },
+    "GET /settings/calls": () => ({ status: 200, body: settings }),
+    "PUT /settings/calls": (init) => {
+      const body = JSON.parse(String(init?.body));
+      sent.push(body);
+      settings = { ...settings, ...body };
+      return { status: 200, body: settings };
+    },
+  });
+  return { outbound, inbound, sent, settings: () => settings };
+}
+
+function renderAt(path: string) {
+  window.history.pushState({}, "", path);
+  return render(<App queryClient={new QueryClient({ defaultOptions: { queries: { retry: false } } })} />);
+}
+
+describe("Routes page", () => {
+  beforeEach(async () => {
+    initI18n();
+    await act(() => i18n.changeLanguage("en"));
+  });
+
+  it("operator sees routes and settings read-only", async () => {
+    backend(OPERATOR);
+    renderAt("/routes");
+    expect(await screen.findByText(en["routes.empty"])).toBeInTheDocument();
+    expect(await screen.findByLabelText(en["routes.settings.max"])).toBeDisabled();
+    expect(screen.queryByRole("button", { name: en["routes.create"] })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: en["common.save"] })).not.toBeInTheDocument();
+  });
+
+  it("creates an outbound route with two trunks in order", async () => {
+    const { sent } = backend(ADMIN);
+    renderAt("/routes");
+    await screen.findByText(en["routes.empty"]);
+    await waitFor(() => expect(screen.getByRole("button", { name: en["routes.create"] })).toBeEnabled());
+    await userEvent.click(screen.getByRole("button", { name: en["routes.create"] }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.type(within(dialog).getByLabelText(en["trunks.field.name"]), "outside");
+    await userEvent.type(within(dialog).getByLabelText(en["trunks.field.label"]), "Outside calls");
+    await userEvent.selectOptions(within(dialog).getByRole("combobox", { name: en["routes.form.addTrunk"] }), "backup");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Move Backup provider up" }));
+    const prepend = within(dialog).getByRole("textbox", { name: `${en["routes.field.prepend"]} 1` });
+    await userEvent.type(prepend, "x");
+    await userEvent.click(within(dialog).getByRole("button", { name: en["common.save"] }));
+    expect(within(dialog).getByText(en["routes.form.patternInvalid"])).toBeInTheDocument();
+    await userEvent.clear(prepend);
+    await userEvent.click(within(dialog).getByRole("button", { name: en["common.save"] }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(sent[0]).toEqual({
+      name: "outside",
+      label: "Outside calls",
+      position: 100,
+      patterns: [{ prefix: "9", match: "X.", prepend: "" }],
+      trunks: ["backup", "main"],
+      enabled: true,
+    });
+    expect(await screen.findByTestId("route-outside")).toHaveTextContent("Backup provider → Main provider");
+  });
+
+  it("adds and deletes an inbound route", async () => {
+    const { inbound } = backend(ADMIN);
+    renderAt("/routes");
+    await screen.findByText(en["inbound.empty"]);
+    await waitFor(() => expect(screen.getByRole("button", { name: en["inbound.create"] })).toBeEnabled());
+    await userEvent.click(screen.getByRole("button", { name: en["inbound.create"] }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.type(within(dialog).getByLabelText(en["inbound.field.did"]), "021 5555-0000");
+    await userEvent.type(within(dialog).getByLabelText(en["trunks.field.label"]), "Main number");
+    await userEvent.selectOptions(within(dialog).getByLabelText(en["inbound.field.extension"]), "1002");
+    await userEvent.click(within(dialog).getByRole("button", { name: en["common.save"] }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(inbound.get("02155550000")).toMatchObject({ extension: "1002", label: "Main number" });
+    const row = await screen.findByTestId("inbound-02155550000");
+    expect(row).toHaveTextContent("1002 · Sales");
+    await userEvent.click(within(row).getByRole("button", { name: en["common.delete"] }));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: en["common.delete"] }));
+    await waitFor(() => expect(screen.queryByTestId("inbound-02155550000")).not.toBeInTheDocument());
+  });
+
+  it("saves the call settings", async () => {
+    const { settings } = backend(ADMIN);
+    renderAt("/routes");
+    const max = await screen.findByLabelText(en["routes.settings.max"]);
+    await userEvent.type(max, "0");
+    await userEvent.click(screen.getByRole("button", { name: en["common.save"] }));
+    expect(screen.getByText(en["routes.settings.maxInvalid"])).toBeInTheDocument();
+    await userEvent.clear(max);
+    await userEvent.type(max, "4");
+    await userEvent.selectOptions(screen.getByLabelText(en["routes.settings.default"]), "");
+    await userEvent.click(screen.getByRole("button", { name: en["common.save"] }));
+    expect(await screen.findByText(en["routes.settings.saved"])).toBeInTheDocument();
+    expect(settings()).toEqual({ max_outbound_calls: 4, inbound_default_extension: null });
+  });
+});
+
+describe("validateRoute", () => {
+  it("checks patterns and trunks", () => {
+    const ok = { label: "Out", position: "100", patterns: [{ prefix: "9", match: "0[1-8]X.", prepend: "" }], trunks: ["a"] };
+    expect(validateRoute(ok)).toEqual({});
+    expect(validateRoute({ ...ok, patterns: [{ prefix: "9", match: "X.;", prepend: "" }], trunks: [] })).toEqual({
+      "pattern-0": "routes.form.patternInvalid",
+      trunks: "routes.form.trunksNeeded",
+    });
+  });
+});

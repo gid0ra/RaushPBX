@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { errorKey } from "../../api/client";
 import { type Extension, EXTENSION_ERRORS, extensionsApi, validateExtension } from "../../api/extensions";
+import { PERMISSIONS, type Permission, validateCallerId } from "../../api/trunks";
 import { btn, Dialog, inputClass } from "../../components/Dialog";
 
 /** Create (no `extension`) or edit an extension. `onCreated` gets the new SIP password. */
@@ -23,6 +24,8 @@ export function ExtensionFormDialog({
   const [name, setName] = useState(extension?.display_name ?? "");
   const [enabled, setEnabled] = useState(extension?.enabled ?? true);
   const [password, setPassword] = useState("");
+  const [permission, setPermission] = useState<Permission>(extension?.call_permission ?? "national");
+  const [callerId, setCallerId] = useState(extension?.outbound_caller_id ?? "");
   const [touched, setTouched] = useState(false);
 
   const fieldErrors = validateExtension({
@@ -30,18 +33,24 @@ export function ExtensionFormDialog({
     display_name: name,
     password: editing ? undefined : password,
   });
+  if (!validateCallerId(callerId)) fieldErrors.outbound_caller_id = "common.callerIdInvalid";
   const shown = touched ? fieldErrors : {};
 
   const save = useMutation({
     mutationFn: async () => {
+      const common = {
+        display_name: name.trim(),
+        enabled,
+        call_permission: permission,
+        outbound_caller_id: callerId.trim() || null,
+      };
       if (extension) {
-        await extensionsApi.update(extension.number, { display_name: name.trim(), enabled });
+        await extensionsApi.update(extension.number, common);
         return null;
       }
       const created = await extensionsApi.create({
         number: number.trim(),
-        display_name: name.trim(),
-        enabled,
+        ...common,
         ...(password ? { password } : {}),
       });
       return created;
@@ -69,6 +78,7 @@ export function ExtensionFormDialog({
   const numberError = fieldError("number");
   const nameError = fieldError("display_name");
   const passwordError = fieldError("password");
+  const callerIdError = fieldError("outbound_caller_id");
 
   return (
     <Dialog
@@ -139,6 +149,47 @@ export function ExtensionFormDialog({
             )}
           </div>
         )}
+        <div>
+          <label htmlFor="ext-permission" className="text-sm font-medium">
+            {t("extensions.form.permission")}
+          </label>
+          <select
+            id="ext-permission"
+            className={inputClass}
+            value={permission}
+            onChange={(e) => setPermission(e.target.value as Permission)}
+            aria-describedby="ext-permission-help"
+          >
+            {PERMISSIONS.map((p) => (
+              <option key={p} value={p}>
+                {t(`permission.${p}`)}
+              </option>
+            ))}
+          </select>
+          <span id="ext-permission-help" className="text-sm text-slate-500">
+            {t("extensions.form.permissionHelp")}
+          </span>
+        </div>
+        <div>
+          <label htmlFor="ext-callerid" className="text-sm font-medium">
+            {t("extensions.form.callerId")}
+          </label>
+          <input
+            id="ext-callerid"
+            className={inputClass}
+            dir="ltr"
+            inputMode="tel"
+            value={callerId}
+            onChange={(e) => setCallerId(e.target.value)}
+            aria-invalid={!!shown.outbound_caller_id}
+            aria-describedby={shown.outbound_caller_id ? "ext-outbound_caller_id-error" : "ext-callerid-help"}
+          />
+          {callerIdError ?? (
+            <span id="ext-callerid-help" className="text-sm text-slate-500">
+              {t("extensions.form.callerIdHelp")}
+            </span>
+          )}
+        </div>
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
           <span>{t("extensions.enabled")}</span>

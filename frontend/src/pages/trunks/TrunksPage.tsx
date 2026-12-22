@@ -1,0 +1,179 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { type Trunk, TRUNK_ERRORS, type TrunkState, trunksApi } from "../../api/trunks";
+import { useAuth } from "../../auth";
+import { ConfirmDelete } from "../../components/ConfirmDelete";
+import { btn, Dialog } from "../../components/Dialog";
+import { EmptyNote, ErrorAlert, Ltr, rowClass, tableWrap, theadClass } from "../../components/Form";
+import { SecretView } from "../../components/SecretView";
+import { Spinner } from "../../components/Spinner";
+import { TrunkFormDialog } from "./TrunkFormDialog";
+
+export const TRUNK_DOT: Record<TrunkState, string> = {
+  registered: "bg-emerald-500",
+  reachable: "bg-emerald-500",
+  rejected: "bg-red-500",
+  unreachable: "bg-red-500",
+  not_registered: "bg-amber-500",
+  unknown: "bg-slate-400",
+  disabled: "bg-slate-300 dark:bg-slate-600",
+};
+
+type Open =
+  | { kind: "create" }
+  | { kind: "edit"; trunk: Trunk }
+  | { kind: "delete"; trunk: Trunk }
+  | { kind: "secret"; trunk: Trunk }
+  | null;
+
+export function TrunkStateLabel({ state }: { state: TrunkState }) {
+  const { t } = useTranslation();
+  return (
+    <span className="inline-flex items-center gap-2">
+      <span aria-hidden="true" className={`inline-block size-2.5 rounded-full ${TRUNK_DOT[state]}`} />
+      {t(`trunks.state.${state}`)}
+    </span>
+  );
+}
+
+export function TrunksPage() {
+  const { t } = useTranslation();
+  const { can } = useAuth();
+  const isAdmin = can("admin");
+  const queryClient = useQueryClient();
+  const [open, setOpen] = useState<Open>(null);
+  const list = useQuery({ queryKey: ["trunks", "list"], queryFn: trunksApi.list });
+  const status = useQuery({ queryKey: ["trunks", "status"], queryFn: trunksApi.status, refetchInterval: 5_000 });
+  const stateOf = (name: string): TrunkState =>
+    status.data?.items.find((s) => s.name === name)?.state ?? "unknown";
+  const close = () => setOpen(null);
+
+  return (
+    <section className="space-y-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 className="me-auto text-2xl font-bold">{t("trunks.title")}</h1>
+        {isAdmin && (
+          <button type="button" className={btn.primary} onClick={() => setOpen({ kind: "create" })}>
+            {t("trunks.create")}
+          </button>
+        )}
+      </div>
+      <p className="text-sm text-slate-600 dark:text-slate-300">{t("trunks.intro")}</p>
+
+      {list.isError && <ErrorAlert error={list.error} known={TRUNK_ERRORS} />}
+      {list.isPending ? (
+        <Spinner />
+      ) : list.data && list.data.length === 0 ? (
+        <EmptyNote>{t("trunks.empty")}</EmptyNote>
+      ) : (
+        <div className={tableWrap}>
+          <table className="w-full text-sm">
+            <thead className={theadClass}>
+              <tr>
+                <th className="p-3 text-start">{t("trunks.field.label")}</th>
+                <th className="p-3 text-start">{t("trunks.field.type")}</th>
+                <th className="p-3 text-start">{t("trunks.field.host")}</th>
+                <th className="p-3 text-start">{t("trunks.status")}</th>
+                <th className="p-3 text-start">{t("trunks.field.max_channels")}</th>
+                {isAdmin && <th className="p-3 text-end">{t("extensions.actions")}</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {list.data?.map((trunk) => (
+                <tr key={trunk.name} className={rowClass} data-testid={`trunk-${trunk.name}`}>
+                  <td className="p-3">
+                    <span className="block font-medium">{trunk.label}</span>
+                    <Ltr className="font-mono text-xs text-slate-500">{trunk.name}</Ltr>
+                  </td>
+                  <td className="p-3">{t(`trunks.type.${trunk.type}`)}</td>
+                  <td className="p-3">
+                    <Ltr className="font-mono">{`${trunk.host}:${trunk.port}`}</Ltr>
+                  </td>
+                  <td className="p-3">
+                    <TrunkStateLabel state={trunk.enabled ? stateOf(trunk.name) : "disabled"} />
+                  </td>
+                  <td className="p-3">{trunk.max_channels ?? t("trunks.noLimit")}</td>
+                  {isAdmin && (
+                    <td className="p-3">
+                      <div className="flex justify-end gap-2">
+                        <button type="button" className={btn.small} onClick={() => setOpen({ kind: "edit", trunk })}>
+                          {t("common.edit")}
+                        </button>
+                        {trunk.has_password && (
+                          <button type="button" className={btn.small} onClick={() => setOpen({ kind: "secret", trunk })}>
+                            {t("extensions.password")}
+                          </button>
+                        )}
+                        <button type="button" className={btn.small} onClick={() => setOpen({ kind: "delete", trunk })}>
+                          {t("common.delete")}
+                        </button>
+                      </div>
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="text-xs text-slate-500">{t("dashboard.refreshNote")}</p>
+
+      {open?.kind === "create" && <TrunkFormDialog onClose={close} />}
+      {open?.kind === "edit" && <TrunkFormDialog trunk={open.trunk} onClose={close} />}
+      {open?.kind === "delete" && (
+        <ConfirmDelete
+          title={t("trunks.deleteTitle", { name: open.trunk.label })}
+          message={t("trunks.deleteConfirm", { name: open.trunk.label })}
+          remove={() => trunksApi.remove(open.trunk.name)}
+          onDone={() => {
+            void queryClient.invalidateQueries({ queryKey: ["trunks"] });
+            void queryClient.invalidateQueries({ queryKey: ["routes"] });
+          }}
+          onClose={close}
+          known={TRUNK_ERRORS}
+        />
+      )}
+      {open?.kind === "secret" && <TrunkSecretDialog trunk={open.trunk} onClose={close} />}
+    </section>
+  );
+}
+
+function TrunkSecretDialog({ trunk, onClose }: { trunk: Trunk; onClose: () => void }) {
+  const { t } = useTranslation();
+  const [show, setShow] = useState(false);
+  const secret = useQuery({
+    queryKey: ["trunks", "secret", trunk.name],
+    queryFn: () => trunksApi.reveal(trunk.name),
+    enabled: show,
+    gcTime: 0,
+    staleTime: 0,
+  });
+  return (
+    <Dialog
+      title={t("trunks.secretTitle", { name: trunk.label })}
+      onClose={onClose}
+      footer={
+        <button type="button" onClick={onClose} className={btn.secondary}>
+          {t("common.close")}
+        </button>
+      }
+    >
+      <div className="space-y-3">
+        <p className="text-sm text-slate-600 dark:text-slate-300">{t("trunks.secretNote")}</p>
+        {!show ? (
+          <button type="button" className={btn.primary} onClick={() => setShow(true)}>
+            {t("trunks.reveal")}
+          </button>
+        ) : secret.isError ? (
+          <ErrorAlert error={secret.error} known={TRUNK_ERRORS} />
+        ) : secret.data?.password ? (
+          <SecretView password={secret.data.password} />
+        ) : (
+          <Spinner />
+        )}
+      </div>
+    </Dialog>
+  );
+}

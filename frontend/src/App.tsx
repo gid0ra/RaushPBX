@@ -8,7 +8,9 @@ import { HomePage } from "./pages/HomePage";
 import { ExtensionsPage } from "./pages/extensions/ExtensionsPage";
 import { LoginPage } from "./pages/LoginPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
+import { RoutesPage } from "./pages/routes/RoutesPage";
 import { SystemPage } from "./pages/SystemPage";
+import { TrunksPage } from "./pages/trunks/TrunksPage";
 
 export function App({ queryClient = new QueryClient() }: { queryClient?: QueryClient }) {
   return (
@@ -31,6 +33,22 @@ export function App({ queryClient = new QueryClient() }: { queryClient?: QueryCl
                 element={
                   <RequireAuth>
                     <ExtensionsPage />
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path="trunks"
+                element={
+                  <RequireAuth>
+                    <TrunksPage />
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path="routes"
+                element={
+                  <RequireAuth>
+                    <RoutesPage />
                   </RequireAuth>
                 }
               />

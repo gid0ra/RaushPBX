@@ -11,6 +11,8 @@ import { ThemeToggle } from "./ThemeToggle";
 const NAV: { to: string; label: string; role: Role }[] = [
   { to: "/", label: "nav.dashboard", role: "operator" },
   { to: "/extensions", label: "nav.extensions", role: "operator" },
+  { to: "/trunks", label: "nav.trunks", role: "operator" },
+  { to: "/routes", label: "nav.routes", role: "operator" },
   { to: "/system", label: "nav.system", role: "admin" },
 ];
 
