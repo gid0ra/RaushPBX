@@ -32,7 +32,7 @@ export function initI18n(): typeof i18n {
       resources: { en: { translation: en }, fa: { translation: fa } },
       lng,
       fallbackLng: DEFAULT_LANGUAGE,
-      keySeparator: false, // keys are flat: "home.title"
+      keySeparator: false, // keys are flat: "dashboard.title"
       interpolation: { escapeValue: false }, // React escapes
       returnNull: false,
     });

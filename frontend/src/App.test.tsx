@@ -85,7 +85,7 @@ describe("App", () => {
     expect(await screen.findByRole("heading", { name: en["noAccess.title"] })).toBeInTheDocument();
     expect(screen.getByTestId("current-user")).toHaveTextContent("oper");
     expect(screen.queryByRole("link", { name: en["nav.system"] })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: en["nav.home"] })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: en["nav.dashboard"] })).toBeInTheDocument();
     expect(calls).not.toContain("GET /status");
   });
 

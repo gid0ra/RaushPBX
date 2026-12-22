@@ -78,7 +78,7 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
       ) : (
         <div className="space-y-4">
           <p className="text-sm text-slate-600 dark:text-slate-300">{t("import.help")}</p>
-          <a href={TEMPLATE_URL} download className="text-sm text-teal-700 underline dark:text-teal-400">
+          <a href={TEMPLATE_URL} download className="inline-block text-sm text-teal-700 underline dark:text-teal-400">
             {t("import.template")}
           </a>
           <div>

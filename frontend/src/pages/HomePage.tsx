@@ -1,7 +1,24 @@
 import { useQuery } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ApiError, apiGet, type Health } from "../api/client";
+import { type ExtensionState, extensionsApi } from "../api/extensions";
+
+/** The dashboard refreshes this often; the API caches Asterisk answers for 5 s as well. */
+export const REFRESH_MS = 5_000;
+
+type AsteriskState = "up" | "down" | "unconfigured";
+
+type Status = {
+  asterisk: {
+    state: AsteriskState;
+    version: string | null;
+    started_at: string | null;
+    uptime_seconds: number | null;
+  };
+  extensions: { total: number; enabled: number; online: number | null };
+};
 
 type HealthView = "checking" | "ok" | "degraded" | "unreachable";
 
@@ -17,30 +34,182 @@ function useHealth(): HealthView {
   return error instanceof ApiError && error.status === 503 ? "degraded" : "unreachable";
 }
 
-const DOT: Record<HealthView, string> = {
+const HEALTH_DOT: Record<HealthView, string> = {
   checking: "bg-slate-400",
   ok: "bg-emerald-500",
   degraded: "bg-amber-500",
   unreachable: "bg-red-500",
 };
 
+const ASTERISK_DOT: Record<AsteriskState, string> = {
+  up: "bg-emerald-500",
+  down: "bg-red-500",
+  unconfigured: "bg-slate-400",
+};
+
+const STATE_DOT: Partial<Record<ExtensionState, string>> = {
+  online: "bg-emerald-500",
+  unreachable: "bg-amber-500",
+};
+
+const NONE = "–";
+
+function address(ip: string | null, port: number | null): string {
+  if (!ip) return NONE;
+  return port ? `${ip}:${port}` : ip;
+}
+
+/** Uptime split into days, hours and minutes for a translated sentence. */
+export function splitUptime(seconds: number): { d: number; h: number; m: number } {
+  const s = Math.max(0, Math.floor(seconds));
+  return { d: Math.floor(s / 86400), h: Math.floor((s % 86400) / 3600), m: Math.floor((s % 3600) / 60) };
+}
+
+function Card({ title, children, testId }: { title: string; children: ReactNode; testId?: string }) {
+  return (
+    <div
+      data-testid={testId}
+      className="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800"
+    >
+      <h2 className="text-sm font-semibold text-slate-500 dark:text-slate-400">{title}</h2>
+      <div className="mt-2 space-y-1">{children}</div>
+    </div>
+  );
+}
+
+function Dot({ className }: { className: string }) {
+  return <span aria-hidden="true" className={`inline-block size-3 rounded-full ${className}`} />;
+}
+
 export function HomePage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const health = useHealth();
+  const status = useQuery({
+    queryKey: ["status"],
+    queryFn: () => apiGet<Status>("/status"),
+    refetchInterval: REFRESH_MS,
+  });
+  const extStatus = useQuery({
+    queryKey: ["extensions", "status"],
+    queryFn: extensionsApi.status,
+    refetchInterval: REFRESH_MS,
+  });
+
+  const a = status.data?.asterisk;
+  const counts = status.data?.extensions;
+  const registered = (extStatus.data?.items ?? []).filter((e) => e.contacts.length > 0);
+  const num = (n: number) => n.toLocaleString(i18n.language);
+  const uptime = a?.uptime_seconds != null ? splitUptime(a.uptime_seconds) : null;
+
   return (
     <section className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">{t("home.title")}</h1>
-        <p className="mt-2 text-slate-600 dark:text-slate-300">{t("home.intro")}</p>
+      <h1 className="text-2xl font-bold">{t("dashboard.title")}</h1>
+
+      <div className="grid gap-4 md:grid-cols-3">
+        <Card title={t("dashboard.asterisk")} testId="card-asterisk">
+          <p className="flex items-center gap-2 font-semibold">
+            <Dot className={a ? ASTERISK_DOT[a.state] : "bg-slate-400"} />
+            {a ? t(`system.state.${a.state}`) : t("common.loading")}
+          </p>
+          {a?.version && (
+            <p className="text-sm text-slate-600 dark:text-slate-300">
+              {t("system.version")}: <span dir="ltr">{a.version}</span>
+            </p>
+          )}
+          {uptime && (
+            <p className="text-sm text-slate-600 dark:text-slate-300">
+              {t("dashboard.uptime", { d: num(uptime.d), h: num(uptime.h), m: num(uptime.m) })}
+            </p>
+          )}
+        </Card>
+
+        <Card title={t("dashboard.extensions")} testId="card-extensions">
+          {counts ? (
+            <>
+              <p className="text-2xl font-bold">
+                {counts.online == null
+                  ? t("common.unknown")
+                  : t("dashboard.onlineOf", { online: num(counts.online), enabled: num(counts.enabled) })}
+              </p>
+              <p className="text-sm text-slate-600 dark:text-slate-300">
+                {t("dashboard.totalExtensions", { count: counts.total })}
+              </p>
+            </>
+          ) : (
+            <p>{t("common.loading")}</p>
+          )}
+        </Card>
+
+        <Card title={t("health.title")} testId="card-health">
+          <p className="flex items-center gap-2" data-testid="health">
+            <Dot className={HEALTH_DOT[health]} />
+            {t(`health.${health}`)}
+          </p>
+        </Card>
       </div>
-      <div className="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800">
-        <h2 className="text-sm font-semibold text-slate-500 dark:text-slate-400">
-          {t("health.title")}
-        </h2>
-        <p className="mt-2 flex items-center gap-2" data-testid="health">
-          <span aria-hidden="true" className={`inline-block size-3 rounded-full ${DOT[health]}`} />
-          {t(`health.${health}`)}
-        </p>
+
+      <div className="space-y-2">
+        <h2 className="text-lg font-semibold">{t("dashboard.registered")}</h2>
+        {extStatus.isPending ? (
+          <p>{t("common.loading")}</p>
+        ) : registered.length === 0 ? (
+          <p className="rounded-lg border border-dashed border-slate-300 p-6 text-center text-slate-500 dark:border-slate-600">
+            {t("dashboard.noneRegistered")}
+          </p>
+        ) : (
+          <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800">
+            <table className="w-full text-sm" data-testid="registered">
+              <thead className="bg-slate-50 text-slate-600 dark:bg-slate-900 dark:text-slate-300">
+                <tr>
+                  <th className="p-3 text-start">{t("extensions.number")}</th>
+                  <th className="p-3 text-start">{t("extensions.name")}</th>
+                  <th className="p-3 text-start">{t("extensions.status")}</th>
+                  <th className="p-3 text-start">{t("dashboard.ip")}</th>
+                  <th className="p-3 text-start">{t("dashboard.userAgent")}</th>
+                  <th className="p-3 text-start">{t("dashboard.latency")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {registered.flatMap((e) =>
+                  e.contacts.map((c, i) => (
+                    <tr
+                      key={`${e.number}-${i}`}
+                      data-testid={`reg-${e.number}`}
+                      className="border-t border-slate-200 dark:border-slate-700"
+                    >
+                      <td className="p-3 font-mono" dir="ltr">
+                        <span className="block text-start">{e.number}</span>
+                      </td>
+                      <td className="p-3">{e.display_name}</td>
+                      <td className="p-3">
+                        <span className="inline-flex items-center gap-2">
+                          <Dot className={STATE_DOT[e.state] ?? "bg-slate-400"} />
+                          {t(`extensions.state.${e.state}`)}
+                        </span>
+                      </td>
+                      <td className="p-3" dir="ltr">
+                        <span className="block text-start">
+                          {address(c.ip, c.port)}
+                        </span>
+                      </td>
+                      <td className="p-3" dir="ltr">
+                        <span className="block text-start">{c.user_agent ?? NONE}</span>
+                      </td>
+                      <td className="p-3">
+                        {c.rtt_ms == null
+                          ? NONE
+                          : t("dashboard.ms", {
+                              ms: c.rtt_ms.toLocaleString(i18n.language, { maximumFractionDigits: 1 }),
+                            })}
+                      </td>
+                    </tr>
+                  )),
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <p className="text-xs text-slate-500">{t("dashboard.refreshNote")}</p>
       </div>
     </section>
   );
