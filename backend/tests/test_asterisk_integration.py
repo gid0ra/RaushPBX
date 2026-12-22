@@ -203,3 +203,23 @@ def test_trunk_changes_are_applied(client, gen_dir):
     assert wait_for(lambda: "trunk-prov1" in ari.loaded)
     admin.delete("/api/trunks/prov1")
     assert wait_for(lambda: "trunk-prov1" not in ari.loaded)
+
+
+def test_inbound_routes_are_applied(client, gen_dir):
+    admin = as_user(client, "admin")
+    for n in ("1001", "1010"):
+        admin.post("/api/extensions", json={"number": n, "display_name": f"E{n}"})
+    body = {"did": "02155550000", "label": "Main", "extension": "1010"}
+    assert admin.post("/api/inbound-routes", json=body).status_code == 201
+
+    def dialplan():
+        path = gen_dir / "extensions_rpbx.conf"
+        return path.read_text() if path.exists() else ""
+
+    assert wait_for(lambda: "exten => 02155550000,1," in dialplan())
+    assert "Goto(rpbx-extensions,1001,1)" in dialplan()  # built-in default destination
+    # A route to a disabled extension is left out; calls go to the default instead.
+    admin.patch("/api/extensions/1010", json={"enabled": False})
+    assert wait_for(lambda: "exten => 02155550000,1," not in dialplan())
+    admin.put("/api/settings/calls", json={"inbound_default_extension": ""})
+    assert wait_for(lambda: "inbound call refused: no route" in dialplan())

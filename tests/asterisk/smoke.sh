@@ -296,6 +296,20 @@ done
 test "$(sim_count "RPBX-SIM-IN 115 FROM")" -ge 2
 test "$(sim_count "RPBX-SIM-IN 05551999")" = 0
 
+step "inbound: a call from the provider rings the extension of its number, others the default"
+apply_conf inbound
+wait_registration "Registered"
+sim_call() { docker exec "$SIM" asterisk -rx "channel originate PJSIP/$1@9000 application Wait 3" >/dev/null; }
+sim_call 02155550000
+ast_log "RaushPBX inbound 09123334444 -> 02155550000"
+ast_log "RaushPBX call 09123334444 -> 1099"
+sim_call 02199999999
+ast_log "RaushPBX inbound 09123334444 -> 02199999999: no route"
+ast_log "RaushPBX call 09123334444 -> 1098"
+apply_conf inbound-refuse
+sim_call 02188888888
+ast_log "inbound call refused: no route for 02188888888"
+
 step "trunk: a wrong password is rejected by the provider"
 # A new auth id (rendered from the credentials) makes Asterisk register again at once.
 apply_conf trunk wrong-password-1

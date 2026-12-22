@@ -161,6 +161,20 @@ class RenderedRoute:
             raise ValueError(f"route {self.name} needs patterns")
 
 
+@dataclass(frozen=True)
+class RenderedInbound:
+    """An enabled inbound route whose extension is enabled."""
+
+    did: str
+    extension: str
+
+    def __post_init__(self) -> None:
+        if not route_rules.DID_RE.match(self.did):
+            raise ValueError(f"invalid inbound number {self.did!r}")
+        if not (self.extension.isascii() and self.extension.isdigit()):
+            raise ValueError(f"invalid extension for inbound number {self.did}")
+
+
 def _template(name: str):
     source = files("rpbx.asterisk").joinpath("templates", f"{name}.j2").read_text("utf-8")
     return _env.from_string(source)
@@ -172,10 +186,14 @@ def render(
     acl_permits: Iterable[str] = (),
     routes: Iterable[RenderedRoute] = (),
     max_outbound: int | None = None,
+    inbound: Iterable[RenderedInbound] = (),
+    inbound_default: str | None = None,
 ) -> dict[str, str]:
     """Return {file name: content} for all generated files, sorted for stable output.
 
-    ``acl_permits`` are provider IPv4 addresses added to the LAN-only ACL. ``routes`` are used
+    ``acl_permits`` are provider IPv4 addresses added to the LAN-only ACL. ``inbound`` maps
+    numbers called from outside to extensions; other numbers go to ``inbound_default``
+    (None = refused). ``routes`` are used
     in the order given (the caller sorts them by position). ``max_outbound`` limits outside
     calls at the same time over all trunks (None = no limit).
     """
@@ -183,6 +201,11 @@ def render(
         type(max_outbound) is int and 1 <= max_outbound <= route_rules.MAX_OUTBOUND_CALLS
     ):
         raise ValueError("invalid total call limit")
+    if inbound_default is not None and not (
+        inbound_default.isascii() and inbound_default.isdigit()
+    ):
+        raise ValueError("invalid default extension for inbound calls")
+    inbound_rows = sorted(inbound, key=lambda i: i.did)
     rows = sorted(extensions, key=lambda e: int(e.number))
     trunk_rows = sorted(trunks, key=lambda t: t.name)
     addresses = {ipaddress.IPv4Address(ip) for ip in acl_permits}
@@ -192,6 +215,10 @@ def render(
             extensions=rows, trunks=trunk_rows, acl_permits=permits
         ),
         DIALPLAN_FILE: _template(DIALPLAN_FILE).render(
-            extensions=rows, routes=list(routes), max_outbound=max_outbound
+            extensions=rows,
+            routes=list(routes),
+            max_outbound=max_outbound,
+            inbound=inbound_rows,
+            inbound_default=inbound_default,
         ),
     }

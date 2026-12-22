@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from rpbx.asterisk import files
 from rpbx.asterisk.render import (
     RenderedExtension,
+    RenderedInbound,
     RenderedRoute,
     RenderedTrunk,
     RoutePattern,
@@ -30,9 +31,9 @@ from rpbx.asterisk.render import (
     render,
 )
 from rpbx.audit import audit
-from rpbx.call_settings import max_outbound_calls
+from rpbx.call_settings import inbound_default_extension, max_outbound_calls
 from rpbx.crypto import SecretBox
-from rpbx.models import Extension, OutboundRoute, Trunk, User
+from rpbx.models import Extension, InboundRoute, OutboundRoute, Trunk, User
 
 log = logging.getLogger(__name__)
 
@@ -284,6 +285,22 @@ class Applier:
                     )
                 )
             max_outbound = await max_outbound_calls(db)
+            enabled_numbers = {e.number for e in exts}
+            inbound = [
+                RenderedInbound(i.did, i.extension)
+                for i in await db.scalars(select(InboundRoute).where(InboundRoute.enabled))
+                # A route to a disabled or deleted extension falls back to the default.
+                if i.extension in enabled_numbers
+            ]
+            inbound_default = await inbound_default_extension(db)
+            if inbound_default not in enabled_numbers:
+                if inbound_default is not None:
+                    log.warning(
+                        "default extension %s for inbound calls is not enabled: calls to "
+                        "numbers without a route are refused",
+                        inbound_default,
+                    )
+                inbound_default = None
         permits: set[str] = set()
         for t in trunks:
             try:
@@ -293,7 +310,16 @@ class Applier:
                 # name resolves again (the next apply tries again).
                 log.warning("trunk %s: cannot resolve %s: %s", t.name, t.host, exc)
         expected = {e.number for e in exts} | {t.id for t in trunks}
-        return render(exts, trunks, permits, routes, max_outbound), expected, len(trunks)
+        contents = render(
+            exts,
+            trunks,
+            permits,
+            routes,
+            max_outbound,
+            inbound=inbound,
+            inbound_default=inbound_default,
+        )
+        return contents, expected, len(trunks)
 
     async def _audit(self, actor: User | str, action: str, details: dict) -> None:
         async with self.sessionmaker() as db:

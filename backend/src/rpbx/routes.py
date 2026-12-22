@@ -15,6 +15,7 @@ PREFIX_RE = re.compile(r"^[0-9*#]{0,10}$")
 MATCH_RE = re.compile(r"^(?:[0-9*#+XZN]|\[[0-9]+(?:-[0-9])?[0-9]*\]){1,40}[.!]?$")
 PREPEND_RE = re.compile(r"^\+?[0-9]{0,15}$")
 CALLER_ID_RE = re.compile(r"^\+?[0-9]{2,20}$")
+DID_RE = re.compile(r"^\+?[0-9]{1,31}$")
 MAX_PATTERNS = 20
 MAX_TRUNKS = 10
 
@@ -105,4 +106,11 @@ def validate_caller_id(value: str | None, code: str) -> str | None:
     value = value.strip()
     if not CALLER_ID_RE.match(value):
         raise AppError(422, code, "Caller ID: 2-20 digits, may start with +")
+    return value
+
+
+def validate_did(value: str) -> str:
+    value = value.strip().replace(" ", "").replace("-", "")
+    if not DID_RE.match(value):
+        raise AppError(422, "inbound.invalid_did", "Number: 1-31 digits, may start with +")
     return value
