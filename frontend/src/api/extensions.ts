@@ -1,0 +1,117 @@
+import { apiDelete, apiGet, apiPatch, apiPost } from "./client";
+
+export type Extension = {
+  number: string;
+  display_name: string;
+  enabled: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ExtensionPage = { items: Extension[]; total: number; page: number; page_size: number };
+
+export type ExtensionState = "online" | "unreachable" | "offline" | "disabled" | "unknown";
+
+export type Contact = {
+  ip: string | null;
+  port: number | null;
+  user_agent: string | null;
+  status: string;
+  rtt_ms: number | null;
+  expires_at: string | null;
+};
+
+export type ExtensionStatus = {
+  number: string;
+  display_name: string;
+  enabled: boolean;
+  state: ExtensionState;
+  contacts: Contact[];
+};
+
+export type ExtensionStatusList = {
+  asterisk_state: "up" | "down" | "unconfigured";
+  items: ExtensionStatus[];
+};
+
+export type Secret = { number: string; password: string };
+
+export type RowError = { row: number; field: string; code: string; message: string };
+
+export type ImportReport = {
+  dry_run: boolean;
+  total_rows: number;
+  valid_rows: number;
+  created: number;
+  errors: RowError[];
+};
+
+/** Error codes the extension screens translate (errors.<code>). */
+export const EXTENSION_ERRORS = [
+  "extension.exists",
+  "extension.not_found",
+  "extension.invalid_number",
+  "extension.out_of_range",
+  "extension.invalid_name",
+  "extension.weak_password",
+  "extension.duplicate_in_file",
+  "csv.invalid_boolean",
+  "csv.invalid_encoding",
+  "csv.missing_columns",
+  "csv.too_large",
+  "csv.too_many_rows",
+  "auth.forbidden",
+] as const;
+
+const enc = encodeURIComponent;
+
+export const extensionsApi = {
+  list: (search: string, page: number, pageSize: number) => {
+    const q = new URLSearchParams({ page: String(page), page_size: String(pageSize) });
+    if (search) q.set("search", search);
+    return apiGet<ExtensionPage>(`/extensions?${q}`);
+  },
+  status: () => apiGet<ExtensionStatusList>("/status/extensions"),
+  create: (body: { number: string; display_name: string; enabled: boolean; password?: string }) =>
+    apiPost<Extension & { password: string }>("/extensions", body),
+  update: (number: string, body: { display_name?: string; enabled?: boolean }) =>
+    apiPatch<Extension>(`/extensions/${enc(number)}`, body),
+  remove: (number: string) => apiDelete(`/extensions/${enc(number)}`),
+  reveal: (number: string) => apiGet<Secret>(`/extensions/${enc(number)}/secret`),
+  regenerate: (number: string) => apiPost<Secret>(`/extensions/${enc(number)}/regenerate-secret`),
+  import: (file: File, dryRun: boolean) => {
+    const form = new FormData();
+    form.append("file", file);
+    return apiPost<ImportReport>(`/extensions/import?dry_run=${dryRun}`, form);
+  },
+};
+
+/** Download links (same-origin, the session cookie goes along). */
+export const EXPORT_URL = "/api/extensions/export";
+export const EXPORT_WITH_SECRETS_URL = "/api/extensions/export?include_secrets=true";
+export const TEMPLATE_URL = "/api/extensions/import/template";
+
+const FORBIDDEN_NAME = /["<>;\\]/;
+const SIP_PASSWORD = /^[A-Za-z0-9][A-Za-z0-9._~@#%+=-]{15,63}$/;
+
+/** Client-side checks that mirror the API; the API stays the authority. */
+export function validateExtension(values: {
+  number?: string;
+  display_name: string;
+  password?: string;
+}): Record<string, string> {
+  const errors: Record<string, string> = {};
+  if (values.number !== undefined) {
+    const n = values.number.trim();
+    if (!/^[1-9][0-9]*$/.test(n)) errors.number = "extensions.form.numberInvalid";
+  }
+  const name = values.display_name.trim().replace(/\s+/g, " ");
+  if (name.length < 1 || name.length > 64 || FORBIDDEN_NAME.test(name)) {
+    errors.display_name = "extensions.form.nameInvalid";
+  }
+  const pw = values.password ?? "";
+  if (pw && (!SIP_PASSWORD.test(pw) || !/[A-Za-z]/.test(pw) || !/[0-9]/.test(pw))) {
+    errors.password = "extensions.form.passwordInvalid";
+  }
+  return errors;
+}

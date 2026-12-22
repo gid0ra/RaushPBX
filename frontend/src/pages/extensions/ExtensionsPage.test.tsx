@@ -1,0 +1,253 @@
+import { QueryClient } from "@tanstack/react-query";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it } from "vitest";
+
+import en from "../../../locales/en.json";
+import fa from "../../../locales/fa.json";
+import { validateExtension } from "../../api/extensions";
+import { App } from "../../App";
+import i18n, { initI18n } from "../../i18n";
+import { ADMIN, fakeApi, OPERATOR } from "../../test/fakeApi";
+
+type Ext = { number: string; display_name: string; enabled: boolean; created_at: string; updated_at: string };
+
+function ext(number: string, name: string, enabled = true): Ext {
+  const now = "2026-12-22T00:00:00Z";
+  return { number, display_name: name, enabled, created_at: now, updated_at: now };
+}
+
+/** In-memory backend for the extension endpoints. */
+function backend(me: object, initial: Ext[] = [ext("1001", "Reception"), ext("1002", "Sales")]) {
+  const db = new Map(initial.map((e) => [e.number, e]));
+  const calls = fakeApi({
+    "GET /auth/me": { status: 200, body: me },
+    "GET /extensions": (_init, url) => {
+      const q = (url.searchParams.get("search") ?? "").toLowerCase();
+      const page = Number(url.searchParams.get("page"));
+      const size = Number(url.searchParams.get("page_size"));
+      const all = [...db.values()]
+        .filter((e) => !q || e.number.includes(q) || e.display_name.toLowerCase().includes(q))
+        .sort((a, b) => a.number.localeCompare(b.number));
+      return {
+        status: 200,
+        body: { items: all.slice((page - 1) * size, page * size), total: all.length, page, page_size: size },
+      };
+    },
+    "GET /status/extensions": () => ({
+      status: 200,
+      body: {
+        asterisk_state: "up",
+        error: null,
+        checked_at: "2026-12-22T00:00:00Z",
+        items: [...db.values()].map((e) => ({
+          number: e.number,
+          display_name: e.display_name,
+          enabled: e.enabled,
+          state: e.number === "1001" ? "online" : "offline",
+          contacts:
+            e.number === "1001"
+              ? [{ ip: "172.30.20.50", port: 5060, user_agent: "Yealink", status: "Reachable", rtt_ms: 3, expires_at: null }]
+              : [],
+        })),
+      },
+    }),
+    "POST /extensions": (init) => {
+      const body = JSON.parse(String(init?.body));
+      if (db.has(body.number)) return { status: 409, body: { error: { code: "extension.exists" } } };
+      db.set(body.number, ext(body.number, body.display_name, body.enabled));
+      return { status: 201, body: { ...db.get(body.number), password: body.password ?? "GeneratedPass1234567" } };
+    },
+    "PATCH /extensions/1002": (init) => {
+      const body = JSON.parse(String(init?.body));
+      db.set("1002", { ...db.get("1002")!, ...body });
+      return { status: 200, body: db.get("1002") };
+    },
+    "DELETE /extensions/1002": () => {
+      db.delete("1002");
+      return { status: 204 };
+    },
+    "GET /extensions/1001/secret": { status: 200, body: { number: "1001", password: "RevealedPass1234567" } },
+    "POST /extensions/1001/regenerate-secret": { status: 200, body: { number: "1001", password: "BrandNewPass1234567" } },
+    "POST /extensions/import": (_init, url) => {
+      const dry = url.searchParams.get("dry_run") === "true";
+      if (dry && importErrors) {
+        return {
+          status: 200,
+          body: {
+            dry_run: true,
+            total_rows: 2,
+            valid_rows: 1,
+            created: 0,
+            errors: [{ row: 2, field: "number", code: "extension.exists", message: "exists" }],
+          },
+        };
+      }
+      if (!dry) db.set("1050", ext("1050", "Imported"));
+      return {
+        status: 200,
+        body: { dry_run: dry, total_rows: 1, valid_rows: 1, created: dry ? 0 : 1, errors: [] },
+      };
+    },
+  });
+  return { db, calls };
+}
+
+let importErrors = false;
+
+function renderAt(path: string) {
+  window.history.pushState({}, "", path);
+  return render(<App queryClient={new QueryClient({ defaultOptions: { queries: { retry: false } } })} />);
+}
+
+describe("Extensions page", () => {
+  beforeEach(async () => {
+    importErrors = false;
+    initI18n();
+    await act(() => i18n.changeLanguage("en"));
+  });
+
+  it("lists extensions with live status, and operator gets no actions", async () => {
+    backend(OPERATOR);
+    renderAt("/extensions");
+    const row = await screen.findByTestId("ext-1001");
+    await waitFor(() => expect(row).toHaveTextContent(en["extensions.state.online"]));
+    expect(row).toHaveTextContent("Yealink");
+    expect(screen.getByTestId("ext-1002")).toHaveTextContent(en["extensions.state.offline"]);
+    expect(screen.queryByRole("button", { name: en["extensions.create"] })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: en["import.open"] })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: en["common.delete"] })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: en["extensions.exportSecrets"] })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: en["extensions.export"] })).toBeInTheDocument();
+  });
+
+  it("searches", async () => {
+    backend(ADMIN);
+    renderAt("/extensions");
+    await screen.findByTestId("ext-1002");
+    await userEvent.type(screen.getByPlaceholderText(en["extensions.search"]), "sales");
+    await waitFor(() => expect(screen.queryByTestId("ext-1001")).not.toBeInTheDocument());
+    expect(screen.getByTestId("ext-1002")).toBeInTheDocument();
+  });
+
+  it("pages through many extensions", async () => {
+    const many = Array.from({ length: 30 }, (_, i) => ext(String(1100 + i), `User ${i}`));
+    backend(ADMIN, many);
+    renderAt("/extensions");
+    await screen.findByTestId("ext-1100");
+    expect(screen.queryByTestId("ext-1125")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: en["common.next"] }));
+    expect(await screen.findByTestId("ext-1125")).toBeInTheDocument();
+    expect(screen.getByText("Page 2 of 2")).toBeInTheDocument();
+  });
+
+  it("admin creates an extension and sees its password once", async () => {
+    const { db } = backend(ADMIN);
+    renderAt("/extensions");
+    await userEvent.click(await screen.findByRole("button", { name: en["extensions.create"] }));
+    const dialog = screen.getByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: en["common.save"] }));
+    expect(within(dialog).getByText(en["extensions.form.numberInvalid"])).toBeInTheDocument();
+    await userEvent.type(within(dialog).getByLabelText(en["extensions.number"]), "1001");
+    await userEvent.type(within(dialog).getByLabelText(en["extensions.name"]), "Dup");
+    await userEvent.click(within(dialog).getByRole("button", { name: en["common.save"] }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(en["errors.extension.exists"]);
+
+    await userEvent.clear(within(dialog).getByLabelText(en["extensions.number"]));
+    await userEvent.type(within(dialog).getByLabelText(en["extensions.number"]), "1011");
+    await userEvent.click(within(dialog).getByRole("button", { name: en["common.save"] }));
+    expect(await screen.findByTestId("secret")).toHaveTextContent("GeneratedPass1234567");
+    expect(db.has("1011")).toBe(true);
+    await userEvent.click(screen.getByRole("button", { name: en["common.done"] }));
+    expect(await screen.findByTestId("ext-1011")).toBeInTheDocument();
+  });
+
+  it("admin edits, reveals, regenerates and deletes", async () => {
+    const { db, calls } = backend(ADMIN);
+    renderAt("/extensions");
+    const row2 = await screen.findByTestId("ext-1002");
+
+    await userEvent.click(within(row2).getByRole("button", { name: en["common.edit"] }));
+    const name = within(screen.getByRole("dialog")).getByLabelText(en["extensions.name"]);
+    await userEvent.clear(name);
+    await userEvent.type(name, "Sales team");
+    await userEvent.click(screen.getByRole("button", { name: en["common.save"] }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(db.get("1002")?.display_name).toBe("Sales team");
+
+    await userEvent.click(
+      within(screen.getByTestId("ext-1001")).getByRole("button", { name: en["extensions.password"] }),
+    );
+    expect(await screen.findByTestId("secret")).toHaveTextContent("RevealedPass1234567");
+    await userEvent.click(screen.getByRole("button", { name: en["extensions.regenerate"] }));
+    expect(calls).not.toContain("POST /extensions/1001/regenerate-secret");
+    const confirm = screen.getAllByRole("button", { name: en["extensions.regenerate"] });
+    await userEvent.click(confirm[0]);
+    await waitFor(() => expect(screen.getByTestId("secret")).toHaveTextContent("BrandNewPass1234567"));
+    await userEvent.click(screen.getByRole("button", { name: en["common.done"] }));
+
+    await userEvent.click(
+      within(screen.getByTestId("ext-1002")).getByRole("button", { name: en["common.delete"] }),
+    );
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: en["common.delete"] }));
+    await waitFor(() => expect(screen.queryByTestId("ext-1002")).not.toBeInTheDocument());
+    expect(db.has("1002")).toBe(false);
+  });
+
+  it("imports CSV only after a clean dry run", async () => {
+    importErrors = true;
+    const { calls } = backend(ADMIN);
+    renderAt("/extensions");
+    await userEvent.click(await screen.findByRole("button", { name: en["import.open"] }));
+    const dialog = screen.getByRole("dialog");
+    const file = new File(["number,display_name\n1050,Imported\n1001,Dup\n"], "x.csv", { type: "text/csv" });
+    await userEvent.upload(within(dialog).getByLabelText(en["import.file"]), file);
+    const report = await within(dialog).findByTestId("import-report");
+    expect(report).toHaveTextContent(en["errors.extension.exists"]);
+    const importBtn = within(dialog).getByRole("button", { name: /Import 1 extension/ });
+    expect(importBtn).toBeDisabled();
+    expect(calls.filter((c) => c.includes("dry_run=false"))).toHaveLength(0);
+
+    importErrors = false;
+    await userEvent.upload(within(dialog).getByLabelText(en["import.file"]), file);
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: /Import 1 extension/ })).toBeEnabled());
+    await userEvent.click(within(dialog).getByRole("button", { name: /Import 1 extension/ }));
+    expect(await within(dialog).findByRole("status")).toHaveTextContent("1 extension was created");
+    await userEvent.click(within(dialog).getByRole("button", { name: en["common.done"] }));
+    expect(await screen.findByTestId("ext-1050")).toBeInTheDocument();
+  });
+
+  it("keeps focus in the form while the list refreshes", async () => {
+    backend(ADMIN);
+    renderAt("/extensions");
+    await userEvent.click(await screen.findByRole("button", { name: en["extensions.create"] }));
+    const name = within(screen.getByRole("dialog")).getByLabelText(en["extensions.name"]);
+    await userEvent.click(name);
+    await userEvent.type(name, "Rec");
+    expect(name).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("works in Persian", async () => {
+    backend(ADMIN);
+    await act(() => i18n.changeLanguage("fa"));
+    renderAt("/extensions");
+    expect(await screen.findByRole("heading", { name: fa["extensions.title"] })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: fa["extensions.create"] })).toBeInTheDocument();
+    expect(document.documentElement.dir).toBe("rtl");
+  });
+});
+
+describe("validateExtension", () => {
+  it("mirrors the API rules", () => {
+    expect(validateExtension({ number: "1011", display_name: "Reception" })).toEqual({});
+    expect(validateExtension({ number: "0101", display_name: "x" }).number).toBeDefined();
+    expect(validateExtension({ number: "10a", display_name: "x" }).number).toBeDefined();
+    expect(validateExtension({ display_name: "" }).display_name).toBeDefined();
+    expect(validateExtension({ display_name: "a<b" }).display_name).toBeDefined();
+    expect(validateExtension({ display_name: "x", password: "short1" }).password).toBeDefined();
+    expect(validateExtension({ display_name: "x", password: "abcdefghijklmnop" }).password).toBeDefined();
+    expect(validateExtension({ display_name: "x", password: "abcdefghijklmno1" })).toEqual({});
+  });
+});
