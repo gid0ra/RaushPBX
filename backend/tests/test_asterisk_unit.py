@@ -429,9 +429,8 @@ exten => s,1,Gosub(rpbx-outbound-check,s,1(${RPBX_NUM},))
  same => n,Set(RPBX_ORIG_CID=${CALLERID(num)})
  same => n,NoOp(RaushPBX outbound intl: ${RPBX_ORIG_CID} -> ${RPBX_NUM} (${RPBX_CAT}))
  same => n,Set(DIALSTATUS=CONGESTION)
- same => n,Set(GROUP(rpbx-trunk)=trunk-prov2)
  same => n,Set(CALLERID(num)=${IF($["${RPBX_OUT_CID}" != ""]?${RPBX_OUT_CID}:${RPBX_ORIG_CID})})
- same => n,Dial(PJSIP/${RPBX_NUM}@trunk-prov2,120)
+ same => n,Dial(PJSIP/${RPBX_NUM}@trunk-prov2,120,b(rpbx-predial^s^1(trunk-prov2)))
  same => n(next1),NoOp(RaushPBX outbound intl: prov2 ${DIALSTATUS})
  same => n(done),GotoIf($["${DIALSTATUS}" = "BUSY"]?busy)
  same => n,GotoIf($["${DIALSTATUS}" = "CHANUNAVAIL" | "${DIALSTATUS}" = "CONGESTION"]?failed)
@@ -472,15 +471,13 @@ exten => s,1,Gosub(rpbx-outbound-check,s,1(${RPBX_NUM},))
  same => n,Set(RPBX_ORIG_CID=${CALLERID(num)})
  same => n,NoOp(RaushPBX outbound outside: ${RPBX_ORIG_CID} -> ${RPBX_NUM} (${RPBX_CAT}))
  same => n,Set(DIALSTATUS=CONGESTION)
- same => n,Set(GROUP(rpbx-trunk)=trunk-prov1)
  same => n,Set(CALLERID(num)=${IF($["${RPBX_OUT_CID}" != ""]?${RPBX_OUT_CID}:02155550000)})
- same => n,Dial(PJSIP/${RPBX_NUM}@trunk-prov1,120)
+ same => n,Dial(PJSIP/${RPBX_NUM}@trunk-prov1,120,b(rpbx-predial^s^1(trunk-prov1)))
  same => n(next1),NoOp(RaushPBX outbound outside: prov1 ${DIALSTATUS})
  same => n,GotoIf($["${DIALSTATUS}" != "CHANUNAVAIL" & "${DIALSTATUS}" != "CONGESTION"]?done)
  same => n,Set(DIALSTATUS=CONGESTION)
- same => n,Set(GROUP(rpbx-trunk)=trunk-prov2)
  same => n,Set(CALLERID(num)=${IF($["${RPBX_OUT_CID}" != ""]?${RPBX_OUT_CID}:${RPBX_ORIG_CID})})
- same => n,Dial(PJSIP/${RPBX_NUM}@trunk-prov2,120)
+ same => n,Dial(PJSIP/${RPBX_NUM}@trunk-prov2,120,b(rpbx-predial^s^1(trunk-prov2)))
  same => n(next2),NoOp(RaushPBX outbound outside: prov2 ${DIALSTATUS})
  same => n(done),GotoIf($["${DIALSTATUS}" = "BUSY"]?busy)
  same => n,GotoIf($["${DIALSTATUS}" = "CHANUNAVAIL" | "${DIALSTATUS}" = "CONGESTION"]?failed)
@@ -585,6 +582,9 @@ def test_route_checks_permission_and_limits():
         "?next1)" in out
     )
     assert "GROUP_COUNT(trunk-prov2" not in out  # no limit on prov2
+    # Groups are set on the trunk channel by the pre-dial handler, not on the caller.
+    assert "Dial(PJSIP/${RPBX_NUM}@trunk-prov1,120,b(rpbx-predial^s^1(trunk-prov1)))" in out
+    assert "Set(GROUP(" not in out
     assert "Playback(cannot-complete-as-dialed,noanswer)" in out
     no_limit = render([], routes=[route])[DIALPLAN_FILE]
     assert "Gosub(rpbx-outbound-check,s,1(${RPBX_NUM},))" in no_limit

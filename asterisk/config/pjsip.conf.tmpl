@@ -24,6 +24,8 @@ permit = 127.0.0.1/32
 type = endpoint
 transport = transport-udp
 context = internal
+; Blind transfers may only reach internal numbers (see [rpbx-transfer] in extensions.conf).
+set_var = TRANSFER_CONTEXT=rpbx-transfer
 disallow = all
 allow = g722,ulaw,alaw
 direct_media = no

@@ -40,9 +40,8 @@ exten => s,1,Gosub(rpbx-outbound-check,s,1(${RPBX_NUM},{{ max_outbound or "" }})
 {% if t.max_channels %}
  same => n,GotoIf($["${RPBX_CAT}" != "emergency" & ${GROUP_COUNT({{ t.id }}@rpbx-trunk)} >= {{ t.max_channels }}]?next{{ loop.index }})
 {% endif %}
- same => n,Set(GROUP(rpbx-trunk)={{ t.id }})
  same => n,Set(CALLERID(num)=${IF($["${RPBX_OUT_CID}" != ""]?${RPBX_OUT_CID}:{{ t.caller_id or "${RPBX_ORIG_CID}" }})})
- same => n,Dial(PJSIP/${RPBX_NUM}@{{ t.id }},120)
+ same => n,Dial(PJSIP/${RPBX_NUM}@{{ t.id }},120,b(rpbx-predial^s^1({{ t.id }})))
  same => n(next{{ loop.index }}),NoOp(RaushPBX outbound {{ r.name }}: {{ t.name }} ${DIALSTATUS})
 {% if not loop.last %}
  same => n,GotoIf($["${DIALSTATUS}" != "CHANUNAVAIL" & "${DIALSTATUS}" != "CONGESTION"]?done)

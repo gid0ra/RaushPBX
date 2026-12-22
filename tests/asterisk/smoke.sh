@@ -84,6 +84,9 @@ curl -fsS -X PUT -u "rpbx:$ARI_PW" "$ARI/asterisk/modules/pbx_config.so"
 sleep 2
 ax "pjsip show endpoints" | has "1099/1099"
 ax "dialplan show 1099@internal" | has "rpbx-generated"
+# Phones transfer into [rpbx-transfer], which has internal numbers only.
+ax "pjsip show endpoint 1099" | has "TRANSFER_CONTEXT=rpbx-transfer"
+ax "dialplan show 1099@rpbx-transfer" | has "rpbx-generated"
 
 code() { curl -s -o /dev/null -w '%{http_code}' -u "rpbx:$ARI_PW" "$ARI$1"; }
 test "$(code /asterisk/config/dynamic/res_pjsip/endpoint/1099)" = 200
@@ -183,7 +186,8 @@ ast_log() {
   done
   echo "asterisk did not log: $1"; return 1
 }
-sim_count() { docker logs "$SIM" 2>&1 | grep -c -- "$1" || true; }
+# Counts the provider's own log lines (not the "Executing ... Verbose(...)" trace lines).
+sim_count() { docker logs "$SIM" 2>&1 | grep -v "Executing" | grep -c -- "$1" || true; }
 call() { ax "channel originate Local/$1 application Wait ${2:-3}" >/dev/null; }
 
 apply_conf trunk
@@ -234,6 +238,10 @@ sim_log "RPBX-SIM-IN 05551234 FROM 02155550000"
 call 905557777@rpbx-smoke-cid
 sim_log "RPBX-SIM-IN 05557777 FROM +982155550001"
 
+if ax "dialplan show 905551234@rpbx-transfer" | has "rpbx-out-outside"; then
+  echo "transfers can reach outside numbers"; exit 1
+fi
+
 step "permissions: international needs the permission; no permission = internal only"
 call 90044123456@rpbx-smoke-national
 ast_log "call denied: .* -> 0044123456 is international, extension allowed up to national"
@@ -276,6 +284,8 @@ apply_conf limits
 sleep 3  # earlier test calls are over
 call 905590001@rpbx-smoke-national 20  # the provider holds 0559... calls for 15 s
 sim_log "RPBX-SIM-IN 05590001"
+# The limits count the trunk channel (set by the pre-dial handler), not the caller.
+test "$(ax "group show channels" | grep -c "trunk-sim.*rpbx-trunk")" = 1
 call 905551999@rpbx-smoke-national
 ast_log "call refused: .* -> 05551999, all 1 outside lines in use"
 call 9115@rpbx-smoke-national  # emergency calls ignore the total limit
