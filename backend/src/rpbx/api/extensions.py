@@ -19,7 +19,7 @@ from rpbx.extensions import (
     validate_sip_password,
 )
 from rpbx.models import Extension, User
-from rpbx.routes import validate_caller_id
+from rpbx.routes import validate_caller_id, validate_permission
 
 router = APIRouter(prefix="/extensions", tags=["extensions"])
 
@@ -32,6 +32,7 @@ Number = Annotated[str, Path(pattern=r"^\d{1,8}$")]
 class ExtensionOut(BaseModel):
     number: str
     display_name: str
+    call_permission: str = "national"
     outbound_caller_id: str | None = None
     enabled: bool
     created_at: datetime
@@ -58,6 +59,11 @@ class ExtensionCreate(BaseModel):
     outbound_caller_id: str | None = Field(
         default=None, max_length=24, description="Caller ID for outside calls; empty = trunk's"
     )
+    call_permission: str = Field(
+        default="national",
+        max_length=16,
+        description="internal, local, mobile, national or international",
+    )
     enabled: bool = True
 
 
@@ -68,6 +74,7 @@ class ExtensionUpdate(BaseModel):
     outbound_caller_id: str | None = Field(
         default=None, max_length=24, description='Send "" to remove'
     )
+    call_permission: str | None = Field(default=None, max_length=16)
 
 
 class SecretOut(BaseModel):
@@ -133,10 +140,18 @@ async def create_extension(
         outbound_caller_id=validate_caller_id(
             body.outbound_caller_id, "extension.invalid_caller_id"
         ),
+        call_permission=validate_permission(body.call_permission),
         enabled=body.enabled,
     )
     db.add(ext)
-    audit(db, "extension.create", actor=user, target=number, ip=client_ip(request))
+    audit(
+        db,
+        "extension.create",
+        actor=user,
+        target=number,
+        ip=client_ip(request),
+        details={"call_permission": ext.call_permission},
+    )
     await db.commit()
     request_apply(request)
     await db.refresh(ext)
@@ -163,6 +178,14 @@ async def update_extension(
     if body.password is not None:
         ext.secret_enc = box(request).encrypt(validate_sip_password(body.password))
         changed.append("password")
+    details: dict[str, object] = {}
+    if body.call_permission is not None:
+        permission = validate_permission(body.call_permission)
+        if permission != ext.call_permission:
+            # Security relevant (toll fraud): keep the old and new level in the audit log.
+            details["call_permission"] = {"from": ext.call_permission, "to": permission}
+            ext.call_permission = permission
+            changed.append("call_permission")
     if "outbound_caller_id" in body.model_fields_set:
         cid = validate_caller_id(body.outbound_caller_id, "extension.invalid_caller_id")
         if cid != ext.outbound_caller_id:
@@ -175,7 +198,7 @@ async def update_extension(
             actor=user,
             target=number,
             ip=client_ip(request),
-            details={"fields": changed},
+            details={"fields": changed, **details},
         )
         await db.commit()
         request_apply(request)

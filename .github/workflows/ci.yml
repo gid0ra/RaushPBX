@@ -32,7 +32,7 @@ jobs:
           echo "frontend=$([ -f frontend/package.json ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           # The Asterisk image is slow to build: test it only when its inputs change.
           if changed=$(git diff --name-only "$BASE" HEAD 2>/dev/null); then
-            if echo "$changed" | grep -qE '^(asterisk/|tests/asterisk/|tests/trunksim/|\.github/workflows/)'; then
+            if echo "$changed" | grep -qE '^(asterisk/|tests/asterisk/|tests/trunksim/|backend/src/rpbx/asterisk/|backend/src/rpbx/(routes|trunks)\.py|\.github/workflows/)'; then
               echo "asterisk=true" >> "$GITHUB_OUTPUT"
             else
               echo "asterisk=false" >> "$GITHUB_OUTPUT"
@@ -153,5 +153,10 @@ jobs:
           tags: rpbx/asterisk:ci
           cache-from: type=gha,scope=asterisk
           cache-to: type=gha,mode=max,scope=asterisk
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install backend (the smoke test renders config with the real generator)
+        run: python -m pip install --quiet ./backend
       - name: Smoke test
         run: tests/asterisk/smoke.sh rpbx/asterisk:ci

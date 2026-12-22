@@ -31,6 +31,7 @@ PJSIP_SNAPSHOT = """\
 auth = 1010
 aors = 1010
 callerid = "Reception" <1010>
+set_var = RPBX_PERM=national
 
 [1010](auth-userpass)
 username = 1010
@@ -43,6 +44,7 @@ password = Aaaaaaaaaaaaaaaa1111
 auth = 1200
 aors = 1200
 callerid = "Sales Desk" <1200>
+set_var = RPBX_PERM=national
 
 [1200](auth-userpass)
 username = 1200
@@ -420,18 +422,30 @@ exten => _900X.,1,Set(RPBX_NUM=${FILTER(0-9*#+,${EXTEN:1})})
  same => n,Goto(rpbx-dial-intl,refused,1)
 
 [rpbx-dial-intl]
-exten => s,1,Gosub(rpbx-category,${RPBX_NUM},1)
- same => n,Set(RPBX_CAT=${GOSUB_RETVAL})
+; Permission, category and total limit: see [rpbx-outbound-check] in extensions.conf.
+exten => s,1,Gosub(rpbx-outbound-check,s,1(${RPBX_NUM},))
+ same => n,GotoIf($["${GOSUB_RETVAL}" = "denied"]?denied)
+ same => n,GotoIf($["${GOSUB_RETVAL}" != "ok"]?allbusy)
  same => n,Set(RPBX_ORIG_CID=${CALLERID(num)})
  same => n,NoOp(RaushPBX outbound intl: ${RPBX_ORIG_CID} -> ${RPBX_NUM} (${RPBX_CAT}))
+ same => n,Set(DIALSTATUS=CONGESTION)
  same => n,Set(CALLERID(num)=${IF($["${RPBX_OUT_CID}" != ""]?${RPBX_OUT_CID}:${RPBX_ORIG_CID})})
- same => n,Dial(PJSIP/${RPBX_NUM}@trunk-prov2,120)
+ same => n,Dial(PJSIP/${RPBX_NUM}@trunk-prov2,120,b(rpbx-predial^s^1(trunk-prov2)))
+ same => n(next1),NoOp(RaushPBX outbound intl: prov2 ${DIALSTATUS})
  same => n(done),GotoIf($["${DIALSTATUS}" = "BUSY"]?busy)
  same => n,GotoIf($["${DIALSTATUS}" = "CHANUNAVAIL" | "${DIALSTATUS}" = "CONGESTION"]?failed)
  same => n,Hangup()
  same => n(busy),Busy(5)
  same => n,Hangup()
  same => n(failed),Congestion(5)
+ same => n,Hangup()
+ same => n(denied),Progress()
+ same => n,Playback(cannot-complete-as-dialed,noanswer)
+ same => n,Congestion(5)
+ same => n,Hangup()
+ same => n(allbusy),Progress()
+ same => n,Playback(all-circuits-busy-now,noanswer)
+ same => n,Congestion(5)
  same => n,Hangup()
 
 exten => refused,1,NoOp(RaushPBX outbound intl: number refused, invalid characters)
@@ -450,21 +464,35 @@ exten => _*7NXX,1,Set(RPBX_NUM=021${FILTER(0-9*#+,${EXTEN:2})})
  same => n,Goto(rpbx-dial-outside,refused,1)
 
 [rpbx-dial-outside]
-exten => s,1,Gosub(rpbx-category,${RPBX_NUM},1)
- same => n,Set(RPBX_CAT=${GOSUB_RETVAL})
+; Permission, category and total limit: see [rpbx-outbound-check] in extensions.conf.
+exten => s,1,Gosub(rpbx-outbound-check,s,1(${RPBX_NUM},))
+ same => n,GotoIf($["${GOSUB_RETVAL}" = "denied"]?denied)
+ same => n,GotoIf($["${GOSUB_RETVAL}" != "ok"]?allbusy)
  same => n,Set(RPBX_ORIG_CID=${CALLERID(num)})
  same => n,NoOp(RaushPBX outbound outside: ${RPBX_ORIG_CID} -> ${RPBX_NUM} (${RPBX_CAT}))
+ same => n,Set(DIALSTATUS=CONGESTION)
  same => n,Set(CALLERID(num)=${IF($["${RPBX_OUT_CID}" != ""]?${RPBX_OUT_CID}:02155550000)})
- same => n,Dial(PJSIP/${RPBX_NUM}@trunk-prov1,120)
+ same => n,Dial(PJSIP/${RPBX_NUM}@trunk-prov1,120,b(rpbx-predial^s^1(trunk-prov1)))
+ same => n(next1),NoOp(RaushPBX outbound outside: prov1 ${DIALSTATUS})
  same => n,GotoIf($["${DIALSTATUS}" != "CHANUNAVAIL" & "${DIALSTATUS}" != "CONGESTION"]?done)
+ same => n,Set(DIALSTATUS=CONGESTION)
  same => n,Set(CALLERID(num)=${IF($["${RPBX_OUT_CID}" != ""]?${RPBX_OUT_CID}:${RPBX_ORIG_CID})})
- same => n,Dial(PJSIP/${RPBX_NUM}@trunk-prov2,120)
+ same => n,Dial(PJSIP/${RPBX_NUM}@trunk-prov2,120,b(rpbx-predial^s^1(trunk-prov2)))
+ same => n(next2),NoOp(RaushPBX outbound outside: prov2 ${DIALSTATUS})
  same => n(done),GotoIf($["${DIALSTATUS}" = "BUSY"]?busy)
  same => n,GotoIf($["${DIALSTATUS}" = "CHANUNAVAIL" | "${DIALSTATUS}" = "CONGESTION"]?failed)
  same => n,Hangup()
  same => n(busy),Busy(5)
  same => n,Hangup()
  same => n(failed),Congestion(5)
+ same => n,Hangup()
+ same => n(denied),Progress()
+ same => n,Playback(cannot-complete-as-dialed,noanswer)
+ same => n,Congestion(5)
+ same => n,Hangup()
+ same => n(allbusy),Progress()
+ same => n,Playback(all-circuits-busy-now,noanswer)
+ same => n,Congestion(5)
  same => n,Hangup()
 
 exten => refused,1,NoOp(RaushPBX outbound outside: number refused, invalid characters)
@@ -490,8 +518,8 @@ def test_render_routes_snapshot():
 def test_extension_outbound_caller_id_is_a_channel_variable():
     ext = RenderedExtension("1010", "Reception", PW_A, outbound_caller_id="+982155550001")
     out = render([ext])[PJSIP_FILE]
-    assert 'callerid = "Reception" <1010>\nset_var = RPBX_OUT_CID=+982155550001\n' in out
-    assert "set_var" not in render([EXTS[0]])[PJSIP_FILE]
+    assert "set_var = RPBX_PERM=national\nset_var = RPBX_OUT_CID=+982155550001\n" in out
+    assert "RPBX_OUT_CID" not in render([EXTS[0]])[PJSIP_FILE]
     with pytest.raises(ValueError):
         RenderedExtension("1010", "x", PW_A, outbound_caller_id="1)\n[x]")
 
@@ -527,3 +555,48 @@ def test_route_needs_valid_trunks_and_patterns():
         RouteTrunk("Bad Name")
     with pytest.raises(ValueError):
         RouteTrunk("prov1", "12;34")
+
+
+# ---------------------------------------------------------------------------- permissions, limits
+
+
+def test_extension_call_permission_is_a_channel_variable():
+    ext = RenderedExtension("1010", "Reception", PW_A, call_permission="international")
+    assert "set_var = RPBX_PERM=international\n" in render([ext])[PJSIP_FILE]
+    with pytest.raises(ValueError):
+        RenderedExtension("1010", "x", PW_A, call_permission="everything")
+    with pytest.raises(ValueError):
+        RenderedExtension("1010", "x", PW_A, call_permission="national\n[x]")
+
+
+def test_route_checks_permission_and_limits():
+    route = RenderedRoute(
+        "outside",
+        (RoutePattern("9", "X."),),
+        (RouteTrunk("prov1", None, 2), RouteTrunk("prov2")),
+    )
+    out = render([], routes=[route], max_outbound=5)[DIALPLAN_FILE]
+    assert "Gosub(rpbx-outbound-check,s,1(${RPBX_NUM},5))" in out
+    assert (
+        'GotoIf($["${RPBX_CAT}" != "emergency" & ${GROUP_COUNT(trunk-prov1@rpbx-trunk)} >= 2]'
+        "?next1)" in out
+    )
+    assert "GROUP_COUNT(trunk-prov2" not in out  # no limit on prov2
+    # Groups are set on the trunk channel by the pre-dial handler, not on the caller.
+    assert "Dial(PJSIP/${RPBX_NUM}@trunk-prov1,120,b(rpbx-predial^s^1(trunk-prov1)))" in out
+    assert "Set(GROUP(" not in out
+    assert "Playback(cannot-complete-as-dialed,noanswer)" in out
+    no_limit = render([], routes=[route])[DIALPLAN_FILE]
+    assert "Gosub(rpbx-outbound-check,s,1(${RPBX_NUM},))" in no_limit
+
+
+@pytest.mark.parametrize("bad", [0, 1001, True, "5"])
+def test_total_limit_is_validated(bad):
+    with pytest.raises(ValueError):
+        render([], max_outbound=bad)
+
+
+@pytest.mark.parametrize("bad", [0, 501, True])
+def test_trunk_limit_is_validated(bad):
+    with pytest.raises(ValueError):
+        RouteTrunk("prov1", None, bad)

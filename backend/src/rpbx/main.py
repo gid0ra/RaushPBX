@@ -11,6 +11,7 @@ from rpbx import __version__
 from rpbx.api import (
     asterisk,
     auth,
+    call_settings,
     extensions,
     extensions_csv,
     health,
@@ -90,4 +91,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(status.router, prefix="/api")
     app.include_router(trunks.router, prefix="/api")
     app.include_router(outbound_routes.router, prefix="/api")
+    app.include_router(call_settings.router, prefix="/api")
     return app

@@ -84,6 +84,9 @@ curl -fsS -X PUT -u "rpbx:$ARI_PW" "$ARI/asterisk/modules/pbx_config.so"
 sleep 2
 ax "pjsip show endpoints" | has "1099/1099"
 ax "dialplan show 1099@internal" | has "rpbx-generated"
+# Phones transfer into [rpbx-transfer], which has internal numbers only.
+ax "pjsip show endpoint 1099" | has "TRANSFER_CONTEXT  *: rpbx-transfer"
+ax "dialplan show 1099@rpbx-transfer" | has "rpbx-generated"
 
 code() { curl -s -o /dev/null -w '%{http_code}' -u "rpbx:$ARI_PW" "$ARI$1"; }
 test "$(code /asterisk/config/dynamic/res_pjsip/endpoint/1099)" = 200
@@ -136,61 +139,31 @@ for _ in $(seq 1 60); do
   sleep 1
 done
 
-# Same shape as backend/src/rpbx/asterisk/templates/pjsip_rpbx.conf.j2 renders a trunk.
-trunk_conf() {
-  sudo tee "$GEN/pjsip_rpbx.conf" >/dev/null <<CONF
-[trunk-sim]
-type = endpoint
-transport = transport-udp
-context = from-trunk
-disallow = all
-allow = alaw,ulaw
-aors = trunk-sim
-outbound_auth = trunk-sim-auth-$2
-direct_media = no
-rtp_symmetric = yes
-force_rport = yes
-rewrite_contact = yes
-dtmf_mode = rfc4733
-send_pai = yes
+# Config from the real generator (backend installed in CI), plus test-only contexts.
+RENDER="$(mktemp -d)"
+apply_conf() {  # apply_conf <scenario> [trunk password]
+  rm -f "$RENDER"/*.conf
+  python3 "$REPO/tests/asterisk/render_config.py" "$RENDER" "$@"
+  cat >> "$RENDER/extensions_rpbx.conf" <<'CONF'
 
-[trunk-sim]
-type = aor
-contact = sip:127.0.0.1:5090
-qualify_frequency = 60
-
-[trunk-sim]
-type = identify
-endpoint = trunk-sim
-match = 127.0.0.1
-
-[trunk-sim-auth-$2]
-type = auth
-auth_type = userpass
-username = 9000
-password = $1
-
-[trunk-sim]
-type = registration
-transport = transport-udp
-outbound_auth = trunk-sim-auth-$2
-server_uri = sip:127.0.0.1:5090
-client_uri = sip:9000@127.0.0.1:5090
-contact_user = 9000
-endpoint = trunk-sim
-line = yes
-expiration = 300
-retry_interval = 60
-forbidden_retry_interval = 300
-max_retries = 1000000
-
-[lan-only](+)
-permit = 192.0.2.10/32
+; Test only: callers as phones would be, with the channel variables pjsip sets (set_var).
+[rpbx-smoke-national]
+exten => _X.,1,Set(RPBX_PERM=national)
+ same => n,Goto(internal,${EXTEN},1)
+[rpbx-smoke-intl]
+exten => _X.,1,Set(RPBX_PERM=international)
+ same => n,Goto(internal,${EXTEN},1)
+[rpbx-smoke-cid]
+exten => _X.,1,Set(RPBX_PERM=national)
+ same => n,Set(RPBX_OUT_CID=+982155550001)
+ same => n,Goto(internal,${EXTEN},1)
 CONF
+  sudo cp "$RENDER"/*.conf "$GEN/"
   sudo sh -c "chown 2001:2000 $GEN/*.conf && chmod 0640 $GEN/*.conf"
-  for m in res_pjsip.so res_pjsip_outbound_registration.so; do
+  for m in res_pjsip.so res_pjsip_outbound_registration.so pbx_config.so; do
     curl -fsS -X PUT -u "rpbx:$ARI_PW" "$ARI/asterisk/modules/$m"
   done
+  sleep 2
 }
 wait_registration() {
   for _ in $(seq 1 20); do
@@ -199,8 +172,25 @@ wait_registration() {
   done
   ax "pjsip show registrations"; return 1
 }
+sim_log() {
+  for _ in $(seq 1 15); do
+    if docker logs "$SIM" 2>&1 | has "$1"; then return 0; fi
+    sleep 1
+  done
+  echo "provider did not log: $1"; return 1
+}
+ast_log() {
+  for _ in $(seq 1 15); do
+    if docker logs "$NAME" 2>&1 | has "$1"; then return 0; fi
+    sleep 1
+  done
+  echo "asterisk did not log: $1"; return 1
+}
+# Counts the provider's own log lines (not the "Executing ... Verbose(...)" trace lines).
+sim_count() { docker logs "$SIM" 2>&1 | grep -v "Executing" | grep -c -- "$1" || true; }
+call() { ax "channel originate Local/$1 application Wait ${2:-3}" >/dev/null; }
 
-trunk_conf SimTrunk-Pass-123 a1
+apply_conf trunk
 wait_registration "Registered"
 test "$(code /asterisk/config/dynamic/res_pjsip/endpoint/trunk-sim)" = 200
 
@@ -233,89 +223,36 @@ PY
 
 step "trunk: outbound call reaches the provider with the dialed number"
 ax "channel originate PJSIP/5551234@trunk-sim application Wait 3" >/dev/null
-for _ in $(seq 1 10); do
-  if docker logs "$SIM" 2>&1 | has "RPBX-SIM-IN 5551234"; then break; fi
-  sleep 1
-done
-docker logs "$SIM" 2>&1 | has "RPBX-SIM-IN 5551234"
+sim_log "RPBX-SIM-IN 5551234"
 
 step "outbound route: 9 + number, failover to the second trunk, caller ID per trunk and extension"
-# Same shape as backend/src/rpbx/asterisk/templates/*.j2 render (see test_asterisk_unit.py).
-# trunk-bad sends caller ID 666, which the test provider refuses with 503.
-sudo tee -a "$GEN/pjsip_rpbx.conf" >/dev/null <<'CONF'
-
-[trunk-bad]
-type = endpoint
-transport = transport-udp
-context = from-trunk
-disallow = all
-allow = alaw,ulaw
-aors = trunk-bad
-outbound_auth = trunk-sim-auth-a1
-
-[trunk-bad]
-type = aor
-contact = sip:127.0.0.1:5090
-CONF
-sudo tee "$GEN/extensions_rpbx.conf" >/dev/null <<'CONF'
-[rpbx-extensions](+)
-
-[rpbx-outbound](+)
-include => rpbx-out-outside
-
-[rpbx-out-outside]
-exten => _9X.,1,Set(RPBX_NUM=${FILTER(0-9*#+,${EXTEN:1})})
- same => n,GotoIf($[${LEN(${RPBX_NUM})} = ${LEN(${EXTEN:1})}]?rpbx-dial-outside,s,1)
- same => n,Goto(rpbx-dial-outside,refused,1)
-
-[rpbx-dial-outside]
-exten => s,1,Gosub(rpbx-category,${RPBX_NUM},1)
- same => n,Set(RPBX_CAT=${GOSUB_RETVAL})
- same => n,Set(RPBX_ORIG_CID=${CALLERID(num)})
- same => n,NoOp(RaushPBX outbound outside: ${RPBX_ORIG_CID} -> ${RPBX_NUM} (${RPBX_CAT}))
- same => n,Set(CALLERID(num)=${IF($["${RPBX_OUT_CID}" != ""]?${RPBX_OUT_CID}:666)})
- same => n,Dial(PJSIP/${RPBX_NUM}@trunk-bad,120)
- same => n,GotoIf($["${DIALSTATUS}" != "CHANUNAVAIL" & "${DIALSTATUS}" != "CONGESTION"]?done)
- same => n,Set(CALLERID(num)=${IF($["${RPBX_OUT_CID}" != ""]?${RPBX_OUT_CID}:02155550000)})
- same => n,Dial(PJSIP/${RPBX_NUM}@trunk-sim,120)
- same => n(done),GotoIf($["${DIALSTATUS}" = "BUSY"]?busy)
- same => n,GotoIf($["${DIALSTATUS}" = "CHANUNAVAIL" | "${DIALSTATUS}" = "CONGESTION"]?failed)
- same => n,Hangup()
- same => n(busy),Busy(5)
- same => n,Hangup()
- same => n(failed),Congestion(5)
- same => n,Hangup()
-
-exten => refused,1,NoOp(RaushPBX outbound outside: number refused, invalid characters)
- same => n,Congestion(5)
- same => n,Hangup()
-
-; Test only: a caller whose extension has its own outbound caller ID (set_var in pjsip).
-[rpbx-smoke-cid]
-exten => _9X.,1,Set(RPBX_OUT_CID=+982155550001)
- same => n,Goto(internal,${EXTEN},1)
-CONF
-sudo sh -c "chown 2001:2000 $GEN/*.conf && chmod 0640 $GEN/*.conf"
-for m in res_pjsip.so pbx_config.so; do curl -fsS -X PUT -u "rpbx:$ARI_PW" "$ARI/asterisk/modules/$m"; done
-sleep 2
+apply_conf routes
 ax "dialplan show 905551234@internal" | has "rpbx-out-outside"
 test "$(ax "dialplan show 09121234567@rpbx-category" | grep -o 'Return(mobile)')" = "Return(mobile)"
 test "$(ax "dialplan show 0044123@rpbx-category" | grep -o 'Return(international)')" = "Return(international)"
 test "$(ax "dialplan show 02155551234@rpbx-category" | grep -o 'Return(national)')" = "Return(national)"
 test "$(ax "dialplan show 115@rpbx-category" | grep -o 'Return(emergency)')" = "Return(emergency)"
-
-sim_log() {
-  for _ in $(seq 1 15); do
-    if docker logs "$SIM" 2>&1 | has "$1"; then return 0; fi
-    sleep 1
-  done
-  echo "provider did not log: $1"; return 1
-}
-ax "channel originate Local/905551234@internal application Wait 5" >/dev/null
+call 905551234@rpbx-smoke-national
 sim_log "RPBX-SIM-REFUSED 05551234"
 sim_log "RPBX-SIM-IN 05551234 FROM 02155550000"
-ax "channel originate Local/905557777@rpbx-smoke-cid application Wait 5" >/dev/null
+call 905557777@rpbx-smoke-cid
 sim_log "RPBX-SIM-IN 05557777 FROM +982155550001"
+
+if ax "dialplan show 905551234@rpbx-transfer" | has "rpbx-out-outside"; then
+  echo "transfers can reach outside numbers"; exit 1
+fi
+
+step "permissions: international needs the permission; no permission = internal only"
+call 90044123456@rpbx-smoke-national
+ast_log "call denied: .* -> 0044123456 is international, extension allowed up to national"
+call 90044123456@rpbx-smoke-intl
+sim_log "RPBX-SIM-IN 0044123456 FROM"
+call 905556666@internal
+ast_log "call denied: .* -> 05556666 is national, extension allowed up to internal"
+test "$(sim_count "RPBX-SIM-IN 05556666")" = 0
+test "$(sim_count "RPBX-SIM-IN 0044123456")" = 1
+call 9115@internal  # emergency numbers need no permission
+sim_log "RPBX-SIM-IN 115 FROM"
 
 step "outbound route: a dialed number with other characters never reaches Dial"
 refused_count() { docker logs "$NAME" 2>&1 | grep -c "number refused, invalid characters" || true; }
@@ -324,7 +261,7 @@ for num in '95551&x' '95552"' '95553" = "' '95554)' '95555 x'; do
   before="$(refused_count)"
   python3 - "$num" "$ARI_PW" <<'PY'
 import base64, json, sys, urllib.request
-body = json.dumps({"endpoint": f"Local/{sys.argv[1]}@internal", "extension": "600",
+body = json.dumps({"endpoint": f"Local/{sys.argv[1]}@rpbx-smoke-intl", "extension": "600",
                    "context": "internal"}).encode()
 req = urllib.request.Request("http://127.0.0.1:8482/ari/channels", data=body, method="POST",
                              headers={"Content-Type": "application/json"})
@@ -342,9 +279,27 @@ if docker logs "$SIM" 2>&1 | has "RPBX-SIM-IN 555[1-5] FROM"; then
   echo "a filtered number reached the provider"; exit 1
 fi
 
+step "limits: one call on trunk sim, one outside call in total"
+apply_conf limits
+sleep 3  # earlier test calls are over
+call 905590001@rpbx-smoke-national 20  # the provider holds 0559... calls for 15 s
+sim_log "RPBX-SIM-IN 05590001"
+# The limits count the trunk channel (set by the pre-dial handler), not the caller.
+test "$(ax "group show channels" | grep -c "trunk-sim.*rpbx-trunk")" = 1
+call 905551999@rpbx-smoke-national
+ast_log "call refused: .* -> 05551999, all 1 outside lines in use"
+call 9115@rpbx-smoke-national  # emergency calls ignore the total limit
+for _ in $(seq 1 15); do
+  if [ "$(sim_count "RPBX-SIM-IN 115 FROM")" -ge 2 ]; then break; fi
+  sleep 1
+done
+test "$(sim_count "RPBX-SIM-IN 115 FROM")" -ge 2
+test "$(sim_count "RPBX-SIM-IN 05551999")" = 0
+
 step "trunk: a wrong password is rejected by the provider"
-# A new auth id (as rpbx_api renders on a password change) makes Asterisk register again now.
-trunk_conf wrong-password-1 b2
+# A new auth id (rendered from the credentials) makes Asterisk register again at once.
+apply_conf trunk wrong-password-1
 wait_registration "Rejected"
+rm -rf "$RENDER"
 
 echo "OK: Asterisk smoke test passed"
