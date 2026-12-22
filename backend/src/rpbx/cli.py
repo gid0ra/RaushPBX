@@ -11,6 +11,7 @@ Examples:
   rpbx-admin create-trunk prov1 --type registration --host sip.example.net \
       --username 2100 --password-stdin < pw.txt          # trunk to a SIP provider
   rpbx-admin list-trunks
+  rpbx-admin firewall-sources        # provider IPv4 addresses, one per line (deploy/firewall)
 """
 
 import argparse
@@ -24,7 +25,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from rpbx import trunks
-from rpbx.asterisk.apply import Applier, ApplyBusy, ApplyFailed
+from rpbx.asterisk.apply import Applier, ApplyBusy, ApplyFailed, resolve_ipv4
 from rpbx.asterisk.ari import AriClient
 from rpbx.audit import audit
 from rpbx.auth.passwords import MIN_PANEL_PASSWORD_LENGTH, generate_password, hash_password
@@ -150,6 +151,19 @@ async def _dispatch(
         await db.commit()
         return f"created {args.type} trunk {name} ({trunk.host}:{trunk.port})"
 
+    if args.command == "firewall-sources":
+        # Same addresses as the SIP ACL: enabled trunks, host names resolved to IPv4.
+        hosts = (await db.scalars(select(Trunk.host).where(Trunk.enabled))).all()
+        addresses: set[str] = set()
+        for host in hosts:
+            try:
+                addresses.update(await resolve_ipv4(host))
+            except (OSError, TimeoutError, ValueError) as exc:
+                # Leave this provider out (as the SIP ACL does) but still print the others,
+                # so a removed provider never stays allowed because of one bad name.
+                print(f"warning: cannot resolve {host}: {exc}", file=sys.stderr)
+        return "\n".join(sorted(addresses, key=lambda a: tuple(int(x) for x in a.split("."))))
+
     if args.command == "list-trunks":
         rows = (await db.scalars(select(Trunk).order_by(Trunk.name))).all()
         lines = [f"{'NAME':<20}{'TYPE':<14}{'HOST':<32}{'ENABLED':<8}LABEL"]
@@ -256,6 +270,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--password-stdin", action="store_true", help="read the password from stdin")
 
     sub.add_parser("list-trunks", help="list trunks")
+    sub.add_parser(
+        "firewall-sources", help="print the providers' IPv4 addresses for the host firewall"
+    )
 
     sub.add_parser("apply-asterisk", help="write the Asterisk config and reload Asterisk now")
     return parser

@@ -1,5 +1,5 @@
 [Unit]
-Description=RaushPBX firewall (SIP/RTP from LAN only)
+Description=RaushPBX firewall (SIP/RTP from the LAN and trunk providers only)
 After=network-pre.target docker.service
 Wants=network-pre.target
 

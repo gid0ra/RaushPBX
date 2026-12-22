@@ -1,0 +1,8 @@
+[Unit]
+Description=RaushPBX firewall: refresh the trunk providers' addresses
+After=rpbx-firewall.service docker.service
+Requires=rpbx-firewall.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/rpbx/update-providers.sh
