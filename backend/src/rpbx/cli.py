@@ -16,6 +16,8 @@ Examples:
 
 import argparse
 import asyncio
+import ipaddress
+import json
 import re
 import sys
 from pathlib import Path
@@ -79,6 +81,18 @@ async def _apply_asterisk(settings: Settings, redis: aioredis.Redis, sessionmake
     except ApplyFailed as exc:
         raise CliError(f"asterisk apply failed (rolled back: {exc.rolled_back}): {exc}") from exc
     return f"asterisk: {result.status}, {result.extensions} extensions, {result.trunks} trunks"
+
+
+FIREWALL_CACHE_PREFIX = "rpbx:firewall:resolved:"
+FIREWALL_CACHE_SECONDS = 7 * 24 * 3600
+
+
+def _is_ipv4(value: object) -> bool:
+    try:
+        ipaddress.IPv4Address(value)
+    except ValueError:
+        return False
+    return True
 
 
 async def run(args: argparse.Namespace, settings: Settings) -> str:
@@ -152,16 +166,23 @@ async def _dispatch(
         return f"created {args.type} trunk {name} ({trunk.host}:{trunk.port})"
 
     if args.command == "firewall-sources":
-        # Same addresses as the SIP ACL: enabled trunks, host names resolved to IPv4.
-        hosts = (await db.scalars(select(Trunk.host).where(Trunk.enabled))).all()
+        # Same addresses as the SIP ACL: enabled trunks, host names resolved to IPv4. The last
+        # good answer per host is kept, so a DNS outage keeps the enabled providers allowed,
+        # while removed or disabled providers always drop out of the list.
+        hosts = sorted(set((await db.scalars(select(Trunk.host).where(Trunk.enabled))).all()))
         addresses: set[str] = set()
         for host in hosts:
+            key = FIREWALL_CACHE_PREFIX + host
             try:
-                addresses.update(await resolve_ipv4(host))
+                found = await resolve_ipv4(host)
             except (OSError, TimeoutError, ValueError) as exc:
-                # Leave this provider out (as the SIP ACL does) but still print the others,
-                # so a removed provider never stays allowed because of one bad name.
-                print(f"warning: cannot resolve {host}: {exc}", file=sys.stderr)
+                cached = await redis.get(key)
+                found = json.loads(cached) if cached else []
+                note = "using the last known address" if found else "left out"
+                print(f"warning: cannot resolve {host} ({exc}): {note}", file=sys.stderr)
+            else:
+                await redis.set(key, json.dumps(found), ex=FIREWALL_CACHE_SECONDS)
+            addresses.update(a for a in found if _is_ipv4(a))
         return "\n".join(sorted(addresses, key=lambda a: tuple(int(x) for x in a.split("."))))
 
     if args.command == "list-trunks":
