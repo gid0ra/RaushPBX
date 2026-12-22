@@ -78,7 +78,6 @@ sleep 2
 ax "pjsip show endpoints" | grep -q "1099/1099"
 ax "dialplan show 1099@internal" | grep -q "rpbx-generated"
 
-<<<<<<< HEAD
 code() { curl -s -o /dev/null -w '%{http_code}' -u "rpbx:$ARI_PW" "$ARI$1"; }
 test "$(code /asterisk/config/dynamic/res_pjsip/endpoint/1099)" = 200
 
@@ -88,7 +87,7 @@ curl -fsS -X PUT -u "rpbx:$ARI_PW" "$ARI/asterisk/modules/res_pjsip.so"
 sleep 2
 test "$(code /asterisk/config/dynamic/res_pjsip/endpoint/1099)" = 404
 if ax "pjsip show endpoints" | grep -q "1099/1099"; then echo "1099 still configured"; exit 1; fi
-=======
+
 step "AMI on loopback: login and PJSIPShowContacts (as rpbx_api uses it)"
 ss -tln | grep -q "127.0.0.1:8483"
 ami() {
@@ -117,6 +116,5 @@ PY
 }
 ami "$AMI_PW"
 if ami wrong-password 2>/dev/null; then echo "AMI accepted a wrong password"; exit 1; fi
->>>>>>> a6310de (Status API: Asterisk info (ARI) and per-extension registration (AMI PJSIPShowContacts), cached 5 s)
 
 echo "OK: Asterisk smoke test passed"
