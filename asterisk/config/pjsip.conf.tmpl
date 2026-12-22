@@ -11,6 +11,11 @@ endpoint_identifier_order = ip,username,anonymous
 type = transport
 protocol = udp
 bind = 0.0.0.0:5060
+; The public address for NAT (set in the panel) is appended by rpbx/pjsip_rpbx.conf.
+; allow_reload lets a module reload apply it without restarting Asterisk.
+allow_reload = yes
+local_net = ${RPBX_LAN_CIDR}
+local_net = 127.0.0.0/8
 
 ; Accept SIP only from the LAN (defense in depth; the host firewall does the same)
 [lan-only]

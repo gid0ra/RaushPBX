@@ -16,6 +16,7 @@ from rpbx.api import (
     extensions_csv,
     health,
     inbound_routes,
+    network,
     outbound_routes,
     status,
     trunks,
@@ -94,4 +95,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(outbound_routes.router, prefix="/api")
     app.include_router(call_settings.router, prefix="/api")
     app.include_router(inbound_routes.router, prefix="/api")
+    app.include_router(network.router, prefix="/api")
     return app

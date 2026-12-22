@@ -51,6 +51,9 @@ class Settings(BaseSettings):
     # Status answers are cached this long in Redis.
     status_cache_seconds: float = 5.0
 
+    # Asked only when an admin presses "Detect" for the public (NAT) address.
+    stun_server: str = "stun.l.google.com:19302"
+
 
 @lru_cache
 def get_settings() -> Settings:

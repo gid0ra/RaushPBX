@@ -2,6 +2,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
 import { apiGet, apiPost, errorKey } from "../api/client";
+import { NetworkSettings } from "./NetworkSettings";
 
 type Status = {
   asterisk: {
@@ -72,6 +73,7 @@ export function SystemPage() {
           </p>
         )}
       </div>
+      <NetworkSettings />
     </section>
   );
 }
