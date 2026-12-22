@@ -162,6 +162,9 @@ async def _dispatch(
                 # Leave this provider out (as the SIP ACL does) but still print the others,
                 # so a removed provider never stays allowed because of one bad name.
                 print(f"warning: cannot resolve {host}: {exc}", file=sys.stderr)
+        if hosts and not addresses:
+            # Likely DNS is down: fail so update-providers.sh keeps the current set.
+            raise CliError("no provider address could be resolved")
         return "\n".join(sorted(addresses, key=lambda a: tuple(int(x) for x in a.split("."))))
 
     if args.command == "list-trunks":

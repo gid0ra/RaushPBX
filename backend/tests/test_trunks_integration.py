@@ -241,3 +241,15 @@ def test_cli_firewall_sources(settings, monkeypatch):
 
 async def _no_apply(*_args):
     return "apply skipped"
+
+
+def test_cli_firewall_sources_fails_when_nothing_resolves(settings, monkeypatch):
+    async def broken(host):
+        raise OSError("DNS down")
+
+    monkeypatch.setattr(cli, "_apply_asterisk", _no_apply)
+    args = ["create-trunk", "td", "--type", "ip", "--host", "sip.example.net"]
+    asyncio.run(cli.run(cli.build_parser().parse_args(args), settings))
+    monkeypatch.setattr(cli, "resolve_ipv4", broken)
+    with pytest.raises(cli.CliError):
+        asyncio.run(cli.run(cli.build_parser().parse_args(["firewall-sources"]), settings))

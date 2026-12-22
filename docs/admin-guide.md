@@ -150,8 +150,34 @@ The provider's address is added to the SIP access list automatically, so calls f
 ### Network notes
 
 - RaushPBX must reach the provider on its SIP port, and the provider must be able to send audio to the RTP ports `10000–10999/udp` of this server.
-- Version 0.2 works when the server has a public IP, or when the provider is on the same network or over a VPN. A server behind a home or office router (NAT) is not supported yet: calls may connect without audio.
-- The optional host firewall in `deploy/firewall/` (section 14) allows the LAN only; if you install it, the provider's traffic is blocked until the provider is allowed as well.
+- Nothing else is needed when the server has a public IP itself, or the provider is on the same network or over a VPN.
+- Behind a home or office router (NAT), follow the next section.
+- The optional host firewall in `deploy/firewall/` (section 14) allows the LAN and the trunk providers.
+
+### Behind a router (NAT)
+
+When the server has a private address (for example `172.30.20.205`) and reaches the internet through a router, do both steps:
+
+1. **On the router**, forward these ports to the server's LAN address. The menu is usually called *Port forwarding*, *Virtual server* or *NAT*.
+
+   | Port | Protocol | Purpose |
+   |---|---|---|
+   | `5060` | UDP | SIP (call setup) |
+   | `10000–10999` | UDP | Voice (RTP) |
+
+   If the router has a *SIP ALG* or *SIP helper* option, turn it **off**: it rewrites SIP messages and breaks calls. Forward the ports only from the provider's address if the router allows that.
+
+2. **In the panel**, go to **System** → **Network (NAT)**. Enter the public IP address (**Detect** finds it), then **Save**. Asterisk applies it at once, without a restart. Calls already running with a provider may drop at that moment. Phones on the LAN are not affected.
+
+If the public address changes (some internet connections get a new one now and then), enter the new one. Leave the field empty when the server is not behind NAT.
+
+Check: the trunk shows **Registered**, an outside call has audio both ways, and a call from outside rings the phone.
+
+| Problem | Likely cause |
+|---|---|
+| Trunk not registered | Port 5060 not forwarded, or the provider is blocked by a firewall |
+| No audio, or audio one way | Ports 10000–10999 not forwarded, wrong public address, or SIP ALG still on |
+| Calls drop after about 30 seconds | Wrong public address in the panel, or SIP ALG |
 
 ## 9. Call routes
 
@@ -225,17 +251,19 @@ Keep both files together and in a safe place: the database without the matching 
 | Trunk stays "Not registered" | Can the server reach the provider? Address and port right? `docker logs --tail 50 rpbx_asterisk` |
 | Outside call says the number cannot be dialed | The extension's call permission does not allow that number, or no outbound route matches it. The Asterisk log shows `RaushPBX call denied`. |
 | Outside call says all lines are busy | A concurrent-call limit is reached, or every trunk of the route is down. |
-| Calls connect without audio | The provider cannot reach the RTP ports, or the server is behind NAT (see *Network notes* in section 8). |
+| Calls connect without audio | The provider cannot reach the RTP ports; behind a router see *Behind a router (NAT)* in section 8. |
 | Logs | `docker logs -f rpbx_api`, `docker logs -f rpbx_asterisk`, `docker logs -f rpbx_web` |
 | Asterisk console | `docker exec -it rpbx_asterisk asterisk -rvvv` |
 
 ## 14. Host firewall (optional)
 
-Asterisk accepts SIP only from `RPBX_LAN_CIDR`, but the ports are still open on the host. `deploy/firewall/` adds its own nftables table (`inet rpbx`) that allows SIP and RTP from the LAN only and leaves all other rules alone:
+Asterisk accepts SIP only from `RPBX_LAN_CIDR` and the trunk providers, but the ports are still open on the host. `deploy/firewall/` adds its own nftables table (`inet rpbx`) that allows SIP and RTP from the LAN and the providers only, and leaves all other rules alone. The providers' addresses are taken from the trunks every 5 minutes (`rpbx-firewall-providers.timer`):
 
 ```bash
 sudo ufw status verbose                      # note what is active today
 sudo deploy/firewall/install.sh 192.168.1.0/24
+# Some providers send audio from other servers than their SIP address; then allow voice from anywhere:
+sudo deploy/firewall/install.sh 192.168.1.0/24 --rtp-from-anywhere
 ```
 
 Before installing, make sure your SSH access (port 22) stays allowed, and afterwards test that SSH and other services on the server still work.
