@@ -10,11 +10,27 @@ import { App } from "../../App";
 import i18n, { initI18n } from "../../i18n";
 import { ADMIN, fakeApi, OPERATOR } from "../../test/fakeApi";
 
-type Ext = { number: string; display_name: string; enabled: boolean; created_at: string; updated_at: string };
+type Ext = {
+  number: string;
+  display_name: string;
+  enabled: boolean;
+  call_permission: string;
+  outbound_caller_id: string | null;
+  created_at: string;
+  updated_at: string;
+};
 
 function ext(number: string, name: string, enabled = true): Ext {
   const now = "2026-12-22T00:00:00Z";
-  return { number, display_name: name, enabled, created_at: now, updated_at: now };
+  return {
+    number,
+    display_name: name,
+    enabled,
+    call_permission: "national",
+    outbound_caller_id: null,
+    created_at: now,
+    updated_at: now,
+  };
 }
 
 /** In-memory backend for the extension endpoints. */
@@ -119,6 +135,25 @@ describe("Extensions page", () => {
     expect(screen.queryByRole("button", { name: en["common.delete"] })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: en["extensions.exportSecrets"] })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: en["extensions.export"] })).toBeInTheDocument();
+  });
+
+  it("edits the call permission and the outside caller ID", async () => {
+    const { db } = backend(ADMIN);
+    renderAt("/extensions");
+    const row = await screen.findByTestId("ext-1002");
+    expect(row).toHaveTextContent(en["permission.national"]);
+    await userEvent.click(within(row).getByRole("button", { name: en["common.edit"] }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.selectOptions(within(dialog).getByLabelText(en["extensions.form.permission"]), "international");
+    const cid = within(dialog).getByLabelText(en["extensions.form.callerId"]);
+    await userEvent.type(cid, "12a");
+    await userEvent.click(within(dialog).getByRole("button", { name: en["common.save"] }));
+    expect(within(dialog).getByText(en["common.callerIdInvalid"])).toBeInTheDocument();
+    await userEvent.clear(cid);
+    await userEvent.type(cid, "02155550002");
+    await userEvent.click(within(dialog).getByRole("button", { name: en["common.save"] }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(db.get("1002")).toMatchObject({ call_permission: "international", outbound_caller_id: "02155550002" });
   });
 
   it("searches", async () => {

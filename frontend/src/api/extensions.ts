@@ -1,11 +1,21 @@
 import { apiDelete, apiGet, apiPatch, apiPost } from "./client";
+import type { Permission } from "./trunks";
 
 export type Extension = {
   number: string;
   display_name: string;
   enabled: boolean;
+  call_permission: Permission;
+  outbound_caller_id: string | null;
   created_at: string;
   updated_at: string;
+};
+
+export type ExtensionInput = {
+  display_name: string;
+  enabled: boolean;
+  call_permission: Permission;
+  outbound_caller_id: string | null;
 };
 
 export type ExtensionPage = { items: Extension[]; total: number; page: number; page_size: number };
@@ -54,6 +64,8 @@ export const EXTENSION_ERRORS = [
   "extension.out_of_range",
   "extension.invalid_name",
   "extension.weak_password",
+  "extension.invalid_call_permission",
+  "extension.invalid_caller_id",
   "extension.duplicate_in_file",
   "csv.invalid_boolean",
   "csv.invalid_encoding",
@@ -72,9 +84,18 @@ export const extensionsApi = {
     return apiGet<ExtensionPage>(`/extensions?${q}`);
   },
   status: () => apiGet<ExtensionStatusList>("/status/extensions"),
-  create: (body: { number: string; display_name: string; enabled: boolean; password?: string }) =>
+  create: (body: ExtensionInput & { number: string; password?: string }) =>
     apiPost<Extension & { password: string }>("/extensions", body),
-  update: (number: string, body: { display_name?: string; enabled?: boolean }) =>
+  /** All extensions (for pickers); the API pages at most 200 at a time. */
+  all: async () => {
+    const items: Extension[] = [];
+    for (let page = 1; ; page++) {
+      const res = await apiGet<ExtensionPage>(`/extensions?page=${page}&page_size=200`);
+      items.push(...res.items);
+      if (items.length >= res.total || res.items.length === 0) return items;
+    }
+  },
+  update: (number: string, body: Partial<ExtensionInput>) =>
     apiPatch<Extension>(`/extensions/${enc(number)}`, body),
   remove: (number: string) => apiDelete(`/extensions/${enc(number)}`),
   reveal: (number: string) => apiGet<Secret>(`/extensions/${enc(number)}/secret`),

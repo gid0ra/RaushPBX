@@ -136,6 +136,7 @@ export function ExtensionsPage() {
                 <th className="p-3 text-start">{t("extensions.name")}</th>
                 <th className="p-3 text-start">{t("extensions.status")}</th>
                 <th className="p-3 text-start">{t("extensions.device")}</th>
+                <th className="p-3 text-start">{t("extensions.form.permission")}</th>
                 {isAdmin && <th className="p-3 text-end">{t("extensions.actions")}</th>}
               </tr>
             </thead>
@@ -226,6 +227,7 @@ function Row({
           </span>
         ) : null}
       </td>
+      <td className="p-3">{ext.call_permission ? t(`permission.${ext.call_permission}`) : null}</td>
       {isAdmin && (
         <td className="p-3">
           <div className="flex justify-end gap-2">

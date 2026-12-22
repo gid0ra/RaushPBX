@@ -4,6 +4,8 @@ import { useTranslation } from "react-i18next";
 
 import { ApiError, apiGet, type Health } from "../api/client";
 import { type ExtensionState, extensionsApi } from "../api/extensions";
+import { trunksApi } from "../api/trunks";
+import { TrunkStateLabel } from "./trunks/TrunksPage";
 
 /** The dashboard refreshes this often; the API caches Asterisk answers for 5 s as well. */
 export const REFRESH_MS = 5_000;
@@ -95,6 +97,12 @@ export function HomePage() {
     refetchInterval: REFRESH_MS,
   });
 
+  const trunkStatus = useQuery({
+    queryKey: ["trunks", "status"],
+    queryFn: trunksApi.status,
+    refetchInterval: REFRESH_MS,
+  });
+
   const a = status.data?.asterisk;
   const counts = status.data?.extensions;
   const registered = (extStatus.data?.items ?? []).filter((e) => e.contacts.length > 0);
@@ -146,6 +154,39 @@ export function HomePage() {
             {t(`health.${health}`)}
           </p>
         </Card>
+      </div>
+
+      <div className="space-y-2" data-testid="trunks">
+        <h2 className="text-lg font-semibold">{t("dashboard.trunks")}</h2>
+        {trunkStatus.isPending ? (
+          <p>{t("common.loading")}</p>
+        ) : !trunkStatus.data?.items.length ? (
+          <p className="rounded-lg border border-dashed border-slate-300 p-6 text-center text-slate-500 dark:border-slate-600">
+            {t("dashboard.noTrunks")}
+          </p>
+        ) : (
+          <ul className="grid gap-3 md:grid-cols-3">
+            {trunkStatus.data.items.map((tr) => (
+              <li
+                key={tr.name}
+                data-testid={`trunk-status-${tr.name}`}
+                className="rounded-lg border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-800"
+              >
+                <p className="font-medium">{tr.label}</p>
+                <p className="text-sm">
+                  <TrunkStateLabel state={tr.state} />
+                </p>
+                {tr.rtt_ms != null && (
+                  <p className="text-xs text-slate-500">
+                    {t("dashboard.ms", {
+                      ms: tr.rtt_ms.toLocaleString(i18n.language, { maximumFractionDigits: 1 }),
+                    })}
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
 
       <div className="space-y-2">
