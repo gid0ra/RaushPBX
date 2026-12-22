@@ -27,6 +27,9 @@ transport = transport-udp
 context = from-trunk
 disallow = all
 allow = {{ t.codecs }}
+{% if t.username %}
+set_var = RPBX_TRUNK_USER={{ t.username }}
+{% endif %}
 aors = {{ t.id }}
 {% if t.password %}
 outbound_auth = {{ t.auth_id }}

@@ -142,18 +142,55 @@ def test_call_permission_default_and_audit(client):
 
 def test_call_settings(client):
     admin = login(client, "admin")
-    assert admin.get("/api/settings/calls").json() == {"max_outbound_calls": None}
-    assert admin.put("/api/settings/calls", json={"max_outbound_calls": 4}).json() == {
-        "max_outbound_calls": 4
-    }
-    assert admin.get("/api/settings/calls").json() == {"max_outbound_calls": 4}
+    defaults = {"max_outbound_calls": None, "inbound_default_extension": "1001"}
+    assert admin.get("/api/settings/calls").json() == defaults
+    resp = admin.put("/api/settings/calls", json={"max_outbound_calls": 4})
+    assert resp.json() == {**defaults, "max_outbound_calls": 4}
     resp = admin.put("/api/settings/calls", json={"max_outbound_calls": 0})
     assert resp.json()["error"]["code"] == "settings.invalid_max_outbound_calls"
     assert admin.put("/api/settings/calls", json={"max_outbound_calls": None}).status_code == 200
-    assert admin.get("/api/settings/calls").json() == {"max_outbound_calls": None}
+    assert admin.get("/api/settings/calls").json() == defaults
+
+    resp = admin.put("/api/settings/calls", json={"inbound_default_extension": "1010"})
+    assert resp.json()["error"]["code"] == "settings.unknown_extension"
+    admin.post("/api/extensions", json={"number": "1010", "display_name": "Desk"})
+    resp = admin.put("/api/settings/calls", json={"inbound_default_extension": "1010"})
+    assert resp.json()["inbound_default_extension"] == "1010"
+    resp = admin.put("/api/settings/calls", json={"inbound_default_extension": ""})
+    assert resp.json()["inbound_default_extension"] is None  # refuse unknown numbers
+    assert admin.get("/api/settings/calls").json()["max_outbound_calls"] is None
+
     rows = asyncio.run(_query(select(AuditLog).where(AuditLog.action == "settings.update")))
-    assert len(rows) == 2
+    assert len(rows) == 4
     admin.post("/api/auth/logout")
     oper = login(client, "oper")
     assert oper.get("/api/settings/calls").status_code == 200
     assert oper.put("/api/settings/calls", json={"max_outbound_calls": 1}).status_code == 403
+
+
+def test_inbound_routes(client):
+    admin = login(client, "admin")
+    admin.post("/api/extensions", json={"number": "1010", "display_name": "Desk"})
+    admin.post("/api/extensions", json={"number": "1011", "display_name": "Sales"})
+    body = {"did": "021 5555-0000", "label": "Main number", "extension": "1010"}
+    resp = admin.post("/api/inbound-routes", json=body)
+    assert resp.status_code == 201, resp.text
+    assert resp.json()["did"] == "02155550000"
+    assert admin.post("/api/inbound-routes", json=body).status_code == 409
+    resp = admin.post("/api/inbound-routes", json={**body, "did": "+98215", "extension": "1999"})
+    assert resp.json()["error"]["code"] == "inbound.unknown_extension"
+    resp = admin.post("/api/inbound-routes", json={**body, "did": "02x"})
+    assert resp.json()["error"]["code"] == "inbound.invalid_did"
+
+    resp = admin.patch("/api/inbound-routes/02155550000", json={"extension": "1011"})
+    assert resp.json()["extension"] == "1011"
+    assert [r["did"] for r in admin.get("/api/inbound-routes").json()] == ["02155550000"]
+    admin.post("/api/auth/logout")
+    oper = login(client, "oper")
+    assert oper.get("/api/inbound-routes/02155550000").status_code == 200
+    assert oper.delete("/api/inbound-routes/02155550000").status_code == 403
+    oper.post("/api/auth/logout")
+    admin = login(client, "admin")
+    assert admin.delete("/api/inbound-routes/02155550000").status_code == 204
+    actions = [a.action for a in asyncio.run(_query(select(AuditLog).order_by(AuditLog.id)))]
+    assert {"inbound.create", "inbound.update", "inbound.delete"} <= set(actions)

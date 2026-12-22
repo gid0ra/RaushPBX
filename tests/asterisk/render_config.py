@@ -6,12 +6,22 @@ Scenarios (the test provider is tests/trunksim on 127.0.0.1:5090, account 9000):
   routes  + IP trunk "bad" (caller ID 666, refused by the provider) and route "outside":
           9 + number over bad, then sim (caller ID 02155550000)
   limits  as routes, plus at most 1 call on sim and 1 outside call in total
+  inbound          extensions 1098, 1099; 02155550000 -> 1099, other numbers -> 1098
+  inbound-refuse   as inbound, without a default destination
 """
 
 import sys
 from pathlib import Path
 
-from rpbx.asterisk.render import RenderedRoute, RenderedTrunk, RoutePattern, RouteTrunk, render
+from rpbx.asterisk.render import (
+    RenderedExtension,
+    RenderedInbound,
+    RenderedRoute,
+    RenderedTrunk,
+    RoutePattern,
+    RouteTrunk,
+    render,
+)
 
 SIM_PASSWORD = "SimTrunk-Pass-123"  # noqa: S105 - test provider account (tests/trunksim)
 
@@ -32,6 +42,7 @@ def main() -> None:
         codecs="alaw,ulaw",
     )
     trunks, routes, max_outbound = [sim], [], None
+    exts, inbound, inbound_default = [], [], None
     if scenario in ("routes", "limits"):
         # Same account, so the provider's challenge is answered; caller ID 666 is refused.
         trunks.append(
@@ -57,9 +68,24 @@ def main() -> None:
             )
         )
         max_outbound = limit
+    elif scenario in ("inbound", "inbound-refuse"):
+        exts = [
+            RenderedExtension(n, f"Smoke {n}", f"Smoke{n}Password-123") for n in ("1098", "1099")
+        ]
+        inbound = [RenderedInbound("02155550000", "1099")]
+        inbound_default = "1098" if scenario == "inbound" else None
     elif scenario != "trunk":
         sys.exit(f"unknown scenario {scenario}")
-    for name, content in render([], trunks, ["127.0.0.1"], routes, max_outbound).items():
+    files = render(
+        exts,
+        trunks,
+        ["127.0.0.1"],
+        routes,
+        max_outbound,
+        inbound=inbound,
+        inbound_default=inbound_default,
+    )
+    for name, content in files.items():
         (out / name).write_text(content, encoding="utf-8")
 
 

@@ -3,6 +3,7 @@
 from rpbx.models.app_setting import AppSetting
 from rpbx.models.audit import AuditLog
 from rpbx.models.extension import Extension
+from rpbx.models.inbound_route import InboundRoute
 from rpbx.models.outbound_route import OutboundRoute, OutboundRouteTrunk
 from rpbx.models.trunk import Trunk, TrunkType
 from rpbx.models.user import Role, User
@@ -11,6 +12,7 @@ __all__ = [
     "AppSetting",
     "AuditLog",
     "Extension",
+    "InboundRoute",
     "OutboundRoute",
     "OutboundRouteTrunk",
     "Role",
