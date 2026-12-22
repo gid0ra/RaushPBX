@@ -34,6 +34,7 @@ LOCK_TTL_MS = 300_000
 RETRY_MAX_SECONDS = 300
 RELOAD_MODULES = ("res_pjsip.so", "pbx_config.so")
 VERIFY_ATTEMPTS = 10
+UNVERIFIED_MARKER = ".unverified"
 VERIFY_DELAY = 0.3
 
 # Delete the lock only if we still own it.
@@ -113,8 +114,12 @@ async def write_and_reload(
     On any reload/verify error the previous files are restored and reloaded, then ApplyFailed.
     """
     snapshot = files.write_all(directory, contents)
-    if snapshot is None and not force:
+    # The marker survives API restarts and CLI runs: while it exists, the files on disk are not
+    # known to be loaded, so the next apply reloads and verifies even if nothing changed.
+    marker = directory / UNVERIFIED_MARKER
+    if snapshot is None and not force and not marker.exists():
         return False
+    marker.touch()
     try:
         await _reload_and_verify(ari, expected, sleep)
     except VerifyIncomplete as exc:
@@ -130,6 +135,7 @@ async def write_and_reload(
         except Exception as exc2:
             raise ApplyFailed(f"{exc}; rollback reload failed: {exc2}", rolled_back=True) from exc
         raise ApplyFailed(str(exc), rolled_back=True) from exc
+    marker.unlink(missing_ok=True)
     return True
 
 

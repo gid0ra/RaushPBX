@@ -228,3 +228,12 @@ def test_unfinished_verification_keeps_new_config(tmp_path, monkeypatch):
         _apply(tmp_path, ari, [EXTS[0]])  # removes 1010
     assert not err.value.rolled_back
     assert "1010" not in (tmp_path / PJSIP_FILE).read_text()  # removal kept, not rolled back
+    assert (tmp_path / ".unverified").exists()
+
+    # Next apply with unchanged files still reloads and verifies, then clears the marker.
+    del ari.endpoint_configured
+    reloads = len(ari.reloads)
+    assert _apply(tmp_path, ari, [EXTS[0]]) is True
+    assert len(ari.reloads) == reloads + 2
+    assert not (tmp_path / ".unverified").exists()
+    assert _apply(tmp_path, ari, [EXTS[0]]) is False
