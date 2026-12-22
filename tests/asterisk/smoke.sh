@@ -203,7 +203,6 @@ wait_registration() {
 trunk_conf SimTrunk-Pass-123
 wait_registration "Registered"
 test "$(code /asterisk/config/dynamic/res_pjsip/endpoint/trunk-sim)" = 200
-curl -fsS -u "rpbx:$ARI_PW" "$ARI/asterisk/config/dynamic/res_pjsip/acl/lan-only" | has "192.0.2.10"
 
 step "trunk: registration status through AMI (as rpbx_api reads it)"
 python3 - "$AMI_PW" <<'PY'

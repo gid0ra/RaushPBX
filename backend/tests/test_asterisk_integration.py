@@ -104,7 +104,7 @@ def test_manual_apply(client, gen_dir):
     assert settled(gen_dir)
     resp = admin.post("/api/asterisk/apply")
     assert resp.status_code == 200
-    assert resp.json() == {"status": "unchanged", "extensions": 0}
+    assert resp.json() == {"status": "unchanged", "extensions": 0, "trunks": 0}
     resp = admin.post("/api/asterisk/apply?force=true")
     assert resp.json()["status"] == "applied"
 
@@ -184,6 +184,7 @@ def test_trunk_changes_are_applied(client, gen_dir):
     client.app.state.applier.resolve = fake_resolve
     body = {
         "name": "prov1",
+        "label": "Provider",
         "type": "registration",
         "host": "sip.example.net",
         "username": "2100",

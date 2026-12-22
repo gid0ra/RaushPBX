@@ -135,10 +135,14 @@ def test_trunk_status(client):
     )
     client.app.state.status_contact_source = contacts
     admin = as_user(client, "admin")
-    body = {"type": "registration", "host": "sip.example.net", "username": "2100"}
+    body = {"label": "P", "type": "registration", "host": "sip.example.net", "username": "2100"}
     admin.post("/api/trunks", json={"name": "prov1", "password": "Prov-Pass-1", **body})
-    admin.post("/api/trunks", json={"name": "carrier", "type": "ip", "host": "203.0.113.10"})
-    admin.post("/api/trunks", json={"name": "off", "type": "ip", "host": "203.0.113.11"})
+    admin.post(
+        "/api/trunks", json={"name": "carrier", "label": "C", "type": "ip", "host": "203.0.113.10"}
+    )
+    admin.post(
+        "/api/trunks", json={"name": "off", "label": "O", "type": "ip", "host": "203.0.113.11"}
+    )
     admin.patch("/api/trunks/off", json={"enabled": False})
     admin.post("/api/auth/logout")
 
@@ -158,7 +162,9 @@ def test_trunk_status(client):
 def test_trunk_status_asterisk_down(client):
     client.app.state.status_contact_source = FakeContacts([], fail=True)
     admin = as_user(client, "admin")
-    admin.post("/api/trunks", json={"name": "carrier", "type": "ip", "host": "203.0.113.10"})
+    admin.post(
+        "/api/trunks", json={"name": "carrier", "label": "C", "type": "ip", "host": "203.0.113.10"}
+    )
     body = admin.get("/api/status/trunks").json()
     assert body["asterisk_state"] == "down"
     assert body["items"][0]["state"] == "unknown"
