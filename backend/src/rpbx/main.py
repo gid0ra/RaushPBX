@@ -12,6 +12,7 @@ from rpbx import __version__
 from rpbx.api import (
     asterisk,
     auth,
+    call_records,
     call_settings,
     extensions,
     extensions_csv,
@@ -25,6 +26,7 @@ from rpbx.api import (
 from rpbx.asterisk.ami import AmiClient
 from rpbx.asterisk.apply import Applier
 from rpbx.asterisk.ari import AriClient
+from rpbx.call_records import retention_loop
 from rpbx.cdr import refresh_asterisk_writer
 from rpbx.config import Settings, get_settings
 from rpbx.crypto import SecretBox
@@ -75,9 +77,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     AriClient(settings.ari_url, settings.ari_user, settings.ari_password)
                 )
             )
+        cdr_cleanup = asyncio.create_task(retention_loop(app.state.sessionmaker))
         try:
             yield
         finally:
+            cdr_cleanup.cancel()
             if cdr_refresh:
                 cdr_refresh.cancel()
             if app.state.applier:
@@ -108,4 +112,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(call_settings.router, prefix="/api")
     app.include_router(inbound_routes.router, prefix="/api")
     app.include_router(network.router, prefix="/api")
+    app.include_router(call_records.router, prefix="/api")
+    app.include_router(call_records.settings_router, prefix="/api")
     return app

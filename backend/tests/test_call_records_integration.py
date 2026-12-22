@@ -1,0 +1,259 @@
+"""Call records API against real PostgreSQL + Redis: one row per call, filters, paging,
+summary, CSV export, permissions and retention."""
+
+import asyncio
+from datetime import UTC, datetime
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import insert, select, text
+
+from rpbx import call_records as cr
+from rpbx.db import make_engine, make_sessionmaker
+from rpbx.main import create_app
+from rpbx.models import AuditLog, CallRecord
+
+from .conftest import TEST_DATABASE_URL
+from .test_trunks_integration import _clean, _query, _schema, login  # noqa: F401
+
+pytestmark = pytest.mark.integration
+
+
+def t(day: int, hour: int, minute: int = 0, second: int = 0) -> datetime:
+    return datetime(2026, 12, day, hour, minute, second, tzinfo=UTC)
+
+
+RECORDS = [
+    # A: outbound, first trunk failed, second answered (one call, two records + a helper leg)
+    dict(
+        linkedid="A",
+        start=t(22, 10),
+        end=t(22, 10, 0, 1),
+        disposition="FAILED",
+        billsec=0,
+        rpbx_direction="outbound",
+        rpbx_from="1001",
+        rpbx_to="+989121234567",
+        rpbx_extension="1001",
+        rpbx_trunk="trunk-bad",
+    ),
+    dict(
+        linkedid="A",
+        start=t(22, 10, 0, 1),
+        answer=t(22, 10, 0, 5),
+        end=t(22, 10, 1, 5),
+        disposition="ANSWERED",
+        billsec=60,
+        rpbx_direction="outbound",
+        rpbx_from="1001",
+        rpbx_to="+989121234567",
+        rpbx_extension="1001",
+        rpbx_trunk="trunk-sim",
+    ),
+    dict(linkedid="A", start=t(22, 10), end=t(22, 10, 1, 5), disposition="ANSWERED", billsec=60),
+    # B: inbound, not answered
+    dict(
+        linkedid="B",
+        start=t(22, 11),
+        end=t(22, 11, 0, 20),
+        disposition="NO ANSWER",
+        billsec=0,
+        rpbx_direction="inbound",
+        rpbx_from="09123334444",
+        rpbx_to="02155550000",
+        rpbx_extension="1002",
+        rpbx_trunk="trunk-sim",
+    ),
+    # C: outbound refused (permission)
+    dict(
+        linkedid="C",
+        start=t(22, 12),
+        end=t(22, 12, 0, 2),
+        disposition="NO ANSWER",
+        billsec=0,
+        rpbx_direction="outbound",
+        rpbx_from="1002",
+        rpbx_to="0044123",
+        rpbx_extension="1002",
+        rpbx_result="denied",
+    ),
+    # D: internal, the day before
+    dict(
+        linkedid="D",
+        start=t(21, 9),
+        answer=t(21, 9, 0, 3),
+        end=t(21, 9, 0, 33),
+        disposition="ANSWERED",
+        billsec=30,
+        rpbx_direction="internal",
+        rpbx_from="1001",
+        rpbx_to="1002",
+        rpbx_extension="1001",
+    ),
+    # E: more than a year old
+    dict(
+        linkedid="E",
+        start=datetime(2025, 11, 1, 8, tzinfo=UTC),
+        end=datetime(2025, 11, 1, 8, 1, tzinfo=UTC),
+        disposition="BUSY",
+        billsec=0,
+        rpbx_direction="internal",
+        rpbx_from="1001",
+        rpbx_to="1003",
+        rpbx_extension="1001",
+    ),
+]
+
+
+async def _insert() -> None:
+    engine = make_engine(TEST_DATABASE_URL)
+    async with engine.begin() as conn:
+        await conn.execute(text("TRUNCATE cdr"))
+        for r in RECORDS:
+            await conn.execute(insert(CallRecord).values(**r))
+    await engine.dispose()
+
+
+@pytest.fixture
+def client(settings):
+    asyncio.run(_insert())
+    with TestClient(create_app(settings)) as c:
+        yield c
+
+
+def ids(resp) -> list[str]:
+    assert resp.status_code == 200, resp.text
+    return [(i["from_number"], i["to_number"]) for i in resp.json()["items"]]
+
+
+def test_one_row_per_call_newest_first(client):
+    admin = login(client, "admin")
+    body = admin.get("/api/cdr").json()
+    assert body["total"] == 5
+    assert [i["to_number"] for i in body["items"]] == [
+        "0044123",
+        "02155550000",
+        "+989121234567",
+        "1002",
+        "1003",
+    ]
+    a = body["items"][2]
+    assert a["result"] == "answered" and a["trunk"] == "sim" and a["records"] == 2
+    assert a["start"].startswith("2026-12-22T10:00:00") and a["duration"] == 65
+    assert a["talk"] == 60 and a["direction"] == "outbound" and a["extension"] == "1001"
+    results = {i["to_number"]: i["result"] for i in body["items"]}
+    assert results == {
+        "0044123": "denied",
+        "02155550000": "no-answer",
+        "+989121234567": "answered",
+        "1002": "answered",
+        "1003": "busy",
+    }
+
+
+@pytest.mark.parametrize(
+    ("query", "expected"),
+    [
+        ("direction=inbound", [("09123334444", "02155550000")]),
+        ("result=denied", [("1002", "0044123")]),
+        ("extension=1002", [("1002", "0044123"), ("09123334444", "02155550000"), ("1001", "1002")]),
+        ("number=0912", [("09123334444", "02155550000")]),
+        ("number=912", [("09123334444", "02155550000"), ("1001", "+989121234567")]),
+        ("number=%2B98912", [("1001", "+989121234567")]),
+        (
+            "from=2026-12-22T00:00:00Z&to=2026-12-23T00:00:00Z",
+            [("1002", "0044123"), ("09123334444", "02155550000"), ("1001", "+989121234567")],
+        ),
+        (
+            "from=2026-12-22T03:30:00%2B03:30&to=2026-12-22T14:30:00%2B03:30",
+            [("1001", "+989121234567")],
+        ),
+    ],
+)
+def test_filters(client, query, expected):
+    admin = login(client, "admin")
+    assert ids(admin.get(f"/api/cdr?{query}")) == expected
+
+
+@pytest.mark.parametrize(
+    "query", ["extension=abc", "number=12a", "direction=sideways", "result=ok", "from=yesterday"]
+)
+def test_invalid_filters(client, query):
+    admin = login(client, "admin")
+    assert admin.get(f"/api/cdr?{query}").status_code == 422
+
+
+def test_paging(client):
+    admin = login(client, "admin")
+    body = admin.get("/api/cdr?page=2&page_size=2").json()
+    assert body["total"] == 5 and body["page"] == 2 and len(body["items"]) == 2
+    assert body["items"][0]["to_number"] == "+989121234567"
+
+
+def test_summary(client):
+    admin = login(client, "admin")
+    resp = admin.get("/api/cdr/summary?from=2026-12-22T00:00:00Z&to=2026-12-23T00:00:00Z")
+    assert resp.json() == {
+        "total": 3,
+        "answered": 1,
+        "inbound": 1,
+        "outbound": 2,
+        "internal": 0,
+        "inbound_missed": 1,
+    }
+
+
+def test_csv_export(client):
+    admin = login(client, "admin")
+    resp = admin.get("/api/cdr/export.csv?direction=outbound&tz=Asia/Tehran")
+    assert resp.status_code == 200
+    assert resp.headers["content-type"].startswith("text/csv")
+    lines = resp.content.decode("utf-8-sig").splitlines()
+    assert lines[0] == (
+        "start,answer,end,direction,from,to,extension,trunk,result,duration_seconds,talk_seconds"
+    )
+    assert len(lines) == 3
+    # Local time, and a number starting with + cannot run as a spreadsheet formula.
+    assert lines[2] == (
+        "2026-12-22T13:30:00+03:30,2026-12-22T13:30:05+03:30,2026-12-22T13:31:05+03:30,"
+        "outbound,1001,'+989121234567,1001,sim,answered,65,60"
+    )
+    assert (
+        admin.get("/api/cdr/export.csv?tz=Mars/Base").json()["error"]["code"]
+        == "cdr.invalid_timezone"
+    )
+
+
+def test_operator_reads_only(client):
+    oper = login(client, "oper")
+    assert oper.get("/api/cdr").status_code == 200
+    assert oper.get("/api/cdr/summary").status_code == 200
+    assert oper.get("/api/cdr/export.csv").status_code == 200
+    assert oper.get("/api/settings/call-records").json() == {"retention_days": 365}
+    resp = oper.put("/api/settings/call-records", json={"retention_days": 90})
+    assert resp.status_code == 403
+    client.post("/api/auth/logout")
+    client.cookies.clear()
+    assert client.get("/api/cdr").status_code == 401
+
+
+def test_retention_setting_and_cleanup(client):
+    admin = login(client, "admin")
+    resp = admin.put("/api/settings/call-records", json={"retention_days": 10})
+    assert resp.status_code == 422 and resp.json()["error"]["code"] == "cdr.invalid_retention"
+    resp = admin.put("/api/settings/call-records", json={"retention_days": 400})
+    assert resp.json() == {"retention_days": 400}
+    entries = asyncio.run(_query(select(AuditLog).where(AuditLog.target == "call-records")))
+    assert entries[0].details == {"retention_days": {"from": 365, "to": 400}}
+
+    async def cleanup(now: datetime) -> int:
+        engine = make_engine(TEST_DATABASE_URL)
+        async with make_sessionmaker(engine)() as db:
+            deleted = await cr.delete_old(db, now=now)
+        await engine.dispose()
+        return deleted
+
+    # 400 days: the record from 2025-11-01 is 417 days old on 2026-12-22.
+    assert asyncio.run(cleanup(t(22, 12))) == 1
+    assert admin.get("/api/cdr").json()["total"] == 4
+    assert asyncio.run(cleanup(t(22, 12))) == 0
