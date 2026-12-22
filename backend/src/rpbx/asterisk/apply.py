@@ -41,6 +41,7 @@ _RELEASE = "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del
 class Ari(Protocol):
     async def reload_module(self, module: str) -> None: ...
     async def pjsip_endpoints(self) -> set[str]: ...
+    async def endpoint_configured(self, endpoint: str) -> bool: ...
 
 
 class ApplyBusy(Exception):
@@ -62,17 +63,21 @@ class ApplyResult:
 async def _reload_and_verify(ari: Ari, expected: set[str], sleep=asyncio.sleep) -> None:
     for module in RELOAD_MODULES:
         await ari.reload_module(module)
-    missing: set[str] = set()
-    extra: set[str] = set()
+    # Every expected endpoint must be configured; every other one Asterisk knows (it keeps removed
+    # endpoints in its list until a restart) must be gone from the configuration.
+    to_check = {n: True for n in expected}
+    to_check.update({n: False for n in await ari.pjsip_endpoints() - expected})
     for _ in range(VERIFY_ATTEMPTS):
-        present = await ari.pjsip_endpoints()
-        missing, extra = expected - present, present - expected
-        if not missing and not extra:
+        for number, should_exist in list(to_check.items()):
+            if await ari.endpoint_configured(number) == should_exist:
+                del to_check[number]
+        if not to_check:
             return
         await sleep(VERIFY_DELAY)
+    missing = sorted(n for n, want in to_check.items() if want)
+    extra = sorted(n for n, want in to_check.items() if not want)
     raise RuntimeError(
-        f"PJSIP endpoints differ after reload: missing {sorted(missing)[:10]}, "
-        f"unexpected {sorted(extra)[:10]}"
+        f"PJSIP endpoints differ after reload: missing {missing[:10]}, unexpected {extra[:10]}"
     )
 
 

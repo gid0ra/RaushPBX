@@ -13,7 +13,9 @@ class AriClient:
         self._auth = (user, password)
         self._timeout = timeout
 
-    async def _request(self, method: str, path: str) -> httpx2.Response:
+    async def _request(
+        self, method: str, path: str, ok_statuses: tuple[int, ...] = ()
+    ) -> httpx2.Response:
         try:
             async with httpx2.AsyncClient(
                 base_url=self._base_url, auth=self._auth, timeout=self._timeout
@@ -21,7 +23,7 @@ class AriClient:
                 resp = await client.request(method, path)
         except httpx2.HTTPError as exc:
             raise AriError(f"ARI {method} {path}: {exc.__class__.__name__}") from exc
-        if resp.status_code >= 400:
+        if resp.status_code >= 400 and resp.status_code not in ok_statuses:
             raise AriError(f"ARI {method} {path}: HTTP {resp.status_code}")
         return resp
 
@@ -29,5 +31,14 @@ class AriClient:
         await self._request("PUT", f"/asterisk/modules/{module}")
 
     async def pjsip_endpoints(self) -> set[str]:
+        """Endpoints Asterisk has seen since it started. Removed ones stay in this list until a
+        restart, so use ``endpoint_configured`` to know whether one is really configured."""
         resp = await self._request("GET", "/endpoints/PJSIP")
         return {e["resource"] for e in resp.json()}
+
+    async def endpoint_configured(self, endpoint: str) -> bool:
+        """True if the PJSIP endpoint exists in the loaded configuration (sorcery lookup)."""
+        resp = await self._request(
+            "GET", f"/asterisk/config/dynamic/res_pjsip/endpoint/{endpoint}", ok_statuses=(404,)
+        )
+        return resp.status_code == 200

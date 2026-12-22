@@ -117,7 +117,8 @@ def test_written_files_are_0640(tmp_path):
 
 
 class FakeAri:
-    """Pretends to be Asterisk: on reload it 'loads' the endpoints found in the pjsip file."""
+    """Pretends to be Asterisk: on reload it 'loads' the endpoints found in the pjsip file.
+    Like Asterisk, its endpoint list keeps removed endpoints until a restart."""
 
     def __init__(self, directory, fail_reloads=0, ignore_file=False):
         self.directory = directory
@@ -125,6 +126,7 @@ class FakeAri:
         self.ignore_file = ignore_file
         self.reloads: list[str] = []
         self.loaded: set[str] = set()
+        self.seen: set[str] = set()
 
     async def reload_module(self, module):
         self.reloads.append(module)
@@ -132,17 +134,18 @@ class FakeAri:
             self.fail_reloads -= 1
             raise RuntimeError("reload refused")
         if module == "res_pjsip.so" and not self.ignore_file:
-            text = (
-                (self.directory / PJSIP_FILE).read_text()
-                if (self.directory / PJSIP_FILE).exists()
-                else ""
-            )
+            path = self.directory / PJSIP_FILE
+            text = path.read_text() if path.exists() else ""
             self.loaded = {
                 line[1:5] for line in text.splitlines() if line.endswith("(endpoint-internal)")
             }
+            self.seen |= self.loaded
 
     async def pjsip_endpoints(self):
-        return set(self.loaded)
+        return set(self.seen)
+
+    async def endpoint_configured(self, endpoint):
+        return endpoint in self.loaded
 
 
 async def _no_sleep(_):
@@ -189,3 +192,21 @@ def test_apply_rolls_back_when_endpoints_do_not_appear(tmp_path):
         _apply(tmp_path, ari, [*EXTS, RenderedExtension("1300", "New", PW_A)])
     assert err.value.rolled_back
     assert "1300" not in (tmp_path / PJSIP_FILE).read_text()
+
+
+def test_apply_removal_is_verified_despite_sticky_endpoint_list(tmp_path):
+    ari = FakeAri(tmp_path)
+    _apply(tmp_path, ari, EXTS)
+    assert _apply(tmp_path, ari, [EXTS[0]]) is True  # 1010 removed; ARI still lists it
+    assert ari.loaded == {"1200"}
+    assert "1010" in ari.seen
+    assert "1010" not in (tmp_path / PJSIP_FILE).read_text()
+
+
+def test_apply_rolls_back_when_removed_endpoint_stays_configured(tmp_path):
+    ari = FakeAri(tmp_path)
+    _apply(tmp_path, ari, EXTS)
+    ari.ignore_file = True  # Asterisk keeps the old config
+    with pytest.raises(ApplyFailed, match="unexpected \\['1010'\\]"):
+        _apply(tmp_path, ari, [EXTS[0]])
+    assert "1010" in (tmp_path / PJSIP_FILE).read_text()

@@ -76,4 +76,14 @@ sleep 2
 ax "pjsip show endpoints" | grep -q "1099/1099"
 ax "dialplan show 1099@internal" | grep -q "rpbx-generated"
 
+code() { curl -s -o /dev/null -w '%{http_code}' -u "rpbx:$ARI_PW" "$ARI$1"; }
+test "$(code /asterisk/config/dynamic/res_pjsip/endpoint/1099)" = 200
+
+step "removing an endpoint: sorcery lookup says 404 (the ARI endpoint list may still show it)"
+sudo sh -c "printf '; empty\n' > $GEN/pjsip_rpbx.conf"
+curl -fsS -X PUT -u "rpbx:$ARI_PW" "$ARI/asterisk/modules/res_pjsip.so"
+sleep 2
+test "$(code /asterisk/config/dynamic/res_pjsip/endpoint/1099)" = 404
+if ax "pjsip show endpoints" | grep -q "1099/1099"; then echo "1099 still configured"; exit 1; fi
+
 echo "OK: Asterisk smoke test passed"
