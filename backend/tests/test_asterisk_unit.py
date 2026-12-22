@@ -413,13 +413,14 @@ include => rpbx-out-outside
 
 ;---------------------------------------------------------------- route intl
 [rpbx-out-intl]
-exten => _900X.,1,Set(RPBX_NUM=${EXTEN:1})
- same => n,Goto(rpbx-dial-intl,s,1)
+; Only digits, * # and + reach the Dial string ("." patterns match anything): the number is
+; filtered, and refused if filtering removed something (lengths are compared, never the text).
+exten => _900X.,1,Set(RPBX_NUM=${FILTER(0-9*#+,${EXTEN:1})})
+ same => n,GotoIf($[${LEN(${RPBX_NUM})} = ${LEN(${EXTEN:1})}]?rpbx-dial-intl,s,1)
+ same => n,Goto(rpbx-dial-intl,refused,1)
 
 [rpbx-dial-intl]
-; Only digits, * # and + may reach the Dial string ("." patterns match anything).
-exten => s,1,GotoIf($["${FILTER(0-9*#+,${RPBX_NUM})}" != "${RPBX_NUM}"]?refused)
- same => n,Gosub(rpbx-category,${RPBX_NUM},1)
+exten => s,1,Gosub(rpbx-category,${RPBX_NUM},1)
  same => n,Set(RPBX_CAT=${GOSUB_RETVAL})
  same => n,Set(RPBX_ORIG_CID=${CALLERID(num)})
  same => n,NoOp(RaushPBX outbound intl: ${RPBX_ORIG_CID} -> ${RPBX_NUM} (${RPBX_CAT}))
@@ -432,21 +433,24 @@ exten => s,1,GotoIf($["${FILTER(0-9*#+,${RPBX_NUM})}" != "${RPBX_NUM}"]?refused)
  same => n,Hangup()
  same => n(failed),Congestion(5)
  same => n,Hangup()
- same => n(refused),NoOp(RaushPBX outbound intl: invalid characters in ${RPBX_NUM})
+
+exten => refused,1,NoOp(RaushPBX outbound intl: number refused, invalid characters)
  same => n,Congestion(5)
  same => n,Hangup()
 
 ;---------------------------------------------------------------- route outside
 [rpbx-out-outside]
-exten => _9X.,1,Set(RPBX_NUM=${EXTEN:1})
- same => n,Goto(rpbx-dial-outside,s,1)
-exten => _*7NXX,1,Set(RPBX_NUM=021${EXTEN:2})
- same => n,Goto(rpbx-dial-outside,s,1)
+; Only digits, * # and + reach the Dial string ("." patterns match anything): the number is
+; filtered, and refused if filtering removed something (lengths are compared, never the text).
+exten => _9X.,1,Set(RPBX_NUM=${FILTER(0-9*#+,${EXTEN:1})})
+ same => n,GotoIf($[${LEN(${RPBX_NUM})} = ${LEN(${EXTEN:1})}]?rpbx-dial-outside,s,1)
+ same => n,Goto(rpbx-dial-outside,refused,1)
+exten => _*7NXX,1,Set(RPBX_NUM=021${FILTER(0-9*#+,${EXTEN:2})})
+ same => n,GotoIf($[${LEN(${RPBX_NUM})} = ${LEN(021${EXTEN:2})}]?rpbx-dial-outside,s,1)
+ same => n,Goto(rpbx-dial-outside,refused,1)
 
 [rpbx-dial-outside]
-; Only digits, * # and + may reach the Dial string ("." patterns match anything).
-exten => s,1,GotoIf($["${FILTER(0-9*#+,${RPBX_NUM})}" != "${RPBX_NUM}"]?refused)
- same => n,Gosub(rpbx-category,${RPBX_NUM},1)
+exten => s,1,Gosub(rpbx-category,${RPBX_NUM},1)
  same => n,Set(RPBX_CAT=${GOSUB_RETVAL})
  same => n,Set(RPBX_ORIG_CID=${CALLERID(num)})
  same => n,NoOp(RaushPBX outbound outside: ${RPBX_ORIG_CID} -> ${RPBX_NUM} (${RPBX_CAT}))
@@ -462,7 +466,8 @@ exten => s,1,GotoIf($["${FILTER(0-9*#+,${RPBX_NUM})}" != "${RPBX_NUM}"]?refused)
  same => n,Hangup()
  same => n(failed),Congestion(5)
  same => n,Hangup()
- same => n(refused),NoOp(RaushPBX outbound outside: invalid characters in ${RPBX_NUM})
+
+exten => refused,1,NoOp(RaushPBX outbound outside: number refused, invalid characters)
  same => n,Congestion(5)
  same => n,Hangup()
 """
