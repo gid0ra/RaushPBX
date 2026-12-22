@@ -94,6 +94,16 @@ class AmiClient:
             raise AmiError(f"PJSIPShowContacts: {first.get('Message', 'error')}")
         return [m for m in messages if m.get("Event") == "ContactList"]
 
+    async def pjsip_registrations(self) -> list[Message]:
+        """OutboundRegistrationDetail events, one per trunk registration."""
+        messages = await self.action({"Action": "PJSIPShowRegistrationsOutbound"})
+        first = messages[0] if messages else {}
+        if first.get("Response") == "Error":
+            if "no " in first.get("Message", "").lower():
+                return []
+            raise AmiError(f"PJSIPShowRegistrationsOutbound: {first.get('Message', 'error')}")
+        return [m for m in messages if m.get("Event") == "OutboundRegistrationDetail"]
+
 
 def _encode(msg: Message) -> bytes:
     return ("".join(f"{k}: {v}\r\n" for k, v in msg.items()) + "\r\n").encode("utf-8")

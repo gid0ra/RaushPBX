@@ -9,7 +9,7 @@ import redis.asyncio as aioredis
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from rpbx.asterisk.apply import LOCK_KEY
+from rpbx.asterisk.apply import LOCK_KEY, RELOAD_MODULES
 from rpbx.asterisk.render import PJSIP_FILE
 from rpbx.main import create_app
 from rpbx.models import AuditLog
@@ -96,7 +96,7 @@ def test_burst_of_changes_is_one_apply(client, gen_dir):
         admin.post("/api/extensions", json={"number": str(n), "display_name": f"E{n}"})
     assert wait_for(lambda: len(ari.loaded) == 5)
     time.sleep(0.5)
-    assert len(ari.reloads) - start == 2  # res_pjsip + pbx_config once
+    assert len(ari.reloads) - start == len(RELOAD_MODULES)  # every module once
 
 
 def test_manual_apply(client, gen_dir):
@@ -104,7 +104,7 @@ def test_manual_apply(client, gen_dir):
     assert settled(gen_dir)
     resp = admin.post("/api/asterisk/apply")
     assert resp.status_code == 200
-    assert resp.json() == {"status": "unchanged", "extensions": 0}
+    assert resp.json() == {"status": "unchanged", "extensions": 0, "trunks": 0}
     resp = admin.post("/api/asterisk/apply?force=true")
     assert resp.json()["status"] == "applied"
 
@@ -172,3 +172,34 @@ def test_cli_create_extension_and_apply(settings, gen_dir):
             ari_url="http://127.0.0.1:1/ari",
         )
     assert "[1001](endpoint-internal)" not in pjsip(gen_dir)  # rolled back (file was new)
+
+
+def test_trunk_changes_are_applied(client, gen_dir):
+    admin = as_user(client, "admin")
+    ari = client.app.state.applier.ari
+
+    async def fake_resolve(host):
+        return {"sip.example.net": ["198.51.100.7"]}.get(host, [host])
+
+    client.app.state.applier.resolve = fake_resolve
+    body = {
+        "name": "prov1",
+        "label": "Provider",
+        "type": "registration",
+        "host": "sip.example.net",
+        "username": "2100",
+        "password": "Prov-Pass-123",
+    }
+    assert admin.post("/api/trunks", json=body).status_code == 201
+    assert wait_for(lambda: "type = registration" in pjsip(gen_dir))
+    assert wait_for(lambda: "trunk-prov1" in ari.loaded)
+    assert "permit = 198.51.100.7/32" in pjsip(gen_dir)
+
+    admin.patch("/api/trunks/prov1", json={"enabled": False})
+    assert wait_for(lambda: "trunk-prov1" not in pjsip(gen_dir))
+    assert "[lan-only](+)" not in pjsip(gen_dir)
+
+    admin.patch("/api/trunks/prov1", json={"enabled": True})
+    assert wait_for(lambda: "trunk-prov1" in ari.loaded)
+    admin.delete("/api/trunks/prov1")
+    assert wait_for(lambda: "trunk-prov1" not in ari.loaded)

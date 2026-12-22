@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from rpbx.api.asterisk import request_apply
 from rpbx.audit import audit
 from rpbx.auth.deps import client_ip, require_admin, require_viewer
 from rpbx.crypto import SecretBox
@@ -168,6 +169,7 @@ async def create_trunk(body: TrunkCreate, request: Request, db: Db, user: Admin)
         details={"type": body.type.value, "host": trunk.host},
     )
     await db.commit()
+    request_apply(request)
     await db.refresh(trunk)
     return TrunkOut.of(trunk)
 
@@ -229,6 +231,7 @@ async def update_trunk(
             details={"fields": changed},
         )
         await db.commit()
+        request_apply(request)
         await db.refresh(trunk)
     return TrunkOut.of(trunk)
 
@@ -239,6 +242,7 @@ async def delete_trunk(name: Name, request: Request, db: Db, user: Admin) -> Res
     await db.delete(trunk)
     audit(db, "trunk.delete", actor=user, target=name, ip=client_ip(request))
     await db.commit()
+    request_apply(request)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

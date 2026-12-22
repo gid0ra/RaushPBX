@@ -1,13 +1,20 @@
 """Config generator: rendering (snapshot), atomic files, reload + rollback (fake ARI)."""
 
 import asyncio
+import itertools
 import os
 
 import pytest
 
 from rpbx.asterisk import files
-from rpbx.asterisk.apply import ApplyFailed, write_and_reload
-from rpbx.asterisk.render import DIALPLAN_FILE, PJSIP_FILE, RenderedExtension, render
+from rpbx.asterisk.apply import RELOAD_MODULES, ApplyFailed, write_and_reload
+from rpbx.asterisk.render import (
+    DIALPLAN_FILE,
+    PJSIP_FILE,
+    RenderedExtension,
+    RenderedTrunk,
+    render,
+)
 
 PW_A = "Aaaaaaaaaaaaaaaa1111"
 PW_B = "Bbbbbbbbbbbbbbbb2222"
@@ -136,8 +143,11 @@ class FakeAri:
         if module == "res_pjsip.so" and not self.ignore_file:
             path = self.directory / PJSIP_FILE
             text = path.read_text() if path.exists() else ""
-            self.loaded = {
-                line[1:5] for line in text.splitlines() if line.endswith("(endpoint-internal)")
+            lines = text.splitlines()
+            self.loaded = {line[1:5] for line in lines if line.endswith("(endpoint-internal)")} | {
+                line[1:-1]
+                for line, nxt in itertools.pairwise(lines)
+                if line.startswith("[trunk-") and nxt == "type = endpoint"
             }
             self.seen |= self.loaded
 
@@ -161,13 +171,13 @@ def _apply(tmp_path, ari, exts, **kw):
 def test_apply_reloads_and_verifies(tmp_path):
     ari = FakeAri(tmp_path)
     assert _apply(tmp_path, ari, EXTS) is True
-    assert ari.reloads == ["res_pjsip.so", "pbx_config.so"]
+    assert ari.reloads == list(RELOAD_MODULES)
     assert ari.loaded == {"1010", "1200"}
     # Same data again: no write, no reload; force reloads anyway.
     assert _apply(tmp_path, ari, EXTS) is False
-    assert len(ari.reloads) == 2
+    assert len(ari.reloads) == len(RELOAD_MODULES)
     assert _apply(tmp_path, ari, EXTS, force=True) is True
-    assert len(ari.reloads) == 4
+    assert len(ari.reloads) == 2 * len(RELOAD_MODULES)
 
 
 def test_apply_rolls_back_when_reload_fails(tmp_path):
@@ -180,7 +190,7 @@ def test_apply_rolls_back_when_reload_fails(tmp_path):
         _apply(tmp_path, ari, [RenderedExtension("1300", "New", PW_A)])
     assert err.value.rolled_back
     assert (tmp_path / PJSIP_FILE).read_text() == before
-    assert ari.reloads[-2:] == ["res_pjsip.so", "pbx_config.so"]  # previous config reloaded
+    assert ari.reloads[-3:] == list(RELOAD_MODULES)  # previous config reloaded
     assert ari.loaded == {"1010", "1200"}
 
 
@@ -234,6 +244,154 @@ def test_unfinished_verification_keeps_new_config(tmp_path, monkeypatch):
     del ari.endpoint_configured
     reloads = len(ari.reloads)
     assert _apply(tmp_path, ari, [EXTS[0]]) is True
-    assert len(ari.reloads) == reloads + 2
+    assert len(ari.reloads) == reloads + len(RELOAD_MODULES)
     assert not (tmp_path / ".unverified").exists()
     assert _apply(tmp_path, ari, [EXTS[0]]) is False
+
+
+# ---------------------------------------------------------------------------- trunks
+
+REG_TRUNK = RenderedTrunk(
+    name="prov1",
+    type="registration",
+    host="sip.example.net",
+    port=5060,
+    username="2100",
+    auth_username=None,
+    password="Prov!der#Pass-1",
+    from_user=None,
+    from_domain=None,
+    codecs="alaw,ulaw",
+)
+IP_TRUNK = RenderedTrunk(
+    name="carrier",
+    type="ip",
+    host="203.0.113.10",
+    port=5080,
+    username=None,
+    auth_username=None,
+    password=None,
+    from_user="02100000",
+    from_domain="carrier.example",
+    codecs="g722,alaw",
+)
+
+AUTH = REG_TRUNK.auth_id
+REG_TRUNK_SNAPSHOT = f"""\
+
+;---------------------------------------------------------------- trunk prov1 (registration)
+[trunk-prov1]
+type = endpoint
+transport = transport-udp
+context = from-trunk
+disallow = all
+allow = alaw,ulaw
+aors = trunk-prov1
+outbound_auth = {AUTH}
+direct_media = no
+rtp_symmetric = yes
+force_rport = yes
+rewrite_contact = yes
+dtmf_mode = rfc4733
+send_pai = yes
+
+[trunk-prov1]
+type = aor
+contact = sip:sip.example.net:5060
+qualify_frequency = 60
+
+[trunk-prov1]
+type = identify
+endpoint = trunk-prov1
+match = sip.example.net
+
+[{AUTH}]
+type = auth
+auth_type = userpass
+username = 2100
+password = Prov!der#Pass-1
+
+[trunk-prov1]
+type = registration
+transport = transport-udp
+outbound_auth = {AUTH}
+server_uri = sip:sip.example.net:5060
+client_uri = sip:2100@sip.example.net:5060
+contact_user = 2100
+endpoint = trunk-prov1
+line = yes
+expiration = 300
+retry_interval = 60
+forbidden_retry_interval = 300
+max_retries = 1000000
+"""
+
+
+def test_render_registration_trunk_snapshot():
+    out = render([], [REG_TRUNK], ["198.51.100.7"])[PJSIP_FILE]
+    body = out.split("live there.\n", 1)[1]
+    assert body.startswith(REG_TRUNK_SNAPSHOT)
+    assert body.endswith(
+        "\n;---------------------------------------------------------------- provider addresses\n"
+        "; The base ACL only accepts the LAN; let the trunk providers in as well.\n"
+        "[lan-only](+)\npermit = 198.51.100.7/32\n"
+    )
+
+
+def test_auth_id_changes_with_credentials():
+    assert AUTH.startswith("trunk-prov1-auth-") and len(AUTH) == len("trunk-prov1-auth-") + 8
+    other = RenderedTrunk(**{**REG_TRUNK.__dict__, "password": "Other-Pass-1"})
+    assert other.auth_id != AUTH
+    assert REG_TRUNK.password not in AUTH
+
+
+def test_render_ip_trunk_has_no_registration_or_auth():
+    out = render([], [IP_TRUNK])[PJSIP_FILE]
+    assert "[trunk-carrier]\ntype = endpoint" in out
+    assert "type = registration" not in out and "type = auth" not in out
+    assert "outbound_auth" not in out
+    assert "allow = g722,alaw" in out
+    assert "from_user = 02100000\nfrom_domain = carrier.example" in out
+    assert "contact = sip:203.0.113.10:5080" in out
+    assert "[lan-only](+)" not in out  # no addresses given
+
+
+def test_render_acl_permits_sorted_and_unique():
+    out = render([], [REG_TRUNK], ["10.0.0.9", "10.0.0.10", "10.0.0.9"])[PJSIP_FILE]
+    assert out.endswith("permit = 10.0.0.9/32\npermit = 10.0.0.10/32\n")
+    with pytest.raises(ValueError):
+        render([], [REG_TRUNK], ["10.0.0.1/8"])
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"name": "Bad Name"},
+        {"host": "sip.example.net\n[evil]"},
+        {"host": "sip.example.net;x"},
+        {"port": 0},
+        {"username": "a;b"},
+        {"password": "pw\npassword=x"},
+        {"password": "semi;colon"},
+        {"password": None},  # registration needs a password
+        {"from_domain": "x y"},
+        {"codecs": "alaw,speex"},
+        {"type": "sip"},
+    ],
+)
+def test_rendered_trunk_rejects_bad_values(change):
+    values = {**REG_TRUNK.__dict__, **change}
+    with pytest.raises(ValueError):
+        RenderedTrunk(**values)
+
+
+def test_apply_adds_and_removes_trunk_endpoints(tmp_path):
+    ari = FakeAri(tmp_path)
+    contents = render(EXTS, [REG_TRUNK])
+    expected = {"1010", "1200", "trunk-prov1"}
+    assert asyncio.run(write_and_reload(tmp_path, contents, expected, ari, sleep=_no_sleep))
+    assert ari.loaded == expected
+    # Trunk removed: it must be gone after the reload even though ARI still lists it.
+    contents = render(EXTS)
+    assert asyncio.run(write_and_reload(tmp_path, contents, {"1010", "1200"}, ari, sleep=_no_sleep))
+    assert ari.loaded == {"1010", "1200"}

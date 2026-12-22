@@ -29,6 +29,28 @@ services:
       driver: json-file
       options: { max-size: "10m", max-file: "5" }
 
+  # Test provider for trunk tests (tests/trunksim). Only with --profile test; loopback only.
+  trunksim:
+    image: rpbx/asterisk:24.0.0
+    container_name: rpbx_trunksim
+    network_mode: host          # SIP 127.0.0.1:5090/udp, RTP 11000-11099/udp
+    profiles: ["test"]
+    depends_on: [asterisk]
+    entrypoint:
+      - /usr/bin/tini
+      - --
+      - sh
+      - -c
+      - >-
+        mkdir -p /var/lib/asterisk/db /var/log/asterisk /var/spool/asterisk /var/run/asterisk /var/cache/asterisk &&
+        chown -R asterisk:asterisk /var/lib/asterisk/db /var/log/asterisk /var/spool/asterisk /var/run/asterisk /var/cache/asterisk &&
+        exec asterisk -f -vvv
+    volumes:
+      - ../tests/trunksim:/etc/asterisk:ro
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "2" }
+
   api:
     build:
       context: ../backend

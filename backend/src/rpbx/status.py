@@ -12,11 +12,12 @@ log = logging.getLogger(__name__)
 
 ASTERISK_KEY = "rpbx:status:asterisk"
 CONTACTS_KEY = "rpbx:status:contacts"
+REGISTRATIONS_KEY = "rpbx:status:registrations"
 
 AsteriskState = Literal["up", "down", "unconfigured"]
 
-# sip:1001@172.30.20.101:5060;ob  ->  host, port
-_URI_HOST = re.compile(r"@\[?([0-9A-Za-z.:-]+?)\]?(?::(\d+))?(?:[;>?]|$)")
+# sip:1001@172.30.20.101:5060;ob or sip:127.0.0.1:5090 (trunk)  ->  host, port
+_URI_HOST = re.compile(r"sips?:(?:[^@;>]*@)?\[?([0-9A-Za-z.:-]+?)\]?(?::(\d+))?(?:[;>?]|$)")
 
 
 class AsteriskInfoSource(Protocol):
@@ -25,6 +26,10 @@ class AsteriskInfoSource(Protocol):
 
 class ContactSource(Protocol):
     async def pjsip_contacts(self) -> list[dict[str, str]]: ...
+
+
+class RegistrationSource(Protocol):
+    async def pjsip_registrations(self) -> list[dict[str, str]]: ...
 
 
 def _parse_time(value: str | None) -> str | None:
@@ -38,7 +43,8 @@ def _parse_time(value: str | None) -> str | None:
 
 def contact_from_ami(event: dict[str, str]) -> dict[str, Any]:
     """Keep only what the dashboard needs (never Call-ID, path or auth details)."""
-    aor = event.get("ObjectName", "").split(";@", 1)[0]
+    # Dynamic contacts are "<aor>;@<hash>", static ones (trunks) "<aor>@@<hash>".
+    aor = event.get("Aor") or event.get("ObjectName", "").split(";@", 1)[0].split("@@", 1)[0]
     match = _URI_HOST.search(event.get("Uri", ""))
     rtt = event.get("RoundtripUsec", "")
     expires = event.get("ExpirationTime", "")
@@ -129,3 +135,63 @@ def extension_state(enabled: bool, contacts: list[dict], asterisk_up: bool) -> E
     if any(c["status"] in ("Reachable", "NonQualified", "Unknown") for c in contacts):
         return "online"
     return "unreachable"
+
+
+async def registrations_status(
+    redis: Redis, source: RegistrationSource | None, ttl: float
+) -> dict[str, Any]:
+    """{"state": ..., "error": ..., "registrations": {object name: status}}"""
+
+    async def produce() -> dict[str, Any]:
+        if source is None:
+            return {
+                "state": "unconfigured",
+                "error": "asterisk.not_configured",
+                "registrations": {},
+            }
+        try:
+            events = await source.pjsip_registrations()
+        except Exception as exc:
+            log.warning("registration status: %s", exc)
+            return {"state": "down", "error": "asterisk.unreachable", "registrations": {}}
+        return {
+            "state": "up",
+            "error": None,
+            "registrations": {
+                e.get("ObjectName", ""): e.get("Status") or "Unknown" for e in events
+            },
+        }
+
+    return await _cached(redis, REGISTRATIONS_KEY, ttl, produce)
+
+
+TrunkState = Literal[
+    "registered", "rejected", "not_registered", "reachable", "unreachable", "unknown", "disabled"
+]
+
+
+def trunk_state(
+    enabled: bool,
+    type_: str,
+    registration: str | None,
+    contacts: list[dict],
+    asterisk_up: bool,
+) -> TrunkState:
+    """Registration trunks report the provider's answer to REGISTER; IP trunks the result of
+    the OPTIONS check (qualify) to the provider."""
+    if not enabled:
+        return "disabled"
+    if not asterisk_up:
+        return "unknown"
+    if type_ == "registration":
+        if registration == "Registered":
+            return "registered"
+        if registration == "Rejected":
+            return "rejected"
+        return "not_registered"
+    statuses = {c["status"] for c in contacts}
+    if "Reachable" in statuses:
+        return "reachable"
+    if "Unreachable" in statuses:
+        return "unreachable"
+    return "unknown"

@@ -1,13 +1,17 @@
 """Apply the database to Asterisk: render, write, reload through ARI, verify, roll back on error.
 
-Only one apply runs at a time (Redis lock). Changes to extensions call ``Applier.request()``,
+Only one apply runs at a time (Redis lock). Changes to extensions and trunks call
+``Applier.request()``,
 which coalesces bursts (e.g. a CSV import) into one apply after a short debounce.
 """
 
 import asyncio
 import contextlib
+import ipaddress
 import logging
 import secrets
+import socket
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, Protocol
@@ -17,22 +21,23 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from rpbx.asterisk import files
-from rpbx.asterisk.render import RenderedExtension, render
+from rpbx.asterisk.render import RenderedExtension, RenderedTrunk, render
 from rpbx.audit import audit
 from rpbx.crypto import SecretBox
-from rpbx.models import Extension, User
+from rpbx.models import Extension, Trunk, User
 
 log = logging.getLogger(__name__)
 
 LOCK_KEY = "rpbx:lock:asterisk_apply"
 # Verification gives up after this long, so reload + verify + rollback stay well inside the lock.
 VERIFY_DEADLINE_SECONDS = 60
-# Longer than the worst case: 4 reloads (10 s ARI timeout each) + the verify deadline + margin.
+# Longer than the worst case: 6 reloads (10 s ARI timeout each) + the verify deadline + margin.
 LOCK_TTL_MS = 300_000
 # A failed background apply is retried (the database is the truth: e.g. a deleted extension must
 # disappear from Asterisk), with growing delays up to this many seconds.
 RETRY_MAX_SECONDS = 300
-RELOAD_MODULES = ("res_pjsip.so", "pbx_config.so")
+RELOAD_MODULES = ("res_pjsip.so", "res_pjsip_outbound_registration.so", "pbx_config.so")
+RESOLVE_TIMEOUT_SECONDS = 3
 VERIFY_ATTEMPTS = 10
 UNVERIFIED_MARKER = ".unverified"
 VERIFY_DELAY = 0.3
@@ -65,6 +70,24 @@ class ApplyFailed(Exception):
 class ApplyResult:
     status: Literal["applied", "unchanged"]
     extensions: int
+    trunks: int = 0
+
+
+Resolver = Callable[[str], Awaitable[list[str]]]
+
+
+async def resolve_ipv4(host: str) -> list[str]:
+    """IPv4 addresses of a trunk host (an IPv4 literal is returned as is)."""
+    try:
+        return [str(ipaddress.IPv4Address(host))]
+    except ValueError:
+        pass
+    loop = asyncio.get_running_loop()
+    infos = await asyncio.wait_for(
+        loop.getaddrinfo(host, None, family=socket.AF_INET, type=socket.SOCK_DGRAM),
+        RESOLVE_TIMEOUT_SECONDS,
+    )
+    return sorted({info[4][0] for info in infos})
 
 
 async def _reload_and_verify(ari: Ari, expected: set[str], sleep=asyncio.sleep) -> None:
@@ -152,8 +175,10 @@ class Applier:
         sessionmaker: async_sessionmaker[AsyncSession],
         secret_box: SecretBox,
         debounce: float = 2.0,
+        resolve: Resolver = resolve_ipv4,
     ) -> None:
         self.directory = directory
+        self.resolve = resolve
         self.ari = ari
         self.redis = redis
         self.sessionmaker = sessionmaker
@@ -200,7 +225,7 @@ class Applier:
                 log.exception("asterisk apply crashed")
 
     # ------------------------------------------------------------------ apply
-    async def _render(self) -> tuple[dict[str, str], set[str]]:
+    async def _render(self) -> tuple[dict[str, str], set[str], int]:
         async with self.sessionmaker() as db:
             rows = (await db.scalars(select(Extension).where(Extension.enabled))).all()
             exts = [
@@ -211,8 +236,32 @@ class Applier:
                 )
                 for e in rows
             ]
-        expected = {e.number for e in exts}
-        return render(exts), expected
+            trunk_rows = (await db.scalars(select(Trunk).where(Trunk.enabled))).all()
+            trunks = [
+                RenderedTrunk(
+                    name=t.name,
+                    type=t.type.value,
+                    host=t.host,
+                    port=t.port,
+                    username=t.username,
+                    auth_username=t.auth_username,
+                    password=self.secret_box.decrypt(t.secret_enc) if t.secret_enc else None,
+                    from_user=t.from_user,
+                    from_domain=t.from_domain,
+                    codecs=t.codecs,
+                )
+                for t in trunk_rows
+            ]
+        permits: set[str] = set()
+        for t in trunks:
+            try:
+                permits.update(await self.resolve(t.host))
+            except (OSError, TimeoutError, ValueError) as exc:
+                # The trunk is still configured; its calls are refused by the ACL until the
+                # name resolves again (the next apply tries again).
+                log.warning("trunk %s: cannot resolve %s: %s", t.name, t.host, exc)
+        expected = {e.number for e in exts} | {t.id for t in trunks}
+        return render(exts, trunks, permits), expected, len(trunks)
 
     async def _audit(self, actor: User | str, action: str, details: dict) -> None:
         async with self.sessionmaker() as db:
@@ -224,7 +273,7 @@ class Applier:
         if not await self.redis.set(LOCK_KEY, token, nx=True, px=LOCK_TTL_MS):
             raise ApplyBusy
         try:
-            contents, expected = await self._render()
+            contents, expected, trunk_count = await self._render()
             try:
                 changed = await write_and_reload(
                     self.directory, contents, expected, self.ari, force=force
@@ -237,8 +286,18 @@ class Applier:
                 )
                 raise
             if changed:
-                await self._audit(actor, "asterisk.apply", {"extensions": len(expected)})
-                log.info("asterisk config applied: %d extensions", len(expected))
-            return ApplyResult("applied" if changed else "unchanged", len(expected))
+                await self._audit(
+                    actor,
+                    "asterisk.apply",
+                    {"extensions": len(expected) - trunk_count, "trunks": trunk_count},
+                )
+                log.info(
+                    "asterisk config applied: %d extensions, %d trunks",
+                    len(expected) - trunk_count,
+                    trunk_count,
+                )
+            return ApplyResult(
+                "applied" if changed else "unchanged", len(expected) - trunk_count, trunk_count
+            )
         finally:
             await self.redis.eval(_RELEASE, 1, LOCK_KEY, token)
