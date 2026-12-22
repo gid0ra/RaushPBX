@@ -2,6 +2,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
 import { apiGet, apiPost, errorKey } from "../api/client";
+import { CallRecordSettings } from "./CallRecordSettings";
 import { NetworkSettings } from "./NetworkSettings";
 
 type Status = {
@@ -74,6 +75,7 @@ export function SystemPage() {
         )}
       </div>
       <NetworkSettings />
+      <CallRecordSettings />
     </section>
   );
 }

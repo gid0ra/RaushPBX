@@ -4,6 +4,7 @@ import { BrowserRouter, Route, Routes } from "react-router";
 import { AuthProvider } from "./auth";
 import { RequireAuth, RequireRole } from "./components/guards";
 import { Layout } from "./components/Layout";
+import { CallRecordsPage } from "./pages/calls/CallRecordsPage";
 import { HomePage } from "./pages/HomePage";
 import { ExtensionsPage } from "./pages/extensions/ExtensionsPage";
 import { LoginPage } from "./pages/LoginPage";
@@ -49,6 +50,14 @@ export function App({ queryClient = new QueryClient() }: { queryClient?: QueryCl
                 element={
                   <RequireAuth>
                     <RoutesPage />
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path="calls"
+                element={
+                  <RequireAuth>
+                    <CallRecordsPage />
                   </RequireAuth>
                 }
               />
