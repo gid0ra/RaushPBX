@@ -222,13 +222,18 @@ def test_cli_create_and_list(settings, monkeypatch):
 
 def test_cli_firewall_sources(settings, monkeypatch):
     async def fake_resolve(host):
+        if host == "gone.example.net":
+            raise OSError("no such host")
         return {"sip.example.net": ["198.51.100.20"], "203.0.113.9": ["203.0.113.9"]}.get(host, [])
 
     monkeypatch.setattr(cli, "resolve_ipv4", fake_resolve)
-    args = ["create-trunk", "a", "--type", "ip", "--host", "203.0.113.9"]
+    args = ["create-trunk", "ta", "--type", "ip", "--host", "203.0.113.9"]
     monkeypatch.setattr(cli, "_apply_asterisk", _no_apply)
     asyncio.run(cli.run(cli.build_parser().parse_args(args), settings))
-    args = ["create-trunk", "b", "--type", "ip", "--host", "sip.example.net"]
+    args = ["create-trunk", "tb", "--type", "ip", "--host", "sip.example.net"]
+    asyncio.run(cli.run(cli.build_parser().parse_args(args), settings))
+    # A name that does not resolve is left out; the others are still printed.
+    args = ["create-trunk", "tc", "--type", "ip", "--host", "gone.example.net"]
     asyncio.run(cli.run(cli.build_parser().parse_args(args), settings))
     out = asyncio.run(cli.run(cli.build_parser().parse_args(["firewall-sources"]), settings))
     assert out.splitlines() == ["198.51.100.20", "203.0.113.9"]

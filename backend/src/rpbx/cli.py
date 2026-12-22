@@ -156,7 +156,12 @@ async def _dispatch(
         hosts = (await db.scalars(select(Trunk.host).where(Trunk.enabled))).all()
         addresses: set[str] = set()
         for host in hosts:
-            addresses.update(await resolve_ipv4(host))
+            try:
+                addresses.update(await resolve_ipv4(host))
+            except (OSError, TimeoutError, ValueError) as exc:
+                # Leave this provider out (as the SIP ACL does) but still print the others,
+                # so a removed provider never stays allowed because of one bad name.
+                print(f"warning: cannot resolve {host}: {exc}", file=sys.stderr)
         return "\n".join(sorted(addresses, key=lambda a: tuple(int(x) for x in a.split("."))))
 
     if args.command == "list-trunks":
