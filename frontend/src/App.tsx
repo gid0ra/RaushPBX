@@ -5,6 +5,7 @@ import { AuthProvider } from "./auth";
 import { RequireAuth, RequireRole } from "./components/guards";
 import { Layout } from "./components/Layout";
 import { HomePage } from "./pages/HomePage";
+import { ExtensionsPage } from "./pages/extensions/ExtensionsPage";
 import { LoginPage } from "./pages/LoginPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { SystemPage } from "./pages/SystemPage";
@@ -22,6 +23,14 @@ export function App({ queryClient = new QueryClient() }: { queryClient?: QueryCl
                 element={
                   <RequireAuth>
                     <HomePage />
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path="extensions"
+                element={
+                  <RequireAuth>
+                    <ExtensionsPage />
                   </RequireAuth>
                 }
               />

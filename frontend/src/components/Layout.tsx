@@ -10,6 +10,7 @@ import { ThemeToggle } from "./ThemeToggle";
 /** Menu entries; each is shown only to roles that may use it. */
 const NAV: { to: string; label: string; role: Role }[] = [
   { to: "/", label: "nav.home", role: "operator" },
+  { to: "/extensions", label: "nav.extensions", role: "operator" },
   { to: "/system", label: "nav.system", role: "admin" },
 ];
 

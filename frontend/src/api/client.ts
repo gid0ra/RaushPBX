@@ -4,6 +4,8 @@ export class ApiError extends Error {
     public status: number,
     public code: string,
     message: string,
+    /** The parsed response body, for errors that carry a report. */
+    public body: unknown = null,
   ) {
     super(message);
   }
@@ -17,15 +19,16 @@ export function setUnauthorizedHandler(handler: (() => void) | null): void {
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   let resp: Response;
+  const isForm = body instanceof FormData;
   try {
     resp = await fetch(`/api${path}`, {
       method,
       credentials: "same-origin",
       headers: {
         Accept: "application/json",
-        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+        ...(body === undefined || isForm ? {} : { "Content-Type": "application/json" }),
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
     });
   } catch {
     throw new ApiError(0, "network", "network error");
@@ -34,7 +37,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   const data: unknown = await resp.json().catch(() => null);
   if (!resp.ok) {
     const error = (data as { error?: { code?: string; message?: string } } | null)?.error;
-    const err = new ApiError(resp.status, error?.code ?? "unknown", error?.message ?? "");
+    const err = new ApiError(resp.status, error?.code ?? "unknown", error?.message ?? "", data);
     if (resp.status === 401 && err.code === "auth.not_authenticated") onUnauthorized?.();
     throw err;
   }
@@ -43,6 +46,8 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 
 export const apiGet = <T>(path: string) => request<T>("GET", path);
 export const apiPost = <T>(path: string, body?: unknown) => request<T>("POST", path, body);
+export const apiPatch = <T>(path: string, body: unknown) => request<T>("PATCH", path, body);
+export const apiDelete = (path: string) => request<void>("DELETE", path);
 
 /** Translation key for an error; unknown codes fall back to a generic message. */
 export function errorKey(error: unknown, known: readonly string[]): string {
