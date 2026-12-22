@@ -8,6 +8,7 @@ Scenarios (the test provider is tests/trunksim on 127.0.0.1:5090, account 9000):
   limits  as routes, plus at most 1 call on sim and 1 outside call in total
   inbound          extensions 1098, 1099; 02155550000 -> 1099, other numbers -> 1098
   inbound-refuse   as inbound, without a default destination
+  nat     as trunk, with the public (NAT) address 203.0.113.7
 """
 
 import sys
@@ -74,7 +75,7 @@ def main() -> None:
         ]
         inbound = [RenderedInbound("02155550000", "1099")]
         inbound_default = "1098" if scenario == "inbound" else None
-    elif scenario != "trunk":
+    elif scenario not in ("trunk", "nat"):
         sys.exit(f"unknown scenario {scenario}")
     files = render(
         exts,
@@ -84,6 +85,7 @@ def main() -> None:
         max_outbound,
         inbound=inbound,
         inbound_default=inbound_default,
+        public_address="203.0.113.7" if scenario == "nat" else None,
     )
     for name, content in files.items():
         (out / name).write_text(content, encoding="utf-8")

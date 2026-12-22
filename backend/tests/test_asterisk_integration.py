@@ -223,3 +223,19 @@ def test_inbound_routes_are_applied(client, gen_dir):
     assert wait_for(lambda: "exten => 02155550000,1," not in dialplan())
     admin.put("/api/settings/calls", json={"inbound_default_extension": ""})
     assert wait_for(lambda: "inbound call refused: no route" in dialplan())
+
+
+def test_public_address_is_applied(client, gen_dir):
+    admin = as_user(client, "admin")
+    admin.post("/api/extensions", json={"number": "1001", "display_name": "E1001"})
+
+    def pjsip():
+        path = gen_dir / "pjsip_rpbx.conf"
+        return path.read_text() if path.exists() else ""
+
+    assert wait_for(lambda: "[1001]" in pjsip())
+    assert "external_media_address" not in pjsip()
+    admin.put("/api/settings/network", json={"public_address": "203.0.113.7"})
+    assert wait_for(lambda: "external_media_address = 203.0.113.7" in pjsip())
+    admin.put("/api/settings/network", json={"public_address": ""})
+    assert wait_for(lambda: "external_media_address" not in pjsip())

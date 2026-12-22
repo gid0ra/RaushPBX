@@ -188,12 +188,13 @@ def render(
     max_outbound: int | None = None,
     inbound: Iterable[RenderedInbound] = (),
     inbound_default: str | None = None,
+    public_address: str | None = None,
 ) -> dict[str, str]:
     """Return {file name: content} for all generated files, sorted for stable output.
 
     ``acl_permits`` are provider IPv4 addresses added to the LAN-only ACL. ``inbound`` maps
     numbers called from outside to extensions; other numbers go to ``inbound_default``
-    (None = refused). ``routes`` are used
+    (None = refused). ``public_address`` is announced to providers behind NAT. ``routes`` are used
     in the order given (the caller sorts them by position). ``max_outbound`` limits outside
     calls at the same time over all trunks (None = no limit).
     """
@@ -205,6 +206,8 @@ def render(
         inbound_default.isascii() and inbound_default.isdigit()
     ):
         raise ValueError("invalid default extension for inbound calls")
+    if public_address is not None:
+        public_address = str(ipaddress.IPv4Address(public_address))
     inbound_rows = sorted(inbound, key=lambda i: i.did)
     rows = sorted(extensions, key=lambda e: int(e.number))
     trunk_rows = sorted(trunks, key=lambda t: t.name)
@@ -212,7 +215,10 @@ def render(
     permits = [str(ip) for ip in sorted(addresses)]
     return {
         PJSIP_FILE: _template(PJSIP_FILE).render(
-            extensions=rows, trunks=trunk_rows, acl_permits=permits
+            extensions=rows,
+            trunks=trunk_rows,
+            acl_permits=permits,
+            public_address=public_address,
         ),
         DIALPLAN_FILE: _template(DIALPLAN_FILE).render(
             extensions=rows,

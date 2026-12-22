@@ -90,3 +90,11 @@ max_retries = 1000000
 permit = {{ ip }}/32
 {% endfor %}
 {% endif %}
+{% if public_address %}
+
+;---------------------------------------------------------------- NAT
+; Calls to addresses outside local_net (see pjsip.conf) announce the public address.
+[transport-udp](+)
+external_media_address = {{ public_address }}
+external_signaling_address = {{ public_address }}
+{% endif %}

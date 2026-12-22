@@ -310,6 +310,19 @@ apply_conf inbound-refuse
 sim_call 02188888888
 ast_log "inbound call refused: no route for 02188888888"
 
+step "NAT: the public address is applied by a reload; the provider on loopback is local"
+ax "pjsip show transport transport-udp" | has "local_net  *: 127.0.0.0/255.0.0.0"
+apply_conf nat
+ax "pjsip show transport transport-udp" | has "external_media_address  *: 203.0.113.7"
+wait_registration "Registered"
+ax "channel originate PJSIP/5551299@trunk-sim application Wait 3" >/dev/null
+sim_log "RPBX-SIM-IN 5551299"
+apply_conf trunk
+if ax "pjsip show transport transport-udp" | grep -c "external_media_address  *: 203" >/dev/null; then
+  echo "public address still set after removing it"; exit 1
+fi
+wait_registration "Registered"
+
 step "trunk: a wrong password is rejected by the provider"
 # A new auth id (rendered from the credentials) makes Asterisk register again at once.
 apply_conf trunk wrong-password-1
