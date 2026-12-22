@@ -8,6 +8,9 @@ Examples:
   rpbx-admin list-users
   rpbx-admin create-extension 1001 --name "Test 1001"   # prints a generated SIP password
   rpbx-admin apply-asterisk                             # write config and reload Asterisk now
+  rpbx-admin create-trunk prov1 --type registration --host sip.example.net \
+      --username 2100 --password-stdin < pw.txt          # trunk to a SIP provider
+  rpbx-admin list-trunks
 """
 
 import argparse
@@ -20,6 +23,7 @@ import redis.asyncio as aioredis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from rpbx import trunks
 from rpbx.asterisk.apply import Applier, ApplyBusy, ApplyFailed
 from rpbx.asterisk.ari import AriClient
 from rpbx.audit import audit
@@ -30,7 +34,7 @@ from rpbx.crypto import SecretBox
 from rpbx.db import make_engine, make_sessionmaker
 from rpbx.errors import AppError
 from rpbx.extensions import new_sip_password, validate_display_name, validate_number
-from rpbx.models import Extension, Role, User
+from rpbx.models import Extension, Role, Trunk, TrunkType, User
 
 USERNAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{2,63}$")
 CLI_ACTOR = "cli"
@@ -117,6 +121,46 @@ async def _dispatch(
         await db.commit()
         return f"created extension {number}\nsip password: {pw}"
 
+    if args.command == "create-trunk":
+        try:
+            name = trunks.validate_name(args.name)
+            username = trunks.validate_sip_user(args.username, "username")
+            password = None
+            if args.password_stdin:
+                password = trunks.validate_password(sys.stdin.readline().rstrip("\r\n"))
+            trunks.check_credentials(args.type, username, password is not None)
+            trunk = Trunk(
+                name=name,
+                label=trunks.validate_label(args.label or name),
+                type=TrunkType(args.type),
+                host=trunks.validate_host(args.host),
+                port=args.port,
+                username=username,
+                secret_enc=SecretBox(settings.secret_key).encrypt(password) if password else None,
+                codecs=trunks.DEFAULT_CODECS,
+            )
+        except AppError as exc:
+            raise CliError(exc.message) from exc
+        if not 1 <= args.port <= 65535:
+            raise CliError("port: 1-65535")
+        if await db.scalar(select(Trunk.id).where(Trunk.name == name)):
+            raise CliError(f"trunk {name} already exists")
+        db.add(trunk)
+        audit(db, "trunk.create", actor=CLI_ACTOR, target=name, details={"type": args.type})
+        await db.commit()
+        return f"created {args.type} trunk {name} ({trunk.host}:{trunk.port})"
+
+    if args.command == "list-trunks":
+        rows = (await db.scalars(select(Trunk).order_by(Trunk.name))).all()
+        lines = [f"{'NAME':<20}{'TYPE':<14}{'HOST':<32}{'ENABLED':<8}LABEL"]
+        for t in rows:
+            host = f"{t.host}:{t.port}"
+            lines.append(
+                f"{t.name:<20}{t.type.value:<14}{host:<32}{'yes' if t.enabled else 'no':<8}"
+                f"{t.label}"
+            )
+        return "\n".join(lines)
+
     if args.command == "create-user":
         username = args.username.lower()
         if not USERNAME_RE.match(username):
@@ -201,6 +245,17 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("create-extension", help="create an extension with a generated password")
     p.add_argument("number")
     p.add_argument("--name", required=True, help="display name (caller ID)")
+
+    p = sub.add_parser("create-trunk", help="create a trunk to a SIP provider")
+    p.add_argument("name", help="short id: a-z 0-9 _ -, starting with a letter")
+    p.add_argument("--type", choices=[t.value for t in TrunkType], required=True)
+    p.add_argument("--host", required=True, help="provider DNS name or IPv4 address")
+    p.add_argument("--port", type=int, default=5060)
+    p.add_argument("--label", help="display name (default: the id)")
+    p.add_argument("--username", help="account at the provider (registration trunks)")
+    p.add_argument("--password-stdin", action="store_true", help="read the password from stdin")
+
+    sub.add_parser("list-trunks", help="list trunks")
 
     sub.add_parser("apply-asterisk", help="write the Asterisk config and reload Asterisk now")
     return parser
