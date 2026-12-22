@@ -67,7 +67,8 @@ This works the same in Windows PowerShell, macOS and Linux. Then open **http://1
 | Show, copy or renew SIP passwords; export with passwords | ✓ | |
 | Trunk and route lists, trunk status, call settings (read-only) | ✓ | ✓ |
 | Create, edit, delete trunks and routes; show trunk passwords; change call settings and permissions | ✓ | |
-| System page (apply configuration) | ✓ | |
+| Call records: list, filters, CSV download | ✓ | ✓ |
+| System page (apply configuration, network (NAT), call record retention) | ✓ | |
 
 ## 5. Dashboard
 
@@ -75,6 +76,7 @@ Refreshes every 5 seconds and shows:
 
 - **Asterisk**: running or not reachable, version, time since start
 - **Phones online**: how many enabled extensions have a registered phone
+- **Calls today**: total, answered, outside calls in and out, missed incoming calls
 - **Server status**: API, database and Redis
 - **Trunks**: the status of each provider connection (see section 8)
 - **Registered phones**: number, name, address, phone or app, latency
@@ -152,7 +154,7 @@ The provider's address is added to the SIP access list automatically, so calls f
 - RaushPBX must reach the provider on its SIP port, and the provider must be able to send audio to the RTP ports `10000–10999/udp` of this server.
 - Nothing else is needed when the server has a public IP itself, or the provider is on the same network or over a VPN.
 - Behind a home or office router (NAT), follow the next section.
-- The optional host firewall in `deploy/firewall/` (section 14) allows the LAN and the trunk providers.
+- The optional host firewall in `deploy/firewall/` (section 15) allows the LAN and the trunk providers.
 
 ### Behind a router (NAT)
 
@@ -219,7 +221,23 @@ Emergency numbers always work. A call that is not allowed is refused with an ann
 
 **Outside caller ID** (optional) is the number shown when this phone calls outside; empty = the trunk's caller ID.
 
-## 11. Update
+## 11. Call records
+
+Menu **Call records**, for admins and operators. Nobody can change or delete a record in the panel.
+
+- Asterisk writes a record for every call into the database, also for calls that were not answered, were busy, failed or were refused. It uses its own database user, which can only add records.
+- Each row is one call: time, direction (internal, outgoing, incoming), from, to, extension, trunk, result and talk time. When several trunks were tried, the result shows the number of attempts.
+- Results: **Answered**, **No answer**, **Busy**, **Failed**, and the calls RaushPBX refused itself:
+  - **Not allowed**: the call permission does not allow it;
+  - **All lines busy**: a limit was reached;
+  - **No route**: an incoming number without a route;
+  - **Invalid number**.
+- Filters: days, extension, number (any part of it), direction and result. The page refreshes every 5 seconds. Times are in your browser's time zone.
+- **Download CSV** saves the filtered list (at most 100,000 calls), with times in your time zone.
+- Records are kept **365 days**; older ones are deleted once a day. An admin can change this on the **System** page (30–3650 days).
+- The content of calls is not recorded.
+
+## 12. Update
 
 ```bash
 cd raush-pbx
@@ -228,16 +246,18 @@ git pull --ff-only
 docker compose -p rpbx -f deploy/docker-compose.yml --env-file .env up -d --build
 ```
 
-## 12. Backup
+Version 0.3 needs `RPBX_CDR_DB_PASSWORD` (call records); `gen-secrets.sh` adds it. From 0.3 on, the database asks for a password also from programs on the server itself (`deploy/postgres/pg_hba.conf`).
+
+## 13. Backup
 
 ```bash
-docker exec rpbx_db pg_dump -h 127.0.0.1 -p 5482 -U rpbx rpbx > rpbx-$(date +%F).sql
+docker exec rpbx_db pg_dump -p 5482 -U rpbx rpbx > rpbx-$(date +%F).sql
 cp .env rpbx-env-$(date +%F).backup
 ```
 
 Keep both files together and in a safe place: the database without the matching `RPBX_SECRET_KEY` cannot decrypt SIP passwords.
 
-## 13. Troubleshooting
+## 14. Troubleshooting
 
 | Problem | What to check |
 |---|---|
@@ -252,10 +272,11 @@ Keep both files together and in a safe place: the database without the matching 
 | Outside call says the number cannot be dialed | The extension's call permission does not allow that number, or no outbound route matches it. The Asterisk log shows `RaushPBX call denied`. |
 | Outside call says all lines are busy | A concurrent-call limit is reached, or every trunk of the route is down. |
 | Calls connect without audio | The provider cannot reach the RTP ports; behind a router see *Behind a router (NAT)* in section 8. |
+| Calls are missing from Call records | `docker exec rpbx_asterisk asterisk -rx "cdr show pgsql status"` should say *Connected*. Restarting the API reconnects Asterisk: `docker restart rpbx_api`. |
 | Logs | `docker logs -f rpbx_api`, `docker logs -f rpbx_asterisk`, `docker logs -f rpbx_web` |
 | Asterisk console | `docker exec -it rpbx_asterisk asterisk -rvvv` |
 
-## 14. Host firewall (optional)
+## 15. Host firewall (optional)
 
 Asterisk accepts SIP only from `RPBX_LAN_CIDR` and the trunk providers, but the ports are still open on the host. `deploy/firewall/` adds its own nftables table (`inet rpbx`) that allows SIP and RTP from the LAN and the providers only, and leaves all other rules alone. The providers' addresses are taken from the trunks every 5 minutes (`rpbx-firewall-providers.timer`):
 
