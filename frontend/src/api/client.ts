@@ -9,22 +9,50 @@ export class ApiError extends Error {
   }
 }
 
-export async function apiGet<T>(path: string): Promise<T> {
+/** Called for every 401 from the API, so the app can end the session in one place. */
+let onUnauthorized: (() => void) | null = null;
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  onUnauthorized = handler;
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   let resp: Response;
   try {
     resp = await fetch(`/api${path}`, {
+      method,
       credentials: "same-origin",
-      headers: { Accept: "application/json" },
+      headers: {
+        Accept: "application/json",
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
     throw new ApiError(0, "network", "network error");
   }
-  const body: unknown = await resp.json().catch(() => null);
+  if (resp.status === 204) return undefined as T;
+  const data: unknown = await resp.json().catch(() => null);
   if (!resp.ok) {
-    const error = (body as { error?: { code?: string; message?: string } } | null)?.error;
-    throw new ApiError(resp.status, error?.code ?? "unknown", error?.message ?? resp.statusText);
+    const error = (data as { error?: { code?: string; message?: string } } | null)?.error;
+    const err = new ApiError(resp.status, error?.code ?? "unknown", error?.message ?? "");
+    if (resp.status === 401 && err.code === "auth.not_authenticated") onUnauthorized?.();
+    throw err;
   }
-  return body as T;
+  return data as T;
+}
+
+export const apiGet = <T>(path: string) => request<T>("GET", path);
+export const apiPost = <T>(path: string, body?: unknown) => request<T>("POST", path, body);
+
+/** Translation key for an error; unknown codes fall back to a generic message. */
+export function errorKey(error: unknown, known: readonly string[]): string {
+  if (error instanceof ApiError) {
+    if (error.code === "network") return "errors.network";
+    if (known.includes(error.code)) return `errors.${error.code}`;
+  }
+  return "errors.unknown";
 }
 
 export type Health = { status: "ok" | "degraded"; version: string; checks: Record<string, string> };
+export type Role = "admin" | "operator";
+export type Me = { id: number; username: string; role: Role; last_login_at: string | null };
