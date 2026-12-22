@@ -2,29 +2,30 @@
 
 **English** · [فارسی](README.fa.md)
 
-RaushPBX is an open-source IP-PBX built on **Asterisk 24 LTS**, packaged with Docker.
+RaushPBX is an open-source IP-PBX built on **Asterisk 24 LTS**, packaged with Docker, with a web panel in English and Persian.
 
-> Status: **Phase 0 — core**. Asterisk 24 built from source, two test extensions, internal calls and an echo test.
+> Status: **v0.1.0 — core**. Extensions, web panel, live dashboard. Trunks, queues, IVR and call records come in later versions.
 
-## Features (Phase 0)
+## Features
 
 - Asterisk 24.0.0 LTS built from source in a Docker image
-- PJSIP over UDP 5060, RTP on 10000–10999
-- Extensions (1000–1999) managed through the API, stored with encrypted SIP passwords, applied to Asterisk without restart
+- PJSIP over UDP 5060, RTP on 10000–10999, SIP accepted from the LAN only
+- Web panel (English and Persian, right-to-left, light and dark theme):
+  - dashboard: Asterisk state, phones online, registered phones with address and latency, refreshed every 5 s
+  - extensions: search, create, edit, delete, show or renew the SIP password, CSV import with a check before saving, CSV export
+  - two roles: **admin** (everything) and **operator** (read-only)
+- Extension changes reach Asterisk within seconds without a restart; a failed change is rolled back
+- SIP passwords stored encrypted; every reveal is written to the audit log
 - Echo test on `600`
 - All secrets in `.env` (never committed)
 
-## Layout
+## Documentation
 
-| Path | Purpose |
-|---|---|
-| `backend/` | API service (planned) |
-| `frontend/` | Web UI (React, i18n en/fa with RTL, light/dark theme) |
-| `asterisk/` | Dockerfile and Asterisk configuration templates |
-| `templates/trunks/` | SIP trunk provider templates |
-| `deploy/` | Docker Compose, firewall and deployment scripts |
-| `docs/` | Documentation |
-| `tests/` | Tests |
+| Document | English | فارسی |
+|---|---|---|
+| Admin guide (install, panel access, extensions, CSV, troubleshooting) | [docs/admin-guide.md](docs/admin-guide.md) | [docs/admin-guide.fa.md](docs/admin-guide.fa.md) |
+| Architecture | [docs/architecture.md](docs/architecture.md) | [docs/architecture.fa.md](docs/architecture.fa.md) |
+| Changes | [CHANGELOG.md](CHANGELOG.md) | [CHANGELOG.fa.md](CHANGELOG.fa.md) |
 
 ## Quick start
 
@@ -32,23 +33,27 @@ RaushPBX is an open-source IP-PBX built on **Asterisk 24 LTS**, packaged with Do
 cp .env.example .env
 ./deploy/gen-secrets.sh        # fills random passwords into .env
 sudo deploy/prepare-host.sh    # data directories
-docker compose -f deploy/docker-compose.yml --env-file .env up -d --build
-docker exec rpbx_api rpbx-admin create-user admin --role admin          # prints the password
-docker exec rpbx_api rpbx-admin create-extension 1001 --name "Test 1001" # prints the SIP password
-sudo deploy/firewall/install.sh 172.30.20.0/24   # SIP/RTP from LAN only
+docker compose -p rpbx -f deploy/docker-compose.yml --env-file .env up -d --build
+docker exec rpbx_api rpbx-admin create-user admin --role admin   # prints the password
 ```
 
-Register a softphone with server IP, port `5060/UDP`, the extension number as username and its SIP password. Dial `600` for the echo test or another extension.
+Open the panel through an SSH tunnel: `ssh -L 8480:127.0.0.1:8480 <server>`, then `http://127.0.0.1:8480`. The full walkthrough is in the [admin guide](docs/admin-guide.md).
 
-Open the panel through an SSH tunnel: `ssh -L 8480:127.0.0.1:8480 <server>`, then `http://127.0.0.1:8480`.
+## Layout
+
+| Path | Purpose |
+|---|---|
+| `backend/` | API service (FastAPI): users, extensions, Asterisk config, status |
+| `frontend/` | Web panel (React, i18n en/fa with RTL, light/dark theme) |
+| `asterisk/` | Dockerfile and Asterisk configuration templates |
+| `templates/trunks/` | SIP trunk provider templates |
+| `deploy/` | Docker Compose, firewall and deployment scripts |
+| `docs/` | Documentation |
+| `tests/` | Tests |
 
 ## Security
 
-SIP and RTP should only be reachable from the LAN. See `deploy/firewall/`.
-
-## Internationalization
-
-Every user-facing string uses a translation key. Current languages: English (`en`) and Persian (`fa`).
+The panel, API and Asterisk management ports listen on `127.0.0.1` only. SIP and RTP should only be reachable from the LAN; host firewall rules are in `deploy/firewall/`.
 
 ## License
 

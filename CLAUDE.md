@@ -30,7 +30,7 @@ RaushPBX is an open-source PBX built on **Asterisk 24 LTS** (license: GPLv3).
 | `asterisk/` | Dockerfile, entrypoint, config templates (`asterisk/config/`) |
 | `templates/trunks/` | SIP trunk templates per provider |
 | `deploy/` | `docker-compose.yml`, `gen-secrets.sh`, firewall (`deploy/firewall/`) |
-| `docs/` | Documentation (en + fa) |
+| `docs/` | Documentation (en + fa): `admin-guide`, `architecture`; `CHANGELOG.md` at the root |
 | `tests/` | Tests |
 
 ## Runtime (Phase 0)
@@ -51,7 +51,8 @@ RaushPBX is an open-source PBX built on **Asterisk 24 LTS** (license: GPLv3).
 ## Phase 1 decisions (owner, 2026-12-20)
 
 - Milestone `v0.1 Core`, issues #1–#15, done **in order**. One branch per issue (`feat/<n>-<slug>`),
-  tests, then a PR with `Closes #n`, assigned to `gid0ra`. The owner merges.
+  tests, then a PR with `Closes #n`, assigned to `gid0ra`. Since 2026-12-22 (owner's decision) Claude
+  merges its own PR once CI is green; if GitHub blocks a merge, leave it for the owner.
 - **At most one PR waiting for merge.** If the previous PR is not merged, wait and remind the owner.
 - After each merge: auto-deploy on raush-dev (`git pull` + `docker compose -p rpbx up -d --build`),
   touching only `rpbx_*` containers. Then tell the owner step by step what to test and how to merge.
