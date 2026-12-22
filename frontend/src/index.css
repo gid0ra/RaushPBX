@@ -1,0 +1,12 @@
+@import "tailwindcss";
+@import "@fontsource/vazirmatn/400.css";
+@import "@fontsource/vazirmatn/700.css";
+
+/* Dark mode follows the `dark` class on <html> (see src/theme.ts). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Persian text uses the self-hosted Vazirmatn font. Layout uses logical properties only
+   (ms-/me-/ps-/pe-/start/end), so dir="rtl" mirrors everything. */
+html:lang(fa) body {
+  font-family: "Vazirmatn", ui-sans-serif, system-ui, sans-serif;
+}

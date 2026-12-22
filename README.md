@@ -19,7 +19,7 @@ RaushPBX is an open-source IP-PBX built on **Asterisk 24 LTS**, packaged with Do
 | Path | Purpose |
 |---|---|
 | `backend/` | API service (planned) |
-| `frontend/` | Web UI with i18n (en, fa) (planned) |
+| `frontend/` | Web UI (React, i18n en/fa with RTL, light/dark theme) |
 | `asterisk/` | Dockerfile and Asterisk configuration templates |
 | `templates/trunks/` | SIP trunk provider templates |
 | `deploy/` | Docker Compose, firewall and deployment scripts |
@@ -39,6 +39,8 @@ sudo deploy/firewall/install.sh 172.30.20.0/24   # SIP/RTP from LAN only
 ```
 
 Register a softphone with server IP, port `5060/UDP`, the extension number as username and its SIP password. Dial `600` for the echo test or another extension.
+
+Open the panel through an SSH tunnel: `ssh -L 8480:127.0.0.1:8480 <server>`, then `http://127.0.0.1:8480`.
 
 ## Security
 
