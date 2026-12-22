@@ -5,6 +5,9 @@ set -eu
 : "${RPBX_LAN_CIDR:?RPBX_LAN_CIDR is required}"
 : "${RPBX_ARI_PASSWORD:?RPBX_ARI_PASSWORD is required}"
 : "${RPBX_AMI_PASSWORD:?RPBX_AMI_PASSWORD is required}"
+# Optional: without it no call records are written (cdr_pgsql.conf is left out).
+RPBX_CDR_DB_PASSWORD="${RPBX_CDR_DB_PASSWORD:-}"
+export RPBX_CDR_DB_PASSWORD
 
 SRC=/usr/share/rpbx/config
 DST=/etc/asterisk
@@ -12,7 +15,7 @@ DST=/etc/asterisk
 GEN="$DST/rpbx"
 # Only these variables are substituted; dialplan variables like ${EXTEN} are left untouched.
 # shellcheck disable=SC2016
-VARS='$RPBX_LAN_CIDR $RPBX_ARI_PASSWORD $RPBX_AMI_PASSWORD'
+VARS='$RPBX_LAN_CIDR $RPBX_ARI_PASSWORD $RPBX_AMI_PASSWORD $RPBX_CDR_DB_PASSWORD'
 
 mkdir -p "$DST" "$GEN"
 for f in "$SRC"/*.conf; do
@@ -21,6 +24,10 @@ done
 for t in "$SRC"/*.conf.tmpl; do
   [ -e "$t" ] || continue
   out="$DST/$(basename "$t" .tmpl)"
+  if [ "$(basename "$t")" = cdr_pgsql.conf.tmpl ] && [ -z "$RPBX_CDR_DB_PASSWORD" ]; then
+    rm -f "$out"
+    continue
+  fi
   envsubst "$VARS" < "$t" > "$out"
 done
 
@@ -30,5 +37,6 @@ find "$DST" -path "$GEN" -prune -o -exec chown asterisk:asterisk {} +
 chown -R asterisk:asterisk /var/lib/asterisk/db /var/log/asterisk \
   /var/spool/asterisk /var/run/asterisk /var/cache/asterisk
 chmod 0640 "$DST"/pjsip.conf "$DST"/ari.conf "$DST"/manager.conf
+if [ -f "$DST/cdr_pgsql.conf" ]; then chmod 0640 "$DST/cdr_pgsql.conf"; fi
 
 exec "$@"

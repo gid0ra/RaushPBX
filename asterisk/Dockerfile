@@ -13,7 +13,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
       build-essential pkg-config ca-certificates curl bzip2 patch file \
       libedit-dev libjansson-dev libxml2-dev uuid-dev libsqlite3-dev \
-      libssl-dev libsrtp2-dev libcurl4-openssl-dev \
+      libssl-dev libsrtp2-dev libcurl4-openssl-dev libpq-dev \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /usr/src
@@ -44,7 +44,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates gettext-base tini \
       libedit2 libjansson4 libxml2 libuuid1 libsqlite3-0 \
-      libssl3t64 libsrtp2-1 libcurl4t64 \
+      libssl3t64 libsrtp2-1 libcurl4t64 libpq5 \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --system --gid 2000 asterisk \
     && useradd --system --uid 2000 --gid asterisk --home-dir /var/lib/asterisk \
@@ -56,6 +56,7 @@ COPY --from=build /opt/asterisk-root/ /
 RUN ldconfig \
     && ! ldd /usr/sbin/asterisk | grep 'not found' \
     && ! (find /usr/lib/asterisk/modules -name '*.so' -exec ldd {} \; | grep 'not found') \
+    && test -f /usr/lib/asterisk/modules/cdr_pgsql.so \
     && asterisk -V
 
 COPY config/ /usr/share/rpbx/config/

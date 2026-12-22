@@ -53,6 +53,8 @@ class Settings(BaseSettings):
 
     # Asked only when an admin presses "Detect" for the public (NAT) address.
     stun_server: str = "stun.l.google.com:19302"
+    # Password of the insert-only database role Asterisk writes call records with (rpbx_cdr).
+    cdr_db_password: str = ""
 
 
 @lru_cache
