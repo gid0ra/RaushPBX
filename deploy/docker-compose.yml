@@ -11,11 +11,12 @@ services:
         ASTERISK_VERSION: "24.0.0"
     image: rpbx/asterisk:24.0.0
     container_name: rpbx_asterisk
-    network_mode: host          # SIP 5060/udp, RTP 10000-10999/udp; ARI 127.0.0.1:8482
+    network_mode: host          # SIP 5060/udp, RTP 10000-10999/udp; ARI 127.0.0.1:8482, AMI 127.0.0.1:8483
     restart: unless-stopped
     environment:
       RPBX_LAN_CIDR: ${RPBX_LAN_CIDR:?set in .env}
       RPBX_ARI_PASSWORD: ${RPBX_ARI_PASSWORD:?set in .env}
+      RPBX_AMI_PASSWORD: ${RPBX_AMI_PASSWORD:?set in .env}
     volumes:
       - ${RPBX_DATA_DIR:?set in .env}/asterisk/log:/var/log/asterisk
       - ${RPBX_DATA_DIR}/asterisk/spool:/var/spool/asterisk
@@ -51,6 +52,10 @@ services:
       RPBX_ARI_URL: http://127.0.0.1:8482/ari
       RPBX_ARI_USER: rpbx
       RPBX_ARI_PASSWORD: ${RPBX_ARI_PASSWORD:?set in .env}
+      RPBX_AMI_HOST: 127.0.0.1
+      RPBX_AMI_PORT: "8483"
+      RPBX_AMI_USER: rpbx
+      RPBX_AMI_PASSWORD: ${RPBX_AMI_PASSWORD:?set in .env}
     volumes:
       - ${RPBX_DATA_DIR:?set in .env}/asterisk/generated:/var/lib/rpbx/asterisk-generated
     logging:

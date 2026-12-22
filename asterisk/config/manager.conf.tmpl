@@ -1,0 +1,17 @@
+; RaushPBX — AMI, loopback only. Used by rpbx_api to read PJSIP contact status
+; (IP, user agent, round-trip time), which ARI does not expose. Rendered at container start.
+[general]
+enabled = yes
+bindaddr = 127.0.0.1
+port = 8483
+webenabled = no
+displayconnects = no
+allowmultiplelogin = yes
+
+[rpbx]
+secret = ${RPBX_AMI_PASSWORD}
+deny = 0.0.0.0/0.0.0.0
+permit = 127.0.0.1/255.255.255.255
+; PJSIPShowContacts needs "system"; the API sends Events: off and only uses that action.
+read = system
+write = system

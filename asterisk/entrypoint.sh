@@ -4,6 +4,7 @@ set -eu
 
 : "${RPBX_LAN_CIDR:?RPBX_LAN_CIDR is required}"
 : "${RPBX_ARI_PASSWORD:?RPBX_ARI_PASSWORD is required}"
+: "${RPBX_AMI_PASSWORD:?RPBX_AMI_PASSWORD is required}"
 
 SRC=/usr/share/rpbx/config
 DST=/etc/asterisk
@@ -11,7 +12,7 @@ DST=/etc/asterisk
 GEN="$DST/rpbx"
 # Only these variables are substituted; dialplan variables like ${EXTEN} are left untouched.
 # shellcheck disable=SC2016
-VARS='$RPBX_LAN_CIDR $RPBX_ARI_PASSWORD'
+VARS='$RPBX_LAN_CIDR $RPBX_ARI_PASSWORD $RPBX_AMI_PASSWORD'
 
 mkdir -p "$DST" "$GEN"
 for f in "$SRC"/*.conf; do
@@ -28,6 +29,6 @@ mkdir -p /var/lib/asterisk/db /var/log/asterisk /var/spool/asterisk /var/run/ast
 find "$DST" -path "$GEN" -prune -o -exec chown asterisk:asterisk {} +
 chown -R asterisk:asterisk /var/lib/asterisk/db /var/log/asterisk \
   /var/spool/asterisk /var/run/asterisk /var/cache/asterisk
-chmod 0640 "$DST"/pjsip.conf "$DST"/ari.conf
+chmod 0640 "$DST"/pjsip.conf "$DST"/ari.conf "$DST"/manager.conf
 
 exec "$@"

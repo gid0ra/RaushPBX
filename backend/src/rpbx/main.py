@@ -8,7 +8,8 @@ import redis.asyncio as aioredis
 from fastapi import FastAPI
 
 from rpbx import __version__
-from rpbx.api import asterisk, auth, extensions, extensions_csv, health
+from rpbx.api import asterisk, auth, extensions, extensions_csv, health, status
+from rpbx.asterisk.ami import AmiClient
 from rpbx.asterisk.apply import Applier
 from rpbx.asterisk.ari import AriClient
 from rpbx.config import Settings, get_settings
@@ -29,6 +30,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.sessionmaker = make_sessionmaker(app.state.engine)
         app.state.redis = aioredis.from_url(settings.redis_url, decode_responses=True)
         app.state.applier = None
+        # Live status sources (#10); left as None when their passwords are not configured.
+        app.state.status_info_source = (
+            AriClient(settings.ari_url, settings.ari_user, settings.ari_password, timeout=3.0)
+            if settings.ari_password
+            else None
+        )
+        app.state.status_contact_source = (
+            AmiClient(
+                settings.ami_host, settings.ami_port, settings.ami_user, settings.ami_password
+            )
+            if settings.ami_password
+            else None
+        )
         if settings.asterisk_config_dir:
             app.state.applier = Applier(
                 directory=Path(settings.asterisk_config_dir),
@@ -64,4 +78,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(extensions_csv.router, prefix="/api")
     app.include_router(extensions.router, prefix="/api")
     app.include_router(asterisk.router, prefix="/api")
+    app.include_router(status.router, prefix="/api")
     return app

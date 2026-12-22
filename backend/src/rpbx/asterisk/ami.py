@@ -1,0 +1,99 @@
+"""Minimal Asterisk Manager Interface client: one connection per call, read-only use.
+
+Only used for ``PJSIPShowContacts`` (contact IP, user agent, round-trip time), which ARI does
+not expose. AMI listens on 127.0.0.1 only (asterisk/config/manager.conf.tmpl).
+"""
+
+import asyncio
+import contextlib
+from dataclasses import dataclass
+
+
+class AmiError(Exception):
+    pass
+
+
+Message = dict[str, str]
+
+
+def parse_message(block: str) -> Message:
+    msg: Message = {}
+    for line in block.split("\r\n"):
+        key, sep, value = line.partition(":")
+        if sep and key and key not in msg:
+            msg[key.strip()] = value.strip()
+    return msg
+
+
+@dataclass
+class AmiClient:
+    host: str
+    port: int
+    user: str
+    password: str
+    timeout: float = 5.0
+
+    async def _read_message(self, reader: asyncio.StreamReader) -> Message:
+        data = await reader.readuntil(b"\r\n\r\n")
+        return parse_message(data.decode("utf-8", errors="replace"))
+
+    async def _exchange(self, action: Message) -> list[Message]:
+        reader, writer = await asyncio.open_connection(self.host, self.port)
+        try:
+            banner = await reader.readline()
+            if not banner.startswith(b"Asterisk Call Manager"):
+                raise AmiError("not an Asterisk manager interface")
+            login = {
+                "Action": "Login",
+                "Username": self.user,
+                "Secret": self.password,
+                "Events": "off",
+                "ActionID": "rpbx-login",
+            }
+            writer.write(_encode(login))
+            await writer.drain()
+            resp = await self._read_message(reader)
+            if resp.get("Response") != "Success":
+                raise AmiError("AMI login failed")
+
+            writer.write(_encode({**action, "ActionID": "rpbx-1"}))
+            await writer.drain()
+            messages = []
+            while True:
+                msg = await self._read_message(reader)
+                if msg.get("ActionID") != "rpbx-1":
+                    continue
+                messages.append(msg)
+                if msg.get("Response") == "Error" or msg.get("EventList") == "Complete":
+                    break
+                if msg.get("Response") == "Success" and msg.get("EventList") != "start":
+                    break
+            writer.write(_encode({"Action": "Logoff"}))
+            await writer.drain()
+            return messages
+        finally:
+            writer.close()
+            with contextlib.suppress(OSError):
+                await writer.wait_closed()
+
+    async def action(self, action: Message) -> list[Message]:
+        try:
+            return await asyncio.wait_for(self._exchange(action), self.timeout)
+        except AmiError:
+            raise
+        except (OSError, TimeoutError, asyncio.IncompleteReadError) as exc:
+            raise AmiError(f"AMI {action.get('Action')}: {exc.__class__.__name__}") from exc
+
+    async def pjsip_contacts(self) -> list[Message]:
+        """ContactList events, one per registered contact."""
+        messages = await self.action({"Action": "PJSIPShowContacts"})
+        first = messages[0] if messages else {}
+        if first.get("Response") == "Error":
+            if "no contacts" in first.get("Message", "").lower():
+                return []
+            raise AmiError(f"PJSIPShowContacts: {first.get('Message', 'error')}")
+        return [m for m in messages if m.get("Event") == "ContactList"]
+
+
+def _encode(msg: Message) -> bytes:
+    return ("".join(f"{k}: {v}\r\n" for k, v in msg.items()) + "\r\n").encode("utf-8")

@@ -42,3 +42,7 @@ class AriClient:
             "GET", f"/asterisk/config/dynamic/res_pjsip/endpoint/{endpoint}", ok_statuses=(404,)
         )
         return resp.status_code == 200
+
+    async def info(self) -> dict:
+        resp = await self._request("GET", "/asterisk/info?only=system,status")
+        return resp.json()
