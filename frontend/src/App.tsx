@@ -6,6 +6,9 @@ import { RequireAuth, RequireRole } from "./components/guards";
 import { Layout } from "./components/Layout";
 import { CallRecordsPage } from "./pages/calls/CallRecordsPage";
 import { HomePage } from "./pages/HomePage";
+import { MenusPage } from "./pages/ivr/MenusPage";
+import { SchedulesPage } from "./pages/ivr/SchedulesPage";
+import { SoundsPage } from "./pages/ivr/SoundsPage";
 import { ExtensionsPage } from "./pages/extensions/ExtensionsPage";
 import { LoginPage } from "./pages/LoginPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
@@ -50,6 +53,30 @@ export function App({ queryClient = new QueryClient() }: { queryClient?: QueryCl
                 element={
                   <RequireAuth>
                     <RoutesPage />
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path="sounds"
+                element={
+                  <RequireAuth>
+                    <SoundsPage />
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path="menus"
+                element={
+                  <RequireAuth>
+                    <MenusPage />
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path="hours"
+                element={
+                  <RequireAuth>
+                    <SchedulesPage />
                   </RequireAuth>
                 }
               />

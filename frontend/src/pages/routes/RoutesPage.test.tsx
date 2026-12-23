@@ -16,12 +16,18 @@ const E = (number: string, display_name: string) => ({ number, display_name, ena
 function backend(me: object) {
   const outbound = new Map<string, Record<string, unknown>>();
   const inbound = new Map<string, Record<string, unknown>>();
-  let settings: Record<string, unknown> = { max_outbound_calls: null, inbound_default_extension: "1001" };
+  let settings: Record<string, unknown> = {
+    max_outbound_calls: null,
+    inbound_default: { type: "extension", target: "1001" },
+    timezone: "Asia/Tehran",
+  };
   const sent: Record<string, unknown>[] = [];
   fakeApi({
     "GET /auth/me": { status: 200, body: me },
     "GET /trunks": { status: 200, body: [T("main", "Main provider"), T("backup", "Backup provider")] },
     "GET /extensions": { status: 200, body: { items: [E("1001", "Reception"), E("1002", "Sales")], total: 2, page: 1, page_size: 200 } },
+    "GET /menus": { status: 200, body: [{ number: "2000", name: "Main menu", options: [], fallback: { type: "hangup" } }] },
+    "GET /schedules": { status: 200, body: [{ id: 3, name: "Office", ranges: [], holidays: [], open_now: false, timezone: "Asia/Tehran" }] },
     "GET /outbound-routes": () => ({ status: 200, body: [...outbound.values()] }),
     "POST /outbound-routes": (init) => {
       const body = JSON.parse(String(init?.body));
@@ -109,12 +115,20 @@ describe("Routes page", () => {
     const dialog = await screen.findByRole("dialog");
     await userEvent.type(within(dialog).getByLabelText(en["inbound.field.did"]), "021 5555-0000");
     await userEvent.type(within(dialog).getByLabelText(en["trunks.field.label"]), "Main number");
-    await userEvent.selectOptions(within(dialog).getByLabelText(en["inbound.field.extension"]), "1002");
+    const which = `${en["inbound.field.destination"]}: which extension`;
+    await userEvent.selectOptions(within(dialog).getByRole("combobox", { name: which }), "1002");
     await userEvent.click(within(dialog).getByRole("button", { name: en["common.save"] }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(inbound.get("02155550000")).toMatchObject({ extension: "1002", label: "Main number" });
+    expect(inbound.get("02155550000")).toEqual({
+      did: "02155550000",
+      label: "Main number",
+      destination: { type: "extension", target: "1002" },
+      schedule_id: null,
+      closed_destination: null,
+      enabled: true,
+    });
     const row = await screen.findByTestId("inbound-02155550000");
-    expect(row).toHaveTextContent("1002 · Sales");
+    expect(row).toHaveTextContent("Extension 1002 · Sales");
     await userEvent.click(within(row).getByRole("button", { name: en["common.delete"] }));
     await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: en["common.delete"] }));
     await waitFor(() => expect(screen.queryByTestId("inbound-02155550000")).not.toBeInTheDocument());
@@ -129,10 +143,34 @@ describe("Routes page", () => {
     expect(screen.getByText(en["routes.settings.maxInvalid"])).toBeInTheDocument();
     await userEvent.clear(max);
     await userEvent.type(max, "4");
-    await userEvent.selectOptions(screen.getByLabelText(en["routes.settings.default"]), "");
+    await userEvent.selectOptions(screen.getByLabelText(en["routes.settings.default"]), "hangup");
     await userEvent.click(screen.getByRole("button", { name: en["common.save"] }));
     expect(await screen.findByText(en["routes.settings.saved"])).toBeInTheDocument();
-    expect(settings()).toEqual({ max_outbound_calls: 4, inbound_default_extension: null });
+    expect(settings()).toMatchObject({ max_outbound_calls: 4, inbound_default: { type: "hangup" } });
+  });
+
+  it("routes a number to a voice menu with office hours", async () => {
+    const { inbound } = backend(ADMIN);
+    renderAt("/routes");
+    await screen.findByText(en["inbound.empty"]);
+    await waitFor(() => expect(screen.getByRole("button", { name: en["inbound.create"] })).toBeEnabled());
+    await userEvent.click(screen.getByRole("button", { name: en["inbound.create"] }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.type(within(dialog).getByLabelText(en["inbound.field.did"]), "02155550000");
+    await userEvent.type(within(dialog).getByLabelText(en["trunks.field.label"]), "IVR");
+    await userEvent.selectOptions(within(dialog).getByLabelText(en["inbound.field.destination"]), "menu");
+    await userEvent.selectOptions(within(dialog).getByLabelText(en["inbound.field.schedule"]), "3");
+    await userEvent.selectOptions(within(dialog).getByLabelText(en["inbound.field.closed"]), "extension");
+    await userEvent.click(within(dialog).getByRole("button", { name: en["common.save"] }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(inbound.get("02155550000")).toMatchObject({
+      destination: { type: "menu", target: "2000" },
+      schedule_id: 3,
+      closed_destination: { type: "extension", target: "1001" },
+    });
+    const row = await screen.findByTestId("inbound-02155550000");
+    expect(row).toHaveTextContent("Voice menu 2000 · Main menu");
+    expect(row).toHaveTextContent("Office; closed: Extension 1001 · Reception");
   });
 });
 

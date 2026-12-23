@@ -1,4 +1,5 @@
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from "./client";
+import { type Destination, destinationComplete } from "./ivr";
 
 export type TrunkType = "registration" | "ip";
 
@@ -78,11 +79,22 @@ export type OutboundRoute = {
 
 export type OutboundRouteInput = Omit<OutboundRoute, "name">;
 
-export type InboundRoute = { did: string; label: string; extension: string; enabled: boolean };
+export type InboundRoute = {
+  did: string;
+  label: string;
+  destination: Destination;
+  /** Office hours; outside them calls go to closed_destination. */
+  schedule_id: number | null;
+  closed_destination: Destination | null;
+  enabled: boolean;
+};
+
+export type InboundRouteInput = Omit<InboundRoute, "did">;
 
 export type CallSettings = {
   max_outbound_calls: number | null;
-  inbound_default_extension: string | null;
+  inbound_default: Destination;
+  timezone: string;
 };
 
 export const TRUNK_TYPES: TrunkType[] = ["registration", "ip"];
@@ -120,9 +132,13 @@ export const TRUNK_ERRORS = [
   "inbound.exists",
   "inbound.not_found",
   "inbound.invalid_did",
-  "inbound.unknown_extension",
+  "inbound.closed_needed",
+  "inbound.unknown_schedule",
+  "destination.invalid",
+  "destination.unknown_extension",
+  "destination.unknown_menu",
   "settings.invalid_max_outbound_calls",
-  "settings.unknown_extension",
+  "settings.invalid_timezone",
   "auth.forbidden",
 ] as const;
 
@@ -149,7 +165,7 @@ export const outboundApi = {
 export const inboundApi = {
   list: () => apiGet<InboundRoute[]>("/inbound-routes"),
   create: (body: InboundRoute) => apiPost<InboundRoute>("/inbound-routes", body),
-  update: (did: string, body: Partial<Omit<InboundRoute, "did">>) =>
+  update: (did: string, body: Partial<InboundRouteInput>) =>
     apiPatch<InboundRoute>(`/inbound-routes/${enc(did)}`, body),
   remove: (did: string) => apiDelete(`/inbound-routes/${enc(did)}`),
 };
@@ -244,11 +260,18 @@ export function validateRoute(v: {
   return e;
 }
 
-export function validateInbound(v: { did?: string; label: string; extension: string }): Record<string, string> {
+export function validateInbound(v: {
+  did?: string;
+  label: string;
+  destination: Destination;
+  schedule: string;
+  closed: Destination;
+}): Record<string, string> {
   const e: Record<string, string> = {};
   if (v.did !== undefined && !DID.test(cleanDid(v.did))) e.did = "inbound.form.didInvalid";
   if (!label(v.label)) e.label = "trunks.form.labelInvalid";
-  if (!v.extension) e.extension = "inbound.form.extensionNeeded";
+  if (!destinationComplete(v.destination)) e.destination = "destination.needed";
+  if (v.schedule && !destinationComplete(v.closed)) e.closed = "destination.needed";
   return e;
 }
 

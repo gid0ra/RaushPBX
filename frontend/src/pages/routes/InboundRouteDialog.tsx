@@ -3,7 +3,9 @@ import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { Extension } from "../../api/extensions";
+import { cleanDest, type Destination, type Menu, type Schedule } from "../../api/ivr";
 import { cleanDid, type InboundRoute, inboundApi, TRUNK_ERRORS, validateInbound } from "../../api/trunks";
+import { DestinationPicker } from "../../components/DestinationPicker";
 import { btn, Dialog, inputClass } from "../../components/Dialog";
 import { describedBy, ErrorAlert, Field } from "../../components/Form";
 
@@ -11,26 +13,44 @@ import { describedBy, ErrorAlert, Field } from "../../components/Form";
 export function InboundRouteDialog({
   route,
   extensions,
+  menus,
+  schedules,
   onClose,
 }: {
   route?: InboundRoute;
   extensions: Extension[];
+  menus: Menu[];
+  schedules: Schedule[];
   onClose: () => void;
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const editing = !!route;
+  const first: Destination = extensions[0]
+    ? { type: "extension", target: extensions[0].number }
+    : menus[0]
+      ? { type: "menu", target: menus[0].number }
+      : { type: "hangup" };
   const [did, setDid] = useState("");
   const [label, setLabel] = useState(route?.label ?? "");
-  const [extension, setExtension] = useState(route?.extension ?? extensions[0]?.number ?? "");
+  const [destination, setDestination] = useState<Destination>(route?.destination ?? first);
+  const [schedule, setSchedule] = useState(route?.schedule_id == null ? "" : String(route.schedule_id));
+  const [closed, setClosed] = useState<Destination>(route?.closed_destination ?? { type: "hangup" });
   const [enabled, setEnabled] = useState(route?.enabled ?? true);
   const [touched, setTouched] = useState(false);
-  const errors = validateInbound({ did: editing ? undefined : did, label, extension });
+  const errors = validateInbound({ did: editing ? undefined : did, label, destination, schedule, closed });
   const shown = touched ? errors : {};
+  const lists = { extensions, menus };
 
   const save = useMutation({
     mutationFn: async () => {
-      const body = { label: label.trim(), extension, enabled };
+      const body = {
+        label: label.trim(),
+        destination: cleanDest(destination),
+        schedule_id: schedule ? Number(schedule) : null,
+        closed_destination: schedule ? cleanDest(closed) : null,
+        enabled,
+      };
       if (route) await inboundApi.update(route.did, body);
       else await inboundApi.create({ ...body, did: cleanDid(did) });
     },
@@ -43,7 +63,7 @@ export function InboundRouteDialog({
   const aria = {
     did: describedBy("inbound-did", shown.did, true),
     label: describedBy("inbound-label", shown.label),
-    extension: describedBy("inbound-extension", shown.extension),
+    schedule: describedBy("inbound-schedule", undefined, true),
   };
 
   function onSubmit(e: FormEvent) {
@@ -78,21 +98,40 @@ export function InboundRouteDialog({
             {...aria.label}
           />
         </Field>
-        <Field id="inbound-extension" label={t("inbound.field.extension")} error={shown.extension}>
+        <DestinationPicker
+          id="inbound-destination"
+          label={t("inbound.field.destination")}
+          value={destination}
+          onChange={setDestination}
+          error={shown.destination}
+          {...lists}
+        />
+        <Field id="inbound-schedule" label={t("inbound.field.schedule")} help={t("inbound.form.scheduleHelp")}>
           <select
-            id="inbound-extension"
+            id="inbound-schedule"
             className={inputClass}
-            value={extension}
-            onChange={(e) => setExtension(e.target.value)}
-            {...aria.extension}
+            value={schedule}
+            onChange={(e) => setSchedule(e.target.value)}
+            {...aria.schedule}
           >
-            {extensions.map((x) => (
-              <option key={x.number} value={x.number}>
-                {`${x.number} · ${x.display_name}`}
+            <option value="">{t("inbound.form.alwaysOpen")}</option>
+            {schedules.map((s) => (
+              <option key={s.id} value={String(s.id)}>
+                {s.name}
               </option>
             ))}
           </select>
         </Field>
+        {schedule && (
+          <DestinationPicker
+            id="inbound-closed"
+            label={t("inbound.field.closed")}
+            value={closed}
+            onChange={setClosed}
+            error={shown.closed}
+            {...lists}
+          />
+        )}
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
           <span>{t("trunks.field.enabled")}</span>

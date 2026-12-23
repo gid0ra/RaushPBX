@@ -13,7 +13,7 @@ export function fakeApi(routes: Record<string, Handler | Reply>) {
     const route = routes[key];
     if (!route) return new Response(JSON.stringify({ error: { code: "not_found" } }), { status: 404 });
     const reply = typeof route === "function" ? route(init, url) : route;
-    return new Response(reply.status === 204 ? null : JSON.stringify(reply.body ?? {}), {
+    return new Response(reply.status === 204 ? null : JSON.stringify(reply.body === undefined ? {} : reply.body), {
       status: reply.status,
       headers: { "Content-Type": "application/json" },
     });
