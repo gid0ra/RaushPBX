@@ -42,13 +42,17 @@ Rules for one particular machine or server (dev server, its paths, approvals, de
   container start (`envsubst` with an explicit variable list, so dialplan `${...}` stays intact).
 - Persistent data under `RPBX_DATA_DIR/asterisk/{log,spool,db,sounds,recordings}`.
 - Configuration from the database is written by `rpbx_api` to `RPBX_DATA_DIR/asterisk/generated`
-  (`pjsip_rpbx.conf`, `extensions_rpbx.conf`, `queues_rpbx.conf`, plus `.bak`), mounted read-only into
+  (`pjsip_rpbx.conf`, `extensions_rpbx.conf`, `queues_rpbx.conf`, `voicemail_rpbx.conf`, plus `.bak`), mounted read-only into
   Asterisk at `/etc/asterisk/rpbx` and loaded via `#tryinclude`. After each change the API reloads
-  `res_pjsip.so`, `res_pjsip_outbound_registration.so`, `app_queue.so` and `pbx_config.so` through ARI,
+  `app_voicemail.so`, `res_pjsip.so`, `res_pjsip_outbound_registration.so`, `app_queue.so` and
+  `pbx_config.so` through ARI,
   checks the endpoints and rolls back on error.
   Never edit the generated files by hand. Manual re-apply: `POST /api/asterisk/apply` (admin).
+- Voicemail: mailboxes `<n>@rpbx` in `RPBX_DATA_DIR/asterisk/spool/voicemail`, mounted read-write into
+  `rpbx_api` (group 2000, Asterisk umask 007). Heard/delete go through AMI (write class `user`).
+  `*97` opens only the calling phone's own mailbox. Prompts are English.
 - Ports (all on `127.0.0.1`): web 8480, API 8481, ARI 8482, AMI 8483 (status: contacts,
-  registrations, queues), PostgreSQL 5482, Redis 6382.
+  registrations, queues; voicemail move/remove), PostgreSQL 5482, Redis 6382.
 
 ## Product decisions
 

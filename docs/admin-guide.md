@@ -69,6 +69,8 @@ This works the same in Windows PowerShell, macOS and Linux. Then open **http://1
 | Create, edit, delete trunks and routes; show trunk passwords; change call settings and permissions | ✓ | |
 | Call records: list, filters, CSV download | ✓ | ✓ |
 | Sounds (listen), voice menus, office hours, ring groups, queues (read-only) | ✓ | ✓ |
+| Voicemail: mailboxes and message counts | ✓ | ✓ |
+| Voicemail: listen to and delete messages; show or renew voicemail PINs | ✓ | |
 | Upload, record, rename and delete sounds; create, edit and delete voice menus, office hours, ring groups and queues; change the time zone | ✓ | |
 | System page (apply configuration, network (NAT), call record retention) | ✓ | |
 
@@ -92,7 +94,7 @@ Menu **Extensions**. Numbers are **1000–1999**.
 
 - **New extension**: number and name. Leave the password empty to get a strong one. The password is shown once after saving; copy it into the phone.
 - **Password**: shows the current SIP password (every view is written to the audit log). **New password** creates a new one; the phone stops working until you enter the new password.
-- **Edit**: change the name or turn the extension off. A disabled extension cannot register.
+- **Edit**: change the name or turn the extension off. A disabled extension cannot register. Voicemail is turned on here too (section 17).
 - **Delete**: removes the extension; its phone stops working.
 
 Changes reach Asterisk within a few seconds without dropping calls. If Asterisk rejects a change, the previous configuration is restored.
@@ -157,7 +159,7 @@ The provider's address is added to the SIP access list automatically, so calls f
 - RaushPBX must reach the provider on its SIP port, and the provider must be able to send audio to the RTP ports `10000–10999/udp` of this server.
 - Nothing else is needed when the server has a public IP itself, or the provider is on the same network or over a VPN.
 - Behind a home or office router (NAT), follow the next section.
-- The optional host firewall in `deploy/firewall/` (section 20) allows the LAN and the trunk providers.
+- The optional host firewall in `deploy/firewall/` (section 21) allows the LAN and the trunk providers.
 
 ### Behind a router (NAT)
 
@@ -199,7 +201,7 @@ Example: prefix `9`, number `X.` means a phone dials `9` + the number, and the p
 
 ### Inbound routes
 
-A call from a provider to a **Number called** goes to the chosen destination: an **extension** (it rings, and the caller's number is shown on the phone), a **voice menu** (section 13), a **ring group** (section 15), a **queue** (section 16) or **Hang up**. The number must be written as the provider sends it (for example `02155550000` or `+982155550000`; the provider can tell you).
+A call from a provider to a **Number called** goes to the chosen destination: an **extension** (it rings, and the caller's number is shown on the phone), a **voice menu** (section 13), a **ring group** (section 15), a **queue** (section 16), an extension's **voicemail** (section 17) or **Hang up**. The number must be written as the provider sends it (for example `02155550000` or `+982155550000`; the provider can tell you).
 
 **Office hours** (section 14) are optional. With office hours, calls outside them and on holidays go to a second destination: **Outside office hours, calls go to**. Without them, the route works at all times.
 
@@ -233,7 +235,7 @@ Menu **Call records**, for admins and operators. Nobody can change or delete a r
 - Asterisk writes a record for every call into the database, also for calls that were not answered, were busy, failed or were refused. It uses its own database user, which can only add records.
 - Each row is one call: time, direction (internal, outgoing, incoming), from, to, voice menus, extension, trunk, result and talk time. When several trunks were tried, the result shows the number of attempts.
 - **Voice menus** shows the menus the call passed, with the keys pressed, then the extension reached, for example `Main menu (1) → 1001`. "no key" means the caller pressed no valid key and the menu's fallback was used.
-- Results: **Answered**, **No answer**, **Busy**, **Failed**, and the calls RaushPBX refused itself:
+- Results: **Answered**, **No answer**, **Busy**, **Failed**, **Voicemail** (the caller reached a mailbox), and the calls RaushPBX refused itself:
   - **Not allowed**: the call permission does not allow it;
   - **All lines busy**: a limit was reached;
   - **No route**: an incoming number without a route;
@@ -258,7 +260,7 @@ Menu **Voice menus**. A voice menu (IVR) answers the call, plays a greeting and 
 
 - **Number**: 2000–2099. Dial it from a phone on the LAN to try the menu. A menu is reached from outside by an inbound route (section 9).
 - **Greeting**: a sound with audio. Without a greeting the menu waits in silence.
-- **Keys**: each of `0`–`9`, `*` and `#` goes to an extension, a voice menu (also this menu again), a ring group, a queue, **Hang up**, or **Repeat the menu**.
+- **Keys**: each of `0`–`9`, `*` and `#` goes to an extension, a voice menu (also this menu again), a ring group, a queue, an extension's voicemail, **Hang up**, or **Repeat the menu**.
 - **Callers may dial an extension number directly**: the caller can also type an extension number while the greeting plays.
 - **Wait for a key**: 1–30 seconds after the greeting. **Tries**: how often the greeting plays when no valid key comes (1–5). **Sound after a wrong key or no key** is optional.
 - **When no valid key is pressed**: where the call goes after the last try: an extension, a voice menu, a ring group, a queue or hang up.
@@ -302,7 +304,20 @@ Menu **Queues**. In a queue, callers wait with music on hold until a member is f
 - The dashboard shows the callers waiting and the state of every member. The counts of answered and abandoned calls start again when Asterisk restarts.
 - Deleting is refused while something still sends calls to the queue.
 
-## 17. Update
+## 17. Voicemail
+
+Turn on **Voicemail** in an extension's settings (**Extensions** → **Edit**, or when you create it). Then a call the phone does not answer goes to the extension's mailbox: after 30 seconds of ringing, at once when the phone is busy (the caller hears a "busy" greeting), and at once when no phone is registered.
+
+- **PIN**: 4–8 digits. Leave it empty and one is created for you. A PIN that is easy to guess is refused: the extension number, one digit repeated (`1111`), or a run up or down (`1234`, `9876`). **Voicemail PIN** in the extension list shows it (every view is written to the audit log) and can create a new one.
+- **On the phone**: dial `*97` and enter the PIN to hear the messages, record greetings, or change the PIN (a PIN changed on the phone is saved in the panel too, with the same rules). A phone can only open its own mailbox. The voice prompts are the standard Asterisk prompts in **English**.
+- Phones that support it show a message light when there are new messages.
+- A message is at most 3 minutes; a mailbox keeps at most 100 messages. Messages are not sent by email.
+- **Voicemail** is also a destination: an inbound route, a voice menu key, or the fallback of a menu, ring group or queue can send calls straight to an extension's mailbox. Only extensions with voicemail are listed.
+- Menu **Voicemail** shows every mailbox with its new and heard messages. An admin opens a mailbox to play messages in the browser (playing a new message marks it heard; every listen is written to the audit log), mark them heard or delete them. Operators see the counts only.
+- In **Call records** these calls have the result **Voicemail**.
+- Turning voicemail off keeps the messages; deleting the extension deletes its mailbox. An extension whose mailbox something still sends calls to cannot be deleted.
+
+## 18. Update
 
 ```bash
 cd raush-pbx
@@ -312,18 +327,18 @@ sudo ./deploy/prepare-host.sh  # adds data directories that new versions need
 docker compose -p rpbx -f deploy/docker-compose.yml --env-file .env up -d --build
 ```
 
-Version 0.5 needs nothing new: the update builds the new Asterisk image with queues and music on hold. Version 0.4 needs two new data directories for sounds (`asterisk/sounds`, `asterisk/recordings`); `prepare-host.sh` makes them. Version 0.3 needs `RPBX_CDR_DB_PASSWORD` (call records); `gen-secrets.sh` adds it. From 0.3 on, the database asks for a password also from programs on the server itself (`deploy/postgres/pg_hba.conf`).
+Version 0.6 needs `sudo ./deploy/prepare-host.sh` once: it gives the voicemail directory the rights the API needs to play and delete messages. Version 0.5 needs nothing new: the update builds the new Asterisk image with queues and music on hold. Version 0.4 needs two new data directories for sounds (`asterisk/sounds`, `asterisk/recordings`); `prepare-host.sh` makes them. Version 0.3 needs `RPBX_CDR_DB_PASSWORD` (call records); `gen-secrets.sh` adds it. From 0.3 on, the database asks for a password also from programs on the server itself (`deploy/postgres/pg_hba.conf`).
 
-## 18. Backup
+## 19. Backup
 
 ```bash
 docker exec rpbx_db pg_dump -p 5482 -U rpbx rpbx > rpbx-$(date +%F).sql
 cp .env rpbx-env-$(date +%F).backup
 ```
 
-Keep both files together and in a safe place: the database without the matching `RPBX_SECRET_KEY` cannot decrypt SIP passwords. The sounds are files: also copy `RPBX_DATA_DIR/asterisk/sounds` (for example `sudo tar czf rpbx-sounds-$(date +%F).tgz -C /mnt/ai-data/raush-pbx/asterisk sounds`, with your data directory).
+Keep both files together and in a safe place: the database without the matching `RPBX_SECRET_KEY` cannot decrypt SIP passwords. The sounds and voicemail messages are files: also copy `RPBX_DATA_DIR/asterisk/sounds` and `RPBX_DATA_DIR/asterisk/spool/voicemail` (for example `sudo tar czf rpbx-files-$(date +%F).tgz -C /mnt/ai-data/raush-pbx/asterisk sounds spool/voicemail`, with your data directory).
 
-## 19. Troubleshooting
+## 20. Troubleshooting
 
 | Problem | What to check |
 |---|---|
@@ -344,11 +359,14 @@ Keep both files together and in a safe place: the database without the matching 
 | A voice menu does not react to keys | The phone or provider must send keys as RFC 4733 (RTP events), the usual default. The Asterisk log shows `RaushPBX menu <number>` when a call enters a menu. |
 | Calls to a queue go to the fallback at once | No member can take calls: are the members' phones registered (dashboard)? `docker exec rpbx_asterisk asterisk -rx "queue show"` shows each member's state. |
 | A ring group goes to the fallback at once | No member is enabled or registered, or each phone refused the call. The Asterisk log shows `RaushPBX ring group <number>`. |
+| Calls do not go to voicemail | Is **Voicemail** on for the extension? `docker exec rpbx_asterisk asterisk -rx "voicemail show users"` lists the mailboxes. |
+| `*97` only beeps | This phone's extension has no voicemail. |
+| The voicemail page says storage cannot be reached | Run `sudo ./deploy/prepare-host.sh` once and restart: `docker compose -p rpbx -f deploy/docker-compose.yml --env-file .env up -d`. |
 | An inbound call goes to the wrong place at some hours | Check the **Time zone** and the ranges on the **Office hours** page; the list shows whether they are open now. |
 | Logs | `docker logs -f rpbx_api`, `docker logs -f rpbx_asterisk`, `docker logs -f rpbx_web` |
 | Asterisk console | `docker exec -it rpbx_asterisk asterisk -rvvv` |
 
-## 20. Host firewall (optional)
+## 21. Host firewall (optional)
 
 Asterisk accepts SIP only from `RPBX_LAN_CIDR` and the trunk providers, but the ports are still open on the host. `deploy/firewall/` adds its own nftables table (`inet rpbx`) that allows SIP and RTP from the LAN and the providers only, and leaves all other rules alone. The providers' addresses are taken from the trunks every 5 minutes (`rpbx-firewall-providers.timer`):
 
