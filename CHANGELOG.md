@@ -2,6 +2,26 @@
 
 **English** · [فارسی](CHANGELOG.fa.md)
 
+## v0.4.0 — 2026-12-23
+
+Voice menus ("v0.4 IVR").
+
+### Added
+- Sounds: upload WAV, MP3, OGG, M4A or FLAC (at most 10 MB and 5 minutes; converted on the server), listen in the browser, rename, replace, delete. Record on a phone: an admin opens recording for one extension for 10 minutes, then that phone dials `*77` (`#` to stop; `1` keep, `2` listen, `3` again).
+- Voice menus (IVR), numbers 2000–2099: greeting, keys 0–9 * # to an extension, another menu, hang up or repeat; direct dial of extensions; wait time, tries, a sound for wrong keys, a fallback. At most 20 menus per call. Dial the number from a phone to try it.
+- Inbound routes go to an extension, a voice menu or hang up; the default destination for other numbers too (hang up = refuse).
+- Office hours: weekly time ranges (week starting Saturday), holidays, time zone (default Asia/Tehran). An inbound route with office hours sends calls outside them and on holidays to a second destination. The panel shows whether they are open now.
+- Call records show the voice menus a call passed and the keys pressed (e.g. Main menu (1) → 1001), with a voice menu filter and a CSV column.
+- Panel pages: Sounds, Voice menus, Office hours; destination pickers in the inbound route dialog and call settings. Admins change, operators read.
+- API: `/api/sounds` (upload, audio, recording), `/api/menus`, `/api/schedules`; `destination`, `schedule_id` and `closed_destination` on inbound routes; `inbound_default` and `timezone` in call settings; `menus` and `?menu=` on call records. `extension` on inbound routes and `inbound_default_extension` still work.
+- Something still in use cannot be deleted: an extension, sound or menu used by a menu, a menu used by a route or the default, office hours used by a route.
+
+### Upgrade
+- Run `sudo deploy/prepare-host.sh`: it adds the data directories `asterisk/sounds` and `asterisk/recordings`. Back up the sounds directory together with the database.
+
+### Not yet
+- Queues, voicemail, call recording, phone provisioning
+
 ## v0.3.0 — 2026-12-22
 
 NAT and call records ("v0.3 NAT and call records").
