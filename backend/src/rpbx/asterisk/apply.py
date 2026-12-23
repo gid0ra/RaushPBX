@@ -299,7 +299,9 @@ class Applier:
             nat_address = await public_address(db)
             armed = await current_recording(db)
             recording = (
-                RenderedRecording(armed.sound_id, armed.extension, int(armed.until.timestamp()))
+                RenderedRecording(
+                    armed.sound_id, armed.extension, int(armed.until.timestamp()), armed.token
+                )
                 if armed and armed.extension in enabled_numbers
                 else None
             )

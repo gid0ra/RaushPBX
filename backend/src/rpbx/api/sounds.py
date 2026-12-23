@@ -50,6 +50,11 @@ class RecordingOut(BaseModel):
     extension: str
     until: datetime
 
+    @classmethod
+    def of(cls, rec: sounds.Recording) -> "RecordingOut":
+        # The token stays on the server: it only links the recorded file to this arming.
+        return cls(sound_id=rec.sound_id, extension=rec.extension, until=rec.until)
+
 
 def _out(s: Sound) -> SoundOut:
     return SoundOut(
@@ -107,7 +112,7 @@ async def create_sound(body: SoundIn, request: Request, db: Db, user: Admin) -> 
 )
 async def get_recording(db: Db, _user: Viewer) -> RecordingOut | None:
     rec = await sounds.current_recording(db)
-    return RecordingOut(**rec.__dict__) if rec else None
+    return RecordingOut.of(rec) if rec else None
 
 
 @router.delete(
@@ -229,4 +234,4 @@ async def start_recording(
           ip=client_ip(request), details={"extension": body.extension})  # fmt: skip
     await db.commit()
     request_apply(request)
-    return RecordingOut(**rec.__dict__)
+    return RecordingOut.of(rec)

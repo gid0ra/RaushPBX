@@ -80,7 +80,7 @@ def main() -> None:
         inbound_default = "1098" if scenario == "inbound" else None
     elif scenario == "record":
         exts = [RenderedExtension("1098", "Smoke 1098", "Smoke1098Password-123")]
-        recording = RenderedRecording(7, "1098", int(time.time()) + 600)
+        recording = RenderedRecording(7, "1098", int(time.time()) + 600, "424242424")
     elif scenario not in ("trunk", "nat"):
         sys.exit(f"unknown scenario {scenario}")
     files = render(

@@ -97,5 +97,6 @@ exten => default,1,NoOp(RaushPBX inbound ${CALLERID(num)} -> ${RPBX_DID}: no rou
 exten => *77,1,NoOp(RaushPBX record sound {{ recording.sound_id }} from ${CHANNEL(endpoint)})
  same => n,GotoIf($["${CHANNEL(endpoint)}" != "{{ recording.extension }}"]?rpbx-record-off,*77,1)
  same => n,GotoIf($[${EPOCH} > {{ recording.until }}]?rpbx-record-off,*77,1)
+ same => n,Set(RPBX_REC_TOKEN={{ recording.token }})
  same => n,Goto(rpbx-record-sound,{{ recording.sound_id }},1)
 {% endif %}

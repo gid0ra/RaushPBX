@@ -7,8 +7,10 @@ Asterisk mounts read-only.
 
 Recording by phone: an admin arms it for one sound and one extension for a few minutes. The
 generated dialplan then lets that extension dial *77; Asterisk records into the recordings
-directory and renames the file to ``<sound id>-<call id>.ok.wav`` when the caller keeps it. The
-API picks such files up (``import_loop``), converts them like an upload and disarms.
+directory and renames the file to ``<sound id>-<token>-<call id>.ok.wav`` when the caller keeps
+it. The token is new for every arming, so a recording from an earlier arming (or another
+extension) is never taken. The API picks such files up (``import_loop``), converts them like an
+upload and disarms.
 """
 
 import asyncio
@@ -16,6 +18,7 @@ import contextlib
 import logging
 import os
 import re
+import secrets
 import shutil
 import tempfile
 import time
@@ -49,7 +52,9 @@ FILE_MODE = 0o640
 # Name Asterisk plays a sound by (sounds directory mounted at /var/lib/asterisk/sounds/rpbx).
 ASTERISK_DIR = "rpbx"
 
-_RECORDED_RE = re.compile(r"^([0-9]{1,9})-([0-9]{1,32})\.ok\.wav$")
+_RECORDED_RE = re.compile(r"^([0-9]{1,9})-([0-9]{9})-([0-9]{1,32})\.ok\.wav$")
+# Upper bound for each converted file (16 kHz 16-bit mono for MAX_SECONDS + 1, plus headers).
+_MAX_OUTPUT_BYTES = 32_000 * (MAX_SECONDS + 2)
 # Two conversions at a time at most; ffmpeg is the heavy part.
 _convert_slots = asyncio.Semaphore(2)
 
@@ -102,12 +107,14 @@ async def convert(source: Path, fmt: str, directory: Path, sound_id: int) -> int
         out8, out16 = Path(tmp, "a.wav"), Path(tmp, "b.wav")
         args = [
             ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
-            "-protocol_whitelist", "file", "-f", fmt, "-i", str(source),
-            # Anything longer than the limit is cut just past it and refused below.
-            "-t", str(MAX_SECONDS + 1), "-vn", "-sn", "-dn",
-            "-map", "0:a:0", "-ac", "1", "-ar", "8000", "-c:a", "pcm_s16le", "-f", "wav", str(out8),
-            "-map", "0:a:0", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", "-f", "wav",
-            str(out16),
+            # Input option: anything longer than the limit is read only just past it (for both
+            # outputs) and refused below; -fs bounds each output file as well.
+            "-protocol_whitelist", "file", "-t", str(MAX_SECONDS + 1), "-f", fmt, "-i", str(source),
+            "-vn", "-sn", "-dn",
+            "-map", "0:a:0", "-ac", "1", "-ar", "8000", "-c:a", "pcm_s16le",
+            "-fs", str(_MAX_OUTPUT_BYTES), "-f", "wav", str(out8),
+            "-map", "0:a:0", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le",
+            "-fs", str(_MAX_OUTPUT_BYTES), "-f", "wav", str(out16),
         ]  # fmt: skip
         async with _convert_slots:
             proc = await asyncio.create_subprocess_exec(
@@ -151,6 +158,8 @@ class Recording:
     sound_id: int
     extension: str
     until: datetime
+    # Random, new for every arming; part of the recording's file name.
+    token: str
 
 
 async def current_recording(db: AsyncSession, now: datetime | None = None) -> Recording | None:
@@ -163,10 +172,12 @@ async def current_recording(db: AsyncSession, now: datetime | None = None) -> Re
             int(row.value["sound_id"]),
             str(row.value["extension"]),
             datetime.fromisoformat(row.value["until"]),
+            str(row.value["token"]),
         )
     except (KeyError, TypeError, ValueError):
         return None
-    if not rec.extension.isdigit() or rec.until <= (now or datetime.now(UTC)):
+    valid = rec.extension.isdigit() and len(rec.token) == 9 and rec.token.isdigit()
+    if not valid or rec.until <= (now or datetime.now(UTC)):
         return None
     return rec
 
@@ -178,13 +189,19 @@ async def arm_recording(db: AsyncSession, sound: Sound, extension: str) -> Recor
     if ext is None or not ext.enabled:
         raise AppError(422, "sound.invalid_extension", "Choose an enabled extension to record with")
     until = (datetime.now(UTC) + RECORD_WINDOW).replace(microsecond=0)
-    value = {"sound_id": sound.id, "extension": extension, "until": until.isoformat()}
+    token = f"{secrets.randbelow(10**9):09d}"
+    value = {
+        "sound_id": sound.id,
+        "extension": extension,
+        "until": until.isoformat(),
+        "token": token,
+    }
     row = await db.get(AppSetting, RECORDING_KEY)
     if row is None:
         db.add(AppSetting(key=RECORDING_KEY, value=value))
     else:
         row.value = value
-    return Recording(sound.id, extension, until)
+    return Recording(sound.id, extension, until, token)
 
 
 async def disarm_recording(db: AsyncSession) -> bool:
@@ -216,12 +233,13 @@ async def import_recordings(
                 if now - path.stat().st_mtime > STALE_RECORDING_SECONDS:
                     path.unlink()
             continue
-        sound_id = int(match.group(1))
+        sound_id, token = int(match.group(1)), match.group(2)
         try:
             async with sessionmaker() as db:
                 rec = await current_recording(db)
                 sound = await db.get(Sound, sound_id)
-                if rec is None or rec.sound_id != sound_id or sound is None:
+                armed = rec is not None and rec.sound_id == sound_id and rec.token == token
+                if rec is None or not armed or sound is None:
                     log.warning("phone recording %s is not armed in the panel: removed", path.name)
                     continue
                 duration = await convert(path, "wav", sounds_dir, sound_id)

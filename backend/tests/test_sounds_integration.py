@@ -10,7 +10,7 @@ from sqlalchemy import select
 from rpbx import sounds
 from rpbx.db import make_engine, make_sessionmaker
 from rpbx.main import create_app
-from rpbx.models import AuditLog, Sound
+from rpbx.models import AppSetting, AuditLog, Sound
 
 from .conftest import TEST_DATABASE_URL
 from .test_sounds_unit import needs_ffmpeg, tone_wav
@@ -123,6 +123,11 @@ async def _import(dirs, now=None):
     return n, len(changes)
 
 
+def _token() -> str:
+    rows = asyncio.run(_query(select(AppSetting).where(AppSetting.key == sounds.RECORDING_KEY)))
+    return rows[0].value["token"]
+
+
 def test_record_by_phone_arming(client, dirs):
     admin = login(client, "admin")
     sid = admin.post("/api/sounds", json={"label": "Closed"}).json()["id"]
@@ -131,6 +136,10 @@ def test_record_by_phone_arming(client, dirs):
     _make_extension(admin)
     rec = admin.put(f"/api/sounds/{sid}/recording", json={"extension": "1001"}).json()
     assert rec["sound_id"] == sid and rec["extension"] == "1001"
+    assert "token" not in rec
+    first = _token()
+    admin.put(f"/api/sounds/{sid}/recording", json={"extension": "1001"})
+    assert _token() != first  # every arming has its own token
     assert admin.get("/api/sounds/recording").json()["sound_id"] == sid
     assert admin.delete("/api/sounds/recording").status_code == 204
     assert admin.get("/api/sounds/recording").json() is None
@@ -147,18 +156,27 @@ def test_phone_recording_is_imported(client, dirs):
     sid = admin.post("/api/sounds", json={"label": "Closed"}).json()["id"]
     other = admin.post("/api/sounds", json={"label": "Other"}).json()["id"]
     recordings: Path = dirs[1]
+    tone = tone_wav(1, rate=8000, channels=1)
     # Not armed: removed, nothing imported.
-    (recordings / f"{sid}-1.ok.wav").write_bytes(tone_wav(1, rate=8000, channels=1))
+    (recordings / f"{sid}-123456789-1.ok.wav").write_bytes(tone)
     assert asyncio.run(_import(dirs)) == (0, 0)
     assert list(recordings.iterdir()) == []
 
     admin.put(f"/api/sounds/{sid}/recording", json={"extension": "1001"})
-    # Still recording (not kept yet) and a recording for another sound.
-    (recordings / f"{sid}-2.wav").write_bytes(tone_wav(1, rate=8000, channels=1))
-    (recordings / f"{other}-3.ok.wav").write_bytes(tone_wav(1, rate=8000, channels=1))
-    (recordings / f"{sid}-4.ok.wav").write_bytes(tone_wav(2, rate=8000, channels=1))
+    old = _token()
+    admin.put(f"/api/sounds/{sid}/recording", json={"extension": "1001"})
+    token = _token()
+    # Not kept yet; from an earlier arming; for another sound; without a token.
+    (recordings / f"{sid}-{token}-2.wav").write_bytes(tone)
+    (recordings / f"{sid}-{old}-3.ok.wav").write_bytes(tone)
+    (recordings / f"{other}-{token}-4.ok.wav").write_bytes(tone)
+    (recordings / f"{sid}--5.ok.wav").write_bytes(tone)
+    assert asyncio.run(_import(dirs)) == (0, 0)
+    left = [f"{sid}--5.ok.wav", f"{sid}-{token}-2.wav"]  # removed only once they are old
+    assert sorted(p.name for p in recordings.iterdir()) == left
+    (recordings / f"{sid}-{token}-6.ok.wav").write_bytes(tone_wav(2, rate=8000, channels=1))
     assert asyncio.run(_import(dirs)) == (1, 1)
-    assert [p.name for p in recordings.iterdir()] == [f"{sid}-2.wav"]
+    assert sorted(p.name for p in recordings.iterdir()) == left
     sound = admin.get(f"/api/sounds/{sid}").json()
     assert sound["source"] == "phone" and 1900 <= sound["duration_ms"] <= 2100
     assert admin.get(f"/api/sounds/{other}").json()["duration_ms"] is None

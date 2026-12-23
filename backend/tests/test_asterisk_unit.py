@@ -675,27 +675,32 @@ RECORD_SNAPSHOT = """\
 exten => *77,1,NoOp(RaushPBX record sound 7 from ${CHANNEL(endpoint)})
  same => n,GotoIf($["${CHANNEL(endpoint)}" != "1010"]?rpbx-record-off,*77,1)
  same => n,GotoIf($[${EPOCH} > 1798000000]?rpbx-record-off,*77,1)
+ same => n,Set(RPBX_REC_TOKEN=012345678)
  same => n,Goto(rpbx-record-sound,7,1)
 """
 
 
 def test_render_recording_snapshot():
-    out = render(EXTS, recording=RenderedRecording(7, "1010", 1798000000))[DIALPLAN_FILE]
+    out = render(EXTS, recording=RenderedRecording(7, "1010", 1798000000, "012345678"))[
+        DIALPLAN_FILE
+    ]
     assert out.split("\n\n")[-1] == RECORD_SNAPSHOT
     assert "*77" not in render(EXTS)[DIALPLAN_FILE]
 
 
 @pytest.mark.parametrize(
-    ("sound_id", "extension", "until"),
+    ("sound_id", "extension", "until", "token"),
     [
-        (0, "1010", 1),
-        (True, "1010", 1),
-        (7, "10,1", 1),
-        (7, "", 1),
-        (7, "1010", 0),
-        (7, "1010", 1.5),
+        (0, "1010", 1, "012345678"),
+        (True, "1010", 1, "012345678"),
+        (7, "10,1", 1, "012345678"),
+        (7, "", 1, "012345678"),
+        (7, "1010", 0, "012345678"),
+        (7, "1010", 1.5, "012345678"),
+        (7, "1010", 1, "12345678"),
+        (7, "1010", 1, "01234567)"),
     ],
 )
-def test_rendered_recording_rejects_bad_values(sound_id, extension, until):
+def test_rendered_recording_rejects_bad_values(sound_id, extension, until, token):
     with pytest.raises(ValueError):
-        RenderedRecording(sound_id, extension, until)
+        RenderedRecording(sound_id, extension, until, token)

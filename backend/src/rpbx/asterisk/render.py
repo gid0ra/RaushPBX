@@ -182,8 +182,11 @@ class RenderedRecording:
     sound_id: int
     extension: str
     until: int
+    token: str
 
     def __post_init__(self) -> None:
+        if not (len(self.token) == 9 and self.token.isascii() and self.token.isdigit()):
+            raise ValueError("invalid recording token")
         if not (type(self.sound_id) is int and self.sound_id > 0):
             raise ValueError("invalid sound for recording")
         if not (self.extension.isascii() and self.extension.isdigit()):
