@@ -33,6 +33,7 @@ const RESULT_CLASS: Record<CallResult, string> = {
   "no-answer": "text-amber-700 dark:text-amber-400",
   busy: "text-amber-700 dark:text-amber-400",
   failed: "text-red-700 dark:text-red-400",
+  voicemail: "text-sky-700 dark:text-sky-400",
   denied: "text-red-700 dark:text-red-400",
   limit: "text-red-700 dark:text-red-400",
   "no-route": "text-red-700 dark:text-red-400",

@@ -7,6 +7,7 @@ export type Extension = {
   enabled: boolean;
   call_permission: Permission;
   outbound_caller_id: string | null;
+  voicemail: boolean;
   created_at: string;
   updated_at: string;
 };
@@ -16,6 +17,9 @@ export type ExtensionInput = {
   enabled: boolean;
   call_permission: Permission;
   outbound_caller_id: string | null;
+  voicemail: boolean;
+  /** New voicemail PIN; left out = keep (or generate when voicemail is turned on). */
+  voicemail_pin?: string;
 };
 
 export type ExtensionPage = { items: Extension[]; total: number; page: number; page_size: number };
@@ -45,6 +49,7 @@ export type ExtensionStatusList = {
 };
 
 export type Secret = { number: string; password: string };
+export type Pin = { number: string; pin: string };
 
 export type RowError = { row: number; field: string; code: string; message: string };
 
@@ -66,6 +71,11 @@ export const EXTENSION_ERRORS = [
   "extension.weak_password",
   "extension.invalid_call_permission",
   "extension.invalid_caller_id",
+  "extension.invalid_voicemail_pin",
+  "extension.trivial_voicemail_pin",
+  "extension.no_voicemail",
+  "extension.in_use",
+  "voicemail.unavailable",
   "extension.duplicate_in_file",
   "csv.invalid_boolean",
   "csv.invalid_encoding",
@@ -100,6 +110,8 @@ export const extensionsApi = {
   remove: (number: string) => apiDelete(`/extensions/${enc(number)}`),
   reveal: (number: string) => apiGet<Secret>(`/extensions/${enc(number)}/secret`),
   regenerate: (number: string) => apiPost<Secret>(`/extensions/${enc(number)}/regenerate-secret`),
+  revealPin: (number: string) => apiGet<Pin>(`/extensions/${enc(number)}/voicemail-pin`),
+  regeneratePin: (number: string) => apiPost<Pin>(`/extensions/${enc(number)}/regenerate-voicemail-pin`),
   import: (file: File, dryRun: boolean) => {
     const form = new FormData();
     form.append("file", file);
@@ -115,11 +127,24 @@ export const TEMPLATE_URL = "/api/extensions/import/template";
 const FORBIDDEN_NAME = /["<>;\\]/;
 const SIP_PASSWORD = /^[A-Za-z0-9][A-Za-z0-9._~@#%+=-]{15,63}$/;
 
+/** Easy to guess (same rule as the API): the extension number, one digit repeated, a run up or
+ * down such as 1234 or 9876. */
+export function trivialPin(pin: string, number: string): boolean {
+  if (pin === number) return true;
+  const steps = new Set<number>();
+  for (let i = 1; i < pin.length; i++) steps.add(Number(pin[i]) - Number(pin[i - 1]));
+  const [step] = [...steps];
+  return steps.size === 1 && step !== undefined && Math.abs(step) <= 1;
+}
+
 /** Client-side checks that mirror the API; the API stays the authority. */
 export function validateExtension(values: {
   number?: string;
+  /** For the PIN rule when the number is not edited. */
+  current?: string;
   display_name: string;
   password?: string;
+  voicemail_pin?: string;
 }): Record<string, string> {
   const errors: Record<string, string> = {};
   if (values.number !== undefined) {
@@ -133,6 +158,13 @@ export function validateExtension(values: {
   const pw = values.password ?? "";
   if (pw && (!SIP_PASSWORD.test(pw) || !/[A-Za-z]/.test(pw) || !/[0-9]/.test(pw))) {
     errors.password = "extensions.form.passwordInvalid";
+  }
+  const pin = values.voicemail_pin ?? "";
+  if (pin) {
+    if (!/^[0-9]{4,8}$/.test(pin)) errors.voicemail_pin = "extensions.form.pinInvalid";
+    else if (trivialPin(pin, (values.number ?? values.current ?? "").trim())) {
+      errors.voicemail_pin = "extensions.form.pinTrivial";
+    }
   }
   return errors;
 }

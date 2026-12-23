@@ -3,12 +3,14 @@ import { apiGet, apiPut } from "./client";
 export const DIRECTIONS = ["internal", "outbound", "inbound"] as const;
 export type Direction = (typeof DIRECTIONS)[number];
 
-/** answered … failed come from Asterisk; denied … invalid are refusals by RaushPBX. */
+/** answered … failed come from Asterisk; voicemail = sent to a mailbox; denied … invalid are
+ * refusals by RaushPBX. */
 export const CALL_RESULTS = [
   "answered",
   "no-answer",
   "busy",
   "failed",
+  "voicemail",
   "denied",
   "limit",
   "no-route",

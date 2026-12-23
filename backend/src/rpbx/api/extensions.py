@@ -1,6 +1,4 @@
-import shutil
 from datetime import datetime
-from pathlib import Path as FsPath
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Query, Request, Response, status
@@ -166,6 +164,9 @@ async def create_extension(
     if body.voicemail or body.voicemail_pin:
         pin = validate_voicemail_pin(body.voicemail_pin, number) if body.voicemail_pin else None
         ext.voicemail_pin_enc = box(request).encrypt(pin or new_voicemail_pin(number))
+    # A message that reached the old mailbox after its extension was deleted (before Asterisk
+    # reloaded) must not go to the new owner of the number.
+    voicemail.purge_mailbox(request.app.state.settings.voicemail_dir, number)
     db.add(ext)
     audit(
         db,
@@ -249,31 +250,12 @@ async def delete_extension(number: Number, request: Request, db: Db, user: Admin
     users += [f"{u} (voicemail)" for u in await destination_users(db, "voicemail", number)]
     if users:
         raise AppError(409, "extension.in_use", f"Extension {number} is used by {', '.join(users)}")
-    _purge_mailbox(request, number)
+    voicemail.purge_mailbox(request.app.state.settings.voicemail_dir, number)
     await db.delete(ext)
     audit(db, "extension.delete", actor=user, target=number, ip=client_ip(request))
     await db.commit()
     request_apply(request)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
-
-
-def _purge_mailbox(request: Request, number: str) -> None:
-    """Delete the extension's whole mailbox directory (messages in every folder, greetings,
-    recorded name), with voicemail on or off, so a new extension with this number starts
-    empty. The extension is not deleted if this fails."""
-    directory = request.app.state.settings.voicemail_dir
-    if not directory:
-        return
-    mailbox = FsPath(directory) / voicemail.CONTEXT / number
-    try:
-        if mailbox.is_symlink():
-            mailbox.unlink()
-        elif mailbox.exists():
-            shutil.rmtree(mailbox)
-    except OSError as exc:
-        raise AppError(
-            503, "voicemail.unavailable", f"The mailbox of {number} could not be deleted"
-        ) from exc
 
 
 @router.get(

@@ -26,7 +26,7 @@ import redis.asyncio as aioredis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from rpbx import trunks
+from rpbx import trunks, voicemail
 from rpbx.asterisk.apply import Applier, ApplyBusy, ApplyFailed, resolve_ipv4
 from rpbx.asterisk.ari import AriClient
 from rpbx.audit import audit
@@ -123,6 +123,10 @@ async def _dispatch(
             raise CliError(exc.message) from exc
         if await db.scalar(select(Extension.id).where(Extension.number == number)):
             raise CliError(f"extension {number} already exists")
+        try:
+            voicemail.purge_mailbox(settings.voicemail_dir, number)
+        except AppError as exc:
+            raise CliError(exc.message) from exc
         pw = new_sip_password()
         db.add(
             Extension(

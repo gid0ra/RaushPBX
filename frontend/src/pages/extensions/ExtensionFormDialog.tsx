@@ -26,12 +26,16 @@ export function ExtensionFormDialog({
   const [password, setPassword] = useState("");
   const [permission, setPermission] = useState<Permission>(extension?.call_permission ?? "national");
   const [callerId, setCallerId] = useState(extension?.outbound_caller_id ?? "");
+  const [voicemail, setVoicemail] = useState(extension?.voicemail ?? false);
+  const [pin, setPin] = useState("");
   const [touched, setTouched] = useState(false);
 
   const fieldErrors = validateExtension({
     number: editing ? undefined : number,
+    current: extension?.number,
     display_name: name,
     password: editing ? undefined : password,
+    voicemail_pin: voicemail ? pin : "",
   });
   if (!validateCallerId(callerId)) fieldErrors.outbound_caller_id = "common.callerIdInvalid";
   const shown = touched ? fieldErrors : {};
@@ -43,6 +47,8 @@ export function ExtensionFormDialog({
         enabled,
         call_permission: permission,
         outbound_caller_id: callerId.trim() || null,
+        voicemail,
+        ...(voicemail && pin ? { voicemail_pin: pin } : {}),
       };
       if (extension) {
         await extensionsApi.update(extension.number, common);
@@ -79,6 +85,7 @@ export function ExtensionFormDialog({
   const nameError = fieldError("display_name");
   const passwordError = fieldError("password");
   const callerIdError = fieldError("outbound_caller_id");
+  const pinError = fieldError("voicemail_pin");
 
   return (
     <Dialog
@@ -188,6 +195,43 @@ export function ExtensionFormDialog({
             <span id="ext-callerid-help" className="text-sm text-slate-500">
               {t("extensions.form.callerIdHelp")}
             </span>
+          )}
+        </div>
+        <div className="space-y-2">
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={voicemail}
+              onChange={(e) => setVoicemail(e.target.checked)}
+              aria-describedby="ext-voicemail-help"
+            />
+            <span>{t("extensions.form.voicemail")}</span>
+          </label>
+          <span id="ext-voicemail-help" className="block text-sm text-slate-500">
+            {t("extensions.form.voicemailHelp")}
+          </span>
+          {voicemail && (
+            <div>
+              <label htmlFor="ext-pin" className="text-sm font-medium">
+                {t("extensions.form.pin")}
+              </label>
+              <input
+                id="ext-pin"
+                className={inputClass}
+                dir="ltr"
+                inputMode="numeric"
+                autoComplete="off"
+                value={pin}
+                onChange={(e) => setPin(e.target.value.trim())}
+                aria-invalid={!!shown.voicemail_pin}
+                aria-describedby={shown.voicemail_pin ? "ext-voicemail_pin-error" : "ext-pin-help"}
+              />
+              {pinError ?? (
+                <span id="ext-pin-help" className="text-sm text-slate-500">
+                  {editing && extension.voicemail ? t("extensions.form.pinHelpKeep") : t("extensions.form.pinHelp")}
+                </span>
+              )}
+            </div>
           )}
         </div>
         <label className="flex items-center gap-2">
