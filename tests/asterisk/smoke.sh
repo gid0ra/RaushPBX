@@ -195,6 +195,11 @@ exten => s,1,Wait(2)
  same => n,SendDTMF(#)
  same => n,SendDTMF(WWWWWWWW1)
  same => n,Wait(10)
+; A caller pressing keys (the extension) two seconds after the menu answered.
+[rpbx-smoke-keys]
+exten => _X!,1,Wait(2)
+ same => n,SendDTMF(${EXTEN})
+ same => n,Wait(8)
 [rpbx-smoke-play]
 exten => _X!,1,Answer()
  same => n,Playback(rpbx/sound-${EXTEN})
@@ -421,6 +426,20 @@ if docker logs "$NAME" 2>&1 | has "Playback failed on Local/7@rpbx-smoke-play"; 
 fi
 expect 1 "rpbx_to='*77' and rpbx_result='denied'"
 expect 1 "rpbx_to='*77' and rpbx_result is null"
+
+step "voice menus: a key, direct dial, and no key (tries, then the fallback menu)"
+apply_conf menu
+ax "dialplan show 2000@internal" | has "rpbx-ivr-2000"
+ax "dialplan show 2000@rpbx-transfer" | has "rpbx-ivr-2000"
+ax "channel originate Local/2000@internal extension 1@rpbx-smoke-keys" >/dev/null
+ast_log "Executing \[1@rpbx-ivr-2000:1\]"
+ax "channel originate Local/2000@internal extension 1098@rpbx-smoke-keys" >/dev/null
+ast_log "Executing \[1098@rpbx-ivr-2000:1\]"
+call "2000@internal" 8
+ast_log "Goto (rpbx-ivr-2001,s,1)"
+ast_log "Executing \[retry@rpbx-ivr-2001:3\]"
+expect 1 "rpbx_direction='internal' and rpbx_to='2000'"
+expect 1 "rpbx_direction='internal' and rpbx_to='1099'"
 
 step "trunk: a wrong password is rejected by the provider"
 # A new auth id (rendered from the credentials) makes Asterisk register again at once.

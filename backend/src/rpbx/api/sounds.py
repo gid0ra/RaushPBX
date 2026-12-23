@@ -17,6 +17,7 @@ from rpbx.audit import audit
 from rpbx.auth.deps import client_ip, require_admin, require_viewer
 from rpbx.deps import get_session as get_db
 from rpbx.errors import AppError
+from rpbx.menus import menus_using_sound
 from rpbx.models import Sound, User
 
 router = APIRouter(prefix="/sounds", tags=["sounds"])
@@ -153,6 +154,9 @@ async def rename_sound(
 )
 async def delete_sound(sound_id: SoundId, request: Request, db: Db, user: Admin) -> Response:
     sound = await _get(db, sound_id)
+    users = await menus_using_sound(db, sound.id)
+    if users:
+        raise AppError(409, "sound.in_use", f"This sound is used by voice menu {', '.join(users)}")
     rec = await sounds.current_recording(db)
     disarmed = rec is not None and rec.sound_id == sound.id and await sounds.disarm_recording(db)
     audit(db, "sound.delete", actor=user, target=f"sound:{sound.id}", ip=client_ip(request),

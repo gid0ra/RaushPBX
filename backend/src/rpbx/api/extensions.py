@@ -18,6 +18,7 @@ from rpbx.extensions import (
     validate_number,
     validate_sip_password,
 )
+from rpbx.menus import menus_using_extension
 from rpbx.models import Extension, User
 from rpbx.routes import validate_caller_id, validate_permission
 
@@ -211,6 +212,11 @@ async def update_extension(
 )
 async def delete_extension(number: Number, request: Request, db: Db, user: Admin) -> Response:
     ext = await _get(db, number)
+    users = await menus_using_extension(db, number)
+    if users:
+        raise AppError(
+            409, "extension.in_use", f"Extension {number} is used by voice menu {', '.join(users)}"
+        )
     await db.delete(ext)
     audit(db, "extension.delete", actor=user, target=number, ip=client_ip(request))
     await db.commit()
