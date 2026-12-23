@@ -61,7 +61,8 @@ RUN ldconfig \
 
 COPY config/ /usr/share/rpbx/config/
 COPY entrypoint.sh /usr/local/bin/rpbx-entrypoint
-RUN chmod 0755 /usr/local/bin/rpbx-entrypoint
+COPY rpbx-vm-pin.sh /usr/local/bin/rpbx-vm-pin
+RUN chmod 0755 /usr/local/bin/rpbx-entrypoint /usr/local/bin/rpbx-vm-pin
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
   CMD asterisk -rx "core show version" | grep -q "Asterisk 24" || exit 1

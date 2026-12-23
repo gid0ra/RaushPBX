@@ -47,7 +47,8 @@ class CallRecord(Base):
     rpbx_to: Mapped[str | None] = mapped_column(Text)  # number called (as sent to the trunk)
     rpbx_extension: Mapped[str | None] = mapped_column(Text)  # the extension involved
     rpbx_trunk: Mapped[str | None] = mapped_column(Text)  # trunk id (outbound, inbound)
-    # Calls RaushPBX refused itself: denied, limit, no-route, invalid. Empty otherwise.
+    # Calls RaushPBX refused itself: denied, limit, no-route, invalid; voicemail = sent to a
+    # mailbox. Empty otherwise.
     rpbx_result: Mapped[str | None] = mapped_column(Text)
     # Voice menu path: menus separated by "/", each with the keys pressed there after ":"
     # ("-" = no valid key, fallback used), e.g. "2000:1/2001:-". See [rpbx-cdr-menu].

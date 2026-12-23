@@ -12,11 +12,14 @@ from jinja2 import Environment, StrictUndefined
 from rpbx import routes as route_rules
 from rpbx import trunks as trunk_rules
 from rpbx.errors import AppError
-from rpbx.extensions import FORBIDDEN_NAME_CHARS, SIP_PASSWORD_RE
+from rpbx.extensions import FORBIDDEN_NAME_CHARS, SIP_PASSWORD_RE, VOICEMAIL_PIN_RE
 
 PJSIP_FILE = "pjsip_rpbx.conf"
 DIALPLAN_FILE = "extensions_rpbx.conf"
 QUEUES_FILE = "queues_rpbx.conf"
+VOICEMAIL_FILE = "voicemail_rpbx.conf"
+# Voicemail context of all mailboxes: <extension>@rpbx.
+VOICEMAIL_CONTEXT = "rpbx"
 QUEUE_STRATEGIES = ("ringall", "linear", "rrmemory", "leastrecent", "fewestcalls", "random")
 # A call to a queue goes to its fallback after Queue() returns with one of these.
 QUEUE_FALLBACK_STATUSES = ("TIMEOUT", "FULL", "JOINEMPTY", "LEAVEEMPTY", "JOINUNAVAIL",
@@ -38,6 +41,8 @@ class RenderedExtension:
     password: str
     outbound_caller_id: str | None = None
     call_permission: str = route_rules.DEFAULT_PERMISSION
+    # PIN of the extension's voicemail box; None = no voicemail.
+    voicemail_pin: str | None = None
 
     def __post_init__(self) -> None:
         # The API validates these on input; check again so a bad row can never inject config.
@@ -53,6 +58,17 @@ class RenderedExtension:
             raise ValueError(f"invalid caller ID for extension {self.number}")
         if self.call_permission not in route_rules.PERMISSIONS:
             raise ValueError(f"invalid call permission for extension {self.number}")
+        if self.voicemail_pin is not None and not VOICEMAIL_PIN_RE.match(self.voicemail_pin):
+            raise ValueError(f"invalid voicemail PIN for extension {self.number}")
+
+    @property
+    def voicemail(self) -> bool:
+        return self.voicemail_pin is not None
+
+    @property
+    def voicemail_name(self) -> str:
+        """The display name for voicemail.conf, where commas separate fields."""
+        return " ".join(self.display_name.replace(",", " ").replace("|", " ").split())
 
 
 TRUNK_PREFIX = "trunk-"
@@ -448,4 +464,7 @@ def render(
             queue_fallback="|".join(f"^{s}$" for s in QUEUE_FALLBACK_STATUSES),
         ),
         QUEUES_FILE: _template(QUEUES_FILE).render(queues=queue_rows),
+        VOICEMAIL_FILE: _template(VOICEMAIL_FILE).render(
+            context=VOICEMAIL_CONTEXT, extensions=[e for e in rows if e.voicemail]
+        ),
     }

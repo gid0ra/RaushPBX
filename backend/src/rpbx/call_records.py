@@ -25,8 +25,10 @@ from rpbx.models import AppSetting, CallRecord
 log = logging.getLogger(__name__)
 
 DIRECTIONS = ("internal", "outbound", "inbound")
-# answered/no-answer/busy/failed come from Asterisk; the others are refusals by RaushPBX.
-RESULTS = ("answered", "no-answer", "busy", "failed", "denied", "limit", "no-route", "invalid")
+# answered/no-answer/busy/failed come from Asterisk; voicemail = sent to a mailbox; the others
+# are refusals by RaushPBX.
+RESULTS = ("answered", "no-answer", "busy", "failed", "voicemail", "denied", "limit", "no-route",
+           "invalid")  # fmt: skip
 TRUNK_PREFIX = "trunk-"
 
 RETENTION_KEY = "cdr.retention_days"

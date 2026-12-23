@@ -39,6 +39,7 @@ from rpbx.db import make_engine, make_sessionmaker
 from rpbx.errors import install_error_handlers
 from rpbx.log import configure_logging
 from rpbx.sounds import import_loop
+from rpbx.voicemail import pin_loop
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -95,9 +96,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     lambda: app.state.applier.request() if app.state.applier else None,
                 )
             )
+        # Voicemail PINs changed on phones (handed over through the recordings directory).
+        vm_pins = None
+        if settings.recordings_dir:
+            vm_pins = asyncio.create_task(
+                pin_loop(
+                    app.state.sessionmaker,
+                    Path(settings.recordings_dir),
+                    app.state.secret_box,
+                    lambda: app.state.applier.request() if app.state.applier else None,
+                )
+            )
         try:
             yield
         finally:
+            if vm_pins:
+                vm_pins.cancel()
             if recordings:
                 recordings.cancel()
             cdr_cleanup.cancel()
