@@ -27,7 +27,7 @@ Number = Annotated[str, Path(pattern=r"^[0-9]{1,8}$")]
 
 
 class Destination(BaseModel):
-    type: Literal["extension", "menu", "group", "queue", "hangup", "repeat"]
+    type: Literal["extension", "menu", "group", "queue", "voicemail", "hangup", "repeat"]
     target: str | None = Field(
         default=None, max_length=8, description="Extension, menu, ring group or queue number"
     )

@@ -28,7 +28,7 @@ Admin = Annotated[User, Depends(require_admin)]
 EXPORT_LIMIT = 100_000
 Direction = Literal["internal", "outbound", "inbound"]
 Result = Literal[
-    "answered", "no-answer", "busy", "failed", "denied", "limit", "no-route", "invalid"
+    "answered", "no-answer", "busy", "failed", "voicemail", "denied", "limit", "no-route", "invalid"
 ]
 
 

@@ -494,6 +494,7 @@ if ax "voicemail show users for rpbx" | has "1099"; then
   echo "1099 has no voicemail but got a mailbox"; exit 1
 fi
 ax "pjsip show endpoint 1098" | has "1098@rpbx"
+ax "dialplan show 02155550009@rpbx-inbound" | has "Goto(rpbx-voicemail,1098,1)"
 ax "dialplan show *97@internal" | has "VoiceMailMain"
 if ax "dialplan show *98@internal" | has "VoiceMailMain"; then
   echo "*98 (any mailbox) must not exist"; exit 1

@@ -1141,6 +1141,12 @@ def test_queue_destination_app():
     assert RenderedDest("queue", "2200").app() == "Goto(rpbx-queue-2200,s,1)"
 
 
+def test_voicemail_destination_app():
+    assert RenderedDest("voicemail", "1010").app() == "Goto(rpbx-voicemail,1010,1)"
+    with pytest.raises(ValueError):
+        RenderedDest("voicemail", "")
+
+
 def test_render_voicemail():
     exts = [
         RenderedExtension("1200", "Sales Desk", PW_B),
@@ -1156,6 +1162,7 @@ def test_render_voicemail():
         ' same => n,Goto(rpbx-voicemail,1010,${IF($["${DIALSTATUS}" = "BUSY"]?busy:1)})\n' in plan
     )
     assert "Goto(rpbx-voicemail,1200" not in plan
+    assert "exten => 1010,1,Gosub(rpbx-cdr-extension,s,1(1010))\n" in plan
     assert " same => n,VoiceMail(1010@rpbx,u)\n" in plan
     assert " same => n(busy),Set(CDR(rpbx_result)=voicemail)\n" in plan
     assert render([exts[0]])[VOICEMAIL_FILE].endswith("[rpbx]\n")

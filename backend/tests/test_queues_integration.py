@@ -163,3 +163,52 @@ def test_rendering_skips_disabled_members(client):
     assert queue == RenderedQueue(
         "2200", ("1001",), "ringall", 20, 300, 0, 0, True, False, RenderedDest("hangup")
     )
+
+
+def test_voicemail_destination(client):
+    admin = login(client, "admin")
+    _setup(admin)
+    to_vm = {"type": "voicemail", "target": "1003"}
+    # 1003 has no voicemail yet.
+    resp = admin.post("/api/queues", json={**SUPPORT, "fallback": to_vm})
+    assert _code(resp) == "destination.unknown_voicemail"
+    assert admin.patch("/api/extensions/1003", json={"voicemail": True}).status_code == 200
+    assert admin.post("/api/queues", json={**SUPPORT, "fallback": to_vm}).status_code == 201
+    resp = admin.post(
+        "/api/inbound-routes",
+        json={"did": "02155550000", "label": "Night", "destination": to_vm},
+    )
+    assert resp.status_code == 201, resp.text
+    assert admin.get("/api/queues/2200").json()["fallback"] == to_vm
+    # The extension cannot be deleted while calls go to its mailbox.
+    resp = admin.delete("/api/extensions/1003")
+    assert _code(resp) == "extension.in_use"
+    message = resp.json()["error"]["message"]
+    assert "queue 2200 (voicemail)" in message and "inbound route 02155550000" in message
+    # Without the mailbox (none given to the resolver here) it renders as hang up.
+    (queue,) = asyncio.run(_render_queues({"1001", "1002", "1003"}))
+    assert queue.fallback == RenderedDest("hangup")  # no mailbox numbers given to the resolver
+
+
+async def _render_with_voicemail():
+    engine = make_engine(TEST_DATABASE_URL)
+    try:
+        async with make_sessionmaker(engine)() as db:
+            enabled = {"1001", "1002", "1003"}
+            resolve = _resolver(
+                enabled, set(), frozenset(), frozenset({"2200"}), frozenset({"1003"})
+            )
+            return await _queues(db, enabled, resolve)
+    finally:
+        await engine.dispose()
+
+
+def test_voicemail_destination_renders(client):
+    admin = login(client, "admin")
+    _setup(admin)
+    admin.patch("/api/extensions/1003", json={"voicemail": True})
+    to_vm = {"type": "voicemail", "target": "1003"}
+    assert admin.post("/api/queues", json={**SUPPORT, "fallback": to_vm}).status_code == 201
+    (queue,) = asyncio.run(_render_with_voicemail())
+    assert queue.fallback == RenderedDest("voicemail", "1003")
+    assert queue.fallback.app() == "Goto(rpbx-voicemail,1003,1)"
