@@ -43,9 +43,10 @@ RaushPBX is an open-source PBX built on **Asterisk 24 LTS** (license: GPLv3).
   (`envsubst` with an explicit variable list, so dialplan `${...}` stays intact).
 - Persistent data under `/mnt/ai-data/raush-pbx/asterisk/{log,spool,db}`.
 - Extensions from the database are written by `rpbx_api` to `/mnt/ai-data/raush-pbx/asterisk/generated`
-  (`pjsip_rpbx.conf`, `extensions_rpbx.conf`, plus `.bak`), mounted read-only into Asterisk at
-  `/etc/asterisk/rpbx` and loaded via `#tryinclude`. After each change the API reloads `res_pjsip.so`
-  and `pbx_config.so` through ARI (`127.0.0.1:8482`), checks the endpoints and rolls back on error.
+  (`pjsip_rpbx.conf`, `extensions_rpbx.conf`, `queues_rpbx.conf`, plus `.bak`), mounted read-only into
+  Asterisk at `/etc/asterisk/rpbx` and loaded via `#tryinclude`. After each change the API reloads
+  `res_pjsip.so`, `res_pjsip_outbound_registration.so`, `app_queue.so` and `pbx_config.so` through ARI
+  (`127.0.0.1:8482`), checks the endpoints and rolls back on error.
   Never edit the generated files by hand. Manual re-apply: `POST /api/asterisk/apply` (admin).
 
 ## Phase 1 decisions (owner, 2026-12-20)
@@ -59,8 +60,9 @@ RaushPBX is an open-source PBX built on **Asterisk 24 LTS** (license: GPLv3).
 - Roles: `admin` = everything; `operator` = **read-only** (dashboard + extension list, no secrets).
 - SIP passwords: stored **encrypted** (key `RPBX_SECRET_KEY` in `.env`); admin may reveal them,
   every reveal is written to the audit log (needed for phone provisioning in Phase 2).
-- Extension range: **1000–1999**.
-- Ports (all `127.0.0.1` on raush-dev): web 8480, API 8481, ARI 8482, AMI 8483 (contact status only),
+- Extension range: **1000–1999**. Later phases: voice menus 2000–2099, ring groups 2100–2199,
+  call queues 2200–2299.
+- Ports (all `127.0.0.1` on raush-dev): web 8480, API 8481, ARI 8482, AMI 8483 (status: contacts, registrations, queues),
   PostgreSQL 5482, Redis 6382.
 - Out of scope for Phase 1: trunks, queues, IVR, CDR.
 

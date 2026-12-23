@@ -68,8 +68,8 @@ This works the same in Windows PowerShell, macOS and Linux. Then open **http://1
 | Trunk and route lists, trunk status, call settings (read-only) | ✓ | ✓ |
 | Create, edit, delete trunks and routes; show trunk passwords; change call settings and permissions | ✓ | |
 | Call records: list, filters, CSV download | ✓ | ✓ |
-| Sounds (listen), voice menus, office hours (read-only) | ✓ | ✓ |
-| Upload, record, rename and delete sounds; create, edit and delete voice menus and office hours; change the time zone | ✓ | |
+| Sounds (listen), voice menus, office hours, ring groups, queues (read-only) | ✓ | ✓ |
+| Upload, record, rename and delete sounds; create, edit and delete voice menus, office hours, ring groups and queues; change the time zone | ✓ | |
 | System page (apply configuration, network (NAT), call record retention) | ✓ | |
 
 ## 5. Dashboard
@@ -81,6 +81,7 @@ Refreshes every 5 seconds and shows:
 - **Calls today**: total, answered, outside calls in and out, missed incoming calls
 - **Server status**: API, database and Redis
 - **Trunks**: the status of each provider connection (see section 8)
+- **Call queues** (only when there are queues): callers waiting, the longest wait, and each member: free, ringing, on a call, paused or not available (see section 16)
 - **Registered phones**: number, name, address, phone or app, latency
 
 Extension states: **Online** (registered and answering), **Not responding** (registered but the phone stopped answering, e.g. switched off), **Offline** (not registered), **Disabled**.
@@ -156,7 +157,7 @@ The provider's address is added to the SIP access list automatically, so calls f
 - RaushPBX must reach the provider on its SIP port, and the provider must be able to send audio to the RTP ports `10000–10999/udp` of this server.
 - Nothing else is needed when the server has a public IP itself, or the provider is on the same network or over a VPN.
 - Behind a home or office router (NAT), follow the next section.
-- The optional host firewall in `deploy/firewall/` (section 18) allows the LAN and the trunk providers.
+- The optional host firewall in `deploy/firewall/` (section 20) allows the LAN and the trunk providers.
 
 ### Behind a router (NAT)
 
@@ -198,7 +199,7 @@ Example: prefix `9`, number `X.` means a phone dials `9` + the number, and the p
 
 ### Inbound routes
 
-A call from a provider to a **Number called** goes to the chosen destination: an **extension** (it rings, and the caller's number is shown on the phone), a **voice menu** (section 13) or **Hang up**. The number must be written as the provider sends it (for example `02155550000` or `+982155550000`; the provider can tell you).
+A call from a provider to a **Number called** goes to the chosen destination: an **extension** (it rings, and the caller's number is shown on the phone), a **voice menu** (section 13), a **ring group** (section 15), a **queue** (section 16) or **Hang up**. The number must be written as the provider sends it (for example `02155550000` or `+982155550000`; the provider can tell you).
 
 **Office hours** (section 14) are optional. With office hours, calls outside them and on holidays go to a second destination: **Outside office hours, calls go to**. Without them, the route works at all times.
 
@@ -257,11 +258,11 @@ Menu **Voice menus**. A voice menu (IVR) answers the call, plays a greeting and 
 
 - **Number**: 2000–2099. Dial it from a phone on the LAN to try the menu. A menu is reached from outside by an inbound route (section 9).
 - **Greeting**: a sound with audio. Without a greeting the menu waits in silence.
-- **Keys**: each of `0`–`9`, `*` and `#` goes to an extension, a voice menu (also this menu again), **Hang up**, or **Repeat the menu**.
+- **Keys**: each of `0`–`9`, `*` and `#` goes to an extension, a voice menu (also this menu again), a ring group, a queue, **Hang up**, or **Repeat the menu**.
 - **Callers may dial an extension number directly**: the caller can also type an extension number while the greeting plays.
 - **Wait for a key**: 1–30 seconds after the greeting. **Tries**: how often the greeting plays when no valid key comes (1–5). **Sound after a wrong key or no key** is optional.
-- **When no valid key is pressed**: where the call goes after the last try: an extension, a voice menu or hang up.
-- A call can pass at most 20 menus; then it is ended (so two menus that send calls to each other cannot loop forever).
+- **When no valid key is pressed**: where the call goes after the last try: an extension, a voice menu, a ring group, a queue or hang up.
+- A call can pass at most 20 menus, ring groups and queues together; then it is ended (so two menus that send calls to each other cannot loop forever).
 - A menu that something still uses (another menu, an inbound route or the default destination) cannot be deleted. The same is true for an extension that a menu sends calls to.
 
 ## 14. Office hours
@@ -275,7 +276,33 @@ Menu **Office hours**. Office hours decide where an inbound call goes in and out
 - The list shows whether each entry is **open now**.
 - Use them in an inbound route: choose the **Office hours** and where calls go **outside office hours**. Office hours that a route uses cannot be deleted.
 
-## 15. Update
+## 15. Ring groups
+
+Menu **Ring groups**. A ring group rings several extensions for one number, for example a sales team.
+
+- **Number**: 2100–2199. Phones on the LAN dial it directly; from outside it is reached by an inbound route, a voice menu key or a fallback.
+- **Members**: up to 20 extensions, in ring order. Use the arrows to change the order. Disabled extensions do not ring.
+- **How they ring**: **All together**: every phone rings and the first to answer takes the call. **One after another**: the phones ring one at a time in list order.
+- **Ring time**: 5–120 seconds; for all phones together, or for each phone in turn.
+- **If nobody answers**: an extension, a voice menu, another ring group, a queue or hang up. A group cannot fall back to itself.
+- A ring group that something still sends calls to cannot be deleted, nor can an extension that is a member or the fallback of a group.
+- In **Call records** the group shows in the path, and the extension column shows who answered.
+
+## 16. Call queues
+
+Menu **Queues**. In a queue, callers wait with music on hold until a member is free, for example for support.
+
+- **Number**: 2200–2299, reached like a ring group.
+- **Members**: up to 20 extensions. A member whose phone is not registered is skipped.
+- **Who gets the next call**: **All free members** (all ring together), **In list order**, **Take turns**, **Idle the longest**, **Fewest calls** or **At random**.
+- **Ring time**: how long a member's phone rings on each try (5–120 seconds); then the next one is tried, until the caller has waited the **Longest wait** (10–3600 seconds).
+- **Most callers waiting**: 0 = no limit. **Rest after a call**: a member gets no new call for this many seconds after one ends.
+- **Music on hold** while waiting (the free music that comes with Asterisk); switched off, callers hear ringing. **Tell callers their place** announces their position every 30 seconds.
+- **When nobody can take the call**: used after the longest wait, when the queue is full, and at once when no member is available (for example no phone is registered).
+- The dashboard shows the callers waiting and the state of every member. The counts of answered and abandoned calls start again when Asterisk restarts.
+- Deleting is refused while something still sends calls to the queue.
+
+## 17. Update
 
 ```bash
 cd raush-pbx
@@ -285,9 +312,9 @@ sudo ./deploy/prepare-host.sh  # adds data directories that new versions need
 docker compose -p rpbx -f deploy/docker-compose.yml --env-file .env up -d --build
 ```
 
-Version 0.4 needs two new data directories for sounds (`asterisk/sounds`, `asterisk/recordings`); `prepare-host.sh` makes them. Version 0.3 needs `RPBX_CDR_DB_PASSWORD` (call records); `gen-secrets.sh` adds it. From 0.3 on, the database asks for a password also from programs on the server itself (`deploy/postgres/pg_hba.conf`).
+Version 0.5 needs nothing new: the update builds the new Asterisk image with queues and music on hold. Version 0.4 needs two new data directories for sounds (`asterisk/sounds`, `asterisk/recordings`); `prepare-host.sh` makes them. Version 0.3 needs `RPBX_CDR_DB_PASSWORD` (call records); `gen-secrets.sh` adds it. From 0.3 on, the database asks for a password also from programs on the server itself (`deploy/postgres/pg_hba.conf`).
 
-## 16. Backup
+## 18. Backup
 
 ```bash
 docker exec rpbx_db pg_dump -p 5482 -U rpbx rpbx > rpbx-$(date +%F).sql
@@ -296,7 +323,7 @@ cp .env rpbx-env-$(date +%F).backup
 
 Keep both files together and in a safe place: the database without the matching `RPBX_SECRET_KEY` cannot decrypt SIP passwords. The sounds are files: also copy `RPBX_DATA_DIR/asterisk/sounds` (for example `sudo tar czf rpbx-sounds-$(date +%F).tgz -C /mnt/ai-data/raush-pbx/asterisk sounds`, with your data directory).
 
-## 17. Troubleshooting
+## 19. Troubleshooting
 
 | Problem | What to check |
 |---|---|
@@ -315,11 +342,13 @@ Keep both files together and in a safe place: the database without the matching 
 | A sound file is refused | WAV, MP3, OGG, M4A or FLAC, at most 10 MB and 5 minutes. "The file could not be read as audio": try another format, or record it by phone. |
 | `*77` says the number cannot be dialed | Recording is not open for this extension, or the 10 minutes are over: **Sounds** → **Record by phone** again. |
 | A voice menu does not react to keys | The phone or provider must send keys as RFC 4733 (RTP events), the usual default. The Asterisk log shows `RaushPBX menu <number>` when a call enters a menu. |
+| Calls to a queue go to the fallback at once | No member can take calls: are the members' phones registered (dashboard)? `docker exec rpbx_asterisk asterisk -rx "queue show"` shows each member's state. |
+| A ring group goes to the fallback at once | No member is enabled or registered, or each phone refused the call. The Asterisk log shows `RaushPBX ring group <number>`. |
 | An inbound call goes to the wrong place at some hours | Check the **Time zone** and the ranges on the **Office hours** page; the list shows whether they are open now. |
 | Logs | `docker logs -f rpbx_api`, `docker logs -f rpbx_asterisk`, `docker logs -f rpbx_web` |
 | Asterisk console | `docker exec -it rpbx_asterisk asterisk -rvvv` |
 
-## 18. Host firewall (optional)
+## 20. Host firewall (optional)
 
 Asterisk accepts SIP only from `RPBX_LAN_CIDR` and the trunk providers, but the ports are still open on the host. `deploy/firewall/` adds its own nftables table (`inet rpbx`) that allows SIP and RTP from the LAN and the providers only, and leaves all other rules alone. The providers' addresses are taken from the trunks every 5 minutes (`rpbx-firewall-providers.timer`):
 

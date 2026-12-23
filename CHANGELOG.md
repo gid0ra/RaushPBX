@@ -2,6 +2,25 @@
 
 **English** · [فارسی](CHANGELOG.fa.md)
 
+## v0.5.0 — 2026-12-23
+
+Ring groups and call queues ("v0.5 Queues").
+
+### Added
+- Ring groups, numbers 2100–2199: up to 20 extensions that ring all together or one after another, a ring time, and a fallback when nobody answers.
+- Call queues, numbers 2200–2299 (Asterisk `app_queue`): callers wait with music on hold; strategies all free members, in list order, take turns, idle the longest, fewest calls, at random; ring time per try, longest wait, most callers waiting, rest after a call, position announcement, and a fallback (after the longest wait, when full, or when no member is available).
+- Ring group and queue are new destinations for inbound routes (also outside office hours), menu keys and fallbacks, the default, and each other's fallbacks. Phones can dial them directly.
+- Dashboard: live call queue status, with callers waiting, the longest wait, answered and abandoned calls, and each member's state.
+- Call records: ring groups and queues appear in the call's path and in the filter; the extension that answered a group or queue call is shown.
+- Panel pages: Ring groups and Queues (admins change, operators read). API: `/api/ring-groups`, `/api/queues`, `/api/status/queues`.
+- In use: a ring group or queue that something sends calls to cannot be deleted, nor an extension that is a member or a fallback.
+
+### Upgrade
+- Nothing to do beyond the usual update; the Asterisk image is rebuilt with `queues.conf` and `musiconhold.conf`.
+
+### Not yet
+- Voicemail, call recording, phone provisioning
+
 ## v0.4.0 — 2026-12-23
 
 Voice menus ("v0.4 IVR").
