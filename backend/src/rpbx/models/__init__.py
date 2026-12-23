@@ -6,6 +6,7 @@ from rpbx.models.call_record import CallRecord
 from rpbx.models.extension import Extension
 from rpbx.models.inbound_route import InboundRoute
 from rpbx.models.outbound_route import OutboundRoute, OutboundRouteTrunk
+from rpbx.models.sound import Sound
 from rpbx.models.trunk import Trunk, TrunkType
 from rpbx.models.user import Role, User
 
@@ -18,6 +19,7 @@ __all__ = [
     "OutboundRoute",
     "OutboundRouteTrunk",
     "Role",
+    "Sound",
     "Trunk",
     "TrunkType",
     "User",

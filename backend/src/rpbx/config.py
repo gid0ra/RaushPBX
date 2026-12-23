@@ -56,6 +56,12 @@ class Settings(BaseSettings):
     # Password of the insert-only database role Asterisk writes call records with (rpbx_cdr).
     cdr_db_password: str = ""
 
+    # Sound library (#62): files written here are played by Asterisk (mounted read-only there).
+    # Empty = uploads off (tests without storage).
+    sounds_dir: str = ""
+    # Recordings made on a phone (*77), written by Asterisk and taken in by the API.
+    recordings_dir: str = ""
+
 
 @lru_cache
 def get_settings() -> Settings:

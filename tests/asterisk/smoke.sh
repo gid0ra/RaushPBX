@@ -185,6 +185,20 @@ exten => _X.,1,Set(RPBX_PERM=international)
 exten => _X.,1,Set(RPBX_PERM=national)
  same => n,Set(RPBX_OUT_CID=+982155550001)
  same => n,Goto(internal,${EXTEN},1)
+[rpbx-smoke-record]
+exten => _X!,1,Set(RPBX_REC_TOKEN=424242424)
+ same => n,Goto(rpbx-record-sound,${EXTEN},1)
+; The "phone": talks after the beep, # ends the recording, 1 keeps it after listening.
+[rpbx-smoke-talker]
+exten => s,1,Wait(2)
+ same => n,Playback(vm-intro)
+ same => n,SendDTMF(#)
+ same => n,SendDTMF(WWWWWWWW1)
+ same => n,Wait(10)
+[rpbx-smoke-play]
+exten => _X!,1,Answer()
+ same => n,Playback(rpbx/sound-${EXTEN})
+ same => n,Hangup()
 CONF
   sudo cp "$RENDER"/*.conf "$GEN/"
   sudo sh -c "chown 2001:2000 $GEN/*.conf && chmod 0640 $GEN/*.conf"
@@ -379,6 +393,34 @@ if ax "pjsip show transport transport-udp" | grep -c "external_media_address  *:
   echo "public address still set after removing it"; exit 1
 fi
 wait_registration "Registered"
+
+step "record a sound by phone: *77 only for the armed extension; a kept recording is renamed"
+apply_conf record
+ax "dialplan show *77@internal" | has "rpbx-record-sound"
+# Any other caller (here a Local channel, no endpoint) is refused.
+call "*77@internal"
+ast_log "77 refused for"
+# The recording itself (the extension check is in *77).
+ax "channel originate Local/7@rpbx-smoke-record extension s@rpbx-smoke-talker" >/dev/null
+for _ in $(seq 1 30); do
+  if docker exec "$NAME" ls /var/lib/rpbx/recordings | has '^7-424242424-[0-9]*\.ok\.wav$'; then break; fi
+  sleep 1
+done
+docker exec "$NAME" ls /var/lib/rpbx/recordings | has '^7-424242424-[0-9]*\.ok\.wav$'
+# It has audio (more than the header and a second of 8 kHz 16-bit).
+test "$(docker exec "$NAME" sh -c 'stat -c %s /var/lib/rpbx/recordings/7-*.ok.wav')" -gt 16000
+# What the API makes of it is played as rpbx/sound-7 (from /var/lib/asterisk/sounds/rpbx).
+docker exec "$NAME" sh -c 'mkdir -p /var/lib/asterisk/sounds/rpbx &&
+  cp /var/lib/rpbx/recordings/7-*.ok.wav /var/lib/asterisk/sounds/rpbx/sound-7.wav'
+call "7@rpbx-smoke-play"
+# (the log names the codec: a .wav file is slin)
+ast_log "Playing 'rpbx/sound-7.slin'"
+sleep 1
+if docker logs "$NAME" 2>&1 | has "Playback failed on Local/7@rpbx-smoke-play"; then
+  echo "rpbx/sound-7 could not be played"; exit 1
+fi
+expect 1 "rpbx_to='*77' and rpbx_result='denied'"
+expect 1 "rpbx_to='*77' and rpbx_result is null"
 
 step "trunk: a wrong password is rejected by the provider"
 # A new auth id (rendered from the credentials) makes Asterisk register again at once.

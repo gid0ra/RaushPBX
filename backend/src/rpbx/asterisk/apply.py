@@ -24,6 +24,7 @@ from rpbx.asterisk import files
 from rpbx.asterisk.render import (
     RenderedExtension,
     RenderedInbound,
+    RenderedRecording,
     RenderedRoute,
     RenderedTrunk,
     RoutePattern,
@@ -35,6 +36,7 @@ from rpbx.call_settings import inbound_default_extension, max_outbound_calls
 from rpbx.crypto import SecretBox
 from rpbx.models import Extension, InboundRoute, OutboundRoute, Trunk, User
 from rpbx.network import public_address
+from rpbx.sounds import current_recording
 
 log = logging.getLogger(__name__)
 
@@ -295,6 +297,14 @@ class Applier:
             ]
             inbound_default = await inbound_default_extension(db)
             nat_address = await public_address(db)
+            armed = await current_recording(db)
+            recording = (
+                RenderedRecording(
+                    armed.sound_id, armed.extension, int(armed.until.timestamp()), armed.token
+                )
+                if armed and armed.extension in enabled_numbers
+                else None
+            )
             if inbound_default not in enabled_numbers:
                 if inbound_default is not None:
                     log.warning(
@@ -321,6 +331,7 @@ class Applier:
             inbound=inbound,
             inbound_default=inbound_default,
             public_address=nat_address,
+            recording=recording,
         )
         return contents, expected, len(trunks)
 

@@ -20,6 +20,7 @@ from rpbx.api import (
     inbound_routes,
     network,
     outbound_routes,
+    sounds,
     status,
     trunks,
 )
@@ -33,6 +34,7 @@ from rpbx.crypto import SecretBox
 from rpbx.db import make_engine, make_sessionmaker
 from rpbx.errors import install_error_handlers
 from rpbx.log import configure_logging
+from rpbx.sounds import import_loop
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -78,9 +80,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 )
             )
         cdr_cleanup = asyncio.create_task(retention_loop(app.state.sessionmaker))
+        # Phone recordings (*77) are taken into the sound library.
+        recordings = None
+        if settings.sounds_dir and settings.recordings_dir:
+            recordings = asyncio.create_task(
+                import_loop(
+                    app.state.sessionmaker,
+                    Path(settings.sounds_dir),
+                    Path(settings.recordings_dir),
+                    lambda: app.state.applier.request() if app.state.applier else None,
+                )
+            )
         try:
             yield
         finally:
+            if recordings:
+                recordings.cancel()
             cdr_cleanup.cancel()
             if cdr_refresh:
                 cdr_refresh.cancel()
@@ -114,4 +129,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(network.router, prefix="/api")
     app.include_router(call_records.router, prefix="/api")
     app.include_router(call_records.settings_router, prefix="/api")
+    app.include_router(sounds.router, prefix="/api")
     return app

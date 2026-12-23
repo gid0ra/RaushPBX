@@ -9,14 +9,17 @@ Scenarios (the test provider is tests/trunksim on 127.0.0.1:5090, account 9000):
   inbound          extensions 1098, 1099; 02155550000 -> 1099, other numbers -> 1098
   inbound-refuse   as inbound, without a default destination
   nat     as trunk, with the public (NAT) address 203.0.113.7
+  record  as trunk, with extension 1098 armed to record sound 7 by phone (*77)
 """
 
 import sys
+import time
 from pathlib import Path
 
 from rpbx.asterisk.render import (
     RenderedExtension,
     RenderedInbound,
+    RenderedRecording,
     RenderedRoute,
     RenderedTrunk,
     RoutePattern,
@@ -43,7 +46,7 @@ def main() -> None:
         codecs="alaw,ulaw",
     )
     trunks, routes, max_outbound = [sim], [], None
-    exts, inbound, inbound_default = [], [], None
+    exts, inbound, inbound_default, recording = [], [], None, None
     if scenario in ("routes", "limits"):
         # Same account, so the provider's challenge is answered; caller ID 666 is refused.
         trunks.append(
@@ -75,6 +78,9 @@ def main() -> None:
         ]
         inbound = [RenderedInbound("02155550000", "1099")]
         inbound_default = "1098" if scenario == "inbound" else None
+    elif scenario == "record":
+        exts = [RenderedExtension("1098", "Smoke 1098", "Smoke1098Password-123")]
+        recording = RenderedRecording(7, "1098", int(time.time()) + 600, "424242424")
     elif scenario not in ("trunk", "nat"):
         sys.exit(f"unknown scenario {scenario}")
     files = render(
@@ -86,6 +92,7 @@ def main() -> None:
         inbound=inbound,
         inbound_default=inbound_default,
         public_address="203.0.113.7" if scenario == "nat" else None,
+        recording=recording,
     )
     for name, content in files.items():
         (out / name).write_text(content, encoding="utf-8")

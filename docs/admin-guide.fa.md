@@ -269,6 +269,7 @@ number,display_name,password,enabled
 cd raush-pbx
 git pull --ff-only
 ./deploy/gen-secrets.sh        # adds keys that new versions need
+sudo ./deploy/prepare-host.sh  # adds data directories that new versions need
 docker compose -p rpbx -f deploy/docker-compose.yml --env-file .env up -d --build
 ```
 

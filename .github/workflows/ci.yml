@@ -102,6 +102,8 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -e ".[dev]"
+      - name: ffmpeg (sound conversion tests)
+        run: command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg)
       - run: ruff check . && ruff format --check .
       - run: pytest -q
       - name: Docker image smoke test

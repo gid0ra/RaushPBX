@@ -32,6 +32,12 @@ for t in "$SRC"/*.conf.tmpl; do
 done
 
 mkdir -p /var/lib/asterisk/db /var/log/asterisk /var/spool/asterisk /var/run/asterisk /var/cache/asterisk
+# Phone recordings (*77): bind-mounted from the host (owned by the API, group asterisk). Without
+# the mount (tests) a local directory is used.
+if [ ! -d /var/lib/rpbx/recordings ]; then
+  mkdir -p /var/lib/rpbx/recordings
+  chown asterisk:asterisk /var/lib/rpbx/recordings
+fi
 # Everything except the read-only generated directory belongs to asterisk.
 find "$DST" -path "$GEN" -prune -o -exec chown asterisk:asterisk {} +
 chown -R asterisk:asterisk /var/lib/asterisk/db /var/log/asterisk \

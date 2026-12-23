@@ -175,6 +175,26 @@ class RenderedInbound:
             raise ValueError(f"invalid extension for inbound number {self.did}")
 
 
+@dataclass(frozen=True)
+class RenderedRecording:
+    """Recording a sound by phone: only ``extension`` may dial *77, until ``until`` (epoch)."""
+
+    sound_id: int
+    extension: str
+    until: int
+    token: str
+
+    def __post_init__(self) -> None:
+        if not (len(self.token) == 9 and self.token.isascii() and self.token.isdigit()):
+            raise ValueError("invalid recording token")
+        if not (type(self.sound_id) is int and self.sound_id > 0):
+            raise ValueError("invalid sound for recording")
+        if not (self.extension.isascii() and self.extension.isdigit()):
+            raise ValueError("invalid extension for recording")
+        if not (type(self.until) is int and self.until > 0):
+            raise ValueError("invalid recording time")
+
+
 def _template(name: str):
     source = files("rpbx.asterisk").joinpath("templates", f"{name}.j2").read_text("utf-8")
     return _env.from_string(source)
@@ -189,6 +209,7 @@ def render(
     inbound: Iterable[RenderedInbound] = (),
     inbound_default: str | None = None,
     public_address: str | None = None,
+    recording: RenderedRecording | None = None,
 ) -> dict[str, str]:
     """Return {file name: content} for all generated files, sorted for stable output.
 
@@ -196,7 +217,8 @@ def render(
     numbers called from outside to extensions; other numbers go to ``inbound_default``
     (None = refused). ``public_address`` is announced to providers behind NAT. ``routes`` are used
     in the order given (the caller sorts them by position). ``max_outbound`` limits outside
-    calls at the same time over all trunks (None = no limit).
+    calls at the same time over all trunks (None = no limit). ``recording`` lets one extension
+    record a sound with *77.
     """
     if max_outbound is not None and not (
         type(max_outbound) is int and 1 <= max_outbound <= route_rules.MAX_OUTBOUND_CALLS
@@ -226,5 +248,6 @@ def render(
             max_outbound=max_outbound,
             inbound=inbound_rows,
             inbound_default=inbound_default,
+            recording=recording,
         ),
     }
