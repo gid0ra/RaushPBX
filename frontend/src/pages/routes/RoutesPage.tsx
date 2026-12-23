@@ -3,6 +3,7 @@ import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { type Extension, extensionsApi } from "../../api/extensions";
+import { cleanDest, type Destination, destinationComplete, type Menu, menusApi, schedulesApi } from "../../api/ivr";
 import {
   type CallSettings,
   callSettingsApi,
@@ -16,6 +17,7 @@ import {
 } from "../../api/trunks";
 import { useAuth } from "../../auth";
 import { ConfirmDelete } from "../../components/ConfirmDelete";
+import { DestinationPicker, useDestLabel } from "../../components/DestinationPicker";
 import { btn, inputClass } from "../../components/Dialog";
 import { describedBy, EmptyNote, ErrorAlert, Field, Ltr, rowClass, tableWrap, theadClass } from "../../components/Form";
 import { Spinner } from "../../components/Spinner";
@@ -42,13 +44,15 @@ export function RoutesPage() {
   const settings = useQuery({ queryKey: ["routes", "settings"], queryFn: callSettingsApi.get });
   const trunks = useQuery({ queryKey: ["trunks", "list"], queryFn: trunksApi.list });
   const extensions = useQuery({ queryKey: ["extensions", "all"], queryFn: extensionsApi.all });
+  const menus = useQuery({ queryKey: ["menus", "list"], queryFn: menusApi.list });
+  const schedules = useQuery({ queryKey: ["schedules", "list"], queryFn: schedulesApi.list });
   const close = () => setOpen(null);
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["routes"] });
   const trunkLabel = (n: string) => trunks.data?.find((x) => x.name === n)?.label ?? n;
-  const extLabel = (n: string) => {
-    const e = extensions.data?.find((x) => x.number === n);
-    return e ? `${n} · ${e.display_name}` : n;
-  };
+  const lists = { extensions: extensions.data ?? [], menus: menus.data ?? [] };
+  const destLabel = useDestLabel(lists);
+  const scheduleName = (id: number | null) => schedules.data?.find((s) => s.id === id)?.name ?? "";
+  const canRoute = !!(extensions.data?.length || menus.data?.length);
 
   return (
     <section className="space-y-10">
@@ -129,7 +133,7 @@ export function RoutesPage() {
             <button
               type="button"
               className={btn.primary}
-              disabled={!extensions.data?.length}
+              disabled={!canRoute}
               onClick={() => setOpen({ kind: "in-create" })}
             >
               {t("inbound.create")}
@@ -149,7 +153,8 @@ export function RoutesPage() {
                 <tr>
                   <th className="p-3 text-start">{t("inbound.field.did")}</th>
                   <th className="p-3 text-start">{t("trunks.field.label")}</th>
-                  <th className="p-3 text-start">{t("inbound.field.extension")}</th>
+                  <th className="p-3 text-start">{t("inbound.field.destination")}</th>
+                  <th className="p-3 text-start">{t("inbound.field.schedule")}</th>
                   <th className="p-3 text-start">{t("trunks.status")}</th>
                   {isAdmin && <th className="p-3 text-end">{t("extensions.actions")}</th>}
                 </tr>
@@ -161,7 +166,15 @@ export function RoutesPage() {
                       <Ltr className="font-mono">{route.did}</Ltr>
                     </td>
                     <td className="p-3">{route.label}</td>
-                    <td className="p-3">{extLabel(route.extension)}</td>
+                    <td className="p-3">{destLabel(route.destination)}</td>
+                    <td className="p-3">
+                      {route.schedule_id == null
+                        ? t("inbound.form.alwaysOpen")
+                        : t("inbound.closedGoesTo", {
+                            name: scheduleName(route.schedule_id),
+                            dest: destLabel(route.closed_destination),
+                          })}
+                    </td>
                     <td className="p-3">{route.enabled ? t("routes.active") : t("routes.inactive")}</td>
                     {isAdmin && (
                       <td className="p-3">
@@ -187,6 +200,7 @@ export function RoutesPage() {
         <CallSettingsForm
           initial={settings.data}
           extensions={extensions.data ?? []}
+          menus={menus.data ?? []}
           readOnly={!isAdmin}
         />
       )}
@@ -203,9 +217,14 @@ export function RoutesPage() {
           known={TRUNK_ERRORS}
         />
       )}
-      {open?.kind === "in-create" && <InboundRouteDialog extensions={extensions.data ?? []} onClose={close} />}
-      {open?.kind === "in-edit" && (
-        <InboundRouteDialog route={open.route} extensions={extensions.data ?? []} onClose={close} />
+      {(open?.kind === "in-create" || open?.kind === "in-edit") && (
+        <InboundRouteDialog
+          route={open.kind === "in-edit" ? open.route : undefined}
+          extensions={extensions.data ?? []}
+          menus={menus.data ?? []}
+          schedules={schedules.data ?? []}
+          onClose={close}
+        />
       )}
       {open?.kind === "in-delete" && (
         <ConfirmDelete
@@ -224,23 +243,26 @@ export function RoutesPage() {
 function CallSettingsForm({
   initial,
   extensions,
+  menus,
   readOnly,
 }: {
   initial: CallSettings;
   extensions: Extension[];
+  menus: Menu[];
   readOnly: boolean;
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [max, setMax] = useState(initial.max_outbound_calls == null ? "" : String(initial.max_outbound_calls));
-  const [fallback, setFallback] = useState(initial.inbound_default_extension ?? "");
+  const [fallback, setFallback] = useState<Destination>(initial.inbound_default);
   const [saved, setSaved] = useState(false);
   const maxError = validateMaxOutbound(max) ? undefined : "routes.settings.maxInvalid";
+  const fallbackError = destinationComplete(fallback) ? undefined : "destination.needed";
   const save = useMutation({
     mutationFn: () =>
       callSettingsApi.update({
         max_outbound_calls: max.trim() ? Number(max) : null,
-        inbound_default_extension: fallback || null,
+        inbound_default: cleanDest(fallback),
       }),
     onSuccess: (data) => {
       queryClient.setQueryData(["routes", "settings"], data);
@@ -248,21 +270,13 @@ function CallSettingsForm({
     },
   });
 
-  const aria = {
-    max: describedBy("settings-max", maxError, true),
-    fallback: describedBy("settings-default", undefined, true),
-  };
+  const aria = { max: describedBy("settings-max", maxError, true) };
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
     setSaved(false);
-    if (!maxError) save.mutate();
+    if (!maxError && !fallbackError) save.mutate();
   }
-
-  // An extension that is no longer listed still shows, so the select never lies.
-  const options = extensions.some((x) => x.number === fallback) || !fallback
-    ? extensions
-    : [...extensions, { number: fallback, display_name: "?" } as Extension];
 
   return (
     <form onSubmit={onSubmit} noValidate className="space-y-4 rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800">
@@ -286,23 +300,19 @@ function CallSettingsForm({
             {...aria.max}
           />
         </Field>
-        <Field id="settings-default" label={t("routes.settings.default")} help={t("routes.settings.defaultHelp")}>
-          <select
+        <div>
+          <DestinationPicker
             id="settings-default"
-            className={inputClass}
+            label={t("routes.settings.default")}
             value={fallback}
+            onChange={setFallback}
+            extensions={extensions}
+            menus={menus}
+            error={fallbackError}
             disabled={readOnly}
-            onChange={(e) => setFallback(e.target.value)}
-            {...aria.fallback}
-          >
-            <option value="">{t("routes.settings.refuse")}</option>
-            {options.map((x) => (
-              <option key={x.number} value={x.number}>
-                {`${x.number} · ${x.display_name}`}
-              </option>
-            ))}
-          </select>
-        </Field>
+          />
+          <p className="text-sm text-slate-500">{t("routes.settings.defaultHelp")}</p>
+        </div>
       </div>
       {!readOnly && (
         <div className="flex justify-end">

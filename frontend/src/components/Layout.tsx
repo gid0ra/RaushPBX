@@ -13,6 +13,9 @@ const NAV: { to: string; label: string; role: Role }[] = [
   { to: "/extensions", label: "nav.extensions", role: "operator" },
   { to: "/trunks", label: "nav.trunks", role: "operator" },
   { to: "/routes", label: "nav.routes", role: "operator" },
+  { to: "/menus", label: "nav.menus", role: "operator" },
+  { to: "/sounds", label: "nav.sounds", role: "operator" },
+  { to: "/hours", label: "nav.hours", role: "operator" },
   { to: "/calls", label: "nav.calls", role: "operator" },
   { to: "/system", label: "nav.system", role: "admin" },
 ];
@@ -41,7 +44,7 @@ export function Layout() {
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-4 px-4 py-3">
           <span className="text-lg font-bold text-teal-700 dark:text-teal-400">{t("app.name")}</span>
           {user && (
-            <nav aria-label={t("nav.main")} className="flex gap-3 text-sm">
+            <nav aria-label={t("nav.main")} className="flex flex-wrap gap-3 text-sm">
               {NAV.filter((item) => can(item.role)).map((item) => (
                 <NavLink
                   key={item.to}
