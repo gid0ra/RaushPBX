@@ -15,6 +15,7 @@ install -d -m 0750 "$DATA_DIR/asterisk"
 install -d -o 2001 -g 2000 -m 2750 "$DATA_DIR/asterisk/generated"
 install -d -o 2001 -g 2000 -m 2750 "$DATA_DIR/asterisk/sounds"
 install -d -o 2001 -g 2000 -m 2770 "$DATA_DIR/asterisk/recordings"
-install -d -o 2000 -g 2000 -m 0750 "$DATA_DIR/asterisk/spool" "$DATA_DIR/asterisk/spool/voicemail"
+install -d -o 2000 -g 2000 -m 0775 "$DATA_DIR/asterisk/spool"
+install -d -o 2000 -g 2000 -m 0770 "$DATA_DIR/asterisk/spool/voicemail"
 ls -ld "$DATA_DIR/asterisk/generated" "$DATA_DIR/asterisk/sounds" "$DATA_DIR/asterisk/recordings" \
   "$DATA_DIR/asterisk/spool/voicemail"

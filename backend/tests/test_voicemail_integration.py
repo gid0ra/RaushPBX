@@ -72,11 +72,16 @@ def test_messages(client):
         "voicemail.not_found"
     )
 
-    # Listening is audited once, not for every part the browser fetches.
+    # Listening is audited once, not for every part the browser fetches; a request for a
+    # part only is a listen too.
     audio = admin.get("/api/voicemail/1001/messages/1798063041-00000000/audio")
     assert audio.status_code == 200 and audio.headers["content-type"] == "audio/wav"
     part = admin.get(
         "/api/voicemail/1001/messages/1798063041-00000000/audio", headers={"Range": "bytes=10-"}
+    )
+    assert part.status_code == 206
+    part = admin.get(
+        "/api/voicemail/1001/messages/1798000000-000000ff/audio", headers={"Range": "bytes=10-"}
     )
     assert part.status_code == 206
     resp = admin.get("/api/voicemail/1001/messages/1798063041-00000001/audio")
@@ -94,7 +99,7 @@ def test_messages(client):
         ("remove", "rpbx", "1001", "INBOX", "1798063041-00000000"),
     ]
     actions = asyncio.run(_query(select(AuditLog.action).order_by(AuditLog.id)))
-    assert actions.count("voicemail.listen") == 1
+    assert actions.count("voicemail.listen") == 2
     assert actions.count("voicemail.delete") == 1
 
     client.app.state.ami = FakeAmi(fail=True)
@@ -113,14 +118,16 @@ def test_operator_sees_counts_only(client):
     assert oper.delete(msg).status_code == 403
 
 
-def test_deleting_the_extension_deletes_its_messages(client):
+def test_deleting_the_extension_deletes_its_mailbox(client, spool):
     admin = login(client, "admin")
     _setup(admin)
+    (spool / "rpbx" / "1001" / "unavail.wav").write_bytes(b"greeting")
+    # Voicemail turned off later: the mailbox is deleted with the extension all the same.
+    write_message(spool, "1002", "Family", 0, "1798000000-00000001", "1")
     assert admin.delete("/api/extensions/1001").status_code == 204
-    assert sorted(client.app.state.ami.calls) == [
-        ("remove", "rpbx", "1001", "INBOX", "1798063041-00000000"),
-        ("remove", "rpbx", "1001", "Old", "1798000000-000000ff"),
-    ]
+    assert admin.delete("/api/extensions/1002").status_code == 204
+    assert sorted(p.name for p in (spool / "rpbx").iterdir()) == []
+    assert client.app.state.ami.calls == []
 
 
 def test_no_storage(settings):

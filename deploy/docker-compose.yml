@@ -92,15 +92,16 @@ services:
       # Sound library (#62); both directories are prepared by deploy/prepare-host.sh.
       RPBX_SOUNDS_DIR: /var/lib/rpbx/sounds
       RPBX_RECORDINGS_DIR: /var/lib/rpbx/recordings
-      # Voicemail messages (#89): Asterisk's spool, read-only; changes go through AMI.
+      # Voicemail messages (#89): Asterisk's spool. Messages change through AMI; the API only
+      # deletes the mailbox directory of a deleted extension.
       RPBX_VOICEMAIL_DIR: /var/lib/rpbx/voicemail
-    # Group asterisk (2000): read voicemail and phone recordings that Asterisk writes (umask 027).
+    # Group asterisk (2000): voicemail and phone recordings that Asterisk writes (umask 007).
     group_add: ["2000"]
     volumes:
       - ${RPBX_DATA_DIR:?set in .env}/asterisk/generated:/var/lib/rpbx/asterisk-generated
       - ${RPBX_DATA_DIR}/asterisk/sounds:/var/lib/rpbx/sounds
       - ${RPBX_DATA_DIR}/asterisk/recordings:/var/lib/rpbx/recordings
-      - ${RPBX_DATA_DIR}/asterisk/spool/voicemail:/var/lib/rpbx/voicemail:ro
+      - ${RPBX_DATA_DIR}/asterisk/spool/voicemail:/var/lib/rpbx/voicemail
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "5" }

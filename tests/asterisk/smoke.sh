@@ -434,7 +434,7 @@ docker exec "$NAME" ls /var/lib/rpbx/recordings | has '^7-424242424-[0-9]*\.ok\.
 # It has audio (more than the header and a second of 8 kHz 16-bit).
 test "$(docker exec "$NAME" sh -c 'stat -c %s /var/lib/rpbx/recordings/7-*.ok.wav')" -gt 16000
 # What the API makes of it is played as rpbx/sound-7 (from /var/lib/asterisk/sounds/rpbx).
-# -p: Asterisk writes with umask 027, so a copy by root would not be readable by it.
+# -p: Asterisk writes with umask 007, so a copy owned by root would not be readable by it.
 docker exec "$NAME" sh -c 'mkdir -p /var/lib/asterisk/sounds/rpbx &&
   cp -p /var/lib/rpbx/recordings/7-*.ok.wav /var/lib/asterisk/sounds/rpbx/sound-7.wav'
 call "7@rpbx-smoke-play"

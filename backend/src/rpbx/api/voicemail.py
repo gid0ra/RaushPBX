@@ -1,7 +1,7 @@
 """Voicemail messages: list, listen, mark as heard, delete.
 
-Messages are read from Asterisk's spool (mounted read-only); changes go through AMI so Asterisk
-renumbers the folder and updates the message waiting light. Listening is written to the audit log.
+Messages are read from Asterisk's spool; changes go through AMI so Asterisk renumbers the folder
+and updates the message waiting light. Listening and deleting are written to the audit log.
 """
 
 from datetime import datetime
@@ -28,6 +28,7 @@ router = APIRouter(prefix="/voicemail", tags=["voicemail"])
 Db = Annotated[AsyncSession, Depends(get_db)]
 Viewer = Annotated[User, Depends(require_viewer)]
 Admin = Annotated[User, Depends(require_admin)]
+LISTEN_DEDUP_SECONDS = 600
 Number = Annotated[str, PathParam(pattern=r"^\d{1,8}$")]
 MessageId = Annotated[str, PathParam(pattern=r"^[0-9]{1,20}-[0-9a-f]{8}$")]
 
@@ -123,9 +124,11 @@ async def get_audio(
     root = _root(request)
     await _mailbox(db, number)
     msg = _find(root, number, msg_id)
-    # The browser may fetch the audio in parts; only the first request is a new listen.
-    byte_range = request.headers.get("range", "")
-    if not byte_range or byte_range.replace(" ", "").startswith("bytes=0-"):
+    # Every request counts, whatever part of the file it asks for; the parts of one listen
+    # (the browser fetches audio in pieces) are written once per user and message in 10 minutes.
+    redis = request.app.state.redis
+    key = f"rpbx:vm-listen:{user.id}:{number}:{msg.id}"
+    if await redis.set(key, "1", nx=True, ex=LISTEN_DEDUP_SECONDS):
         audit(
             db,
             "voicemail.listen",
