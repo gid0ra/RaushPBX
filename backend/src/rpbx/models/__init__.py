@@ -7,6 +7,7 @@ from rpbx.models.extension import Extension
 from rpbx.models.inbound_route import InboundRoute
 from rpbx.models.menu import Menu
 from rpbx.models.outbound_route import OutboundRoute, OutboundRouteTrunk
+from rpbx.models.schedule import Schedule
 from rpbx.models.sound import Sound
 from rpbx.models.trunk import Trunk, TrunkType
 from rpbx.models.user import Role, User
@@ -21,6 +22,7 @@ __all__ = [
     "OutboundRoute",
     "OutboundRouteTrunk",
     "Role",
+    "Schedule",
     "Sound",
     "Trunk",
     "TrunkType",

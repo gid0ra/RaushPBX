@@ -146,6 +146,7 @@ def test_call_settings(client):
         "max_outbound_calls": None,
         "inbound_default": {"type": "extension", "target": "1001"},
         "inbound_default_extension": "1001",
+        "timezone": "Asia/Tehran",
     }
     assert admin.get("/api/settings/calls").json() == defaults
     resp = admin.put("/api/settings/calls", json={"max_outbound_calls": 4})

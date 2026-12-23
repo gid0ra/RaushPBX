@@ -353,6 +353,11 @@ ast_log "RaushPBX call 09123334444 -> 1099"
 sim_call 02155550001  # a voice menu; no key, so after its one try the fallback (1098)
 ast_log "RaushPBX menu 2000 for 09123334444"
 ast_log "Executing \[retry@rpbx-ivr-2000:3\]"  # the fallback; its call record is checked below
+sim_call 02155550003  # office hours: open
+sim_call 02155550004  # office hours: today is a holiday
+sim_call 02155550005  # office hours: open on the other weekdays only
+ast_log "RaushPBX office hours 2: closed"
+ast_log "RaushPBX office hours 3: closed"
 sim_call 02199999999
 ast_log "RaushPBX inbound 09123334444 -> 02199999999: no route"
 ast_log "RaushPBX call 09123334444 -> 1098"
@@ -380,6 +385,9 @@ expect 5 "rpbx_direction='outbound' and rpbx_result='invalid'"
 expect 1 "rpbx_direction='inbound' and rpbx_trunk='trunk-sim' and rpbx_from='09123334444' and rpbx_to='02155550000' and rpbx_extension='1099'"
 expect 1 "rpbx_direction='inbound' and rpbx_to='02199999999' and rpbx_extension='1098'"
 expect 1 "rpbx_direction='inbound' and rpbx_to='02155550001' and rpbx_extension='1098'"
+expect 1 "rpbx_direction='inbound' and rpbx_to='02155550003' and rpbx_extension='1099'"
+expect 1 "rpbx_direction='inbound' and rpbx_to='02155550004' and rpbx_extension='1098'"
+expect 1 "rpbx_direction='inbound' and rpbx_to='02155550005' and rpbx_extension='1098'"
 expect 1 "rpbx_direction='inbound' and rpbx_to='02188888888' and rpbx_result='no-route'"
 expect 1 "rpbx_direction='internal' and rpbx_to='1098' and disposition<>'ANSWERED'"
 # Times are UTC: every record started in the last 15 minutes.

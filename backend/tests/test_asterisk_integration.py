@@ -224,6 +224,26 @@ def test_inbound_routes_are_applied(client, gen_dir):
     admin.put("/api/settings/calls", json={"inbound_default_extension": ""})
     assert wait_for(lambda: "inbound call refused: no route" in dialplan())
 
+    # Office hours: rendered in the PBX time zone; a closed destination that is not
+    # available hangs up.
+    hours = {
+        "name": "Office",
+        "ranges": [{"days": ["sat", "sun"], "start": "08:00", "end": "16:30"}],
+        "holidays": [{"date": "2027-03-21"}],
+    }
+    sid = admin.post("/api/schedules", json=hours).json()["id"]
+    admin.put("/api/settings/calls", json={"timezone": "Asia/Kabul"})
+    admin.patch("/api/extensions/1010", json={"enabled": True})
+    patch = {"schedule_id": sid, "closed_destination": {"type": "extension", "target": "1001"}}
+    assert admin.patch("/api/inbound-routes/02155550000", json=patch).status_code == 200
+    admin.patch("/api/extensions/1001", json={"enabled": False})
+    assert wait_for(lambda: " same => n(closed),Hangup()" in dialplan())
+    plan = dialplan()
+    assert f" same => n,Gosub(rpbx-hours-{sid},s,1)" in plan
+    assert "STRFTIME(${EPOCH},Asia/Kabul,%Y%m%d)" in plan
+    assert " same => n,GotoIf($[${today} = 20270321]?closed)" in plan
+    assert " same => n,GotoIfTime(08:00-16:29,sun&sat,*,*,Asia/Kabul?open)" in plan
+
 
 def test_public_address_is_applied(client, gen_dir):
     admin = as_user(client, "admin")

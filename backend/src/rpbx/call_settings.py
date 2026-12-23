@@ -1,13 +1,17 @@
 """Call settings stored in app_settings (read by the API and the config generator)."""
 
+from zoneinfo import available_timezones
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from rpbx.menus import DEST_TYPES
 from rpbx.models import AppSetting
+from rpbx.schedules import DEFAULT_TIMEZONE
 
 MAX_OUTBOUND_KEY = "calls.max_outbound"
 INBOUND_DEFAULT_KEY = "calls.inbound_default"
+TIMEZONE_KEY = "calls.timezone"
 # Calls to a number without an inbound route go here until an admin changes it.
 INBOUND_DEFAULT = "1001"
 
@@ -20,6 +24,13 @@ async def max_outbound_calls(db: AsyncSession) -> int | None:
 
 
 HANGUP = {"type": "hangup"}
+
+
+async def pbx_timezone(db: AsyncSession) -> str:
+    """Time zone of office hours (an IANA name such as Asia/Tehran)."""
+    row = await db.scalar(select(AppSetting).where(AppSetting.key == TIMEZONE_KEY))
+    value = row.value if row else None
+    return value if isinstance(value, str) and value in available_timezones() else DEFAULT_TIMEZONE
 
 
 async def inbound_default(db: AsyncSession) -> dict[str, str]:

@@ -2,6 +2,7 @@
 
 import hashlib
 import ipaddress
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 from importlib.resources import files
@@ -214,18 +215,53 @@ class RenderedDest:
         return "Hangup()"
 
 
+_TZ_RE = re.compile(r"^[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*$")
+_TIMES_RE = re.compile(r"^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$")
+_DAYS = ("sun", "mon", "tue", "wed", "thu", "fri", "sat")
+
+
+@dataclass(frozen=True)
+class RenderedSchedule:
+    """Office hours: ``ranges`` are (days, "HH:MM-HH:MM" with the last minute included),
+    ``holidays`` are YYYYMMDD dates, all in time zone ``tz``."""
+
+    id: int
+    tz: str
+    ranges: tuple[tuple[tuple[str, ...], str], ...]
+    holidays: tuple[str, ...]
+
+    def __post_init__(self) -> None:
+        if not (type(self.id) is int and self.id > 0):
+            raise ValueError("invalid office hours id")
+        if not _TZ_RE.match(self.tz):
+            raise ValueError(f"invalid time zone {self.tz!r}")
+        for days, times in self.ranges:
+            if not days or any(d not in _DAYS for d in days) or not _TIMES_RE.match(times):
+                raise ValueError(f"invalid time range in office hours {self.id}")
+        for day in self.holidays:
+            if not (len(day) == 8 and day.isascii() and day.isdigit()):
+                raise ValueError(f"invalid holiday in office hours {self.id}")
+
+
 @dataclass(frozen=True)
 class RenderedInbound:
-    """An enabled inbound route whose destination exists (an extension must be enabled)."""
+    """An enabled inbound route whose destination exists (an extension must be enabled). With
+    office hours (``schedule``, an id) calls go to ``closed`` outside them."""
 
     did: str
     dest: RenderedDest
+    schedule: int | None = None
+    closed: RenderedDest | None = None
 
     def __post_init__(self) -> None:
         if not route_rules.DID_RE.match(self.did):
             raise ValueError(f"invalid inbound number {self.did!r}")
-        if self.dest.type == "repeat":
+        if self.dest.type == "repeat" or (self.closed and self.closed.type == "repeat"):
             raise ValueError(f"inbound number {self.did}: repeat is only for menus")
+        if (self.schedule is None) != (self.closed is None):
+            raise ValueError(f"inbound number {self.did}: office hours need both values")
+        if self.schedule is not None and not (type(self.schedule) is int and self.schedule > 0):
+            raise ValueError(f"inbound number {self.did}: invalid office hours")
 
 
 @dataclass(frozen=True)
@@ -280,6 +316,7 @@ def render(
     public_address: str | None = None,
     recording: RenderedRecording | None = None,
     menus: Iterable[RenderedMenu] = (),
+    schedules: Iterable[RenderedSchedule] = (),
 ) -> dict[str, str]:
     """Return {file name: content} for all generated files, sorted for stable output.
 
@@ -288,7 +325,8 @@ def render(
     (None or hang up = refused). ``public_address`` is announced to providers behind NAT.
     ``routes`` are used in the order given (the caller sorts them by position). ``max_outbound``
     limits outside calls at the same time over all trunks (None = no limit). ``recording``
-    lets one extension record a sound with *77. ``menus`` are voice menus.
+    lets one extension record a sound with *77. ``menus`` are voice menus, ``schedules`` office
+    hours (an inbound route may only use one of them).
     """
     if max_outbound is not None and not (
         type(max_outbound) is int and 1 <= max_outbound <= route_rules.MAX_OUTBOUND_CALLS
@@ -302,6 +340,11 @@ def render(
     if public_address is not None:
         public_address = str(ipaddress.IPv4Address(public_address))
     inbound_rows = sorted(inbound, key=lambda i: i.did)
+    schedule_rows = sorted(schedules, key=lambda s: s.id)
+    known = {s.id for s in schedule_rows}
+    for i in inbound_rows:
+        if i.schedule is not None and i.schedule not in known:
+            raise ValueError(f"inbound number {i.did}: office hours {i.schedule} are missing")
     rows = sorted(extensions, key=lambda e: int(e.number))
     trunk_rows = sorted(trunks, key=lambda t: t.name)
     addresses = {ipaddress.IPv4Address(ip) for ip in acl_permits}
@@ -322,5 +365,6 @@ def render(
             recording=recording,
             menus=sorted(menus, key=lambda m: int(m.number)),
             max_steps=MAX_MENU_STEPS,
+            schedules=schedule_rows,
         ),
     }

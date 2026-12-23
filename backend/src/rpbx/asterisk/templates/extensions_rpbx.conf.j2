@@ -80,7 +80,14 @@ exten => refused,1,NoOp(RaushPBX outbound {{ r.name }}: number refused, invalid 
 [rpbx-inbound](+)
 {% for i in inbound %}
 exten => {{ i.did }},1,NoOp(RaushPBX inbound ${CALLERID(num)} -> {{ i.did }})
+{% if i.schedule %}
+ same => n,Gosub(rpbx-hours-{{ i.schedule }},s,1)
+ same => n,GotoIf($["${GOSUB_RETVAL}" = "closed"]?closed)
  same => n,{{ i.dest.app() }}
+ same => n(closed),{{ i.closed.app() }}
+{% else %}
+ same => n,{{ i.dest.app() }}
+{% endif %}
 {% endfor %}
 exten => default,1,NoOp(RaushPBX inbound ${CALLERID(num)} -> ${RPBX_DID}: no route)
 {% if inbound_default %}
@@ -143,4 +150,20 @@ exten => retry,1,Set(RPBX_IVR_TRIES=$[${RPBX_IVR_TRIES} + 1])
 {% endif %}
  same => n,GotoIf($[${RPBX_IVR_TRIES} < {{ m.tries }}]?s,play)
  same => n,{{ m.fallback.app() }}
+{% endfor %}
+{% for s in schedules %}
+
+;---------------------------------------------------------------- office hours {{ s.id }}
+; Gosub(rpbx-hours-{{ s.id }},s,1) returns open or closed. Holidays are closed all day.
+[rpbx-hours-{{ s.id }}]
+exten => s,1,Set(LOCAL(today)=${STRFTIME(${EPOCH},{{ s.tz }},%Y%m%d)})
+{% for day in s.holidays %}
+ same => n,GotoIf($[${today} = {{ day }}]?closed)
+{% endfor %}
+{% for days, times in s.ranges %}
+ same => n,GotoIfTime({{ times }},{{ days | join("&") }},*,*,{{ s.tz }}?open)
+{% endfor %}
+ same => n(closed),NoOp(RaushPBX office hours {{ s.id }}: closed)
+ same => n,Return(closed)
+ same => n(open),Return(open)
 {% endfor %}

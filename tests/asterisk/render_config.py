@@ -16,7 +16,9 @@ Scenarios (the test provider is tests/trunksim on 127.0.0.1:5090, account 9000):
 
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from rpbx.asterisk.render import (
     RenderedDest,
@@ -25,6 +27,7 @@ from rpbx.asterisk.render import (
     RenderedMenu,
     RenderedRecording,
     RenderedRoute,
+    RenderedSchedule,
     RenderedTrunk,
     RoutePattern,
     RouteTrunk,
@@ -51,6 +54,7 @@ def main() -> None:
     )
     trunks, routes, max_outbound = [sim], [], None
     exts, inbound, inbound_default, recording, menus = [], [], None, None, []
+    schedules = []
     if scenario in ("routes", "limits"):
         # Same account, so the provider's challenge is answered; caller ID 666 is refused.
         trunks.append(
@@ -93,6 +97,29 @@ def main() -> None:
         inbound_default = (
             RenderedDest("extension", "1098") if scenario == "inbound" else None
         )
+        # Office hours in Tehran: 1 always open, 2 open but today is a holiday, 3 open
+        # only on the other weekdays. Open -> 1099, closed -> 1098.
+        tz = "Asia/Tehran"
+        now = datetime.now(ZoneInfo(tz))
+        days = ("sun", "mon", "tue", "wed", "thu", "fri", "sat")
+        today = days[(now.weekday() + 1) % 7]
+        others = tuple(d for d in days if d != today)
+        schedules = [
+            RenderedSchedule(1, tz, ((days, "00:00-23:59"),), ()),
+            RenderedSchedule(
+                2, tz, ((days, "00:00-23:59"),), (now.strftime("%Y%m%d"),)
+            ),
+            RenderedSchedule(3, tz, ((others, "00:00-23:59"),), ()),
+        ]
+        inbound += [
+            RenderedInbound(
+                f"0215555000{2 + n}",
+                RenderedDest("extension", "1099"),
+                n,
+                RenderedDest("extension", "1098"),
+            )
+            for n in (1, 2, 3)
+        ]
     elif scenario == "record":
         exts = [RenderedExtension("1098", "Smoke 1098", "Smoke1098Password-123")]
         recording = RenderedRecording(7, "1098", int(time.time()) + 600, "424242424")
@@ -122,6 +149,7 @@ def main() -> None:
         public_address="203.0.113.7" if scenario == "nat" else None,
         recording=recording,
         menus=menus,
+        schedules=schedules,
     )
     for name, content in files.items():
         (out / name).write_text(content, encoding="utf-8")

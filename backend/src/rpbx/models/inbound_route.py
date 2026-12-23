@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Boolean, DateTime, String, func
+from sqlalchemy import Boolean, DateTime, ForeignKey, String, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -19,6 +19,11 @@ class InboundRoute(Base):
     did: Mapped[str] = mapped_column(String(32), unique=True, nullable=False)
     label: Mapped[str] = mapped_column(String(64), nullable=False)
     destination: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    # Office hours: outside them (and on holidays) calls go to closed_destination.
+    schedule_id: Mapped[int | None] = mapped_column(
+        ForeignKey("schedules.id", ondelete="RESTRICT"), nullable=True
+    )
+    closed_destination: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
