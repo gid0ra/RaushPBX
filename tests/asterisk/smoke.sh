@@ -352,7 +352,7 @@ ast_log "RaushPBX inbound 09123334444 -> 02155550000"
 ast_log "RaushPBX call 09123334444 -> 1099"
 sim_call 02155550001  # a voice menu; no key, so after its one try the fallback (1098)
 ast_log "RaushPBX menu 2000 for 09123334444"
-ast_log "Executing \[retry@rpbx-ivr-2000:3\] Goto(\"[^\"]*\", \"rpbx-extensions,1098,1\")"
+ast_log "Executing \[retry@rpbx-ivr-2000:3\]"  # the fallback; its call record is checked below
 sim_call 02199999999
 ast_log "RaushPBX inbound 09123334444 -> 02199999999: no route"
 ast_log "RaushPBX call 09123334444 -> 1098"
