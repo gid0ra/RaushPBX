@@ -127,6 +127,8 @@ exten => s,1,Set(RPBX_IVR_STEPS=$[0${RPBX_IVR_STEPS} + 1])
  same => n(play),NoOp(RaushPBX menu {{ m.number }}: no greeting)
 {% endif %}
  same => n,WaitExten({{ m.timeout }})
+{# WaitExten goes on with the next priority after the wait (t only when there is none). #}
+ same => n,Goto(retry,1)
  same => n(loop),Log(NOTICE,RaushPBX menu {{ m.number }}: more than {{ max_steps }} menus in one call)
  same => n,Hangup()
 {% for key, dest in m.options %}
