@@ -140,7 +140,7 @@ async def create_route(body: InboundCreate, request: Request, db: Db, user: Admi
     dest = await _destination(db, body.destination, body.extension)
     if dest is None:
         raise AppError(
-            422, "destination.invalid", "Destination: extension, menu, ring group or hang up"
+            422, "destination.invalid", "Destination: extension, menu, ring group, queue or hang up"
         )
     schedule_id, closed = await _hours(db, body.schedule_id, body.closed_destination)
     route = InboundRoute(

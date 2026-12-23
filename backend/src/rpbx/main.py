@@ -21,6 +21,7 @@ from rpbx.api import (
     menus,
     network,
     outbound_routes,
+    queues,
     ring_groups,
     schedules,
     sounds,
@@ -136,4 +137,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(menus.router, prefix="/api")
     app.include_router(schedules.router, prefix="/api")
     app.include_router(ring_groups.router, prefix="/api")
+    app.include_router(queues.router, prefix="/api")
     return app

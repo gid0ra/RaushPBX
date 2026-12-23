@@ -16,6 +16,11 @@ from rpbx.extensions import FORBIDDEN_NAME_CHARS, SIP_PASSWORD_RE
 
 PJSIP_FILE = "pjsip_rpbx.conf"
 DIALPLAN_FILE = "extensions_rpbx.conf"
+QUEUES_FILE = "queues_rpbx.conf"
+QUEUE_STRATEGIES = ("ringall", "linear", "rrmemory", "leastrecent", "fewestcalls", "random")
+# A call to a queue goes to its fallback after Queue() returns with one of these.
+QUEUE_FALLBACK_STATUSES = ("TIMEOUT", "FULL", "JOINEMPTY", "LEAVEEMPTY", "JOINUNAVAIL",
+                           "LEAVEUNAVAIL")  # fmt: skip
 
 _env = Environment(
     autoescape=False,  # noqa: S701 - Asterisk config, not HTML; every value is validated below
@@ -193,14 +198,14 @@ def _digits(value: str) -> bool:
 
 @dataclass(frozen=True)
 class RenderedDest:
-    """Where a call goes: extension / menu / group (target = number), hangup, or repeat
-    (menus)."""
+    """Where a call goes: extension / menu / group / queue (target = number), hangup, or
+    repeat (menus)."""
 
     type: str
     target: str = ""
 
     def __post_init__(self) -> None:
-        if self.type in ("extension", "menu", "group"):
+        if self.type in ("extension", "menu", "group", "queue"):
             if not (_digits(self.target) and len(self.target) <= 8):
                 raise ValueError(f"invalid {self.type} destination {self.target!r}")
         elif self.type not in ("hangup", "repeat") or self.target:
@@ -213,6 +218,8 @@ class RenderedDest:
             return f"Goto(rpbx-ivr-{self.target},s,1)"
         if self.type == "group":
             return f"Goto(rpbx-group-{self.target},s,1)"
+        if self.type == "queue":
+            return f"Goto(rpbx-queue-{self.target},s,1)"
         if self.type == "repeat":
             return "Goto(s,play)"
         return "Hangup()"
@@ -329,6 +336,43 @@ class RenderedGroup:
             raise ValueError(f"ring group {self.number}: the fallback cannot repeat")
 
 
+@dataclass(frozen=True)
+class RenderedQueue:
+    """A call queue; ``members`` are the enabled extensions (may be empty: then calls go
+    straight to ``fallback``)."""
+
+    number: str
+    members: tuple[str, ...]
+    strategy: str
+    ring_time: int
+    max_wait: int
+    max_callers: int
+    wrapup_time: int
+    music: bool
+    announce_position: bool
+    fallback: RenderedDest
+
+    def __post_init__(self) -> None:
+        if not (_digits(self.number) and len(self.number) <= 8):
+            raise ValueError(f"invalid queue number {self.number!r}")
+        if any(not (_digits(m) and len(m) <= 8) for m in self.members):
+            raise ValueError(f"invalid member of queue {self.number}")
+        if len(set(self.members)) != len(self.members):
+            raise ValueError(f"queue {self.number}: a member is listed twice")
+        if self.strategy not in QUEUE_STRATEGIES:
+            raise ValueError(f"invalid strategy for queue {self.number}")
+        for value, low, high in (
+            (self.ring_time, 5, 120),
+            (self.max_wait, 10, 3600),
+            (self.max_callers, 0, 100),
+            (self.wrapup_time, 0, 300),
+        ):
+            if not (type(value) is int and low <= value <= high):
+                raise ValueError(f"invalid time or limit for queue {self.number}")
+        if self.fallback.type == "repeat":
+            raise ValueError(f"queue {self.number}: the fallback cannot repeat")
+
+
 def _template(name: str):
     source = files("rpbx.asterisk").joinpath("templates", f"{name}.j2").read_text("utf-8")
     return _env.from_string(source)
@@ -347,6 +391,7 @@ def render(
     menus: Iterable[RenderedMenu] = (),
     schedules: Iterable[RenderedSchedule] = (),
     groups: Iterable[RenderedGroup] = (),
+    queues: Iterable[RenderedQueue] = (),
 ) -> dict[str, str]:
     """Return {file name: content} for all generated files, sorted for stable output.
 
@@ -356,7 +401,8 @@ def render(
     ``routes`` are used in the order given (the caller sorts them by position). ``max_outbound``
     limits outside calls at the same time over all trunks (None = no limit). ``recording``
     lets one extension record a sound with *77. ``menus`` are voice menus, ``schedules`` office
-    hours (an inbound route may only use one of them), ``groups`` ring groups.
+    hours (an inbound route may only use one of them), ``groups`` ring groups, ``queues`` call
+    queues.
     """
     if max_outbound is not None and not (
         type(max_outbound) is int and 1 <= max_outbound <= route_rules.MAX_OUTBOUND_CALLS
@@ -376,6 +422,7 @@ def render(
         if i.schedule is not None and i.schedule not in known:
             raise ValueError(f"inbound number {i.did}: office hours {i.schedule} are missing")
     rows = sorted(extensions, key=lambda e: int(e.number))
+    queue_rows = sorted(queues, key=lambda q: int(q.number))
     trunk_rows = sorted(trunks, key=lambda t: t.name)
     addresses = {ipaddress.IPv4Address(ip) for ip in acl_permits}
     permits = [str(ip) for ip in sorted(addresses)]
@@ -397,5 +444,8 @@ def render(
             max_steps=MAX_MENU_STEPS,
             schedules=schedule_rows,
             groups=sorted(groups, key=lambda g: int(g.number)),
+            queues=queue_rows,
+            queue_fallback="|".join(f"^{s}$" for s in QUEUE_FALLBACK_STATUSES),
         ),
+        QUEUES_FILE: _template(QUEUES_FILE).render(queues=queue_rows),
     }

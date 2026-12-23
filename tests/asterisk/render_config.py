@@ -12,7 +12,8 @@ Scenarios (the test provider is tests/trunksim on 127.0.0.1:5090, account 9000):
   record  as trunk, with extension 1098 armed to record sound 7 by phone (*77)
   menu    as trunk, extensions 1098, 1099; menu 2000: key 1 -> 1099, direct dial on, 2 tries
           of 1 s, then menu 2001 (1 try, then hang up); ring groups 2100 (1098 and 1099
-          together, then hang up) and 2101 (1098, then 1099, then menu 2001)
+          together, then hang up) and 2101 (1098, then 1099, then menu 2001); queue 2200
+          (1098, 1099; then menu 2001)
 """
 
 import sys
@@ -27,6 +28,7 @@ from rpbx.asterisk.render import (
     RenderedGroup,
     RenderedInbound,
     RenderedMenu,
+    RenderedQueue,
     RenderedRecording,
     RenderedRoute,
     RenderedSchedule,
@@ -56,7 +58,7 @@ def main() -> None:
     )
     trunks, routes, max_outbound = [sim], [], None
     exts, inbound, inbound_default, recording, menus = [], [], None, None, []
-    schedules, groups = [], []
+    schedules, groups, queues = [], [], []
     if scenario in ("routes", "limits"):
         # Same account, so the provider's challenge is answered; caller ID 666 is refused.
         trunks.append(
@@ -142,6 +144,10 @@ def main() -> None:
             RenderedGroup("2100", ("1098", "1099"), "ringall", 5, RenderedDest("hangup")),
             RenderedGroup("2101", ("1098", "1099"), "hunt", 5, RenderedDest("menu", "2001")),
         ]
+        queues = [
+            RenderedQueue("2200", ("1098", "1099"), "rrmemory", 5, 30, 0, 0, True, True,
+                          RenderedDest("menu", "2001")),
+        ]  # fmt: skip
     elif scenario not in ("trunk", "nat"):
         sys.exit(f"unknown scenario {scenario}")
     files = render(
@@ -157,6 +163,7 @@ def main() -> None:
         menus=menus,
         schedules=schedules,
         groups=groups,
+        queues=queues,
     )
     for name, content in files.items():
         (out / name).write_text(content, encoding="utf-8")
