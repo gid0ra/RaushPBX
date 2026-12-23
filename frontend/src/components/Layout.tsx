@@ -14,6 +14,8 @@ const NAV: { to: string; label: string; role: Role }[] = [
   { to: "/trunks", label: "nav.trunks", role: "operator" },
   { to: "/routes", label: "nav.routes", role: "operator" },
   { to: "/menus", label: "nav.menus", role: "operator" },
+  { to: "/ring-groups", label: "nav.ringGroups", role: "operator" },
+  { to: "/queues", label: "nav.queues", role: "operator" },
   { to: "/sounds", label: "nav.sounds", role: "operator" },
   { to: "/hours", label: "nav.hours", role: "operator" },
   { to: "/calls", label: "nav.calls", role: "operator" },
