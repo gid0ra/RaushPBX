@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from rpbx.main import create_app
 
 from .test_extensions_integration import _clean, _schema, as_user  # noqa: F401
-from .test_status_unit import CONTACT
+from .test_status_unit import CONTACT, QUEUE_EVENTS
 
 pytestmark = pytest.mark.integration
 
@@ -40,6 +40,11 @@ class FakeContacts:
         if self.fail:
             raise OSError("down")
         return self.contacts
+
+    async def queue_status(self):
+        if self.fail:
+            raise OSError("down")
+        return QUEUE_EVENTS
 
     async def pjsip_registrations(self):
         if self.fail:
@@ -168,3 +173,44 @@ def test_trunk_status_asterisk_down(client):
     body = admin.get("/api/status/trunks").json()
     assert body["asterisk_state"] == "down"
     assert body["items"][0]["state"] == "unknown"
+
+
+def test_queue_status(client):
+    client.app.state.status_contact_source = FakeContacts([])
+    admin = as_user(client, "admin")
+    for n in ("1001", "1002", "1003"):
+        admin.post("/api/extensions", json={"number": n, "display_name": f"E{n}"})
+    queue = {"number": "2200", "name": "Support", "members": ["1001", "1002", "1003"]}
+    assert admin.post("/api/queues", json=queue).status_code == 201
+    assert admin.post("/api/queues", json={**queue, "number": "2202"}).status_code == 201
+    admin.post("/api/auth/logout")
+
+    oper = as_user(client, "oper")
+    resp = oper.get("/api/status/queues")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["asterisk_state"] == "up"
+    q, other = body["items"]
+    assert (q["number"], q["waiting"], q["longest_wait_seconds"]) == ("2200", 2, 41)
+    assert (q["completed"], q["abandoned"], q["avg_hold_seconds"]) == (7, 1, 12)
+    assert [c["position"] for c in q["callers"]] == [1, 2]
+    assert [(m["number"], m["display_name"], m["state"]) for m in q["members"]] == [
+        ("1001", "E1001", "available"),
+        ("1002", "E1002", "ringing"),
+        ("1003", "E1003", "unknown"),  # not in Asterisk's list (e.g. disabled)
+    ]
+    assert q["members"][0]["last_call_at"].startswith("2026-12-23")
+    assert q["members"][1]["last_call_at"] is None
+    # A queue Asterisk does not know (yet): no callers, members unknown.
+    assert other["waiting"] == 0 and other["longest_wait_seconds"] is None
+    assert {m["state"] for m in other["members"]} == {"unknown"}
+
+
+def test_queue_status_asterisk_down(client):
+    client.app.state.status_contact_source = FakeContacts([], fail=True)
+    admin = as_user(client, "admin")
+    admin.post("/api/extensions", json={"number": "1001", "display_name": "E"})
+    admin.post("/api/queues", json={"number": "2200", "name": "Q", "members": ["1001"]})
+    body = admin.get("/api/status/queues").json()
+    assert body["asterisk_state"] == "down"
+    assert body["items"][0]["members"][0]["state"] == "unknown"

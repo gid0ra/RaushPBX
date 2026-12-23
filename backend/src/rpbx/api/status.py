@@ -11,7 +11,7 @@ from rpbx import status as st
 from rpbx.asterisk.render import TRUNK_PREFIX
 from rpbx.auth.deps import require_viewer
 from rpbx.deps import get_session as get_db
-from rpbx.models import Extension, Trunk, User
+from rpbx.models import CallQueue, Extension, Trunk, User
 
 router = APIRouter(prefix="/status", tags=["status"])
 
@@ -182,4 +182,93 @@ async def get_trunk_status(request: Request, db: Db, _user: Viewer) -> TrunkStat
         error=contacts["error"] or regs["error"],
         items=items,
         checked_at=datetime.now(UTC),
+    )
+
+
+class QueueMemberOut(BaseModel):
+    number: str
+    display_name: str | None
+    state: st.MemberState
+    calls_taken: int
+    last_call_at: datetime | None
+
+
+class QueueCallerOut(BaseModel):
+    position: int
+    caller_id: str | None
+    wait_seconds: int
+
+
+class QueueStatusOut(BaseModel):
+    number: str
+    name: str
+    strategy: str
+    waiting: int
+    longest_wait_seconds: int | None
+    completed: int
+    abandoned: int
+    avg_hold_seconds: int
+    avg_talk_seconds: int
+    members: list[QueueMemberOut]
+    callers: list[QueueCallerOut]
+
+
+class QueueStatusList(BaseModel):
+    asterisk_state: Literal["up", "down", "unconfigured"]
+    error: str | None
+    items: list[QueueStatusOut]
+    checked_at: datetime
+
+
+@router.get(
+    "/queues",
+    response_model=QueueStatusList,
+    summary="Live call queue status: callers waiting and members (counts since Asterisk start)",
+)
+async def get_queue_status(request: Request, db: Db, _user: Viewer) -> QueueStatusList:
+    settings = request.app.state.settings
+    _, source = _sources(request)  # the AMI client
+    live = await st.queues_status(request.app.state.redis, source, settings.status_cache_seconds)
+    up = live["state"] == "up"
+    names = dict((await db.execute(select(Extension.number, Extension.display_name))).all())
+    items = []
+    for q in (await db.scalars(select(CallQueue).order_by(CallQueue.number))).all():
+        data = live["queues"].get(f"rpbx-{q.number}", {})
+        by_name = {m["name"]: m for m in data.get("members", [])}
+        callers = sorted(data.get("callers", []), key=lambda c: c["position"])
+        items.append(
+            QueueStatusOut(
+                number=q.number,
+                name=q.name,
+                strategy=q.strategy,
+                waiting=len(callers),
+                longest_wait_seconds=max((c["wait"] for c in callers), default=None),
+                completed=data.get("completed", 0),
+                abandoned=data.get("abandoned", 0),
+                avg_hold_seconds=data.get("holdtime", 0),
+                avg_talk_seconds=data.get("talktime", 0),
+                members=[
+                    QueueMemberOut(
+                        number=m,
+                        display_name=names.get(m),
+                        state=st.member_state(by_name.get(m), up),
+                        calls_taken=by_name.get(m, {}).get("calls_taken", 0),
+                        last_call_at=(
+                            datetime.fromtimestamp(by_name[m]["last_call"], UTC)
+                            if by_name.get(m, {}).get("last_call")
+                            else None
+                        ),
+                    )
+                    for m in q.members
+                ],
+                callers=[
+                    QueueCallerOut(
+                        position=c["position"], caller_id=c["caller_id"], wait_seconds=c["wait"]
+                    )
+                    for c in callers
+                ],
+            )
+        )
+    return QueueStatusList(
+        asterisk_state=live["state"], error=live["error"], items=items, checked_at=datetime.now(UTC)
     )

@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { ApiError, apiGet, type Health } from "../api/client";
 import { callRecordsApi, emptyFilters } from "../api/callRecords";
 import { type ExtensionState, extensionsApi } from "../api/extensions";
+import { formatWait, type MemberState, queuesApi } from "../api/queues";
 import { trunksApi } from "../api/trunks";
 import { TrunkStateLabel } from "./trunks/TrunksPage";
 
@@ -55,6 +56,15 @@ const STATE_DOT: Partial<Record<ExtensionState, string>> = {
   unreachable: "bg-amber-500",
 };
 
+const MEMBER_DOT: Record<MemberState, string> = {
+  available: "bg-emerald-500",
+  ringing: "bg-sky-500",
+  in_call: "bg-amber-500",
+  paused: "bg-slate-400",
+  unavailable: "bg-red-500",
+  unknown: "bg-slate-300",
+};
+
 const NONE = "–";
 
 function address(ip: string | null, port: number | null): string {
@@ -103,6 +113,13 @@ export function HomePage() {
     queryFn: trunksApi.status,
     refetchInterval: REFRESH_MS,
   });
+
+  const queueStatus = useQuery({
+    queryKey: ["queues", "status"],
+    queryFn: queuesApi.status,
+    refetchInterval: REFRESH_MS,
+  });
+  const queues = queueStatus.data?.items ?? [];
 
   // Today in the browser's time zone; the filter is rebuilt each render, so it moves to the next
   // day after midnight.
@@ -220,6 +237,46 @@ export function HomePage() {
           </ul>
         )}
       </div>
+
+      {queues.length > 0 && (
+        <div className="space-y-2" data-testid="queues">
+          <h2 className="text-lg font-semibold">{t("dashboard.queues")}</h2>
+          <ul className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+            {queues.map((q) => (
+              <li
+                key={q.number}
+                data-testid={`queue-status-${q.number}`}
+                className="space-y-2 rounded-lg border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-800"
+              >
+                <p className="font-medium">{t("dashboard.queueTitle", { name: q.name, number: q.number })}</p>
+                <p className={q.waiting > 0 ? "font-semibold text-amber-700 dark:text-amber-400" : "text-sm"}>
+                  {t("dashboard.queueWaiting", { count: q.waiting, n: num(q.waiting) })}
+                  {q.longest_wait_seconds != null && (
+                    <span className="ms-2 text-sm font-normal">
+                      {t("dashboard.queueLongest", { time: formatWait(q.longest_wait_seconds) })}
+                    </span>
+                  )}
+                </p>
+                <p className="text-xs text-slate-500">
+                  {t("dashboard.queueCounts", { completed: num(q.completed), abandoned: num(q.abandoned) })}
+                </p>
+                <ul className="space-y-1 text-sm">
+                  {q.members.map((m) => (
+                    <li key={m.number} data-testid={`queue-member-${q.number}-${m.number}`} className="flex items-center gap-2">
+                      <Dot className={MEMBER_DOT[m.state]} />
+                      <span className="font-mono" dir="ltr">
+                        {m.number}
+                      </span>
+                      {m.display_name && <span className="truncate">{m.display_name}</span>}
+                      <span className="ms-auto text-xs text-slate-500">{t(`queues.member.${m.state}`)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <div className="space-y-2">
         <h2 className="text-lg font-semibold">{t("dashboard.registered")}</h2>

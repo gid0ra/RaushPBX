@@ -13,6 +13,7 @@ log = logging.getLogger(__name__)
 ASTERISK_KEY = "rpbx:status:asterisk"
 CONTACTS_KEY = "rpbx:status:contacts"
 REGISTRATIONS_KEY = "rpbx:status:registrations"
+QUEUES_KEY = "rpbx:status:queues"
 
 AsteriskState = Literal["up", "down", "unconfigured"]
 
@@ -30,6 +31,10 @@ class ContactSource(Protocol):
 
 class RegistrationSource(Protocol):
     async def pjsip_registrations(self) -> list[dict[str, str]]: ...
+
+
+class QueueSource(Protocol):
+    async def queue_status(self) -> list[dict[str, str]]: ...
 
 
 def _parse_time(value: str | None) -> str | None:
@@ -195,3 +200,95 @@ def trunk_state(
     if "Unreachable" in statuses:
         return "unreachable"
     return "unknown"
+
+
+def _int(value: str | None) -> int:
+    try:
+        return int(value or 0)
+    except ValueError:
+        return 0
+
+
+def parse_queues(events: list[dict[str, str]]) -> dict[str, dict[str, Any]]:
+    """AMI QueueStatus events -> {queue name: {calls, holdtime, talktime, completed, abandoned,
+    members: [...], callers: [...]}}; members and callers in the order Asterisk sends them."""
+    queues: dict[str, dict[str, Any]] = {}
+
+    def queue(name: str) -> dict[str, Any]:
+        return queues.setdefault(
+            name,
+            {"calls": 0, "holdtime": 0, "talktime": 0, "completed": 0, "abandoned": 0,
+             "members": [], "callers": []},
+        )  # fmt: skip
+
+    for e in events:
+        name = e.get("Queue", "")
+        if not name:
+            continue
+        kind = e.get("Event")
+        if kind == "QueueParams":
+            queue(name).update(
+                calls=_int(e.get("Calls")),
+                holdtime=_int(e.get("Holdtime")),
+                talktime=_int(e.get("TalkTime")),
+                completed=_int(e.get("Completed")),
+                abandoned=_int(e.get("Abandoned")),
+            )
+        elif kind == "QueueMember":
+            queue(name)["members"].append(
+                {
+                    "name": e.get("Name", ""),
+                    "status": _int(e.get("Status")),
+                    "paused": e.get("Paused") == "1",
+                    "in_call": e.get("InCall") == "1",
+                    "calls_taken": _int(e.get("CallsTaken")),
+                    "last_call": _int(e.get("LastCall")),
+                }
+            )
+        elif kind == "QueueEntry":
+            queue(name)["callers"].append(
+                {
+                    "position": _int(e.get("Position")),
+                    "caller_id": e.get("CallerIDNum") or None,
+                    "wait": _int(e.get("Wait")),
+                }
+            )
+    return queues
+
+
+async def queues_status(redis: Redis, source: QueueSource | None, ttl: float) -> dict[str, Any]:
+    """{"state": ..., "error": ..., "queues": parse_queues(...)}"""
+
+    async def produce() -> dict[str, Any]:
+        if source is None:
+            return {"state": "unconfigured", "error": "asterisk.not_configured", "queues": {}}
+        try:
+            events = await source.queue_status()
+        except Exception as exc:
+            log.warning("queue status: %s", exc)
+            return {"state": "down", "error": "asterisk.unreachable", "queues": {}}
+        return {"state": "up", "error": None, "queues": parse_queues(events)}
+
+    return await _cached(redis, QUEUES_KEY, ttl, produce)
+
+
+MemberState = Literal["available", "ringing", "in_call", "paused", "unavailable", "unknown"]
+
+# Asterisk device states (AST_DEVICE_*) as QueueMember reports them.
+_RINGING = {6, 7}  # ringing, ring in use
+_IN_CALL = {2, 3, 8}  # in use, busy, on hold
+
+
+def member_state(member: dict[str, Any] | None, asterisk_up: bool) -> MemberState:
+    if not asterisk_up or member is None:
+        return "unknown"
+    if member["paused"]:
+        return "paused"
+    status = member["status"]
+    if status in _RINGING:
+        return "ringing"
+    if status in _IN_CALL or member["in_call"]:
+        return "in_call"
+    if status == 1:
+        return "available"
+    return "unavailable"
