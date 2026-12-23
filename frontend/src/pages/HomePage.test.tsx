@@ -10,7 +10,24 @@ import { splitUptime } from "./HomePage";
 
 const contact = { ip: "172.30.20.50", port: 5060, user_agent: "Zoiper 5", status: "Reachable", rtt_ms: 3.42, expires_at: null };
 
-function api(opts: { up?: boolean; registered?: boolean }) {
+const QUEUE = {
+  number: "2200",
+  name: "Support",
+  strategy: "ringall",
+  waiting: 2,
+  longest_wait_seconds: 75,
+  completed: 7,
+  abandoned: 1,
+  avg_hold_seconds: 12,
+  avg_talk_seconds: 95,
+  members: [
+    { number: "1001", display_name: "Reception", state: "available", calls_taken: 4, last_call_at: null },
+    { number: "1002", display_name: "Sales", state: "in_call", calls_taken: 3, last_call_at: null },
+  ],
+  callers: [],
+};
+
+function api(opts: { up?: boolean; registered?: boolean; queues?: boolean }) {
   const { up = true } = opts;
   const state = { registered: opts.registered ?? true };
   fakeApi({
@@ -36,6 +53,10 @@ function api(opts: { up?: boolean; registered?: boolean }) {
           ? [{ name: "main", label: "Main provider", type: "registration", enabled: true, state: "registered", registration: "Registered", rtt_ms: null }]
           : [],
       },
+    }),
+    "GET /status/queues": () => ({
+      status: 200,
+      body: { asterisk_state: "up", error: null, checked_at: "2026-12-22T00:00:00Z", items: opts.queues ? [QUEUE] : [] },
     }),
     "GET /status/extensions": () => ({
       status: 200,
@@ -81,6 +102,25 @@ describe("Dashboard", () => {
     const trunk = await screen.findByTestId("trunk-status-main");
     expect(trunk).toHaveTextContent("Main provider");
     expect(trunk).toHaveTextContent(en["trunks.state.registered"]);
+  });
+
+  it("shows call queues with waiting callers and members", async () => {
+    api({ queues: true });
+    renderHome();
+    const queue = await screen.findByTestId("queue-status-2200");
+    expect(queue).toHaveTextContent("Support (2200)");
+    expect(queue).toHaveTextContent("2 callers waiting");
+    expect(queue).toHaveTextContent("longest 1:15");
+    expect(queue).toHaveTextContent("7 answered, 1 gave up");
+    expect(screen.getByTestId("queue-member-2200-1001")).toHaveTextContent(en["queues.member.available"]);
+    expect(screen.getByTestId("queue-member-2200-1002")).toHaveTextContent(en["queues.member.in_call"]);
+  });
+
+  it("hides the queue section without queues", async () => {
+    api({});
+    renderHome();
+    await screen.findByTestId("reg-1001");
+    expect(screen.queryByTestId("queues")).not.toBeInTheDocument();
   });
 
   it("shows when Asterisk is down and nothing is registered", async () => {

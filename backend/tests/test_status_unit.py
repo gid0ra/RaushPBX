@@ -5,7 +5,13 @@ import asyncio
 import pytest
 
 from rpbx.asterisk.ami import AmiClient, AmiError, parse_message
-from rpbx.status import contact_from_ami, extension_state, trunk_state
+from rpbx.status import (
+    contact_from_ami,
+    extension_state,
+    member_state,
+    parse_queues,
+    trunk_state,
+)
 
 CONTACT = {
     "Event": "ContactList",
@@ -97,6 +103,15 @@ async def _fake_ami(contacts, password="pw"):
                             }
                         )
                     )
+            elif msg["Action"] == "QueueStatus":
+                writer.write(_block({"Response": "Success", "ActionID": aid, "EventList": "start"}))
+                for e in QUEUE_EVENTS:
+                    writer.write(_block({**e, "ActionID": aid}))
+                writer.write(
+                    _block(
+                        {"Event": "QueueStatusComplete", "ActionID": aid, "EventList": "Complete"}
+                    )
+                )
             elif msg["Action"] == "Logoff":
                 writer.write(_block({"Response": "Goodbye"}))
                 break
@@ -161,3 +176,73 @@ def test_static_trunk_contact_maps_to_its_aor():
 def test_trunk_state(enabled, type_, registration, statuses, up, expected):
     contacts = [{"status": s} for s in statuses]
     assert trunk_state(enabled, type_, registration, contacts, up) == expected
+
+
+QUEUE_EVENTS = [
+    {"Event": "QueueParams", "Queue": "rpbx-2200", "Max": "0", "Strategy": "ringall",
+     "Calls": "2", "Holdtime": "12", "TalkTime": "95", "Completed": "7", "Abandoned": "1"},
+    {"Event": "QueueMember", "Queue": "rpbx-2200", "Name": "1001", "Status": "1",
+     "Paused": "0", "InCall": "0", "CallsTaken": "4", "LastCall": "1798058000"},
+    {"Event": "QueueMember", "Queue": "rpbx-2200", "Name": "1002", "Status": "6",
+     "Paused": "0", "InCall": "0", "CallsTaken": "3", "LastCall": "0"},
+    {"Event": "QueueEntry", "Queue": "rpbx-2200", "Position": "2", "CallerIDNum": "09120000002",
+     "Wait": "5"},
+    {"Event": "QueueEntry", "Queue": "rpbx-2200", "Position": "1", "CallerIDNum": "<unknown>",
+     "Wait": "41"},
+    {"Event": "QueueParams", "Queue": "rpbx-2201", "Calls": "0"},
+    {"Event": "QueueMember", "Name": "no queue"},
+]  # fmt: skip
+
+
+def test_ami_queue_status():
+    async def go():
+        server = await _fake_ami([])
+        port = server.sockets[0].getsockname()[1]
+        try:
+            return await AmiClient("127.0.0.1", port, "rpbx", "pw").queue_status()
+        finally:
+            server.close()
+
+    events = asyncio.run(go())
+    assert [e["Event"] for e in events] == [e["Event"] for e in QUEUE_EVENTS]
+
+
+def test_parse_queues():
+    queues = parse_queues(QUEUE_EVENTS)
+    assert set(queues) == {"rpbx-2200", "rpbx-2201"}
+    q = queues["rpbx-2200"]
+    assert (q["calls"], q["holdtime"], q["talktime"], q["completed"], q["abandoned"]) == (
+        2, 12, 95, 7, 1,
+    )  # fmt: skip
+    assert [m["name"] for m in q["members"]] == ["1001", "1002"]
+    assert q["members"][0] == {"name": "1001", "status": 1, "paused": False, "in_call": False,
+                               "calls_taken": 4, "last_call": 1798058000}  # fmt: skip
+    assert q["callers"] == [
+        {"position": 2, "caller_id": "09120000002", "wait": 5},
+        {"position": 1, "caller_id": "<unknown>", "wait": 41},
+    ]
+    assert queues["rpbx-2201"]["members"] == []
+
+
+@pytest.mark.parametrize(
+    ("status", "paused", "in_call", "up", "expected"),
+    [
+        (1, False, False, True, "available"),
+        (1, True, False, True, "paused"),
+        (6, False, False, True, "ringing"),
+        (7, False, True, True, "ringing"),
+        (2, False, False, True, "in_call"),
+        (8, False, False, True, "in_call"),
+        (1, False, True, True, "in_call"),
+        (5, False, False, True, "unavailable"),
+        (0, False, False, True, "unavailable"),
+        (1, False, False, False, "unknown"),
+    ],
+)
+def test_member_state(status, paused, in_call, up, expected):
+    member = {"status": status, "paused": paused, "in_call": in_call}
+    assert member_state(member, up) == expected
+
+
+def test_member_state_not_in_asterisk():
+    assert member_state(None, True) == "unknown"

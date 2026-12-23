@@ -1,7 +1,8 @@
 """Minimal Asterisk Manager Interface client: one connection per call, read-only use.
 
-Only used for ``PJSIPShowContacts`` (contact IP, user agent, round-trip time), which ARI does
-not expose. AMI listens on 127.0.0.1 only (asterisk/config/manager.conf.tmpl).
+Used for what ARI does not expose: PJSIP contacts (IP, user agent, round-trip time), trunk
+registrations and call queue status. AMI listens on 127.0.0.1 only
+(asterisk/config/manager.conf.tmpl).
 """
 
 import asyncio
@@ -103,6 +104,17 @@ class AmiClient:
                 return []
             raise AmiError(f"PJSIPShowRegistrationsOutbound: {first.get('Message', 'error')}")
         return [m for m in messages if m.get("Event") == "OutboundRegistrationDetail"]
+
+    async def queue_status(self) -> list[Message]:
+        """QueueParams, QueueMember and QueueEntry (waiting caller) events of all queues."""
+        messages = await self.action({"Action": "QueueStatus"})
+        first = messages[0] if messages else {}
+        if first.get("Response") == "Error":
+            raise AmiError(f"QueueStatus: {first.get('Message', 'error')}")
+        return [m for m in messages if m.get("Event") in QUEUE_EVENTS]
+
+
+QUEUE_EVENTS = ("QueueParams", "QueueMember", "QueueEntry")
 
 
 def _encode(msg: Message) -> bytes:
