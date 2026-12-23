@@ -22,8 +22,10 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from rpbx.asterisk import files
 from rpbx.asterisk.render import (
+    RenderedDest,
     RenderedExtension,
     RenderedInbound,
+    RenderedMenu,
     RenderedRecording,
     RenderedRoute,
     RenderedTrunk,
@@ -34,7 +36,7 @@ from rpbx.asterisk.render import (
 from rpbx.audit import audit
 from rpbx.call_settings import inbound_default_extension, max_outbound_calls
 from rpbx.crypto import SecretBox
-from rpbx.models import Extension, InboundRoute, OutboundRoute, Trunk, User
+from rpbx.models import Extension, InboundRoute, Menu, OutboundRoute, Sound, Trunk, User
 from rpbx.network import public_address
 from rpbx.sounds import current_recording
 
@@ -177,6 +179,37 @@ async def write_and_reload(
     return True
 
 
+async def _menus(db: AsyncSession, enabled_numbers: set[str]) -> list[RenderedMenu]:
+    """Voice menus for rendering. A key leading to a disabled or deleted extension (or a menu
+    that no longer exists) hangs up; a sound without audio is left out."""
+    rows = list(await db.scalars(select(Menu)))
+    numbers = {m.number for m in rows}
+    with_audio = set(await db.scalars(select(Sound.id).where(Sound.duration_ms.is_not(None))))
+
+    def dest(menu: str, value: dict) -> RenderedDest:
+        kind, target = value.get("type"), value.get("target", "")
+        if (kind == "extension" and target not in enabled_numbers) or (
+            kind == "menu" and target not in numbers
+        ):
+            log.warning("menu %s: %s %s is not available, the call is ended", menu, kind, target)
+            return RenderedDest("hangup")
+        return RenderedDest(kind, target if kind in ("extension", "menu") else "")
+
+    return [
+        RenderedMenu(
+            number=m.number,
+            greeting=m.greeting_sound_id if m.greeting_sound_id in with_audio else None,
+            invalid=m.invalid_sound_id if m.invalid_sound_id in with_audio else None,
+            timeout=m.timeout,
+            tries=m.tries,
+            direct_dial=m.direct_dial,
+            options=tuple((o["key"], dest(m.number, o)) for o in m.options),
+            fallback=dest(m.number, m.fallback),
+        )
+        for m in rows
+    ]
+
+
 class Applier:
     def __init__(
         self,
@@ -297,6 +330,7 @@ class Applier:
             ]
             inbound_default = await inbound_default_extension(db)
             nat_address = await public_address(db)
+            menus = await _menus(db, enabled_numbers)
             armed = await current_recording(db)
             recording = (
                 RenderedRecording(
@@ -332,6 +366,7 @@ class Applier:
             inbound_default=inbound_default,
             public_address=nat_address,
             recording=recording,
+            menus=menus,
         )
         return contents, expected, len(trunks)
 

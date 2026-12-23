@@ -195,6 +195,75 @@ class RenderedRecording:
             raise ValueError("invalid recording time")
 
 
+# Menus a call may pass (they can lead to each other); then it is ended.
+MAX_MENU_STEPS = 20
+_MENU_KEYS = ("1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "*", "#")
+
+
+def _digits(value: str) -> bool:
+    return bool(value) and value.isascii() and value.isdigit()
+
+
+@dataclass(frozen=True)
+class RenderedDest:
+    """Where a call goes: extension / menu (target = number), hangup, or repeat (menus)."""
+
+    type: str
+    target: str = ""
+
+    def __post_init__(self) -> None:
+        if self.type in ("extension", "menu"):
+            if not (_digits(self.target) and len(self.target) <= 8):
+                raise ValueError(f"invalid {self.type} destination {self.target!r}")
+        elif self.type not in ("hangup", "repeat") or self.target:
+            raise ValueError(f"invalid destination {self.type!r}")
+
+    def app(self) -> str:
+        if self.type == "extension":
+            return f"Goto(rpbx-extensions,{self.target},1)"
+        if self.type == "menu":
+            return f"Goto(rpbx-ivr-{self.target},s,1)"
+        if self.type == "repeat":
+            return "Goto(s,play)"
+        return "Hangup()"
+
+
+@dataclass(frozen=True)
+class RenderedMenu:
+    number: str
+    greeting: int | None  # sound id
+    invalid: int | None  # sound id
+    timeout: int
+    tries: int
+    direct_dial: bool
+    options: tuple[tuple[str, RenderedDest], ...]
+    fallback: RenderedDest
+
+    def __post_init__(self) -> None:
+        if not (_digits(self.number) and len(self.number) <= 8):
+            raise ValueError(f"invalid menu number {self.number!r}")
+        for sound in (self.greeting, self.invalid):
+            if sound is not None and not (type(sound) is int and sound > 0):
+                raise ValueError(f"invalid sound for menu {self.number}")
+        if not (type(self.timeout) is int and 1 <= self.timeout <= 30):
+            raise ValueError(f"invalid timeout for menu {self.number}")
+        if not (type(self.tries) is int and 1 <= self.tries <= 5):
+            raise ValueError(f"invalid tries for menu {self.number}")
+        keys = [k for k, _ in self.options]
+        if len(set(keys)) != len(keys) or any(k not in _MENU_KEYS for k in keys):
+            raise ValueError(f"invalid keys for menu {self.number}")
+        if self.fallback.type == "repeat":
+            raise ValueError(f"menu {self.number}: the fallback cannot repeat")
+
+    @property
+    def greeting_name(self) -> str | None:
+        return None if self.greeting is None else f"rpbx/sound-{self.greeting}"
+
+    @property
+    def invalid_name(self) -> str | None:
+        return None if self.invalid is None else f"rpbx/sound-{self.invalid}"
+
+
 def _template(name: str):
     source = files("rpbx.asterisk").joinpath("templates", f"{name}.j2").read_text("utf-8")
     return _env.from_string(source)
@@ -210,6 +279,7 @@ def render(
     inbound_default: str | None = None,
     public_address: str | None = None,
     recording: RenderedRecording | None = None,
+    menus: Iterable[RenderedMenu] = (),
 ) -> dict[str, str]:
     """Return {file name: content} for all generated files, sorted for stable output.
 
@@ -218,7 +288,7 @@ def render(
     (None = refused). ``public_address`` is announced to providers behind NAT. ``routes`` are used
     in the order given (the caller sorts them by position). ``max_outbound`` limits outside
     calls at the same time over all trunks (None = no limit). ``recording`` lets one extension
-    record a sound with *77.
+    record a sound with *77. ``menus`` are voice menus.
     """
     if max_outbound is not None and not (
         type(max_outbound) is int and 1 <= max_outbound <= route_rules.MAX_OUTBOUND_CALLS
@@ -249,5 +319,7 @@ def render(
             inbound=inbound_rows,
             inbound_default=inbound_default,
             recording=recording,
+            menus=sorted(menus, key=lambda m: int(m.number)),
+            max_steps=MAX_MENU_STEPS,
         ),
     }

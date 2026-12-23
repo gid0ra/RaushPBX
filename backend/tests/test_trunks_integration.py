@@ -28,7 +28,8 @@ async def _reset() -> None:
     async with engine.begin() as conn:
         await conn.execute(
             text(
-                "TRUNCATE audit_log, users, extensions, trunks, outbound_routes, app_settings, inbound_routes"
+                "TRUNCATE audit_log, users, extensions, trunks, outbound_routes, app_settings, inbound_routes,"
+                " menus, sounds"
                 " RESTART IDENTITY CASCADE"
             )
         )

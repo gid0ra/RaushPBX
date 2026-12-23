@@ -10,6 +10,8 @@ Scenarios (the test provider is tests/trunksim on 127.0.0.1:5090, account 9000):
   inbound-refuse   as inbound, without a default destination
   nat     as trunk, with the public (NAT) address 203.0.113.7
   record  as trunk, with extension 1098 armed to record sound 7 by phone (*77)
+  menu    as trunk, extensions 1098, 1099; menu 2000: key 1 -> 1099, direct dial on, 2 tries
+          of 1 s, then menu 2001 (1 try, then hang up)
 """
 
 import sys
@@ -17,8 +19,10 @@ import time
 from pathlib import Path
 
 from rpbx.asterisk.render import (
+    RenderedDest,
     RenderedExtension,
     RenderedInbound,
+    RenderedMenu,
     RenderedRecording,
     RenderedRoute,
     RenderedTrunk,
@@ -46,7 +50,7 @@ def main() -> None:
         codecs="alaw,ulaw",
     )
     trunks, routes, max_outbound = [sim], [], None
-    exts, inbound, inbound_default, recording = [], [], None, None
+    exts, inbound, inbound_default, recording, menus = [], [], None, None, []
     if scenario in ("routes", "limits"):
         # Same account, so the provider's challenge is answered; caller ID 666 is refused.
         trunks.append(
@@ -81,6 +85,18 @@ def main() -> None:
     elif scenario == "record":
         exts = [RenderedExtension("1098", "Smoke 1098", "Smoke1098Password-123")]
         recording = RenderedRecording(7, "1098", int(time.time()) + 600, "424242424")
+    elif scenario == "menu":
+        exts = [
+            RenderedExtension(n, f"Smoke {n}", f"Smoke{n}Password-123") for n in ("1098", "1099")
+        ]
+        menus = [
+            RenderedMenu(
+                "2000", None, None, 1, 2, True,
+                (("1", RenderedDest("extension", "1099")), ("#", RenderedDest("hangup"))),
+                RenderedDest("menu", "2001"),
+            ),
+            RenderedMenu("2001", None, None, 1, 1, False, (), RenderedDest("hangup")),
+        ]  # fmt: skip
     elif scenario not in ("trunk", "nat"):
         sys.exit(f"unknown scenario {scenario}")
     files = render(
@@ -93,6 +109,7 @@ def main() -> None:
         inbound_default=inbound_default,
         public_address="203.0.113.7" if scenario == "nat" else None,
         recording=recording,
+        menus=menus,
     )
     for name, content in files.items():
         (out / name).write_text(content, encoding="utf-8")
