@@ -13,7 +13,7 @@ Inbound routes use the same destinations (without ``repeat``).
 import re
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from rpbx.errors import AppError
@@ -26,7 +26,7 @@ DEST_TYPES = ("extension", "menu", "hangup", "repeat")
 TIMEOUT_MIN, TIMEOUT_MAX = 1, 30
 TRIES_MIN, TRIES_MAX = 1, 5
 
-_DIGITS_RE = re.compile(r"^[0-9]{1,8}$")
+_DIGITS_RE = re.compile(r"^[0-9]{1,8}\Z")
 
 
 def validate_number(value: str) -> str:
@@ -115,11 +115,20 @@ async def menus_using_menu(db: AsyncSession, number: str) -> list[str]:
 
 
 async def inbound_using_menu(db: AsyncSession, number: str) -> list[str]:
-    """Numbers (DIDs) of the inbound routes that send calls to menu ``number``."""
+    """Numbers (DIDs) of the inbound routes that send calls to menu ``number``, during or
+    outside office hours."""
     rows = await db.scalars(
         select(InboundRoute.did).where(
-            InboundRoute.destination["type"].astext == "menu",
-            InboundRoute.destination["target"].astext == number,
+            or_(
+                and_(
+                    InboundRoute.destination["type"].astext == "menu",
+                    InboundRoute.destination["target"].astext == number,
+                ),
+                and_(
+                    InboundRoute.closed_destination["type"].astext == "menu",
+                    InboundRoute.closed_destination["target"].astext == number,
+                ),
+            )
         )
     )
     return sorted(rows)

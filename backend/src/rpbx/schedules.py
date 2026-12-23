@@ -18,7 +18,7 @@ MAX_RANGES = 14
 MAX_HOLIDAYS = 100
 DEFAULT_TIMEZONE = "Asia/Tehran"
 
-_TIME_RE = re.compile(r"^([01][0-9]|2[0-4]):([0-5][0-9])$")
+_TIME_RE = re.compile(r"([01][0-9]|2[0-4]):([0-5][0-9])")
 
 
 def validate_timezone(value: str) -> str:
@@ -29,13 +29,17 @@ def validate_timezone(value: str) -> str:
 
 
 def _minutes(value: Any, *, end: bool) -> int:
-    m = _TIME_RE.match(value) if isinstance(value, str) else None
+    m = _TIME_RE.fullmatch(value) if isinstance(value, str) else None
     if m is None:
         raise AppError(422, "schedule.invalid_time", "Time: HH:MM")
     minutes = int(m.group(1)) * 60 + int(m.group(2))
     if minutes > 24 * 60 or (minutes == 24 * 60 and not end):
         raise AppError(422, "schedule.invalid_time", "Time: 00:00-24:00")
     return minutes
+
+
+def _hhmm(minutes: int) -> str:
+    return f"{minutes // 60:02d}:{minutes % 60:02d}"
 
 
 def clean_ranges(value: Any) -> list[dict[str, Any]]:
@@ -53,10 +57,11 @@ def clean_ranges(value: Any) -> list[dict[str, Any]]:
             or len(set(days)) != len(days)
         ):
             raise AppError(422, "schedule.invalid_days", f"Days: {', '.join(DAYS)}")
-        start, end = item.get("start"), item.get("end")
-        if _minutes(start, end=False) >= _minutes(end, end=True):
+        start, end = _minutes(item.get("start"), end=False), _minutes(item.get("end"), end=True)
+        if start >= end:
             raise AppError(422, "schedule.invalid_time", "The start must be before the end")
-        out.append({"days": sorted(days, key=DAYS.index), "start": start, "end": end})
+        # Stored as rebuilt from the parsed minutes, never as sent.
+        out.append({"days": sorted(days, key=DAYS.index), "start": _hhmm(start), "end": _hhmm(end)})
     return out
 
 
@@ -93,5 +98,4 @@ def is_open(ranges: list[dict[str, Any]], holidays: list[dict[str, str]], tz: st
 
 def asterisk_times(start: str, end: str) -> str:
     """Asterisk includes the end minute: 08:00-16:00 is rendered as 08:00-15:59."""
-    last = _minutes(end, end=True) - 1
-    return f"{start}-{last // 60:02d}:{last % 60:02d}"
+    return f"{_hhmm(_minutes(start, end=False))}-{_hhmm(_minutes(end, end=True) - 1)}"

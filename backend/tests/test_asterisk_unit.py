@@ -895,6 +895,8 @@ def test_render_needs_the_schedule_of_a_route():
         {"id": 0},
         {"tz": "Asia/Tehran,x"},
         {"tz": "../x"},
+        {"tz": "Asia/Tehran\n"},
+        {"ranges": ((("fri",), "08:00-15:59\n"),)},
         {"ranges": (((), "08:00-15:59"),)},
         {"ranges": ((("fri",), "08:00-24:00"),)},
         {"ranges": ((("fri", "x"), "08:00-15:59"),)},

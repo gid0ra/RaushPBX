@@ -20,7 +20,7 @@ WRITER_ROLE = "rpbx_cdr"
 CDR_MODULE = "cdr_pgsql.so"
 # deploy/gen-secrets.sh makes 32 letters and digits; anything else is refused (and such a
 # password needs no SASLprep normalisation for SCRAM).
-_PASSWORD_RE = re.compile(r"^[A-Za-z0-9]{16,128}$")
+_PASSWORD_RE = re.compile(r"^[A-Za-z0-9]{16,128}\Z")
 SCRAM_ITERATIONS = 4096
 
 
