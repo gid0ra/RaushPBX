@@ -45,4 +45,11 @@ chown -R asterisk:asterisk /var/lib/asterisk/db /var/log/asterisk \
 chmod 0640 "$DST"/pjsip.conf "$DST"/ari.conf "$DST"/manager.conf
 if [ -f "$DST/cdr_pgsql.conf" ]; then chmod 0640 "$DST/cdr_pgsql.conf"; fi
 
+# Files Asterisk writes (voicemail, recordings, logs) belong to its group only: rpbx_api reads
+# voicemail and recordings as a member of that group and deletes the mailbox of a deleted
+# extension (so voicemail directories are group-writable). Nobody else on the host has access.
+mkdir -p /var/spool/asterisk/voicemail
+chmod 0770 /var/spool/asterisk/voicemail
+find /var/spool/asterisk/voicemail -type d -exec chmod g+w,o-rwx {} +
+umask 007
 exec "$@"

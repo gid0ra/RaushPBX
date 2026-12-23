@@ -61,6 +61,8 @@ class Settings(BaseSettings):
     sounds_dir: str = ""
     # Recordings made on a phone (*77), written by Asterisk and taken in by the API.
     recordings_dir: str = ""
+    # Voicemail messages: Asterisk's spool voicemail directory, mounted read-only. Empty = off.
+    voicemail_dir: str = ""
 
 
 @lru_cache

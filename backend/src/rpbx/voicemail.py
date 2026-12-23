@@ -12,6 +12,8 @@ import contextlib
 import logging
 import re
 from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
 from sqlalchemy import select
@@ -24,6 +26,14 @@ from rpbx.extensions import validate_voicemail_pin
 from rpbx.models import Extension
 
 log = logging.getLogger(__name__)
+
+CONTEXT = "rpbx"
+# Panel name -> Asterisk folder.
+FOLDERS = {"new": "INBOX", "old": "Old"}
+# msg_id in msgNNNN.txt: "<unix time>-<8 hex digits>".
+MSG_ID_RE = re.compile(r"^[0-9]{1,20}-[0-9a-f]{8}\Z")
+_CALLERID_RE = re.compile(r'^\s*(?:"(?P<qname>[^"]*)"|(?P<name>[^<]*?))\s*<(?P<num>[^>]*)>\s*$')
+_INFO_MAX_BYTES = 4096
 
 PIN_FILE_RE = re.compile(r"^vmpin-([0-9]{1,8})\.txt\Z")
 PIN_INTERVAL_SECONDS = 3
@@ -102,3 +112,92 @@ async def pin_loop(
             raise
         except Exception:
             log.exception("importing voicemail PINs failed")
+
+
+@dataclass(frozen=True)
+class Message:
+    id: str
+    folder: str  # "new" or "old"
+    caller_number: str
+    caller_name: str
+    received_at: datetime
+    duration_seconds: int
+    audio: Path
+
+
+def _info(path: Path) -> dict[str, str]:
+    """Key = value lines of a msgNNNN.txt file (written by Asterisk)."""
+    with path.open("rb") as fh:
+        text = fh.read(_INFO_MAX_BYTES).decode("utf-8", "replace")
+    values: dict[str, str] = {}
+    for line in text.splitlines():
+        key, sep, value = line.partition("=")
+        if sep and not key.startswith((";", "[")):
+            values[key.strip()] = value.strip()
+    return values
+
+
+def parse_caller(value: str) -> tuple[str, str]:
+    """(number, name) from a caller ID such as '"Reception" <1001>', '1001' or 'Unknown'."""
+    match = _CALLERID_RE.match(value)
+    if match:
+        name = match.group("qname") if match.group("qname") is not None else match.group("name")
+        return match.group("num").strip(), (name or "").strip()
+    value = value.strip()
+    if value.lower() in ("", "unknown"):
+        return "", ""
+    return value, ""
+
+
+def _message(txt: Path, folder: str) -> Message | None:
+    try:
+        info = _info(txt)
+    except OSError:
+        return None
+    msg_id = info.get("msg_id", "")
+    audio = txt.with_suffix(".wav")
+    if not MSG_ID_RE.match(msg_id) or not audio.is_file():
+        return None
+    try:
+        received = datetime.fromtimestamp(int(info.get("origtime", "0")), UTC)
+        duration = max(0, int(info.get("duration", "0")))
+    except (ValueError, OverflowError):
+        return None
+    number, name = parse_caller(info.get("callerid", ""))
+    return Message(msg_id, folder, number[:40], name[:80], received, duration, audio)
+
+
+def _folder_dir(root: Path, mailbox: str, folder: str) -> Path:
+    return root / CONTEXT / mailbox / FOLDERS[folder]
+
+
+def list_messages(root: Path, mailbox: str) -> list[Message]:
+    """All messages of a mailbox, newest first."""
+    out = []
+    for folder in FOLDERS:
+        directory = _folder_dir(root, mailbox, folder)
+        if directory.is_dir():
+            for txt in directory.glob("msg[0-9][0-9][0-9][0-9].txt"):
+                msg = _message(txt, folder)
+                if msg is not None:
+                    out.append(msg)
+    return sorted(out, key=lambda m: (m.received_at, m.id), reverse=True)
+
+
+def counts(root: Path, mailbox: str) -> tuple[int, int]:
+    """(new, old) number of messages."""
+    result = []
+    for folder in FOLDERS:
+        directory = _folder_dir(root, mailbox, folder)
+        result.append(
+            sum(1 for _ in directory.glob("msg[0-9][0-9][0-9][0-9].txt"))
+            if directory.is_dir()
+            else 0
+        )
+    return result[0], result[1]
+
+
+def find_message(root: Path, mailbox: str, msg_id: str) -> Message | None:
+    if not MSG_ID_RE.match(msg_id):
+        return None
+    return next((m for m in list_messages(root, mailbox) if m.id == msg_id), None)

@@ -113,6 +113,39 @@ class AmiClient:
             raise AmiError(f"QueueStatus: {first.get('Message', 'error')}")
         return [m for m in messages if m.get("Event") in QUEUE_EVENTS]
 
+    async def _voicemail(self, action: Message) -> None:
+        messages = await self.action(action)
+        first = messages[0] if messages else {}
+        if first.get("Response") != "Success":
+            raise AmiError(f"{action['Action']}: {first.get('Message', 'error')}")
+
+    async def voicemail_move(
+        self, context: str, mailbox: str, folder: str, msg_id: str, to_folder: str
+    ) -> None:
+        """Move a message between folders (INBOX = new, Old = heard); Asterisk updates MWI."""
+        await self._voicemail(
+            {
+                "Action": "VoicemailMove",
+                "Context": context,
+                "Mailbox": mailbox,
+                "Folder": folder,
+                "ID": msg_id,
+                "ToFolder": to_folder,
+            }
+        )
+
+    async def voicemail_remove(self, context: str, mailbox: str, folder: str, msg_id: str) -> None:
+        """Delete a message; Asterisk renumbers the folder and updates MWI."""
+        await self._voicemail(
+            {
+                "Action": "VoicemailRemove",
+                "Context": context,
+                "Mailbox": mailbox,
+                "Folder": folder,
+                "ID": msg_id,
+            }
+        )
+
 
 QUEUE_EVENTS = ("QueueParams", "QueueMember", "QueueEntry")
 

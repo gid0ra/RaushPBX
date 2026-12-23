@@ -27,6 +27,7 @@ from rpbx.api import (
     sounds,
     status,
     trunks,
+    voicemail,
 )
 from rpbx.asterisk.ami import AmiClient
 from rpbx.asterisk.apply import Applier
@@ -66,6 +67,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if settings.ami_password
             else None
         )
+        app.state.ami = app.state.status_contact_source
         if settings.asterisk_config_dir:
             app.state.applier = Applier(
                 directory=Path(settings.asterisk_config_dir),
@@ -152,4 +154,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(schedules.router, prefix="/api")
     app.include_router(ring_groups.router, prefix="/api")
     app.include_router(queues.router, prefix="/api")
+    app.include_router(voicemail.router, prefix="/api")
     return app

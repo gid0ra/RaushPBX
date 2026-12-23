@@ -1,4 +1,6 @@
+import shutil
 from datetime import datetime
+from pathlib import Path as FsPath
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Query, Request, Response, status
@@ -6,6 +8,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from rpbx import voicemail
 from rpbx.api.asterisk import request_apply
 from rpbx.audit import audit
 from rpbx.auth.deps import client_ip, require_admin, require_viewer
@@ -246,11 +249,31 @@ async def delete_extension(number: Number, request: Request, db: Db, user: Admin
     users += [f"{u} (voicemail)" for u in await destination_users(db, "voicemail", number)]
     if users:
         raise AppError(409, "extension.in_use", f"Extension {number} is used by {', '.join(users)}")
+    _purge_mailbox(request, number)
     await db.delete(ext)
     audit(db, "extension.delete", actor=user, target=number, ip=client_ip(request))
     await db.commit()
     request_apply(request)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+def _purge_mailbox(request: Request, number: str) -> None:
+    """Delete the extension's whole mailbox directory (messages in every folder, greetings,
+    recorded name), with voicemail on or off, so a new extension with this number starts
+    empty. The extension is not deleted if this fails."""
+    directory = request.app.state.settings.voicemail_dir
+    if not directory:
+        return
+    mailbox = FsPath(directory) / voicemail.CONTEXT / number
+    try:
+        if mailbox.is_symlink():
+            mailbox.unlink()
+        elif mailbox.exists():
+            shutil.rmtree(mailbox)
+    except OSError as exc:
+        raise AppError(
+            503, "voicemail.unavailable", f"The mailbox of {number} could not be deleted"
+        ) from exc
 
 
 @router.get(
