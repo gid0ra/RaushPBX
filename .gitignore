@@ -14,8 +14,8 @@ asterisk/generated/
 data/
 logs/
 *.log
-recordings/
-voicemail/
+/recordings/
+/voicemail/
 
 # Python
 __pycache__/
