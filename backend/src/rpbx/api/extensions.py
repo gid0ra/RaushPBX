@@ -161,8 +161,8 @@ async def create_extension(
         voicemail=body.voicemail,
     )
     if body.voicemail or body.voicemail_pin:
-        pin = validate_voicemail_pin(body.voicemail_pin) if body.voicemail_pin else None
-        ext.voicemail_pin_enc = box(request).encrypt(pin or new_voicemail_pin())
+        pin = validate_voicemail_pin(body.voicemail_pin, number) if body.voicemail_pin else None
+        ext.voicemail_pin_enc = box(request).encrypt(pin or new_voicemail_pin(number))
     db.add(ext)
     audit(
         db,
@@ -207,13 +207,14 @@ async def update_extension(
             ext.call_permission = permission
             changed.append("call_permission")
     if body.voicemail_pin is not None:
-        ext.voicemail_pin_enc = box(request).encrypt(validate_voicemail_pin(body.voicemail_pin))
+        pin = validate_voicemail_pin(body.voicemail_pin, number)
+        ext.voicemail_pin_enc = box(request).encrypt(pin)
         changed.append("voicemail_pin")
     if body.voicemail is not None and body.voicemail != ext.voicemail:
         ext.voicemail = body.voicemail
         changed.append("voicemail")
         if ext.voicemail and ext.voicemail_pin_enc is None:
-            ext.voicemail_pin_enc = box(request).encrypt(new_voicemail_pin())
+            ext.voicemail_pin_enc = box(request).encrypt(new_voicemail_pin(number))
     if "outbound_caller_id" in body.model_fields_set:
         cid = validate_caller_id(body.outbound_caller_id, "extension.invalid_caller_id")
         if cid != ext.outbound_caller_id:
@@ -297,7 +298,7 @@ async def reveal_voicemail_pin(number: Number, request: Request, db: Db, user: A
 )
 async def regenerate_voicemail_pin(number: Number, request: Request, db: Db, user: Admin) -> PinOut:
     ext = await _get(db, number)
-    pin = new_voicemail_pin()
+    pin = new_voicemail_pin(number)
     ext.voicemail_pin_enc = box(request).encrypt(pin)
     audit(
         db, "extension.regenerate_voicemail_pin", actor=user, target=number, ip=client_ip(request)

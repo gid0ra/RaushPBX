@@ -495,6 +495,12 @@ if ax "voicemail show users for rpbx" | has "1099"; then
 fi
 ax "pjsip show endpoint 1098" | has "1098@rpbx"
 ax "dialplan show *97@internal" | has "VoiceMailMain"
+if ax "dialplan show *98@internal" | has "VoiceMailMain"; then
+  echo "*98 (any mailbox) must not exist"; exit 1
+fi
+# Without a mailbox of its own (here a Local channel, no endpoint) *97 refuses.
+call "*97@internal"
+ast_log "Executing \[\*97@rpbx-voicemail-main:9\]"
 # 1098 has no phone: the Dial ends at once and the caller is sent to the mailbox.
 ax "channel originate Local/1098@internal extension s@rpbx-smoke-vm" >/dev/null
 for _ in $(seq 1 40); do
@@ -507,12 +513,15 @@ docker exec "$NAME" cat /var/spool/asterisk/voicemail/rpbx/1098/INBOX/msg0000.tx
 ax "voicemail show users for rpbx" | grep 1098 | has " 1$"
 expect 1 "rpbx_to='1098' and rpbx_result='voicemail'"
 # The PIN check and hand-off (Asterisk runs them as the asterisk user).
-test "$(docker exec -u asterisk "$NAME" rpbx-vm-pin check 1098 rpbx 1234 5678)" = VALID
+test "$(docker exec -u asterisk "$NAME" rpbx-vm-pin check 1098 rpbx 1234 5718)" = VALID
+for pin in 1098 5555 2345 98765 12 123456789 12a4; do
+  test "$(docker exec -u asterisk "$NAME" rpbx-vm-pin check 1098 rpbx 1234 "$pin")" = INVALID
+done
 test "$(docker exec -u asterisk "$NAME" rpbx-vm-pin check 1098 rpbx 1234 12)" = INVALID
 test "$(docker exec -u asterisk "$NAME" rpbx-vm-pin check 1098 rpbx 1234 1234)" = INVALID
-docker exec -u asterisk "$NAME" rpbx-vm-pin set rpbx 1098 5678
-test "$(docker exec "$NAME" cat /var/lib/rpbx/recordings/vmpin-1098.txt)" = 5678
-if docker exec -u asterisk "$NAME" rpbx-vm-pin set rpbx '1098;x' 5678; then
+docker exec -u asterisk "$NAME" rpbx-vm-pin set rpbx 1098 5718
+test "$(docker exec "$NAME" cat /var/lib/rpbx/recordings/vmpin-1098.txt)" = 5718
+if docker exec -u asterisk "$NAME" rpbx-vm-pin set rpbx '1098;x' 5718; then
   echo "rpbx-vm-pin accepted a broken mailbox"; exit 1
 fi
 

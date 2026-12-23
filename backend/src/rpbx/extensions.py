@@ -1,5 +1,6 @@
 """Extension rules shared by the API and (later) CSV import and the config generator."""
 
+import itertools
 import re
 import secrets
 
@@ -58,11 +59,26 @@ def new_sip_password() -> str:
             return pw
 
 
-def validate_voicemail_pin(pin: str) -> str:
+def trivial_pin(pin: str, number: str) -> bool:
+    """Easy to guess: one digit repeated, a run up or down (1234, 9876), or the extension."""
+    steps = {int(b) - int(a) for a, b in itertools.pairwise(pin)}
+    return pin == number or (len(steps) == 1 and steps <= {-1, 0, 1})
+
+
+def validate_voicemail_pin(pin: str, number: str) -> str:
     if not VOICEMAIL_PIN_RE.match(pin):
         raise AppError(422, "extension.invalid_voicemail_pin", "Voicemail PIN: 4-8 digits")
+    if trivial_pin(pin, number):
+        raise AppError(
+            422,
+            "extension.trivial_voicemail_pin",
+            "Voicemail PIN is too easy to guess (same digit, a run, or the extension number)",
+        )
     return pin
 
 
-def new_voicemail_pin() -> str:
-    return "".join(secrets.choice("0123456789") for _ in range(6))
+def new_voicemail_pin(number: str) -> str:
+    while True:
+        pin = "".join(secrets.choice("0123456789") for _ in range(6))
+        if not trivial_pin(pin, number):
+            return pin

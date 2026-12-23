@@ -187,6 +187,9 @@ def test_voicemail_pin(admin):
     for bad in ("123", "12a4", "+1234"):
         resp = admin.patch("/api/extensions/1010", json={"voicemail_pin": bad})
         assert resp.json()["error"]["code"] == "extension.invalid_voicemail_pin"
+    for trivial in ("1010", "0000", "1234", "98765", "23456789"):
+        resp = admin.patch("/api/extensions/1010", json={"voicemail_pin": trivial})
+        assert resp.json()["error"]["code"] == "extension.trivial_voicemail_pin"
     assert admin.patch("/api/extensions/1010", json={"voicemail_pin": "0042"}).status_code == 200
     assert admin.get("/api/extensions/1010/voicemail-pin").json()["pin"] == "0042"
     new = admin.post("/api/extensions/1010/regenerate-voicemail-pin").json()["pin"]
@@ -201,8 +204,8 @@ def test_voicemail_pin(admin):
     assert resp.json()["error"]["code"] == "extension.no_voicemail"
     assert admin.patch("/api/extensions/1011", json={"voicemail": True}).json()["voicemail"]
     assert len(admin.get("/api/extensions/1011/voicemail-pin").json()["pin"]) == 6
-    assert create(admin, "1012", voicemail=True, voicemail_pin="9876").status_code == 201
-    assert admin.get("/api/extensions/1012/voicemail-pin").json()["pin"] == "9876"
+    assert create(admin, "1012", voicemail=True, voicemail_pin="9176").status_code == 201
+    assert admin.get("/api/extensions/1012/voicemail-pin").json()["pin"] == "9176"
     actions = asyncio.run(_query(select(AuditLog.action).order_by(AuditLog.id)))
     assert actions.count("extension.reveal_voicemail_pin") == 5
     assert "extension.regenerate_voicemail_pin" in actions
@@ -224,10 +227,11 @@ def test_voicemail_pin_from_phone(admin, settings, tmp_path):
 
     create(admin, voicemail=True)
     create(admin, "1011")
-    (tmp_path / "vmpin-1010.txt").write_text("5678\n")
-    (tmp_path / "vmpin-1011.txt").write_text("5678\n")  # no voicemail: ignored
-    (tmp_path / "vmpin-9999.txt").write_text("5678\n")  # no such extension
+    (tmp_path / "vmpin-1010.txt").write_text("5718\n")
+    (tmp_path / "vmpin-1011.txt").write_text("5718\n")  # no voicemail: ignored
+    (tmp_path / "vmpin-9999.txt").write_text("5718\n")  # no such extension
     (tmp_path / "vmpin-1012.txt").write_text("12\n")  # not a PIN
+    (tmp_path / "vmpin-1013.txt").write_text("1111\n")  # too easy
     (tmp_path / "7-1-2.ok.wav").write_bytes(b"x")  # a phone recording: not touched here
 
     async def run():
@@ -246,6 +250,6 @@ def test_voicemail_pin_from_phone(admin, settings, tmp_path):
 
     assert asyncio.run(run()) == (1, 1)
     assert sorted(p.name for p in tmp_path.iterdir()) == ["7-1-2.ok.wav"]
-    assert admin.get("/api/extensions/1010/voicemail-pin").json()["pin"] == "5678"
+    assert admin.get("/api/extensions/1010/voicemail-pin").json()["pin"] == "5718"
     actions = asyncio.run(_query(select(AuditLog.action).order_by(AuditLog.id)))
     assert "extension.voicemail_pin_phone" in actions

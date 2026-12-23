@@ -4,6 +4,7 @@ from rpbx.crypto import SecretBox
 from rpbx.errors import AppError
 from rpbx.extensions import (
     new_sip_password,
+    trivial_pin,
     validate_display_name,
     validate_number,
     validate_sip_password,
@@ -74,3 +75,20 @@ def test_weak_sip_passwords(pw):
 def test_generated_sip_passwords_pass_validation():
     for _ in range(200):
         validate_sip_password(new_sip_password())
+
+
+@pytest.mark.parametrize(
+    ("pin", "trivial"),
+    [
+        ("1010", True),  # the extension number
+        ("0000", True),
+        ("1234", True),
+        ("4321", True),
+        ("67890", False),  # 9 -> 0 is not a step of 1
+        ("5718", False),
+        ("1122", False),
+        ("135790", False),
+    ],
+)
+def test_trivial_voicemail_pin(pin, trivial):
+    assert trivial_pin(pin, "1010") is trivial
