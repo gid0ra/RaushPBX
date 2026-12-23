@@ -12,6 +12,7 @@ from rpbx import menus
 from rpbx.api.asterisk import request_apply
 from rpbx.audit import audit
 from rpbx.auth.deps import client_ip, require_admin, require_viewer
+from rpbx.call_settings import inbound_default
 from rpbx.deps import get_session as get_db
 from rpbx.errors import AppError
 from rpbx.models import Extension, Menu, User
@@ -166,6 +167,15 @@ async def delete_menu(number: Number, request: Request, db: Db, user: Admin) -> 
     if users:
         raise AppError(
             409, "menu.in_use", f"Voice menu {number} is used by menu {', '.join(users)}"
+        )
+    dids = await menus.inbound_using_menu(db, number)
+    if dids:
+        raise AppError(
+            409, "menu.in_use", f"Voice menu {number} is used by inbound route {', '.join(dids)}"
+        )
+    if await inbound_default(db) == {"type": "menu", "target": number}:
+        raise AppError(
+            409, "menu.in_use", f"Voice menu {number} is the destination for other inbound calls"
         )
     await db.delete(menu)
     audit(db, "menu.delete", actor=user, target=f"menu:{number}", ip=client_ip(request))

@@ -31,7 +31,7 @@ from rpbx.asterisk.render import (
     render,
 )
 
-SIM_PASSWORD = "SimTrunk-Pass-123"  # noqa: S105 - test provider account (tests/trunksim)
+SIM_PASSWORD = "SimTrunk-Pass-123"
 
 
 def main() -> None:
@@ -78,16 +78,28 @@ def main() -> None:
         max_outbound = limit
     elif scenario in ("inbound", "inbound-refuse"):
         exts = [
-            RenderedExtension(n, f"Smoke {n}", f"Smoke{n}Password-123") for n in ("1098", "1099")
+            RenderedExtension(n, f"Smoke {n}", f"Smoke{n}Password-123")
+            for n in ("1098", "1099")
         ]
-        inbound = [RenderedInbound("02155550000", "1099")]
-        inbound_default = "1098" if scenario == "inbound" else None
+        inbound = [
+            RenderedInbound("02155550000", RenderedDest("extension", "1099")),
+            RenderedInbound("02155550001", RenderedDest("menu", "2000")),
+        ]
+        menus = [
+            RenderedMenu(
+                "2000", None, None, 1, 1, False, (), RenderedDest("extension", "1098")
+            )
+        ]
+        inbound_default = (
+            RenderedDest("extension", "1098") if scenario == "inbound" else None
+        )
     elif scenario == "record":
         exts = [RenderedExtension("1098", "Smoke 1098", "Smoke1098Password-123")]
         recording = RenderedRecording(7, "1098", int(time.time()) + 600, "424242424")
     elif scenario == "menu":
         exts = [
-            RenderedExtension(n, f"Smoke {n}", f"Smoke{n}Password-123") for n in ("1098", "1099")
+            RenderedExtension(n, f"Smoke {n}", f"Smoke{n}Password-123")
+            for n in ("1098", "1099")
         ]
         menus = [
             RenderedMenu(

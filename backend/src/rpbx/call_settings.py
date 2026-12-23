@@ -3,6 +3,7 @@
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from rpbx.menus import DEST_TYPES
 from rpbx.models import AppSetting
 
 MAX_OUTBOUND_KEY = "calls.max_outbound"
@@ -18,9 +19,25 @@ async def max_outbound_calls(db: AsyncSession) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
-async def inbound_default_extension(db: AsyncSession) -> str | None:
-    """Extension for calls to numbers without an inbound route; None = refuse them."""
+HANGUP = {"type": "hangup"}
+
+
+async def inbound_default(db: AsyncSession) -> dict[str, str]:
+    """Destination of calls to numbers without an inbound route ({"type": "hangup"} = refuse).
+
+    Stored as a destination; up to v0.3 as an extension number, or null for refuse.
+    """
     row = await db.scalar(select(AppSetting).where(AppSetting.key == INBOUND_DEFAULT_KEY))
     if row is None:
-        return INBOUND_DEFAULT
-    return row.value if isinstance(row.value, str) and row.value.isdigit() else None
+        return {"type": "extension", "target": INBOUND_DEFAULT}
+    value = row.value
+    if isinstance(value, str) and value.isdigit():
+        return {"type": "extension", "target": value}
+    if (
+        isinstance(value, dict)
+        and value.get("type") in DEST_TYPES
+        and value["type"] != "repeat"
+        and (value["type"] == "hangup" or str(value.get("target", "")).isdigit())
+    ):
+        return {k: str(v) for k, v in value.items() if k in ("type", "target")}
+    return dict(HANGUP)

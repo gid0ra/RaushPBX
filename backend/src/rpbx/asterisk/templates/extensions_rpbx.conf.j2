@@ -75,15 +75,16 @@ exten => refused,1,NoOp(RaushPBX outbound {{ r.name }}: number refused, invalid 
  same => n,Hangup()
 {% endfor %}
 
-; Inbound routes: number called -> extension. RPBX_DID is set in [from-trunk].
+; Inbound routes: number called -> extension, voice menu or hang up. RPBX_DID is set in
+; [from-trunk].
 [rpbx-inbound](+)
 {% for i in inbound %}
 exten => {{ i.did }},1,NoOp(RaushPBX inbound ${CALLERID(num)} -> {{ i.did }})
- same => n,Goto(rpbx-extensions,{{ i.extension }},1)
+ same => n,{{ i.dest.app() }}
 {% endfor %}
 exten => default,1,NoOp(RaushPBX inbound ${CALLERID(num)} -> ${RPBX_DID}: no route)
 {% if inbound_default %}
- same => n,Goto(rpbx-extensions,{{ inbound_default }},1)
+ same => n,{{ inbound_default.app() }}
 {% else %}
  same => n,Set(CDR(rpbx_result)=no-route)
  same => n,Log(NOTICE,RaushPBX inbound call refused: no route for ${RPBX_DID})

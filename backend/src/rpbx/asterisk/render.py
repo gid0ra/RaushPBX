@@ -162,20 +162,6 @@ class RenderedRoute:
 
 
 @dataclass(frozen=True)
-class RenderedInbound:
-    """An enabled inbound route whose extension is enabled."""
-
-    did: str
-    extension: str
-
-    def __post_init__(self) -> None:
-        if not route_rules.DID_RE.match(self.did):
-            raise ValueError(f"invalid inbound number {self.did!r}")
-        if not (self.extension.isascii() and self.extension.isdigit()):
-            raise ValueError(f"invalid extension for inbound number {self.did}")
-
-
-@dataclass(frozen=True)
 class RenderedRecording:
     """Recording a sound by phone: only ``extension`` may dial *77, until ``until`` (epoch)."""
 
@@ -229,6 +215,20 @@ class RenderedDest:
 
 
 @dataclass(frozen=True)
+class RenderedInbound:
+    """An enabled inbound route whose destination exists (an extension must be enabled)."""
+
+    did: str
+    dest: RenderedDest
+
+    def __post_init__(self) -> None:
+        if not route_rules.DID_RE.match(self.did):
+            raise ValueError(f"invalid inbound number {self.did!r}")
+        if self.dest.type == "repeat":
+            raise ValueError(f"inbound number {self.did}: repeat is only for menus")
+
+
+@dataclass(frozen=True)
 class RenderedMenu:
     number: str
     greeting: int | None  # sound id
@@ -276,7 +276,7 @@ def render(
     routes: Iterable[RenderedRoute] = (),
     max_outbound: int | None = None,
     inbound: Iterable[RenderedInbound] = (),
-    inbound_default: str | None = None,
+    inbound_default: RenderedDest | None = None,
     public_address: str | None = None,
     recording: RenderedRecording | None = None,
     menus: Iterable[RenderedMenu] = (),
@@ -284,20 +284,21 @@ def render(
     """Return {file name: content} for all generated files, sorted for stable output.
 
     ``acl_permits`` are provider IPv4 addresses added to the LAN-only ACL. ``inbound`` maps
-    numbers called from outside to extensions; other numbers go to ``inbound_default``
-    (None = refused). ``public_address`` is announced to providers behind NAT. ``routes`` are used
-    in the order given (the caller sorts them by position). ``max_outbound`` limits outside
-    calls at the same time over all trunks (None = no limit). ``recording`` lets one extension
-    record a sound with *77. ``menus`` are voice menus.
+    numbers called from outside to destinations; other numbers go to ``inbound_default``
+    (None or hang up = refused). ``public_address`` is announced to providers behind NAT.
+    ``routes`` are used in the order given (the caller sorts them by position). ``max_outbound``
+    limits outside calls at the same time over all trunks (None = no limit). ``recording``
+    lets one extension record a sound with *77. ``menus`` are voice menus.
     """
     if max_outbound is not None and not (
         type(max_outbound) is int and 1 <= max_outbound <= route_rules.MAX_OUTBOUND_CALLS
     ):
         raise ValueError("invalid total call limit")
-    if inbound_default is not None and not (
-        inbound_default.isascii() and inbound_default.isdigit()
-    ):
-        raise ValueError("invalid default extension for inbound calls")
+    if inbound_default is not None:
+        if not isinstance(inbound_default, RenderedDest) or inbound_default.type == "repeat":
+            raise ValueError("invalid default destination for inbound calls")
+        if inbound_default.type == "hangup":
+            inbound_default = None
     if public_address is not None:
         public_address = str(ipaddress.IPv4Address(public_address))
     inbound_rows = sorted(inbound, key=lambda i: i.did)

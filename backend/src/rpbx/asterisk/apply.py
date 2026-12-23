@@ -34,7 +34,7 @@ from rpbx.asterisk.render import (
     render,
 )
 from rpbx.audit import audit
-from rpbx.call_settings import inbound_default_extension, max_outbound_calls
+from rpbx.call_settings import inbound_default, max_outbound_calls
 from rpbx.crypto import SecretBox
 from rpbx.models import Extension, InboundRoute, Menu, OutboundRoute, Sound, Trunk, User
 from rpbx.network import public_address
@@ -179,21 +179,45 @@ async def write_and_reload(
     return True
 
 
-async def _menus(db: AsyncSession, enabled_numbers: set[str]) -> list[RenderedMenu]:
+def _resolver(
+    enabled_numbers: set[str], menu_numbers: set[str]
+) -> Callable[[dict], RenderedDest | None]:
+    """Stored destination -> RenderedDest; None when its extension is not enabled or its menu
+    does not exist (or the value is broken)."""
+
+    def resolve(value: dict) -> RenderedDest | None:
+        kind, target = value.get("type"), str(value.get("target") or "")
+        if (kind == "extension" and target not in enabled_numbers) or (
+            kind == "menu" and target not in menu_numbers
+        ):
+            return None
+        try:
+            return RenderedDest(kind, target if kind in ("extension", "menu") else "")
+        except ValueError:
+            return None
+
+    return resolve
+
+
+async def _menus(
+    db: AsyncSession, resolve: Callable[[dict], RenderedDest | None]
+) -> list[RenderedMenu]:
     """Voice menus for rendering. A key leading to a disabled or deleted extension (or a menu
     that no longer exists) hangs up; a sound without audio is left out."""
     rows = list(await db.scalars(select(Menu)))
-    numbers = {m.number for m in rows}
     with_audio = set(await db.scalars(select(Sound.id).where(Sound.duration_ms.is_not(None))))
 
     def dest(menu: str, value: dict) -> RenderedDest:
-        kind, target = value.get("type"), value.get("target", "")
-        if (kind == "extension" and target not in enabled_numbers) or (
-            kind == "menu" and target not in numbers
-        ):
-            log.warning("menu %s: %s %s is not available, the call is ended", menu, kind, target)
+        found = resolve(value)
+        if found is None:
+            log.warning(
+                "menu %s: %s %s is not available, the call is ended",
+                menu,
+                value.get("type"),
+                value.get("target", ""),
+            )
             return RenderedDest("hangup")
-        return RenderedDest(kind, target if kind in ("extension", "menu") else "")
+        return found
 
     return [
         RenderedMenu(
@@ -322,15 +346,28 @@ class Applier:
                 )
             max_outbound = await max_outbound_calls(db)
             enabled_numbers = {e.number for e in exts}
-            inbound = [
-                RenderedInbound(i.did, i.extension)
-                for i in await db.scalars(select(InboundRoute).where(InboundRoute.enabled))
-                # A route to a disabled or deleted extension falls back to the default.
-                if i.extension in enabled_numbers
-            ]
-            inbound_default = await inbound_default_extension(db)
+            menu_numbers = set(await db.scalars(select(Menu.number)))
+            resolve = _resolver(enabled_numbers, menu_numbers)
+            inbound = []
+            for i in await db.scalars(select(InboundRoute).where(InboundRoute.enabled)):
+                # A route to a disabled or deleted extension (or a deleted menu) falls back to
+                # the default.
+                dest = resolve(i.destination)
+                if dest is None:
+                    log.warning("inbound route %s: destination not available", i.did)
+                else:
+                    inbound.append(RenderedInbound(i.did, dest))
+            default = await inbound_default(db)
+            default_dest = resolve(default)
+            if default_dest is None:
+                log.warning(
+                    "default destination %s %s for inbound calls is not available: calls to "
+                    "numbers without a route are refused",
+                    default["type"],
+                    default.get("target", ""),
+                )
             nat_address = await public_address(db)
-            menus = await _menus(db, enabled_numbers)
+            menus = await _menus(db, resolve)
             armed = await current_recording(db)
             recording = (
                 RenderedRecording(
@@ -339,14 +376,6 @@ class Applier:
                 if armed and armed.extension in enabled_numbers
                 else None
             )
-            if inbound_default not in enabled_numbers:
-                if inbound_default is not None:
-                    log.warning(
-                        "default extension %s for inbound calls is not enabled: calls to "
-                        "numbers without a route are refused",
-                        inbound_default,
-                    )
-                inbound_default = None
         permits: set[str] = set()
         for t in trunks:
             try:
@@ -363,7 +392,7 @@ class Applier:
             routes,
             max_outbound,
             inbound=inbound,
-            inbound_default=inbound_default,
+            inbound_default=default_dest,
             public_address=nat_address,
             recording=recording,
             menus=menus,

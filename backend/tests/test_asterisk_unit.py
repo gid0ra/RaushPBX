@@ -75,7 +75,8 @@ exten => 1200,1,NoOp(RaushPBX call ${CALLERID(num)} -> 1200)
 ; Outbound routes in order: the first route with a matching pattern is used.
 [rpbx-outbound](+)
 
-; Inbound routes: number called -> extension. RPBX_DID is set in [from-trunk].
+; Inbound routes: number called -> extension, voice menu or hang up. RPBX_DID is set in
+; [from-trunk].
 [rpbx-inbound](+)
 exten => default,1,NoOp(RaushPBX inbound ${CALLERID(num)} -> ${RPBX_DID}: no route)
  same => n,Set(CDR(rpbx_result)=no-route)
@@ -642,35 +643,63 @@ def test_trunk_limit_is_validated(bad):
 # ---------------------------------------------------------------------------- inbound routes
 
 INBOUND_SNAPSHOT = """\
-; Inbound routes: number called -> extension. RPBX_DID is set in [from-trunk].
+; Inbound routes: number called -> extension, voice menu or hang up. RPBX_DID is set in
+; [from-trunk].
 [rpbx-inbound](+)
 exten => +982155550000,1,NoOp(RaushPBX inbound ${CALLERID(num)} -> +982155550000)
- same => n,Goto(rpbx-extensions,1200,1)
+ same => n,Goto(rpbx-ivr-2000,s,1)
 exten => 02155550000,1,NoOp(RaushPBX inbound ${CALLERID(num)} -> 02155550000)
  same => n,Goto(rpbx-extensions,1010,1)
+exten => 02155550009,1,NoOp(RaushPBX inbound ${CALLERID(num)} -> 02155550009)
+ same => n,Hangup()
 exten => default,1,NoOp(RaushPBX inbound ${CALLERID(num)} -> ${RPBX_DID}: no route)
  same => n,Goto(rpbx-extensions,1001,1)
 """
 
 
 def test_render_inbound_snapshot():
-    inbound = [RenderedInbound("02155550000", "1010"), RenderedInbound("+982155550000", "1200")]
-    out = render(EXTS, inbound=inbound, inbound_default="1001")[DIALPLAN_FILE]
+    inbound = [
+        RenderedInbound("02155550000", RenderedDest("extension", "1010")),
+        RenderedInbound("+982155550000", RenderedDest("menu", "2000")),
+        RenderedInbound("02155550009", RenderedDest("hangup")),
+    ]
+    default = RenderedDest("extension", "1001")
+    out = render(EXTS, inbound=inbound, inbound_default=default)[DIALPLAN_FILE]
     assert out[out.index("; Inbound routes") : out.index("\n; Recording")] == INBOUND_SNAPSHOT
 
 
 @pytest.mark.parametrize(
-    ("did", "extension"),
-    [("021-555", "1010"), ("1,2", "1010"), ("", "1010"), ("0215", "10a"), ("0215", "")],
+    ("default", "expected"),
+    [
+        (RenderedDest("menu", "2001"), " same => n,Goto(rpbx-ivr-2001,s,1)\n"),
+        (RenderedDest("hangup"), " same => n,Set(CDR(rpbx_result)=no-route)\n"),
+        (None, " same => n,Set(CDR(rpbx_result)=no-route)\n"),
+    ],
 )
-def test_rendered_inbound_rejects_bad_values(did, extension):
-    with pytest.raises(ValueError):
-        RenderedInbound(did, extension)
+def test_render_inbound_default(default, expected):
+    out = render([], inbound_default=default)[DIALPLAN_FILE]
+    block = out[out.index("exten => default,1,") :]
+    assert block.split("\n", 1)[1].startswith(expected)
 
 
-def test_inbound_default_is_validated():
+@pytest.mark.parametrize(
+    ("did", "dest"),
+    [
+        ("021-555", RenderedDest("extension", "1010")),
+        ("1,2", RenderedDest("extension", "1010")),
+        ("", RenderedDest("extension", "1010")),
+        ("0215", RenderedDest("repeat")),
+    ],
+)
+def test_rendered_inbound_rejects_bad_values(did, dest):
     with pytest.raises(ValueError):
-        render([], inbound_default="1001,1")
+        RenderedInbound(did, dest)
+
+
+@pytest.mark.parametrize("default", ["1001", RenderedDest("repeat")])
+def test_inbound_default_is_validated(default):
+    with pytest.raises(ValueError):
+        render([], inbound_default=default)
 
 
 # ---------------------------------------------------------------------------- record by phone

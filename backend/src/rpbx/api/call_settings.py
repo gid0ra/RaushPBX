@@ -4,21 +4,22 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from rpbx import menus
 from rpbx.api.asterisk import request_apply
+from rpbx.api.menus import Destination
 from rpbx.audit import audit
 from rpbx.auth.deps import client_ip, require_admin, require_viewer
 from rpbx.call_settings import (
+    HANGUP,
     INBOUND_DEFAULT_KEY,
     MAX_OUTBOUND_KEY,
-    inbound_default_extension,
+    inbound_default,
     max_outbound_calls,
 )
 from rpbx.deps import get_session as get_db
-from rpbx.errors import AppError
-from rpbx.models import AppSetting, Extension, User
+from rpbx.models import AppSetting, User
 from rpbx.routes import validate_max_outbound
 
 router = APIRouter(prefix="/settings", tags=["settings"])
@@ -32,10 +33,13 @@ class CallSettings(BaseModel):
     max_outbound_calls: int | None = Field(
         default=None, description="Outside calls at the same time over all trunks; empty = no limit"
     )
+    inbound_default: Destination = Field(
+        description="Calls to numbers without an inbound route: extension, menu or hang up (refuse)"
+    )
     inbound_default_extension: str | None = Field(
         default=None,
         max_length=8,
-        description="Extension for calls to numbers without an inbound route; empty = refuse",
+        description="Up to v0.3: the extension of inbound_default; empty when it is not one",
     )
 
 
@@ -43,13 +47,18 @@ class CallSettingsUpdate(BaseModel):
     """Only the fields sent are changed."""
 
     max_outbound_calls: int | None = None
-    inbound_default_extension: str | None = Field(default=None, max_length=8)
+    inbound_default: Destination | None = None
+    inbound_default_extension: str | None = Field(
+        default=None, max_length=8, description="Up to v0.3; empty = refuse"
+    )
 
 
 async def _current(db: AsyncSession) -> CallSettings:
+    dest = await inbound_default(db)
     return CallSettings(
         max_outbound_calls=await max_outbound_calls(db),
-        inbound_default_extension=await inbound_default_extension(db),
+        inbound_default=Destination(**dest),
+        inbound_default_extension=dest["target"] if dest["type"] == "extension" else None,
     )
 
 
@@ -81,19 +90,20 @@ async def put_call_settings(
         if value != old.max_outbound_calls:
             await _store(db, MAX_OUTBOUND_KEY, value, delete_when_none=True)
             changes["max_outbound_calls"] = {"from": old.max_outbound_calls, "to": value}
-    if "inbound_default_extension" in sent:
-        number = (body.inbound_default_extension or "").strip() or None
-        if number is not None and not await db.scalar(
-            select(Extension.id).where(Extension.number == number)
-        ):
-            raise AppError(422, "settings.unknown_extension", f"Extension {number} does not exist")
-        if number != old.inbound_default_extension:
-            # Stored even when empty: no row means the built-in default (1001).
-            await _store(db, INBOUND_DEFAULT_KEY, number, delete_when_none=False)
-            changes["inbound_default_extension"] = {
-                "from": old.inbound_default_extension,
-                "to": number,
-            }
+    new: Any = None
+    if "inbound_default" in sent:
+        new = body.inbound_default.model_dump() if body.inbound_default else dict(HANGUP)
+    elif "inbound_default_extension" in sent:
+        number = (body.inbound_default_extension or "").strip()
+        new = {"type": "extension", "target": number} if number else dict(HANGUP)
+    if new is not None:
+        dest = menus.clean_destination(new, allow_repeat=False)
+        await menus.check_destination(db, dest)
+        before = old.inbound_default.model_dump(exclude_none=True)
+        if dest != before:
+            # Stored even for hang up: no row means the built-in default (extension 1001).
+            await _store(db, INBOUND_DEFAULT_KEY, dest, delete_when_none=False)
+            changes["inbound_default"] = {"from": before, "to": dest}
     if changes:
         audit(
             db,

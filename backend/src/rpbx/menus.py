@@ -17,7 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from rpbx.errors import AppError
-from rpbx.models import Extension, Menu, Sound
+from rpbx.models import Extension, InboundRoute, Menu, Sound
 
 MENU_MIN = 2000
 MENU_MAX = 2099
@@ -112,6 +112,17 @@ async def menus_using_menu(db: AsyncSession, number: str) -> list[str]:
         for m in rows
         if any(d.get("type") == "menu" and d.get("target") == number for d in destinations(m))
     )
+
+
+async def inbound_using_menu(db: AsyncSession, number: str) -> list[str]:
+    """Numbers (DIDs) of the inbound routes that send calls to menu ``number``."""
+    rows = await db.scalars(
+        select(InboundRoute.did).where(
+            InboundRoute.destination["type"].astext == "menu",
+            InboundRoute.destination["target"].astext == number,
+        )
+    )
+    return sorted(rows)
 
 
 async def menus_using_sound(db: AsyncSession, sound_id: int) -> list[str]:

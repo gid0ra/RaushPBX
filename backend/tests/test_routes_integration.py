@@ -142,7 +142,11 @@ def test_call_permission_default_and_audit(client):
 
 def test_call_settings(client):
     admin = login(client, "admin")
-    defaults = {"max_outbound_calls": None, "inbound_default_extension": "1001"}
+    defaults = {
+        "max_outbound_calls": None,
+        "inbound_default": {"type": "extension", "target": "1001"},
+        "inbound_default_extension": "1001",
+    }
     assert admin.get("/api/settings/calls").json() == defaults
     resp = admin.put("/api/settings/calls", json={"max_outbound_calls": 4})
     assert resp.json() == {**defaults, "max_outbound_calls": 4}
@@ -152,16 +156,32 @@ def test_call_settings(client):
     assert admin.get("/api/settings/calls").json() == defaults
 
     resp = admin.put("/api/settings/calls", json={"inbound_default_extension": "1010"})
-    assert resp.json()["error"]["code"] == "settings.unknown_extension"
+    assert resp.json()["error"]["code"] == "destination.unknown_extension"
     admin.post("/api/extensions", json={"number": "1010", "display_name": "Desk"})
     resp = admin.put("/api/settings/calls", json={"inbound_default_extension": "1010"})
     assert resp.json()["inbound_default_extension"] == "1010"
     resp = admin.put("/api/settings/calls", json={"inbound_default_extension": ""})
     assert resp.json()["inbound_default_extension"] is None  # refuse unknown numbers
+    assert resp.json()["inbound_default"] == {"type": "hangup", "target": None}
+    resp = admin.put(
+        "/api/settings/calls", json={"inbound_default": {"type": "menu", "target": "2000"}}
+    )
+    assert resp.json()["error"]["code"] == "destination.unknown_menu"
+    assert admin.post("/api/menus", json={"number": "2000", "name": "Main"}).status_code == 201
+    resp = admin.put(
+        "/api/settings/calls", json={"inbound_default": {"type": "menu", "target": "2000"}}
+    )
+    assert resp.json()["inbound_default"] == {"type": "menu", "target": "2000"}
+    assert resp.json()["inbound_default_extension"] is None
+    assert admin.delete("/api/menus/2000").json()["error"]["code"] == "menu.in_use"
+    resp = admin.put("/api/settings/calls", json={"inbound_default": {"type": "repeat"}})
+    assert resp.json()["error"]["code"] == "destination.invalid"
+    resp = admin.put("/api/settings/calls", json={"inbound_default_extension": "1010"})
+    assert resp.json()["inbound_default"] == {"type": "extension", "target": "1010"}
     assert admin.get("/api/settings/calls").json()["max_outbound_calls"] is None
 
     rows = asyncio.run(_query(select(AuditLog).where(AuditLog.action == "settings.update")))
-    assert len(rows) == 4
+    assert len(rows) == 6  # limit set and cleared, default 1010, hang up, menu, 1010
     admin.post("/api/auth/logout")
     oper = login(client, "oper")
     assert oper.get("/api/settings/calls").status_code == 200
@@ -178,12 +198,36 @@ def test_inbound_routes(client):
     assert resp.json()["did"] == "02155550000"
     assert admin.post("/api/inbound-routes", json=body).status_code == 409
     resp = admin.post("/api/inbound-routes", json={**body, "did": "+98215", "extension": "1999"})
-    assert resp.json()["error"]["code"] == "inbound.unknown_extension"
+    assert resp.json()["error"]["code"] == "destination.unknown_extension"
     resp = admin.post("/api/inbound-routes", json={**body, "did": "02x"})
     assert resp.json()["error"]["code"] == "inbound.invalid_did"
 
     resp = admin.patch("/api/inbound-routes/02155550000", json={"extension": "1011"})
     assert resp.json()["extension"] == "1011"
+    assert resp.json()["destination"] == {"type": "extension", "target": "1011"}
+
+    # Voice menus and hang up as destinations.
+    assert admin.post("/api/menus", json={"number": "2000", "name": "Main"}).status_code == 201
+    menu = {"type": "menu", "target": "2000"}
+    resp = admin.post(
+        "/api/inbound-routes", json={"did": "0215", "label": "IVR", "destination": menu}
+    )
+    assert resp.status_code == 201, resp.text
+    assert (resp.json()["destination"], resp.json()["extension"]) == (menu, None)
+    assert admin.delete("/api/menus/2000").json()["error"]["code"] == "menu.in_use"
+    resp = admin.patch("/api/inbound-routes/0215", json={"destination": {"type": "hangup"}})
+    assert resp.json()["destination"] == {"type": "hangup", "target": None}
+    assert admin.delete("/api/menus/2000").status_code == 204
+    for bad, code in [
+        ({"type": "repeat"}, "destination.invalid"),
+        ({"type": "menu", "target": "2001"}, "destination.unknown_menu"),
+        ({"type": "extension"}, "destination.invalid"),
+    ]:
+        resp = admin.patch("/api/inbound-routes/0215", json={"destination": bad})
+        assert resp.json()["error"]["code"] == code
+    resp = admin.post("/api/inbound-routes", json={"did": "0216", "label": "None"})
+    assert resp.json()["error"]["code"] == "destination.invalid"
+    assert admin.delete("/api/inbound-routes/0215").status_code == 204
     assert [r["did"] for r in admin.get("/api/inbound-routes").json()] == ["02155550000"]
     admin.post("/api/auth/logout")
     oper = login(client, "oper")
