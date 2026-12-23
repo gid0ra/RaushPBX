@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from rpbx.call_settings import inbound_default
 from rpbx.errors import AppError
 from rpbx.menus import destinations as menu_destinations
-from rpbx.models import Extension, InboundRoute, Menu, RingGroup
+from rpbx.models import CallQueue, Extension, InboundRoute, Menu, RingGroup
 
 GROUP_MIN = 2100
 GROUP_MAX = 2199
@@ -65,12 +65,18 @@ def _points_at(dest: dict | None, kind: str, target: str) -> bool:
 
 
 async def destination_users(
-    db: AsyncSession, kind: str, target: str, *, skip_menu: str = "", skip_group: str = ""
+    db: AsyncSession,
+    kind: str,
+    target: str,
+    *,
+    skip_menu: str = "",
+    skip_group: str = "",
+    skip_queue: str = "",
 ) -> list[str]:
-    """What sends calls to destination ``kind``/``target``: voice menus, ring group fallbacks,
-    inbound routes (also outside office hours) and the default for other inbound calls.
-    Returned as readable names such as "menu 2000"; the menu or group being deleted itself
-    (``skip_menu``, ``skip_group``) is left out."""
+    """What sends calls to destination ``kind``/``target``: voice menus, ring group and queue
+    fallbacks, inbound routes (also outside office hours) and the default for other inbound
+    calls. Returned as readable names such as "menu 2000"; the menu, group or queue being
+    deleted itself (``skip_menu``, ``skip_group``, ``skip_queue``) is left out."""
     users = [
         f"menu {m.number}"
         for m in await db.scalars(select(Menu).order_by(Menu.number))
@@ -80,6 +86,11 @@ async def destination_users(
         f"ring group {g.number}"
         for g in await db.scalars(select(RingGroup).order_by(RingGroup.number))
         if g.number != skip_group and _points_at(g.fallback, kind, target)
+    ]
+    users += [
+        f"queue {q.number}"
+        for q in await db.scalars(select(CallQueue).order_by(CallQueue.number))
+        if q.number != skip_queue and _points_at(q.fallback, kind, target)
     ]
     dids = await db.scalars(
         select(InboundRoute.did)
@@ -103,18 +114,19 @@ async def destination_users(
     return users
 
 
-async def groups_with_member(db: AsyncSession, number: str) -> list[str]:
-    return [
-        g.number
-        for g in await db.scalars(select(RingGroup).order_by(RingGroup.number))
-        if number in g.members
-    ]
-
-
 async def groups_using_extension(db: AsyncSession, number: str) -> list[str]:
     """Ring groups that ring extension ``number`` or send unanswered calls to it."""
     return [
         g.number
         for g in await db.scalars(select(RingGroup).order_by(RingGroup.number))
         if number in g.members or _points_at(g.fallback, "extension", number)
+    ]
+
+
+async def queues_using_extension(db: AsyncSession, number: str) -> list[str]:
+    """Queues with extension ``number`` as a member or fallback."""
+    return [
+        q.number
+        for q in await db.scalars(select(CallQueue).order_by(CallQueue.number))
+        if number in q.members or _points_at(q.fallback, "extension", number)
     ]

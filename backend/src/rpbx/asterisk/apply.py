@@ -27,6 +27,7 @@ from rpbx.asterisk.render import (
     RenderedGroup,
     RenderedInbound,
     RenderedMenu,
+    RenderedQueue,
     RenderedRecording,
     RenderedRoute,
     RenderedSchedule,
@@ -39,6 +40,7 @@ from rpbx.audit import audit
 from rpbx.call_settings import inbound_default, max_outbound_calls, pbx_timezone
 from rpbx.crypto import SecretBox
 from rpbx.models import (
+    CallQueue,
     Extension,
     InboundRoute,
     Menu,
@@ -63,7 +65,12 @@ LOCK_TTL_MS = 300_000
 # A failed background apply is retried (the database is the truth: e.g. a deleted extension must
 # disappear from Asterisk), with growing delays up to this many seconds.
 RETRY_MAX_SECONDS = 300
-RELOAD_MODULES = ("res_pjsip.so", "res_pjsip_outbound_registration.so", "pbx_config.so")
+RELOAD_MODULES = (
+    "res_pjsip.so",
+    "res_pjsip_outbound_registration.so",
+    "app_queue.so",
+    "pbx_config.so",
+)
 RESOLVE_TIMEOUT_SECONDS = 3
 VERIFY_ATTEMPTS = 10
 UNVERIFIED_MARKER = ".unverified"
@@ -193,10 +200,13 @@ async def write_and_reload(
 
 
 def _resolver(
-    enabled_numbers: set[str], menu_numbers: set[str], group_numbers: frozenset[str] = frozenset()
+    enabled_numbers: set[str],
+    menu_numbers: set[str],
+    group_numbers: frozenset[str] = frozenset(),
+    queue_numbers: frozenset[str] = frozenset(),
 ) -> Callable[[dict], RenderedDest | None]:
-    """Stored destination -> RenderedDest; None when its extension is not enabled or its menu
-    or ring group does not exist (or the value is broken)."""
+    """Stored destination -> RenderedDest; None when its extension is not enabled or its menu,
+    ring group or queue does not exist (or the value is broken)."""
 
     def resolve(value: dict) -> RenderedDest | None:
         kind, target = value.get("type"), str(value.get("target") or "")
@@ -204,10 +214,11 @@ def _resolver(
             (kind == "extension" and target not in enabled_numbers)
             or (kind == "menu" and target not in menu_numbers)
             or (kind == "group" and target not in group_numbers)
+            or (kind == "queue" and target not in queue_numbers)
         ):
             return None
         try:
-            return RenderedDest(kind, target if kind in ("extension", "menu", "group") else "")
+            return RenderedDest(kind, "" if kind in ("hangup", "repeat") else target)
         except ValueError:
             return None
 
@@ -265,6 +276,37 @@ async def _groups(
         if not members:
             log.warning("ring group %s has no enabled member: calls go to the fallback", g.number)
         out.append(RenderedGroup(g.number, members, g.strategy, g.ring_time, fallback))
+    return out
+
+
+async def _queues(
+    db: AsyncSession, enabled_numbers: set[str], resolve: Callable[[dict], RenderedDest | None]
+) -> list[RenderedQueue]:
+    """Call queues for rendering: disabled extensions are left out; a fallback that is not
+    available hangs up."""
+    out = []
+    for q in await db.scalars(select(CallQueue)):
+        fallback = resolve(q.fallback)
+        if fallback is None:
+            log.warning("queue %s: fallback not available, calls are ended instead", q.number)
+            fallback = RenderedDest("hangup")
+        members = tuple(m for m in q.members if m in enabled_numbers)
+        if not members:
+            log.warning("queue %s has no enabled member: calls go to the fallback", q.number)
+        out.append(
+            RenderedQueue(
+                q.number,
+                members,
+                q.strategy,
+                q.ring_time,
+                q.max_wait,
+                q.max_callers,
+                q.wrapup_time,
+                q.music,
+                q.announce_position,
+                fallback,
+            )
+        )
     return out
 
 
@@ -382,7 +424,8 @@ class Applier:
             enabled_numbers = {e.number for e in exts}
             menu_numbers = set(await db.scalars(select(Menu.number)))
             group_numbers = frozenset(await db.scalars(select(RingGroup.number)))
-            resolve = _resolver(enabled_numbers, menu_numbers, group_numbers)
+            queue_numbers = frozenset(await db.scalars(select(CallQueue.number)))
+            resolve = _resolver(enabled_numbers, menu_numbers, group_numbers, queue_numbers)
             tz = await pbx_timezone(db)
             schedules = [
                 RenderedSchedule(
@@ -426,6 +469,7 @@ class Applier:
             nat_address = await public_address(db)
             menus = await _menus(db, resolve)
             groups = await _groups(db, enabled_numbers, resolve)
+            queues = await _queues(db, enabled_numbers, resolve)
             armed = await current_recording(db)
             recording = (
                 RenderedRecording(
@@ -456,6 +500,7 @@ class Applier:
             menus=menus,
             schedules=schedules,
             groups=groups,
+            queues=queues,
         )
         return contents, expected, len(trunks)
 

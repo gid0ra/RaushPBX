@@ -207,7 +207,7 @@ exten => _X!,1,Answer()
 CONF
   sudo cp "$RENDER"/*.conf "$GEN/"
   sudo sh -c "chown 2001:2000 $GEN/*.conf && chmod 0640 $GEN/*.conf"
-  for m in res_pjsip.so res_pjsip_outbound_registration.so pbx_config.so; do
+  for m in res_pjsip.so res_pjsip_outbound_registration.so app_queue.so pbx_config.so; do
     curl -fsS -X PUT -u "rpbx:$ARI_PW" "$ARI/asterisk/modules/$m"
   done
   sleep 2
@@ -469,6 +469,16 @@ ast_log "Executing \[s@rpbx-group-2101:7\]"  # the second member
 ast_log "Executing \[s@rpbx-group-2101:9\]"  # then the fallback: menu 2001
 expect 1 "rpbx_direction='internal' and rpbx_to='2100' and rpbx_ivr='2100'"
 expect 1 "rpbx_to='2101' and rpbx_ivr like '2101/2001%'"
+
+step "queues: generated queue loaded; no member can take calls -> the fallback"
+ax "queue show rpbx-2200" | has "PJSIP/1098"
+ax "queue show rpbx-2200" | has "PJSIP/1099"
+ax "moh show classes" | has "Class: default"
+ax "dialplan show 2200@rpbx-transfer" | has "rpbx-queue-2200"
+call "2200@internal" 6
+ast_log "RaushPBX queue 2200: JOINUNAVAIL"
+ast_log "Executing \[s@rpbx-queue-2200:10\]"  # the fallback: menu 2001
+expect 1 "rpbx_to='2200' and rpbx_ivr like '2200/2001%'"
 
 step "trunk: a wrong password is rejected by the provider"
 # A new auth id (rendered from the credentials) makes Asterisk register again at once.

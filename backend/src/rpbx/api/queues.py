@@ -1,0 +1,162 @@
+"""Call queues: admin manages, operator reads."""
+
+from datetime import datetime
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, Path, Request, Response, status
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from rpbx import menus, queues, ring_groups
+from rpbx.api.asterisk import request_apply
+from rpbx.api.menus import Destination
+from rpbx.audit import audit
+from rpbx.auth.deps import client_ip, require_admin, require_viewer
+from rpbx.deps import get_session as get_db
+from rpbx.errors import AppError
+from rpbx.models import CallQueue, User
+from rpbx.trunks import validate_label
+
+router = APIRouter(prefix="/queues", tags=["queues"])
+
+Db = Annotated[AsyncSession, Depends(get_db)]
+Viewer = Annotated[User, Depends(require_viewer)]
+Admin = Annotated[User, Depends(require_admin)]
+Number = Annotated[str, Path(pattern=r"^[0-9]{1,8}$")]
+Strategy = Literal["ringall", "linear", "rrmemory", "leastrecent", "fewestcalls", "random"]
+
+
+class QueueIn(BaseModel):
+    name: str = Field(max_length=200, examples=["Support"])
+    members: list[str] = Field(max_length=50, description="Extension numbers (order: linear)")
+    strategy: Strategy = Field(
+        default="ringall",
+        description="ringall: all free members; linear: in order; rrmemory: take turns; "
+        "leastrecent / fewestcalls: the member idle longest / with fewest calls; random",
+    )
+    ring_time: int = Field(default=20, description="Seconds a member rings on each try (5-120)")
+    max_wait: int = Field(default=300, description="Seconds before the fallback (10-3600)")
+    max_callers: int = Field(default=0, description="Callers waiting at most (0 = no limit)")
+    wrapup_time: int = Field(default=0, description="Seconds of rest after a call (0-300)")
+    music: bool = Field(default=True, description="Music on hold; off: callers hear ringing")
+    announce_position: bool = Field(default=False, description="Tell callers their place")
+    fallback: Destination = Field(
+        default_factory=lambda: Destination(type="hangup"),
+        description="After the longest wait, when the queue is full, or when no member can "
+        "take calls",
+    )
+
+
+class QueueCreate(QueueIn):
+    number: str = Field(max_length=8, examples=["2200"])
+
+
+class QueueOut(QueueCreate):
+    created_at: datetime
+    updated_at: datetime
+
+
+def _out(q: CallQueue) -> QueueOut:
+    return QueueOut(
+        number=q.number,
+        name=q.name,
+        members=list(q.members),
+        strategy=q.strategy,  # type: ignore[arg-type]
+        ring_time=q.ring_time,
+        max_wait=q.max_wait,
+        max_callers=q.max_callers,
+        wrapup_time=q.wrapup_time,
+        music=q.music,
+        announce_position=q.announce_position,
+        fallback=Destination(**q.fallback),
+        created_at=q.created_at,
+        updated_at=q.updated_at,
+    )
+
+
+async def _get(db: AsyncSession, number: str) -> CallQueue:
+    queue = await db.scalar(select(CallQueue).where(CallQueue.number == number))
+    if queue is None:
+        raise AppError(404, "queue.not_found", f"Queue {number} not found")
+    return queue
+
+
+async def _apply_body(db: AsyncSession, queue: CallQueue, body: QueueIn) -> dict:
+    fallback = menus.clean_destination(body.fallback.model_dump(), allow_repeat=False)
+    if fallback == {"type": "queue", "target": queue.number}:
+        raise AppError(422, "queue.fallback_self", "A queue cannot fall back to itself")
+    await menus.check_destination(db, fallback)
+    queue.name = validate_label(body.name)
+    queue.members = await ring_groups.clean_members(db, body.members)
+    queue.strategy = queues.validate_strategy(body.strategy)
+    queue.ring_time = queues.validate_range("ring_time", body.ring_time, queues.RING_TIME)
+    queue.max_wait = queues.validate_range("max_wait", body.max_wait, queues.MAX_WAIT)
+    queue.max_callers = queues.validate_range("max_callers", body.max_callers, queues.MAX_CALLERS)
+    queue.wrapup_time = queues.validate_range("wrapup_time", body.wrapup_time, queues.WRAPUP_TIME)
+    queue.music = body.music
+    queue.announce_position = body.announce_position
+    queue.fallback = fallback
+    return body.model_dump(exclude={"fallback"}) | {"members": queue.members, "fallback": fallback}
+
+
+@router.get("", response_model=list[QueueOut], summary="List call queues")
+async def list_queues(db: Db, _user: Viewer) -> list[QueueOut]:
+    return [_out(q) for q in await db.scalars(select(CallQueue).order_by(CallQueue.number))]
+
+
+@router.post(
+    "",
+    response_model=QueueOut,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create a call queue (admin)",
+)
+async def create_queue(body: QueueCreate, request: Request, db: Db, user: Admin) -> QueueOut:
+    number = queues.validate_number(body.number)
+    if await db.scalar(select(CallQueue.id).where(CallQueue.number == number)):
+        raise AppError(409, "queue.exists", f"Queue {number} already exists")
+    queue = CallQueue(number=number)
+    details = await _apply_body(db, queue, body)
+    db.add(queue)
+    audit(db, "queue.create", actor=user, target=f"queue:{number}", ip=client_ip(request),
+          details=details)  # fmt: skip
+    await db.commit()
+    request_apply(request)
+    await db.refresh(queue)
+    return _out(queue)
+
+
+@router.get("/{number}", response_model=QueueOut, summary="One call queue")
+async def get_queue(number: Number, db: Db, _user: Viewer) -> QueueOut:
+    return _out(await _get(db, number))
+
+
+@router.put("/{number}", response_model=QueueOut, summary="Change a call queue (admin)")
+async def update_queue(
+    number: Number, body: QueueIn, request: Request, db: Db, user: Admin
+) -> QueueOut:
+    queue = await _get(db, number)
+    details = await _apply_body(db, queue, body)
+    audit(db, "queue.update", actor=user, target=f"queue:{number}", ip=client_ip(request),
+          details=details)  # fmt: skip
+    await db.commit()
+    request_apply(request)
+    await db.refresh(queue)
+    return _out(queue)
+
+
+@router.delete(
+    "/{number}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Delete a call queue (admin); refused while something sends calls to it",
+)
+async def delete_queue(number: Number, request: Request, db: Db, user: Admin) -> Response:
+    queue = await _get(db, number)
+    users = await ring_groups.destination_users(db, "queue", number, skip_queue=number)
+    if users:
+        raise AppError(409, "queue.in_use", f"Queue {number} is used by {', '.join(users)}")
+    await db.delete(queue)
+    audit(db, "queue.delete", actor=user, target=f"queue:{number}", ip=client_ip(request))
+    await db.commit()
+    request_apply(request)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
