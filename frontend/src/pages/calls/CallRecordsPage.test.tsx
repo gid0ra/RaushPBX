@@ -24,6 +24,7 @@ const CALLS = [
     trunk: "main",
     result: "answered",
     records: 2,
+    menus: [],
   },
   {
     id: 8,
@@ -39,6 +40,10 @@ const CALLS = [
     trunk: "main",
     result: "no-answer",
     records: 1,
+    menus: [
+      { number: "2000", keys: ["1"] },
+      { number: "2009", keys: ["9", "-"] },
+    ],
   },
 ];
 
@@ -49,10 +54,14 @@ function backend(user = OPERATOR) {
     "GET /auth/me": { status: 200, body: user },
     "GET /health": HEALTH,
     "GET /trunks": { status: 200, body: [{ name: "main", label: "Main provider" }] },
+    "GET /menus": { status: 200, body: [{ number: "2000", name: "Main menu" }] },
     "GET /cdr": (_init, url) => {
       urls.push(url);
       const direction = url.searchParams.get("direction");
-      const items = CALLS.filter((c) => !direction || c.direction === direction);
+      const menu = url.searchParams.get("menu");
+      const items = CALLS.filter(
+        (c) => (!direction || c.direction === direction) && (!menu || c.menus.some((m) => m.number === menu)),
+      );
       return { status: 200, body: { items, total: items.length, page: 1, page_size: 50 } };
     },
     "GET /cdr/summary": {
@@ -119,6 +128,11 @@ describe("Call records page", () => {
     expect(within(row).getByText("2 attempts (e.g. trunks tried)")).toBeInTheDocument();
     expect(within(screen.getByTestId("call-8")).getByText(en["calls.result.no-answer"])).toBeInTheDocument();
     expect(screen.getByTestId("cdr-summary")).toHaveTextContent("2 calls: 1 answered");
+    // The menu path: names where the menu still exists, keys, then the extension reached.
+    await waitFor(() =>
+      expect(screen.getByTestId("call-8-menus")).toHaveTextContent("Main menu (1) → 2009 (9, no key) → 1002"),
+    );
+    expect(screen.getByTestId("call-7-menus")).toHaveTextContent("–");
 
     const today = localDay(new Date());
     expect(api.urls[0].searchParams.get("from")).toBe(dayStart(today));
@@ -142,6 +156,12 @@ describe("Call records page", () => {
     await waitFor(() => expect(screen.queryByTestId("call-7")).not.toBeInTheDocument());
     expect(screen.getByTestId("call-8")).toBeInTheDocument();
     expect(api.urls.at(-1)?.searchParams.get("direction")).toBe("inbound");
+
+    await userEvent.selectOptions(screen.getByLabelText(en["calls.filter.direction"]), "");
+    await userEvent.selectOptions(await screen.findByLabelText(en["calls.filter.menu"]), "2000");
+    await waitFor(() => expect(api.urls.at(-1)?.searchParams.get("menu")).toBe("2000"));
+    expect(api.urls.at(-1)?.searchParams.has("direction")).toBe(false);
+    await waitFor(() => expect(screen.queryByTestId("call-7")).not.toBeInTheDocument());
 
     const asked = api.urls.length;
     await userEvent.type(screen.getByLabelText(en["calls.filter.extension"]), "12a");

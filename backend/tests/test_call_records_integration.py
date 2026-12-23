@@ -51,7 +51,20 @@ RECORDS = [
         rpbx_trunk="trunk-sim",
     ),
     dict(linkedid="A", start=t(22, 10), end=t(22, 10, 1, 5), disposition="ANSWERED", billsec=60),
-    # B: inbound, not answered
+    # B: inbound through voice menus 2000 (key 1) and 2001 (no key), not answered. The
+    # longest menu path of the call is shown.
+    dict(
+        linkedid="B",
+        start=t(22, 11),
+        end=t(22, 11, 0, 5),
+        disposition="NO ANSWER",
+        billsec=0,
+        rpbx_direction="inbound",
+        rpbx_from="09123334444",
+        rpbx_to="02155550000",
+        rpbx_trunk="trunk-sim",
+        rpbx_ivr="2000",
+    ),
     dict(
         linkedid="B",
         start=t(22, 11),
@@ -63,6 +76,7 @@ RECORDS = [
         rpbx_to="02155550000",
         rpbx_extension="1002",
         rpbx_trunk="trunk-sim",
+        rpbx_ivr="2000:1/2001:-",
     ),
     # C: outbound refused (permission)
     dict(
@@ -141,6 +155,10 @@ def test_one_row_per_call_newest_first(client):
     assert a["result"] == "answered" and a["trunk"] == "sim" and a["records"] == 2
     assert a["start"].startswith("2026-12-22T10:00:00") and a["duration"] == 65
     assert a["talk"] == 60 and a["direction"] == "outbound" and a["extension"] == "1001"
+    assert a["menus"] == []
+    b = body["items"][1]
+    assert b["records"] == 2 and b["extension"] == "1002"
+    assert b["menus"] == [{"number": "2000", "keys": ["1"]}, {"number": "2001", "keys": ["-"]}]
     results = {i["to_number"]: i["result"] for i in body["items"]}
     assert results == {
         "0044123": "denied",
@@ -160,6 +178,10 @@ def test_one_row_per_call_newest_first(client):
         ("number=0912", [("09123334444", "02155550000")]),
         ("number=912", [("09123334444", "02155550000"), ("1001", "+989121234567")]),
         ("number=%2B98912", [("1001", "+989121234567")]),
+        ("menu=2000", [("09123334444", "02155550000")]),
+        ("menu=2001", [("09123334444", "02155550000")]),
+        ("menu=200", []),
+        ("menu=1", []),
         (
             "from=2026-12-22T00:00:00Z&to=2026-12-23T00:00:00Z",
             [("1002", "0044123"), ("09123334444", "02155550000"), ("1001", "+989121234567")],
@@ -176,7 +198,16 @@ def test_filters(client, query, expected):
 
 
 @pytest.mark.parametrize(
-    "query", ["extension=abc", "number=12a", "direction=sideways", "result=ok", "from=yesterday"]
+    "query",
+    [
+        "extension=abc",
+        "number=12a",
+        "direction=sideways",
+        "result=ok",
+        "from=yesterday",
+        "menu=2000.*",
+        "menu=2000%0A",
+    ],
 )
 def test_invalid_filters(client, query):
     admin = login(client, "admin")
@@ -210,14 +241,17 @@ def test_csv_export(client):
     assert resp.headers["content-type"].startswith("text/csv")
     lines = resp.content.decode("utf-8-sig").splitlines()
     assert lines[0] == (
-        "start,answer,end,direction,from,to,extension,trunk,result,duration_seconds,talk_seconds"
+        "start,answer,end,direction,from,to,extension,trunk,result,duration_seconds,"
+        "talk_seconds,menus"
     )
     assert len(lines) == 3
     # Local time, and a number starting with + cannot run as a spreadsheet formula.
     assert lines[2] == (
         "2026-12-22T13:30:00+03:30,2026-12-22T13:30:05+03:30,2026-12-22T13:31:05+03:30,"
-        "outbound,1001,'+989121234567,1001,sim,answered,65,60"
+        "outbound,1001,'+989121234567,1001,sim,answered,65,60,"
     )
+    inbound = admin.get("/api/cdr/export.csv?menu=2000").content.decode("utf-8-sig")
+    assert inbound.splitlines()[1].endswith(",no-answer,20,0,2000(1) > 2001(-)")
     assert (
         admin.get("/api/cdr/export.csv?tz=Mars/Base").json()["error"]["code"]
         == "cdr.invalid_timezone"

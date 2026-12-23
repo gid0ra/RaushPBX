@@ -16,6 +16,7 @@ import {
   formatSeconds,
   NUMBER_FILTER,
 } from "../../api/callRecords";
+import { menusApi } from "../../api/ivr";
 import { trunksApi } from "../../api/trunks";
 import { btn, inputClass } from "../../components/Dialog";
 import { describedBy, EmptyNote, ErrorAlert, Field, Ltr, rowClass, tableWrap, theadClass } from "../../components/Form";
@@ -88,6 +89,8 @@ export function CallRecordsPage() {
     enabled,
   });
   const trunks = useQuery({ queryKey: ["trunks", "list"], queryFn: trunksApi.list });
+  const menus = useQuery({ queryKey: ["menus", "list"], queryFn: menusApi.list });
+  const menuNames = useMemo(() => new Map((menus.data ?? []).map((m) => [m.number, m.name])), [menus.data]);
   const trunkLabels = useMemo(
     () => new Map((trunks.data ?? []).map((tr) => [tr.name, tr.label])),
     [trunks.data],
@@ -118,7 +121,7 @@ export function CallRecordsPage() {
         role="search"
         aria-label={t("calls.filter.title")}
         onSubmit={(e) => e.preventDefault()}
-        className="grid gap-3 rounded-lg border border-slate-200 bg-white p-4 sm:grid-cols-3 lg:grid-cols-6 dark:border-slate-700 dark:bg-slate-800"
+        className="grid gap-3 rounded-lg border border-slate-200 bg-white p-4 sm:grid-cols-3 lg:grid-cols-7 dark:border-slate-700 dark:bg-slate-800"
       >
         <Field id="cdr-from" label={t("calls.filter.from")}>
           <input
@@ -191,6 +194,16 @@ export function CallRecordsPage() {
             ))}
           </select>
         </Field>
+        <Field id="cdr-menu" label={t("calls.filter.menu")}>
+          <select id="cdr-menu" className={inputClass} value={form.menu} onChange={(e) => set("menu", e.target.value)}>
+            <option value="">{t("calls.filter.all")}</option>
+            {(menus.data ?? []).map((m) => (
+              <option key={m.number} value={m.number}>
+                {`${m.number} · ${m.name}`}
+              </option>
+            ))}
+          </select>
+        </Field>
       </form>
 
       {s && (
@@ -219,6 +232,7 @@ export function CallRecordsPage() {
                 <th className="p-3 text-start">{t("calls.col.direction")}</th>
                 <th className="p-3 text-start">{t("calls.col.from")}</th>
                 <th className="p-3 text-start">{t("calls.col.to")}</th>
+                <th className="p-3 text-start">{t("calls.col.menus")}</th>
                 <th className="p-3 text-start">{t("calls.col.extension")}</th>
                 <th className="p-3 text-start">{t("calls.col.trunk")}</th>
                 <th className="p-3 text-start">{t("calls.col.result")}</th>
@@ -227,7 +241,7 @@ export function CallRecordsPage() {
             </thead>
             <tbody>
               {list.data?.items.map((call) => (
-                <CallRow key={call.id} call={call} trunkLabel={trunkLabels.get(call.trunk)} />
+                <CallRow key={call.id} call={call} trunkLabel={trunkLabels.get(call.trunk)} menuNames={menuNames} />
               ))}
             </tbody>
           </table>
@@ -250,7 +264,28 @@ export function CallRecordsPage() {
   );
 }
 
-function CallRow({ call, trunkLabel }: { call: Call; trunkLabel: string | undefined }) {
+/** "Main menu (1) → 1001": the menus with the keys pressed, then the extension reached. */
+export function MenuPath({ call, menuNames }: { call: Call; menuNames: Map<string, string> }) {
+  const { t } = useTranslation();
+  if (!call.menus.length) return <>{NONE}</>;
+  const steps = call.menus.map((step) => {
+    const name = menuNames.get(step.number) ?? step.number;
+    const keys = step.keys.map((k) => (k === "-" ? t("calls.noKey") : k)).join(t("calls.keySeparator"));
+    return keys ? t("calls.menuStep", { name, keys }) : name;
+  });
+  if (call.extension) steps.push(call.extension);
+  return <>{steps.join(t("calls.pathSeparator"))}</>;
+}
+
+function CallRow({
+  call,
+  trunkLabel,
+  menuNames,
+}: {
+  call: Call;
+  trunkLabel: string | undefined;
+  menuNames: Map<string, string>;
+}) {
   const { t, i18n } = useTranslation();
   const when = call.start
     ? new Date(call.start).toLocaleString(i18n.language, { dateStyle: "short", timeStyle: "medium" })
@@ -267,6 +302,9 @@ function CallRow({ call, trunkLabel }: { call: Call; trunkLabel: string | undefi
       </td>
       <td className="p-3 font-mono">
         <Ltr>{call.to_number || NONE}</Ltr>
+      </td>
+      <td className="p-3" data-testid={`call-${call.id}-menus`}>
+        <MenuPath call={call} menuNames={menuNames} />
       </td>
       <td className="p-3 font-mono">
         <Ltr>{call.extension || NONE}</Ltr>

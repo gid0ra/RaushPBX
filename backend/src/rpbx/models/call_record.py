@@ -49,3 +49,6 @@ class CallRecord(Base):
     rpbx_trunk: Mapped[str | None] = mapped_column(Text)  # trunk id (outbound, inbound)
     # Calls RaushPBX refused itself: denied, limit, no-route, invalid. Empty otherwise.
     rpbx_result: Mapped[str | None] = mapped_column(Text)
+    # Voice menu path: menus separated by "/", each with the keys pressed there after ":"
+    # ("-" = no valid key, fallback used), e.g. "2000:1/2001:-". See [rpbx-cdr-menu].
+    rpbx_ivr: Mapped[str | None] = mapped_column(Text)

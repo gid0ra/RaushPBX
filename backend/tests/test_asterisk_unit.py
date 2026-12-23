@@ -766,15 +766,20 @@ exten => s,1,Set(RPBX_IVR_STEPS=$[0${RPBX_IVR_STEPS} + 1])
  same => n,Goto(retry,1)
  same => n(loop),Log(NOTICE,RaushPBX menu 2000: more than 20 menus in one call)
  same => n,Hangup()
-exten => 1,1,Goto(rpbx-extensions,1010,1)
-exten => 2,1,Goto(rpbx-ivr-2000,s,1)
-exten => 9,1,Goto(s,play)
-exten => #,1,Hangup()
+exten => 1,1,Gosub(rpbx-cdr-key,s,1(1))
+ same => n,Goto(rpbx-extensions,1010,1)
+exten => 2,1,Gosub(rpbx-cdr-key,s,1(2))
+ same => n,Goto(rpbx-ivr-2000,s,1)
+exten => 9,1,Gosub(rpbx-cdr-key,s,1(9))
+ same => n,Goto(s,play)
+exten => #,1,Gosub(rpbx-cdr-key,s,1(#))
+ same => n,Hangup()
 exten => t,1,Goto(retry,1)
 exten => i,1,Goto(retry,1)
 exten => retry,1,Set(RPBX_IVR_TRIES=$[${RPBX_IVR_TRIES} + 1])
  same => n,Playback(rpbx/sound-5)
  same => n,GotoIf($[${RPBX_IVR_TRIES} < 3]?s,play)
+ same => n,Gosub(rpbx-cdr-key,s,1(-))
  same => n,Goto(rpbx-extensions,1200,1)
 """
 
@@ -808,7 +813,8 @@ def test_render_menu_without_sounds_or_direct_dial():
     assert " same => n(play),NoOp(RaushPBX menu 2001: no greeting)" in block
     assert "Playback(" not in block
     assert block.endswith(
-        " same => n,GotoIf($[${RPBX_IVR_TRIES} < 1]?s,play)\n same => n,Hangup()\n"
+        " same => n,GotoIf($[${RPBX_IVR_TRIES} < 1]?s,play)\n"
+        " same => n,Gosub(rpbx-cdr-key,s,1(-))\n same => n,Hangup()\n"
     )
 
 
