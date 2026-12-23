@@ -2,7 +2,7 @@
 
 **English** · [فارسی](architecture.fa.md)
 
-State of version **v0.3.0**.
+State of version **v0.4.0**.
 
 ## Containers
 
@@ -26,7 +26,7 @@ All containers belong to the Compose project `rpbx` and use host networking. Eve
 |---|---|
 | `rpbx_asterisk` | Asterisk 24.0.0 built from source. PJSIP on UDP 5060, RTP 10000–10999, ACL limited to `RPBX_LAN_CIDR` and the trunk providers. Writes call records to `rpbx_db`. ARI on 8482 and AMI on 8483, both loopback only |
 | `rpbx_api` | REST API under `/api` (OpenAPI at `/api/docs`). Users, sessions, extensions, CSV, Asterisk configuration, status. `rpbx-admin` CLI |
-| `rpbx_db` | PostgreSQL: users, extensions (SIP passwords encrypted), trunks (passwords encrypted), routes, call settings, call records, audit log. A password is required for every TCP connection, also from loopback (`deploy/postgres/pg_hba.conf`) |
+| `rpbx_db` | PostgreSQL: users, extensions (SIP passwords encrypted), trunks (passwords encrypted), routes, sounds, voice menus, office hours, call settings, call records, audit log. A password is required for every TCP connection, also from loopback (`deploy/postgres/pg_hba.conf`) |
 | `rpbx_redis` | Sessions, login rate limits, locks, short status cache |
 | `rpbx_web` | Unprivileged nginx serving the React panel, proxying `/api` to `rpbx_api`; strict CSP and security headers |
 
@@ -53,8 +53,13 @@ All containers belong to the Compose project `rpbx` and use host networking. Eve
                         └─ Dial trunk 1 ─(down / refused / full)─► trunk 2 ─► …
 
  provider ──► [from-trunk] (only trunk endpoints, matched by provider address)
-                └──► number called (request URI, or To header) ──► [rpbx-inbound] route ──► extension
-                                                                       └── no route ──► default (1001) or refuse
+                └──► number called (request URI, or To header) ──► [rpbx-inbound] route
+                                     ├─ office hours? [rpbx-hours-<id>] ── closed ──► closed destination
+                                     └─ destination: extension, voice menu [rpbx-ivr-<number>] or hang up
+                                     no route ──► default destination (extension 1001 at first)
+
+ [rpbx-ivr-<number>]: Answer, Background(greeting), WaitExten
+       key ──► extension / menu / hang up / repeat;  no valid key after the tries ──► fallback
 ```
 
 - Trunks: a registration trunk has an outbound registration whose auth section name includes a hash of the credentials, so a changed password re-registers on reload. The provider's IPv4 address (resolved for host names) is added to the SIP ACL.
@@ -62,11 +67,20 @@ All containers belong to the Compose project `rpbx` and use host networking. Eve
 - Trunk status comes from AMI: `PJSIPShowRegistrationsOutbound` for registration trunks, the qualify result for IP trunks.
 - `tests/trunksim` is a second, small Asterisk used as a test provider by the smoke test and on the dev server (Compose profile `test`).
 
+## Sounds, voice menus and office hours
+
+- **Sounds**: `rpbx_api` converts every upload with `ffmpeg` (input formats limited, length and size checked, a time limit on the converter) to 8 kHz and 16 kHz WAV and writes them to `RPBX_DATA_DIR/asterisk/sounds` as `sound-<id>.wav` and `.wav16`. Asterisk mounts that directory read-only and plays `rpbx/sound-<id>`. Files are replaced atomically, and a version number in the API makes browsers fetch the new audio.
+- **Recording by phone**: an admin arms recording for one sound and one extension for 10 minutes. The generated dialplan then has `*77` for that extension only, with a one-time token. Asterisk records into `asterisk/recordings` (group-writable); a kept recording is renamed `.ok.wav`, and `rpbx_api` picks it up within seconds, converts it like an upload and deletes the file.
+- **Voice menus** are rendered as `[rpbx-ivr-<number>]` contexts; `[rpbx-menus]` lets phones dial them and is included in `[internal]` and `[rpbx-transfer]`. `RPBX_IVR_TRIES` counts plays without a valid key; `RPBX_IVR_STEPS` stops a call after 20 menus. Direct dial includes `[rpbx-extensions]`, so it reaches extensions only.
+- **Destinations** share one shape everywhere: `{type: extension | menu | hangup | repeat, target}`. The API refuses unknown targets and refuses to delete an extension, a menu, a sound or office hours that something still uses. A destination that is disabled when the config is rendered becomes hang up.
+- **Office hours** are rendered as `[rpbx-hours-<id>]`, a Gosub that returns `open` or `closed`. Holidays are compared with `STRFTIME(${EPOCH},<tz>,%Y%m%d)`, and ranges use `GotoIfTime` with the time zone. `GotoIfTime` includes the end minute, so `08:00–16:00` is written as `08:00-15:59`. The time zone is the call setting `calls.timezone` (default `Asia/Tehran`).
+
 ## Call records
 
 - Asterisk's `cdr_pgsql` writes one record per party pair into the table `cdr`, as the role `rpbx_cdr`, which may only insert. Unanswered, busy, failed and refused calls are recorded too. Times are UTC.
 - The dialplan adds `rpbx_direction`, `rpbx_from`, `rpbx_to`, `rpbx_extension`, `rpbx_trunk`, and `rpbx_result` for calls RaushPBX refused itself (denied, limit, no-route, invalid, failed).
-- A call can have several records: one per trunk tried, or after a transfer. They share `linkedid`. The API shows one row per call: its answered record with the longest talk time, else the latest one.
+- `rpbx_ivr` holds the voice menu path: menus separated by `/`, each followed by the keys pressed there, for example `2000:1/2001:-` (`-` means no valid key, so the fallback was used). It is kept on the channel in `RPBX_IVR_PATH` and stops growing at about 200 characters.
+- A call can have several records: one per trunk tried, or after a transfer. They share `linkedid`. The API shows one row per call: its answered record with the longest talk time, else the latest one. Its voice menu path comes from the record with the longest path.
 - `rpbx_api` sets the password of `rpbx_cdr` at start from `RPBX_CDR_DB_PASSWORD`. It sends a SCRAM verifier, never the password. It then unloads and loads `cdr_pgsql` through ARI, because the module reads the table's columns only when it connects at load time.
 - The API deletes records older than the retention setting (`cdr.retention_days`, default 365) shortly after start, then daily.
 
@@ -90,6 +104,6 @@ React, Vite, TypeScript, Tailwind CSS, TanStack Query, React Router, i18next. Tr
 
 GitHub Actions on every pull request: shell and Compose checks, translation key parity, Ruff and pytest with real PostgreSQL and Redis, an Asterisk build with a smoke test (boot, dialplan, ARI and AMI on loopback, config reload), and frontend lint, tests and image build.
 
-## Not in v0.3.0
+## Not in v0.4.0
 
-Queues, IVR, call recording, phone provisioning. The host firewall rules in `deploy/firewall/` are ready but not installed by default. They allow the LAN and the trunk providers, and the providers' addresses are refreshed every 5 minutes.
+Queues, voicemail, call recording, phone provisioning. The host firewall rules in `deploy/firewall/` are ready but not installed by default. They allow the LAN and the trunk providers, and the providers' addresses are refreshed every 5 minutes.

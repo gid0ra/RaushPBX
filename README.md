@@ -4,7 +4,7 @@
 
 RaushPBX is an open-source IP-PBX built on **Asterisk 24 LTS**, packaged with Docker, with a web panel in English and Persian.
 
-> Status: **v0.2.0 — trunks**. Extensions, telephone providers (trunks), outbound and inbound call routes, call permissions, web panel, live dashboard. Queues, IVR and call records come in later versions.
+> Status: **v0.4.0 — voice menus**. Extensions, telephone providers (trunks), outbound and inbound call routes, call permissions, NAT, call records, sounds, voice menus (IVR) and office hours, web panel, live dashboard. Queues and voicemail come in later versions.
 
 ## Features
 
@@ -14,9 +14,12 @@ RaushPBX is an open-source IP-PBX built on **Asterisk 24 LTS**, packaged with Do
   - dashboard: Asterisk state, phones online, calls today, registered phones with address and latency, refreshed every 5 s
   - extensions: search, create, edit, delete, show or renew the SIP password, CSV import with a check before saving, CSV export
   - trunks: connect a provider by username and password or by IP, starting from a template; live registration status
-  - call routes: outbound routes with number patterns and trunk failover, inbound routes from a number to an extension, call limits
+  - call routes: outbound routes with number patterns and trunk failover, inbound routes from a number to an extension, a voice menu or hang up, with office hours; call limits
+  - sounds: upload (WAV, MP3, OGG, M4A, FLAC), listen in the browser, or record on a phone with `*77`
+  - voice menus (IVR): greeting, keys 0–9 * # to extensions, other menus, hang up or repeat; direct dial; tries and fallback
+  - office hours: weekly hours (week starting Saturday), holidays, time zone (default Asia/Tehran)
   - call permission per extension (internal, local, mobile, national, international) and outside caller ID; emergency numbers always allowed
-  - call records: every call with direction, numbers, extension, trunk, result and talk time; filters and CSV export; kept 365 days
+  - call records: every call with direction, numbers, voice menus and keys, extension, trunk, result and talk time; filters and CSV export; kept 365 days
   - two roles: **admin** (everything) and **operator** (read-only)
 - Extension changes reach Asterisk within seconds without a restart; a failed change is rolled back
 - SIP passwords stored encrypted; every reveal is written to the audit log
@@ -27,7 +30,7 @@ RaushPBX is an open-source IP-PBX built on **Asterisk 24 LTS**, packaged with Do
 
 | Document | English | فارسی |
 |---|---|---|
-| Admin guide (install, panel access, extensions, CSV, trunks, call routes and permissions, troubleshooting) | [docs/admin-guide.md](docs/admin-guide.md) | [docs/admin-guide.fa.md](docs/admin-guide.fa.md) |
+| Admin guide (install, panel access, extensions, CSV, trunks, call routes and permissions, call records, sounds, voice menus, office hours, troubleshooting) | [docs/admin-guide.md](docs/admin-guide.md) | [docs/admin-guide.fa.md](docs/admin-guide.fa.md) |
 | Architecture | [docs/architecture.md](docs/architecture.md) | [docs/architecture.fa.md](docs/architecture.fa.md) |
 | Changes | [CHANGELOG.md](CHANGELOG.md) | [CHANGELOG.fa.md](CHANGELOG.fa.md) |
 
