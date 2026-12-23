@@ -188,6 +188,13 @@ exten => _X.,1,Set(RPBX_PERM=national)
 [rpbx-smoke-record]
 exten => _X!,1,Set(RPBX_REC_TOKEN=424242424)
  same => n,Goto(rpbx-record-sound,${EXTEN},1)
+; The "phone": talks after the beep, # ends the recording, 1 keeps it after listening.
+[rpbx-smoke-talker]
+exten => s,1,Wait(2)
+ same => n,Playback(vm-intro)
+ same => n,SendDTMF(#)
+ same => n,SendDTMF(WWWWWWWW1)
+ same => n,Wait(10)
 [rpbx-smoke-play]
 exten => _X!,1,Answer()
  same => n,Playback(rpbx/sound-${EXTEN})
@@ -393,13 +400,15 @@ ax "dialplan show *77@internal" | has "rpbx-record-sound"
 # Any other caller (here a Local channel, no endpoint) is refused.
 call "*77@internal"
 ast_log "77 refused for"
-# The recording itself (the extension check is in *77): # ends it after ~2 s, 1 keeps it.
-ax "channel originate Local/7@rpbx-smoke-record application SendDTMF WWW#WWWWWWWW1" >/dev/null
+# The recording itself (the extension check is in *77).
+ax "channel originate Local/7@rpbx-smoke-record extension s@rpbx-smoke-talker" >/dev/null
 for _ in $(seq 1 30); do
   if docker exec "$NAME" ls /var/lib/rpbx/recordings | has '^7-424242424-[0-9]*\.ok\.wav$'; then break; fi
   sleep 1
 done
 docker exec "$NAME" ls /var/lib/rpbx/recordings | has '^7-424242424-[0-9]*\.ok\.wav$'
+# It has audio (more than the header and a second of 8 kHz 16-bit).
+test "$(docker exec "$NAME" sh -c 'stat -c %s /var/lib/rpbx/recordings/7-*.ok.wav')" -gt 16000
 # What the API makes of it is played as rpbx/sound-7 (from /var/lib/asterisk/sounds/rpbx).
 docker exec "$NAME" sh -c 'mkdir -p /var/lib/asterisk/sounds/rpbx &&
   cp /var/lib/rpbx/recordings/7-*.ok.wav /var/lib/asterisk/sounds/rpbx/sound-7.wav'
