@@ -27,7 +27,7 @@ export function MembersEditor({
   /** Translation key of the error. */
   error?: string;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const free = extensions.filter((e) => !members.includes(e.number));
   const [pick, setPick] = useState("");
   const chosen = free.some((e) => e.number === pick) ? pick : (free[0]?.number ?? "");
@@ -49,7 +49,7 @@ export function MembersEditor({
         <ol className="space-y-1" data-testid={`${id}-list`}>
           {members.map((m, i) => (
             <li key={m} className="flex flex-wrap items-center gap-2 text-sm" data-testid={`${id}-${m}`}>
-              <span className="w-6 text-end text-slate-500">{(i + 1).toLocaleString()}.</span>
+              <span className="w-6 text-end text-slate-500">{(i + 1).toLocaleString(i18n.language)}.</span>
               <span className="font-mono" dir="ltr">
                 {m}
               </span>

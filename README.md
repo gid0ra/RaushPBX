@@ -4,20 +4,22 @@
 
 RaushPBX is an open-source IP-PBX built on **Asterisk 24 LTS**, packaged with Docker, with a web panel in English and Persian.
 
-> Status: **v0.4.0 — voice menus**. Extensions, telephone providers (trunks), outbound and inbound call routes, call permissions, NAT, call records, sounds, voice menus (IVR) and office hours, web panel, live dashboard. Queues and voicemail come in later versions.
+> Status: **v0.5.0 — ring groups and queues**. Extensions, telephone providers (trunks), outbound and inbound call routes, call permissions, NAT, call records, sounds, voice menus (IVR), office hours, ring groups and call queues, web panel, live dashboard. Voicemail comes in a later version.
 
 ## Features
 
 - Asterisk 24.0.0 LTS built from source in a Docker image
 - PJSIP over UDP 5060, RTP on 10000–10999, SIP accepted from the LAN and the trunk providers only; works behind a router (NAT) with the public address set in the panel
 - Web panel (English and Persian, right-to-left, light and dark theme):
-  - dashboard: Asterisk state, phones online, calls today, registered phones with address and latency, refreshed every 5 s
+  - dashboard: Asterisk state, phones online, calls today, call queues with waiting callers and members, registered phones with address and latency, refreshed every 5 s
   - extensions: search, create, edit, delete, show or renew the SIP password, CSV import with a check before saving, CSV export
   - trunks: connect a provider by username and password or by IP, starting from a template; live registration status
-  - call routes: outbound routes with number patterns and trunk failover, inbound routes from a number to an extension, a voice menu or hang up, with office hours; call limits
+  - call routes: outbound routes with number patterns and trunk failover, inbound routes from a number to an extension, a voice menu, a ring group, a queue or hang up, with office hours; call limits
   - sounds: upload (WAV, MP3, OGG, M4A, FLAC), listen in the browser, or record on a phone with `*77`
   - voice menus (IVR): greeting, keys 0–9 * # to extensions, other menus, hang up or repeat; direct dial; tries and fallback
   - office hours: weekly hours (week starting Saturday), holidays, time zone (default Asia/Tehran)
+  - ring groups: several extensions on one number, all together or one after another, with a fallback
+  - call queues: callers wait with music on hold; six strategies, longest wait, queue size, rest after a call, position announcement, fallback
   - call permission per extension (internal, local, mobile, national, international) and outside caller ID; emergency numbers always allowed
   - call records: every call with direction, numbers, voice menus and keys, extension, trunk, result and talk time; filters and CSV export; kept 365 days
   - two roles: **admin** (everything) and **operator** (read-only)
