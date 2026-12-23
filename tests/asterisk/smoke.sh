@@ -185,6 +185,10 @@ exten => _X.,1,Set(RPBX_PERM=international)
 exten => _X.,1,Set(RPBX_PERM=national)
  same => n,Set(RPBX_OUT_CID=+982155550001)
  same => n,Goto(internal,${EXTEN},1)
+[rpbx-smoke-play]
+exten => _X.,1,Answer()
+ same => n,Playback(rpbx/sound-${EXTEN})
+ same => n,Hangup()
 CONF
   sudo cp "$RENDER"/*.conf "$GEN/"
   sudo sh -c "chown 2001:2000 $GEN/*.conf && chmod 0640 $GEN/*.conf"
@@ -379,6 +383,27 @@ if ax "pjsip show transport transport-udp" | grep -c "external_media_address  *:
   echo "public address still set after removing it"; exit 1
 fi
 wait_registration "Registered"
+
+step "record a sound by phone: *77 only for the armed extension; a kept recording is renamed"
+apply_conf record
+ax "dialplan show *77@internal" | has "rpbx-record-sound"
+# Any other caller (here a Local channel, no endpoint) is refused.
+call "*77@internal"
+ast_log "77 refused for"
+# The recording itself (the extension check is in *77): # ends it after ~2 s, 1 keeps it.
+ax "channel originate Local/7@rpbx-record-sound application SendDTMF WWW#WWWWWWWW1" >/dev/null
+for _ in $(seq 1 30); do
+  if docker exec "$NAME" ls /var/lib/rpbx/recordings | has '^7-[0-9]*\.ok\.wav$'; then break; fi
+  sleep 1
+done
+docker exec "$NAME" ls /var/lib/rpbx/recordings | has '^7-[0-9]*\.ok\.wav$'
+# What the API makes of it is played as rpbx/sound-7 (from /var/lib/asterisk/sounds/rpbx).
+docker exec "$NAME" sh -c 'mkdir -p /var/lib/asterisk/sounds/rpbx &&
+  cp /var/lib/rpbx/recordings/7-*.ok.wav /var/lib/asterisk/sounds/rpbx/sound-7.wav'
+call "7@rpbx-smoke-play"
+ast_log "Playing 'rpbx/sound-7.wav'"
+expect 1 "rpbx_to='*77' and rpbx_result='denied'"
+expect 1 "rpbx_to='*77' and rpbx_result is null"
 
 step "trunk: a wrong password is rejected by the provider"
 # A new auth id (rendered from the credentials) makes Asterisk register again at once.
