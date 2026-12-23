@@ -206,9 +206,10 @@ def _resolver(
     menu_numbers: set[str],
     group_numbers: frozenset[str] = frozenset(),
     queue_numbers: frozenset[str] = frozenset(),
+    voicemail_numbers: frozenset[str] = frozenset(),
 ) -> Callable[[dict], RenderedDest | None]:
-    """Stored destination -> RenderedDest; None when its extension is not enabled or its menu,
-    ring group or queue does not exist (or the value is broken)."""
+    """Stored destination -> RenderedDest; None when its extension is not enabled, its menu,
+    ring group or queue does not exist, or its mailbox is off (or the value is broken)."""
 
     def resolve(value: dict) -> RenderedDest | None:
         kind, target = value.get("type"), str(value.get("target") or "")
@@ -217,6 +218,7 @@ def _resolver(
             or (kind == "menu" and target not in menu_numbers)
             or (kind == "group" and target not in group_numbers)
             or (kind == "queue" and target not in queue_numbers)
+            or (kind == "voicemail" and target not in voicemail_numbers)
         ):
             return None
         try:
@@ -432,7 +434,10 @@ class Applier:
             menu_numbers = set(await db.scalars(select(Menu.number)))
             group_numbers = frozenset(await db.scalars(select(RingGroup.number)))
             queue_numbers = frozenset(await db.scalars(select(CallQueue.number)))
-            resolve = _resolver(enabled_numbers, menu_numbers, group_numbers, queue_numbers)
+            voicemail_numbers = frozenset(e.number for e in exts if e.voicemail)
+            resolve = _resolver(
+                enabled_numbers, menu_numbers, group_numbers, queue_numbers, voicemail_numbers
+            )
             tz = await pbx_timezone(db)
             schedules = [
                 RenderedSchedule(

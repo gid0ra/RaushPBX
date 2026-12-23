@@ -24,7 +24,7 @@ from rpbx.models import CallQueue, Extension, InboundRoute, Menu, RingGroup, Sou
 MENU_MIN = 2000
 MENU_MAX = 2099
 KEYS = ("1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "*", "#")
-DEST_TYPES = ("extension", "menu", "group", "queue", "hangup", "repeat")
+DEST_TYPES = ("extension", "menu", "group", "queue", "voicemail", "hangup", "repeat")
 TIMEOUT_MIN, TIMEOUT_MAX = 1, 30
 TRIES_MIN, TRIES_MAX = 1, 5
 
@@ -48,7 +48,9 @@ def clean_destination(value: Any, *, allow_repeat: bool) -> dict[str, str]:
     """Shape check only (no database): {"type"} or {"type", "target"}."""
     if not isinstance(value, dict) or value.get("type") not in DEST_TYPES:
         raise AppError(
-            422, "destination.invalid", "Destination: extension, menu, ring group, queue or hang up"
+            422,
+            "destination.invalid",
+            "Destination: extension, menu, ring group, queue, voicemail or hang up",
         )
     kind = value["type"]
     if kind == "repeat" and not allow_repeat:
@@ -85,6 +87,10 @@ async def check_destination(
         select(CallQueue.id).where(CallQueue.number == target)
     ):
         raise AppError(422, "destination.unknown_queue", f"Queue {target} does not exist")
+    if kind == "voicemail" and not await db.scalar(
+        select(Extension.id).where(Extension.number == target, Extension.voicemail)
+    ):
+        raise AppError(422, "destination.unknown_voicemail", f"Extension {target} has no voicemail")
 
 
 def clean_options(options: Any) -> list[dict[str, str]]:

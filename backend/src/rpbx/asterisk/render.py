@@ -214,14 +214,14 @@ def _digits(value: str) -> bool:
 
 @dataclass(frozen=True)
 class RenderedDest:
-    """Where a call goes: extension / menu / group / queue (target = number), hangup, or
-    repeat (menus)."""
+    """Where a call goes: extension / menu / group / queue / voicemail (target = number), hangup,
+    or repeat (menus)."""
 
     type: str
     target: str = ""
 
     def __post_init__(self) -> None:
-        if self.type in ("extension", "menu", "group", "queue"):
+        if self.type in ("extension", "menu", "group", "queue", "voicemail"):
             if not (_digits(self.target) and len(self.target) <= 8):
                 raise ValueError(f"invalid {self.type} destination {self.target!r}")
         elif self.type not in ("hangup", "repeat") or self.target:
@@ -236,6 +236,8 @@ class RenderedDest:
             return f"Goto(rpbx-group-{self.target},s,1)"
         if self.type == "queue":
             return f"Goto(rpbx-queue-{self.target},s,1)"
+        if self.type == "voicemail":
+            return f"Goto(rpbx-voicemail,{self.target},1)"
         if self.type == "repeat":
             return "Goto(s,play)"
         return "Hangup()"

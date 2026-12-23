@@ -20,7 +20,8 @@ exten => {{ e.number }},1,NoOp(RaushPBX call ${CALLERID(num)} -> {{ e.number }})
 ; Leave a message: from an unanswered call above, or a destination "voicemail".
 [rpbx-voicemail](+)
 {% for e in extensions if e.voicemail %}
-exten => {{ e.number }},1,Set(CDR(rpbx_result)=voicemail)
+exten => {{ e.number }},1,Gosub(rpbx-cdr-extension,s,1({{ e.number }}))
+ same => n,Set(CDR(rpbx_result)=voicemail)
  same => n,VoiceMail({{ e.number }}@rpbx,u)
  same => n,Hangup()
  same => n(busy),Set(CDR(rpbx_result)=voicemail)
