@@ -500,7 +500,7 @@ if ax "dialplan show *98@internal" | has "VoiceMailMain"; then
 fi
 # Without a mailbox of its own (here a Local channel, no endpoint) *97 refuses.
 call "*97@internal"
-ast_log "Executing \[\*97@rpbx-voicemail-main:9\]"
+ast_log "Goto (internal,\*97,9)"  # nobox: refused
 # 1098 has no phone: the Dial ends at once and the caller is sent to the mailbox.
 ax "channel originate Local/1098@internal extension s@rpbx-smoke-vm" >/dev/null
 for _ in $(seq 1 40); do
