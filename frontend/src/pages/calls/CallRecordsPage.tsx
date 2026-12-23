@@ -20,6 +20,7 @@ import { menusApi } from "../../api/ivr";
 import { trunksApi } from "../../api/trunks";
 import { btn, inputClass } from "../../components/Dialog";
 import { describedBy, EmptyNote, ErrorAlert, Field, Ltr, rowClass, tableWrap, theadClass } from "../../components/Form";
+import { useGroupsAndQueues } from "../../components/DestinationPicker";
 import { Spinner } from "../../components/Spinner";
 
 export const PAGE_SIZE = 50;
@@ -90,7 +91,13 @@ export function CallRecordsPage() {
   });
   const trunks = useQuery({ queryKey: ["trunks", "list"], queryFn: trunksApi.list });
   const menus = useQuery({ queryKey: ["menus", "list"], queryFn: menusApi.list });
-  const menuNames = useMemo(() => new Map((menus.data ?? []).map((m) => [m.number, m.name])), [menus.data]);
+  const { groups, queues } = useGroupsAndQueues();
+  // Menus, ring groups and queues all appear in the path of a call.
+  const pathSteps = useMemo(
+    () => [...(menus.data ?? []), ...groups, ...queues].sort((x, y) => x.number.localeCompare(y.number)),
+    [menus.data, groups, queues],
+  );
+  const menuNames = useMemo(() => new Map(pathSteps.map((m) => [m.number, m.name])), [pathSteps]);
   const trunkLabels = useMemo(
     () => new Map((trunks.data ?? []).map((tr) => [tr.name, tr.label])),
     [trunks.data],
@@ -197,7 +204,7 @@ export function CallRecordsPage() {
         <Field id="cdr-menu" label={t("calls.filter.menu")}>
           <select id="cdr-menu" className={inputClass} value={form.menu} onChange={(e) => set("menu", e.target.value)}>
             <option value="">{t("calls.filter.all")}</option>
-            {(menus.data ?? []).map((m) => (
+            {pathSteps.map((m) => (
               <option key={m.number} value={m.number}>
                 {`${m.number} · ${m.name}`}
               </option>

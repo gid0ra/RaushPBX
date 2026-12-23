@@ -1,29 +1,43 @@
+import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
 import type { Extension } from "../api/extensions";
-import type { Destination, DestType, Menu } from "../api/ivr";
+import { type Destination, type DestType, hasTarget, type Menu, type TargetType } from "../api/ivr";
+import { callQueuesApi, ringGroupsApi } from "../api/queues";
 import { inputClass } from "./Dialog";
 
+type Named = { number: string; name: string };
 type Lists = { extensions: Extension[]; menus: Pick<Menu, "number" | "name">[] };
 
+/** Ring groups and queues for destination choices (shared cache with their pages). */
+export function useGroupsAndQueues(): { groups: Named[]; queues: Named[] } {
+  const groups = useQuery({ queryKey: ["ringGroups", "list"], queryFn: ringGroupsApi.list });
+  const queues = useQuery({ queryKey: ["queues", "list"], queryFn: callQueuesApi.list });
+  return { groups: groups.data ?? [], queues: queues.data ?? [] };
+}
+
+function choices(type: TargetType, { extensions, menus }: Lists, more: { groups: Named[]; queues: Named[] }) {
+  if (type === "extension") return extensions.map((x) => ({ value: x.number, text: `${x.number} · ${x.display_name}` }));
+  const list = type === "menu" ? menus : type === "group" ? more.groups : more.queues;
+  return list.map((x) => ({ value: x.number, text: `${x.number} · ${x.name}` }));
+}
+
 /** Text for a destination, e.g. "Extension 1001 · Reception". */
-export function useDestLabel({ extensions, menus }: Lists) {
+export function useDestLabel(lists: Lists) {
   const { t } = useTranslation();
+  const more = useGroupsAndQueues();
   return (d: Destination | null | undefined): string => {
     if (!d) return "";
-    if (d.type === "extension") {
-      const e = extensions.find((x) => x.number === d.target);
-      return t("destination.extensionIs", { target: e ? `${d.target} · ${e.display_name}` : d.target });
-    }
-    if (d.type === "menu") {
-      const m = menus.find((x) => x.number === d.target);
-      return t("destination.menuIs", { target: m ? `${d.target} · ${m.name}` : d.target });
+    if (hasTarget(d.type)) {
+      const found = choices(d.type, lists, more).find((x) => x.value === d.target);
+      return t(`destination.${d.type}Is`, { target: found ? found.text : d.target });
     }
     return t(`destination.type.${d.type}`);
   };
 }
 
-/** Type (extension / menu / hang up / repeat) and, for the first two, which one. */
+/** Type (extension / menu / ring group / queue / hang up / repeat) and, when it has one,
+ * which one. */
 export function DestinationPicker({
   id,
   label,
@@ -45,21 +59,17 @@ export function DestinationPicker({
   disabled?: boolean;
 }) {
   const { t } = useTranslation();
-  const types: DestType[] = ["extension", "menu", "hangup", ...(allowRepeat ? (["repeat"] as const) : [])];
-  const targets =
-    value.type === "extension"
-      ? extensions.map((x) => ({ value: x.number, text: `${x.number} · ${x.display_name}` }))
-      : value.type === "menu"
-        ? menus.map((x) => ({ value: x.number, text: `${x.number} · ${x.name}` }))
-        : [];
+  const more = useGroupsAndQueues();
+  const lists = { extensions, menus };
+  const types: DestType[] = ["extension", "menu", "group", "queue", "hangup", ...(allowRepeat ? (["repeat"] as const) : [])];
+  const targets = hasTarget(value.type) ? choices(value.type, lists, more) : [];
   // A target that is no longer listed still shows, so the select never lies.
-  if (value.target && (value.type === "extension" || value.type === "menu") && !targets.some((x) => x.value === value.target)) {
+  if (value.target && hasTarget(value.type) && !targets.some((x) => x.value === value.target)) {
     targets.push({ value: value.target, text: `${value.target} · ?` });
   }
 
   function setType(type: DestType) {
-    if (type === "extension") onChange({ type, target: extensions[0]?.number ?? "" });
-    else if (type === "menu") onChange({ type, target: menus[0]?.number ?? "" });
+    if (hasTarget(type)) onChange({ type, target: choices(type, lists, more)[0]?.value ?? "" });
     else onChange({ type });
   }
 
@@ -84,7 +94,7 @@ export function DestinationPicker({
             </option>
           ))}
         </select>
-        {(value.type === "extension" || value.type === "menu") && (
+        {hasTarget(value.type) && (
           <select
             aria-label={t(`destination.which.${value.type}`, { label })}
             className={`${inputClass} mt-0 w-auto flex-1`}

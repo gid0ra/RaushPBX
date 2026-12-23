@@ -1,7 +1,14 @@
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from "./client";
 
 /** Where a call goes. `repeat` exists only on menu keys. */
-export type DestType = "extension" | "menu" | "hangup" | "repeat";
+export type DestType = "extension" | "menu" | "group" | "queue" | "hangup" | "repeat";
+/** Destination types that name a number (target). */
+export const TARGET_TYPES = ["extension", "menu", "group", "queue"] as const;
+export type TargetType = (typeof TARGET_TYPES)[number];
+
+export function hasTarget(type: DestType): type is TargetType {
+  return (TARGET_TYPES as readonly string[]).includes(type);
+}
 export type Destination = { type: DestType; target?: string | null };
 
 export type Sound = {
@@ -79,6 +86,8 @@ export const IVR_ERRORS = [
   "destination.invalid",
   "destination.unknown_extension",
   "destination.unknown_menu",
+  "destination.unknown_group",
+  "destination.unknown_queue",
   "schedule.exists",
   "schedule.not_found",
   "schedule.in_use",
@@ -141,7 +150,7 @@ export function destinationComplete(d: Destination): boolean {
 
 /** Only type and target, as the API takes them. */
 export function cleanDest(d: Destination): Destination {
-  return d.type === "extension" || d.type === "menu" ? { type: d.type, target: d.target } : { type: d.type };
+  return hasTarget(d.type) ? { type: d.type, target: d.target } : { type: d.type };
 }
 
 export function validateMenu(v: {

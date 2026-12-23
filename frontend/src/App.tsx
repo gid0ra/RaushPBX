@@ -12,6 +12,8 @@ import { SoundsPage } from "./pages/ivr/SoundsPage";
 import { ExtensionsPage } from "./pages/extensions/ExtensionsPage";
 import { LoginPage } from "./pages/LoginPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
+import { QueuesPage } from "./pages/queues/QueuesPage";
+import { RingGroupsPage } from "./pages/queues/RingGroupsPage";
 import { RoutesPage } from "./pages/routes/RoutesPage";
 import { SystemPage } from "./pages/SystemPage";
 import { TrunksPage } from "./pages/trunks/TrunksPage";
@@ -69,6 +71,22 @@ export function App({ queryClient = new QueryClient() }: { queryClient?: QueryCl
                 element={
                   <RequireAuth>
                     <MenusPage />
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path="ring-groups"
+                element={
+                  <RequireAuth>
+                    <RingGroupsPage />
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path="queues"
+                element={
+                  <RequireAuth>
+                    <QueuesPage />
                   </RequireAuth>
                 }
               />
