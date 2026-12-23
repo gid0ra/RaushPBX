@@ -18,6 +18,7 @@ from rpbx.asterisk.render import (
     RenderedMenu,
     RenderedRecording,
     RenderedRoute,
+    RenderedSchedule,
     RenderedTrunk,
     RoutePattern,
     RouteTrunk,
@@ -837,3 +838,83 @@ def test_rendered_dest_rejects_bad_values(dest):
 def test_rendered_menu_rejects_bad_values(change):
     with pytest.raises(ValueError):
         dataclasses.replace(MENU, **change)
+
+
+# ---------------------------------------------------------------------------- office hours
+
+HOURS_SNAPSHOT = """\
+;---------------------------------------------------------------- office hours 3
+; Gosub(rpbx-hours-3,s,1) returns open or closed. Holidays are closed all day.
+[rpbx-hours-3]
+exten => s,1,Set(LOCAL(today)=${STRFTIME(${EPOCH},Asia/Tehran,%Y%m%d)})
+ same => n,GotoIf($[${today} = 20270321]?closed)
+ same => n,GotoIf($[${today} = 20270322]?closed)
+ same => n,GotoIfTime(08:00-15:59,sun&mon&tue&wed&sat,*,*,Asia/Tehran?open)
+ same => n,GotoIfTime(08:00-11:59,thu,*,*,Asia/Tehran?open)
+ same => n(closed),NoOp(RaushPBX office hours 3: closed)
+ same => n,Return(closed)
+ same => n(open),Return(open)
+"""
+
+HOURS = RenderedSchedule(
+    3,
+    "Asia/Tehran",
+    ((("sun", "mon", "tue", "wed", "sat"), "08:00-15:59"), (("thu",), "08:00-11:59")),
+    ("20270321", "20270322"),
+)
+
+
+def test_render_office_hours():
+    inbound = [
+        RenderedInbound(
+            "02155550000", RenderedDest("menu", "2000"), 3, RenderedDest("extension", "1010")
+        )
+    ]
+    out = render(EXTS, inbound=inbound, schedules=[HOURS])[DIALPLAN_FILE]
+    assert out[out.index(";----------------------------------------------------------------"
+                         " office hours") :] == HOURS_SNAPSHOT  # fmt: skip
+    route = out[out.index("exten => 02155550000,1,") :]
+    assert route.startswith(
+        "exten => 02155550000,1,NoOp(RaushPBX inbound ${CALLERID(num)} -> 02155550000)\n"
+        " same => n,Gosub(rpbx-hours-3,s,1)\n"
+        ' same => n,GotoIf($["${GOSUB_RETVAL}" = "closed"]?closed)\n'
+        " same => n,Goto(rpbx-ivr-2000,s,1)\n"
+        " same => n(closed),Goto(rpbx-extensions,1010,1)\n"
+    )
+
+
+def test_render_needs_the_schedule_of_a_route():
+    inbound = [RenderedInbound("0215", RenderedDest("hangup"), 4, RenderedDest("hangup"))]
+    with pytest.raises(ValueError):
+        render([], inbound=inbound, schedules=[HOURS])
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"id": 0},
+        {"tz": "Asia/Tehran,x"},
+        {"tz": "../x"},
+        {"ranges": (((), "08:00-15:59"),)},
+        {"ranges": ((("fri",), "08:00-24:00"),)},
+        {"ranges": ((("fri", "x"), "08:00-15:59"),)},
+        {"holidays": ("2027-03-21",)},
+    ],
+)
+def test_rendered_schedule_rejects_bad_values(change):
+    with pytest.raises(ValueError):
+        dataclasses.replace(HOURS, **change)
+
+
+@pytest.mark.parametrize(
+    ("schedule", "closed"),
+    [
+        (3, None),
+        (None, RenderedDest("hangup")),
+        (3, RenderedDest("repeat")),
+        (0, RenderedDest("hangup")),
+    ],
+)
+def test_rendered_inbound_hours_rejects_bad_values(schedule, closed):
+    with pytest.raises(ValueError):
+        RenderedInbound("0215", RenderedDest("hangup"), schedule, closed)

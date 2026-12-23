@@ -15,12 +15,15 @@ from rpbx.call_settings import (
     HANGUP,
     INBOUND_DEFAULT_KEY,
     MAX_OUTBOUND_KEY,
+    TIMEZONE_KEY,
     inbound_default,
     max_outbound_calls,
+    pbx_timezone,
 )
 from rpbx.deps import get_session as get_db
 from rpbx.models import AppSetting, User
 from rpbx.routes import validate_max_outbound
+from rpbx.schedules import DEFAULT_TIMEZONE, validate_timezone
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 
@@ -41,6 +44,9 @@ class CallSettings(BaseModel):
         max_length=8,
         description="Up to v0.3: the extension of inbound_default; empty when it is not one",
     )
+    timezone: str = Field(
+        default=DEFAULT_TIMEZONE, description="Time zone of office hours (IANA name)"
+    )
 
 
 class CallSettingsUpdate(BaseModel):
@@ -51,6 +57,7 @@ class CallSettingsUpdate(BaseModel):
     inbound_default_extension: str | None = Field(
         default=None, max_length=8, description="Up to v0.3; empty = refuse"
     )
+    timezone: str | None = Field(default=None, max_length=64, examples=["Asia/Tehran"])
 
 
 async def _current(db: AsyncSession) -> CallSettings:
@@ -59,6 +66,7 @@ async def _current(db: AsyncSession) -> CallSettings:
         max_outbound_calls=await max_outbound_calls(db),
         inbound_default=Destination(**dest),
         inbound_default_extension=dest["target"] if dest["type"] == "extension" else None,
+        timezone=await pbx_timezone(db),
     )
 
 
@@ -104,6 +112,11 @@ async def put_call_settings(
             # Stored even for hang up: no row means the built-in default (extension 1001).
             await _store(db, INBOUND_DEFAULT_KEY, dest, delete_when_none=False)
             changes["inbound_default"] = {"from": before, "to": dest}
+    if "timezone" in sent and body.timezone is not None:
+        tz = validate_timezone(body.timezone)
+        if tz != old.timezone:
+            await _store(db, TIMEZONE_KEY, tz, delete_when_none=False)
+            changes["timezone"] = {"from": old.timezone, "to": tz}
     if changes:
         audit(
             db,

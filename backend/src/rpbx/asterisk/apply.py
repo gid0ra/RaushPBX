@@ -28,16 +28,27 @@ from rpbx.asterisk.render import (
     RenderedMenu,
     RenderedRecording,
     RenderedRoute,
+    RenderedSchedule,
     RenderedTrunk,
     RoutePattern,
     RouteTrunk,
     render,
 )
 from rpbx.audit import audit
-from rpbx.call_settings import inbound_default, max_outbound_calls
+from rpbx.call_settings import inbound_default, max_outbound_calls, pbx_timezone
 from rpbx.crypto import SecretBox
-from rpbx.models import Extension, InboundRoute, Menu, OutboundRoute, Sound, Trunk, User
+from rpbx.models import (
+    Extension,
+    InboundRoute,
+    Menu,
+    OutboundRoute,
+    Schedule,
+    Sound,
+    Trunk,
+    User,
+)
 from rpbx.network import public_address
+from rpbx.schedules import asterisk_times
 from rpbx.sounds import current_recording
 
 log = logging.getLogger(__name__)
@@ -348,6 +359,18 @@ class Applier:
             enabled_numbers = {e.number for e in exts}
             menu_numbers = set(await db.scalars(select(Menu.number)))
             resolve = _resolver(enabled_numbers, menu_numbers)
+            tz = await pbx_timezone(db)
+            schedules = [
+                RenderedSchedule(
+                    s.id,
+                    tz,
+                    tuple(
+                        (tuple(r["days"]), asterisk_times(r["start"], r["end"])) for r in s.ranges
+                    ),
+                    tuple(h["date"].replace("-", "") for h in s.holidays),
+                )
+                for s in await db.scalars(select(Schedule))
+            ]
             inbound = []
             for i in await db.scalars(select(InboundRoute).where(InboundRoute.enabled)):
                 # A route to a disabled or deleted extension (or a deleted menu) falls back to
@@ -355,8 +378,18 @@ class Applier:
                 dest = resolve(i.destination)
                 if dest is None:
                     log.warning("inbound route %s: destination not available", i.did)
-                else:
-                    inbound.append(RenderedInbound(i.did, dest))
+                    continue
+                closed = None
+                if i.schedule_id is not None:
+                    closed = resolve(i.closed_destination or {})
+                    if closed is None:
+                        log.warning(
+                            "inbound route %s: destination for closed times not available, "
+                            "those calls are ended",
+                            i.did,
+                        )
+                        closed = RenderedDest("hangup")
+                inbound.append(RenderedInbound(i.did, dest, i.schedule_id, closed))
             default = await inbound_default(db)
             default_dest = resolve(default)
             if default_dest is None:
@@ -396,6 +429,7 @@ class Applier:
             public_address=nat_address,
             recording=recording,
             menus=menus,
+            schedules=schedules,
         )
         return contents, expected, len(trunks)
 
