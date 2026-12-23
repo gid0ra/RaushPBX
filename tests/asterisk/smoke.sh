@@ -343,13 +343,16 @@ done
 test "$(sim_count "RPBX-SIM-IN 115 FROM")" -ge 2
 test "$(sim_count "RPBX-SIM-IN 05551999")" = 0
 
-step "inbound: a call from the provider rings the extension of its number, others the default"
+step "inbound: a call from the provider goes to the destination of its number, others the default"
 apply_conf inbound
 wait_registration "Registered"
 sim_call() { docker exec "$SIM" asterisk -rx "channel originate Local/$1@sim-out application Wait 3" >/dev/null; }
 sim_call 02155550000
 ast_log "RaushPBX inbound 09123334444 -> 02155550000"
 ast_log "RaushPBX call 09123334444 -> 1099"
+sim_call 02155550001  # a voice menu; no key, so after its one try the fallback (1098)
+ast_log "RaushPBX menu 2000 for 09123334444"
+ast_log "Executing \[retry@rpbx-ivr-2000:3\]"  # the fallback; its call record is checked below
 sim_call 02199999999
 ast_log "RaushPBX inbound 09123334444 -> 02199999999: no route"
 ast_log "RaushPBX call 09123334444 -> 1098"
@@ -376,6 +379,7 @@ expect 1 "rpbx_to='05551999' and rpbx_result='limit'"
 expect 5 "rpbx_direction='outbound' and rpbx_result='invalid'"
 expect 1 "rpbx_direction='inbound' and rpbx_trunk='trunk-sim' and rpbx_from='09123334444' and rpbx_to='02155550000' and rpbx_extension='1099'"
 expect 1 "rpbx_direction='inbound' and rpbx_to='02199999999' and rpbx_extension='1098'"
+expect 1 "rpbx_direction='inbound' and rpbx_to='02155550001' and rpbx_extension='1098'"
 expect 1 "rpbx_direction='inbound' and rpbx_to='02188888888' and rpbx_result='no-route'"
 expect 1 "rpbx_direction='internal' and rpbx_to='1098' and disposition<>'ANSWERED'"
 # Times are UTC: every record started in the last 15 minutes.

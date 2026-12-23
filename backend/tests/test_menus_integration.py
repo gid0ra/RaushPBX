@@ -6,11 +6,11 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from rpbx.asterisk.apply import _menus
+from rpbx.asterisk.apply import _menus, _resolver
 from rpbx.asterisk.render import RenderedDest
 from rpbx.db import make_engine, make_sessionmaker
 from rpbx.main import create_app
-from rpbx.models import AuditLog, Sound
+from rpbx.models import AuditLog, Menu, Sound
 
 from .conftest import TEST_DATABASE_URL
 from .test_trunks_integration import _clean, _query, _schema, login  # noqa: F401
@@ -158,7 +158,8 @@ async def _render_menus(enabled):
             sound = await db.scalar(select(Sound))
             sound.duration_ms = 1000  # the greeting has audio, the other sound not
             await db.commit()
-            return sound.id, await _menus(db, enabled)
+            menus = set(await db.scalars(select(Menu.number)))
+            return sound.id, await _menus(db, _resolver(enabled, menus))
     finally:
         await engine.dispose()
 
