@@ -1,6 +1,8 @@
 """Extension rules shared by the API and (later) CSV import and the config generator."""
 
+import itertools
 import re
+import secrets
 
 from rpbx.auth.passwords import generate_password
 from rpbx.errors import AppError
@@ -10,6 +12,8 @@ from rpbx.errors import AppError
 SIP_PASSWORD_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._~@#%+=-]{15,63}\Z")
 # Forbidden in caller ID names: they would break `callerid = "Name" <1001>` in pjsip.conf.
 FORBIDDEN_NAME_CHARS = set('"<>;\\') | {chr(c) for c in range(32)} | {chr(127)}
+# Voicemail PIN: digits only (typed on a phone), 4-8 of them.
+VOICEMAIL_PIN_RE = re.compile(r"^[0-9]{4,8}\Z")
 
 
 def validate_number(number: str, minimum: int, maximum: int) -> str:
@@ -53,3 +57,28 @@ def new_sip_password() -> str:
         pw = generate_password(24)
         if any(c.isalpha() for c in pw) and any(c.isdigit() for c in pw):
             return pw
+
+
+def trivial_pin(pin: str, number: str) -> bool:
+    """Easy to guess: one digit repeated, a run up or down (1234, 9876), or the extension."""
+    steps = {int(b) - int(a) for a, b in itertools.pairwise(pin)}
+    return pin == number or (len(steps) == 1 and steps <= {-1, 0, 1})
+
+
+def validate_voicemail_pin(pin: str, number: str) -> str:
+    if not VOICEMAIL_PIN_RE.match(pin):
+        raise AppError(422, "extension.invalid_voicemail_pin", "Voicemail PIN: 4-8 digits")
+    if trivial_pin(pin, number):
+        raise AppError(
+            422,
+            "extension.trivial_voicemail_pin",
+            "Voicemail PIN is too easy to guess (same digit, a run, or the extension number)",
+        )
+    return pin
+
+
+def new_voicemail_pin(number: str) -> str:
+    while True:
+        pin = "".join(secrets.choice("0123456789") for _ in range(6))
+        if not trivial_pin(pin, number):
+            return pin

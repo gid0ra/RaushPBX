@@ -60,12 +60,14 @@ log = logging.getLogger(__name__)
 LOCK_KEY = "rpbx:lock:asterisk_apply"
 # Verification gives up after this long, so reload + verify + rollback stay well inside the lock.
 VERIFY_DEADLINE_SECONDS = 60
-# Longer than the worst case: 6 reloads (10 s ARI timeout each) + the verify deadline + margin.
+# Longer than the worst case: 10 reloads (5 modules, again on rollback; 10 s ARI timeout each)
+# + the verify deadline + margin.
 LOCK_TTL_MS = 300_000
 # A failed background apply is retried (the database is the truth: e.g. a deleted extension must
 # disappear from Asterisk), with growing delays up to this many seconds.
 RETRY_MAX_SECONDS = 300
 RELOAD_MODULES = (
+    "app_voicemail.so",
     "res_pjsip.so",
     "res_pjsip_outbound_registration.so",
     "app_queue.so",
@@ -380,6 +382,11 @@ class Applier:
                     password=self.secret_box.decrypt(e.secret_enc),
                     outbound_caller_id=e.outbound_caller_id,
                     call_permission=e.call_permission,
+                    voicemail_pin=(
+                        self.secret_box.decrypt(e.voicemail_pin_enc)
+                        if e.voicemail and e.voicemail_pin_enc
+                        else None
+                    ),
                 )
                 for e in rows
             ]

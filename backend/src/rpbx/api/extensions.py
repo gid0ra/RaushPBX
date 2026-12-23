@@ -14,9 +14,11 @@ from rpbx.deps import get_session as get_db
 from rpbx.errors import AppError
 from rpbx.extensions import (
     new_sip_password,
+    new_voicemail_pin,
     validate_display_name,
     validate_number,
     validate_sip_password,
+    validate_voicemail_pin,
 )
 from rpbx.menus import menus_using_extension
 from rpbx.models import Extension, User
@@ -37,6 +39,7 @@ class ExtensionOut(BaseModel):
     call_permission: str = "national"
     outbound_caller_id: str | None = None
     enabled: bool
+    voicemail: bool = False
     created_at: datetime
     updated_at: datetime
 
@@ -67,6 +70,10 @@ class ExtensionCreate(BaseModel):
         description="internal, local, mobile, national or international",
     )
     enabled: bool = True
+    voicemail: bool = False
+    voicemail_pin: str | None = Field(
+        default=None, max_length=8, description="4-8 digits; empty = generated"
+    )
 
 
 class ExtensionUpdate(BaseModel):
@@ -77,11 +84,18 @@ class ExtensionUpdate(BaseModel):
         default=None, max_length=24, description='Send "" to remove'
     )
     call_permission: str | None = Field(default=None, max_length=16)
+    voicemail: bool | None = None
+    voicemail_pin: str | None = Field(default=None, max_length=8)
 
 
 class SecretOut(BaseModel):
     number: str
     password: str
+
+
+class PinOut(BaseModel):
+    number: str
+    pin: str
 
 
 def box(request: Request) -> SecretBox:
@@ -144,7 +158,11 @@ async def create_extension(
         ),
         call_permission=validate_permission(body.call_permission),
         enabled=body.enabled,
+        voicemail=body.voicemail,
     )
+    if body.voicemail or body.voicemail_pin:
+        pin = validate_voicemail_pin(body.voicemail_pin, number) if body.voicemail_pin else None
+        ext.voicemail_pin_enc = box(request).encrypt(pin or new_voicemail_pin(number))
     db.add(ext)
     audit(
         db,
@@ -152,7 +170,7 @@ async def create_extension(
         actor=user,
         target=number,
         ip=client_ip(request),
-        details={"call_permission": ext.call_permission},
+        details={"call_permission": ext.call_permission, "voicemail": ext.voicemail},
     )
     await db.commit()
     request_apply(request)
@@ -188,6 +206,15 @@ async def update_extension(
             details["call_permission"] = {"from": ext.call_permission, "to": permission}
             ext.call_permission = permission
             changed.append("call_permission")
+    if body.voicemail_pin is not None:
+        pin = validate_voicemail_pin(body.voicemail_pin, number)
+        ext.voicemail_pin_enc = box(request).encrypt(pin)
+        changed.append("voicemail_pin")
+    if body.voicemail is not None and body.voicemail != ext.voicemail:
+        ext.voicemail = body.voicemail
+        changed.append("voicemail")
+        if ext.voicemail and ext.voicemail_pin_enc is None:
+            ext.voicemail_pin_enc = box(request).encrypt(new_voicemail_pin(number))
     if "outbound_caller_id" in body.model_fields_set:
         cid = validate_caller_id(body.outbound_caller_id, "extension.invalid_caller_id")
         if cid != ext.outbound_caller_id:
@@ -248,3 +275,34 @@ async def regenerate_secret(number: Number, request: Request, db: Db, user: Admi
     await db.commit()
     request_apply(request)
     return SecretOut(number=number, password=password)
+
+
+@router.get(
+    "/{number}/voicemail-pin",
+    response_model=PinOut,
+    summary="Reveal the voicemail PIN (admin, audited)",
+)
+async def reveal_voicemail_pin(number: Number, request: Request, db: Db, user: Admin) -> PinOut:
+    ext = await _get(db, number)
+    if ext.voicemail_pin_enc is None:
+        raise AppError(404, "extension.no_voicemail", f"Extension {number} has no voicemail PIN")
+    audit(db, "extension.reveal_voicemail_pin", actor=user, target=number, ip=client_ip(request))
+    await db.commit()
+    return PinOut(number=number, pin=box(request).decrypt(ext.voicemail_pin_enc))
+
+
+@router.post(
+    "/{number}/regenerate-voicemail-pin",
+    response_model=PinOut,
+    summary="Generate a new voicemail PIN (admin, audited)",
+)
+async def regenerate_voicemail_pin(number: Number, request: Request, db: Db, user: Admin) -> PinOut:
+    ext = await _get(db, number)
+    pin = new_voicemail_pin(number)
+    ext.voicemail_pin_enc = box(request).encrypt(pin)
+    audit(
+        db, "extension.regenerate_voicemail_pin", actor=user, target=number, ip=client_ip(request)
+    )
+    await db.commit()
+    request_apply(request)
+    return PinOut(number=number, pin=pin)

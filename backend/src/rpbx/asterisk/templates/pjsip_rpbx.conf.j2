@@ -8,6 +8,10 @@ auth = {{ e.number }}
 aors = {{ e.number }}
 callerid = "{{ e.display_name }}" <{{ e.number }}>
 set_var = RPBX_PERM={{ e.call_permission }}
+{% if e.voicemail %}
+mailboxes = {{ e.number }}@rpbx
+mwi_subscribe_replaces_unsolicited = yes
+{% endif %}
 {% if e.outbound_caller_id %}
 set_var = RPBX_OUT_CID={{ e.outbound_caller_id }}
 {% endif %}

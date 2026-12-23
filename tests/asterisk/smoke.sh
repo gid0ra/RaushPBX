@@ -200,6 +200,12 @@ exten => s,1,Wait(2)
 exten => _X!,1,Wait(2)
  same => n,SendDTMF(${EXTEN})
  same => n,Wait(8)
+; Leaves a voicemail: waits for the greeting and the beep, talks, # ends the message.
+[rpbx-smoke-vm]
+exten => s,1,Wait(14)
+ same => n,Playback(vm-intro)
+ same => n,SendDTMF(#)
+ same => n,Wait(5)
 [rpbx-smoke-play]
 exten => _X!,1,Answer()
  same => n,Playback(rpbx/sound-${EXTEN})
@@ -207,7 +213,8 @@ exten => _X!,1,Answer()
 CONF
   sudo cp "$RENDER"/*.conf "$GEN/"
   sudo sh -c "chown 2001:2000 $GEN/*.conf && chmod 0640 $GEN/*.conf"
-  for m in res_pjsip.so res_pjsip_outbound_registration.so app_queue.so pbx_config.so; do
+  for m in app_voicemail.so res_pjsip.so res_pjsip_outbound_registration.so app_queue.so \
+    pbx_config.so; do
     curl -fsS -X PUT -u "rpbx:$ARI_PW" "$ARI/asterisk/modules/$m"
   done
   sleep 2
@@ -479,6 +486,44 @@ call "2200@internal" 6
 ast_log "RaushPBX queue 2200: JOINEMPTY"
 ast_log "Executing \[s@rpbx-queue-2200:10\]"  # the fallback: menu 2001
 expect 1 "rpbx_to='2200' and rpbx_ivr like '2200/2001%'"
+
+step "voicemail: mailbox, MWI, unanswered call leaves a message, PIN change hand-off"
+apply_conf voicemail
+ax "voicemail show users for rpbx" | has "1098"
+if ax "voicemail show users for rpbx" | has "1099"; then
+  echo "1099 has no voicemail but got a mailbox"; exit 1
+fi
+ax "pjsip show endpoint 1098" | has "1098@rpbx"
+ax "dialplan show *97@internal" | has "VoiceMailMain"
+if ax "dialplan show *98@internal" | has "VoiceMailMain"; then
+  echo "*98 (any mailbox) must not exist"; exit 1
+fi
+# Without a mailbox of its own (here a Local channel, no endpoint) *97 refuses.
+call "*97@internal"
+ast_log "Goto (internal,\*97,9)"  # nobox: refused
+# 1098 has no phone: the Dial ends at once and the caller is sent to the mailbox.
+ax "channel originate Local/1098@internal extension s@rpbx-smoke-vm" >/dev/null
+for _ in $(seq 1 40); do
+  if docker exec "$NAME" ls /var/spool/asterisk/voicemail/rpbx/1098/INBOX 2>/dev/null \
+    | has '^msg0000\.txt$'; then break; fi
+  sleep 1
+done
+docker exec "$NAME" ls /var/spool/asterisk/voicemail/rpbx/1098/INBOX | has '^msg0000\.wav$'
+docker exec "$NAME" cat /var/spool/asterisk/voicemail/rpbx/1098/INBOX/msg0000.txt | has "duration="
+ax "voicemail show users for rpbx" | grep 1098 | has " 1$"
+expect 1 "rpbx_to='1098' and rpbx_result='voicemail'"
+# The PIN check and hand-off (Asterisk runs them as the asterisk user).
+test "$(docker exec -u asterisk "$NAME" rpbx-vm-pin check 1098 rpbx 1234 5718)" = VALID
+for pin in 1098 5555 2345 98765 12 123456789 12a4; do
+  test "$(docker exec -u asterisk "$NAME" rpbx-vm-pin check 1098 rpbx 1234 "$pin")" = INVALID
+done
+test "$(docker exec -u asterisk "$NAME" rpbx-vm-pin check 1098 rpbx 1234 12)" = INVALID
+test "$(docker exec -u asterisk "$NAME" rpbx-vm-pin check 1098 rpbx 1234 1234)" = INVALID
+docker exec -u asterisk "$NAME" rpbx-vm-pin set rpbx 1098 5718
+test "$(docker exec "$NAME" cat /var/lib/rpbx/recordings/vmpin-1098.txt)" = 5718
+if docker exec -u asterisk "$NAME" rpbx-vm-pin set rpbx '1098;x' 5718; then
+  echo "rpbx-vm-pin accepted a broken mailbox"; exit 1
+fi
 
 step "trunk: a wrong password is rejected by the provider"
 # A new auth id (rendered from the credentials) makes Asterisk register again at once.

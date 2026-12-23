@@ -174,3 +174,82 @@ def test_operator_read_only(client):
 
 def test_requires_login(client):
     assert client.get("/api/extensions").status_code == 401
+
+
+def test_voicemail_pin(admin):
+    created = create(admin, voicemail=True).json()
+    assert created["voicemail"] is True
+    pin = admin.get("/api/extensions/1010/voicemail-pin").json()["pin"]
+    assert len(pin) == 6 and pin.isdigit()
+    # A PIN of 4-8 digits only.
+    resp = admin.patch("/api/extensions/1010", json={"voicemail_pin": "123456789"})
+    assert resp.status_code == 422
+    for bad in ("123", "12a4", "+1234"):
+        resp = admin.patch("/api/extensions/1010", json={"voicemail_pin": bad})
+        assert resp.json()["error"]["code"] == "extension.invalid_voicemail_pin"
+    for trivial in ("1010", "0000", "1234", "98765", "23456789"):
+        resp = admin.patch("/api/extensions/1010", json={"voicemail_pin": trivial})
+        assert resp.json()["error"]["code"] == "extension.trivial_voicemail_pin"
+    assert admin.patch("/api/extensions/1010", json={"voicemail_pin": "0042"}).status_code == 200
+    assert admin.get("/api/extensions/1010/voicemail-pin").json()["pin"] == "0042"
+    new = admin.post("/api/extensions/1010/regenerate-voicemail-pin").json()["pin"]
+    assert new != "0042" and len(new) == 6
+    # Turning voicemail off keeps the PIN for later.
+    off = admin.patch("/api/extensions/1010", json={"voicemail": False}).json()
+    assert off["voicemail"] is False
+    assert admin.get("/api/extensions/1010/voicemail-pin").json()["pin"] == new
+    # Without voicemail there is no PIN until it is turned on.
+    create(admin, "1011")
+    resp = admin.get("/api/extensions/1011/voicemail-pin")
+    assert resp.json()["error"]["code"] == "extension.no_voicemail"
+    assert admin.patch("/api/extensions/1011", json={"voicemail": True}).json()["voicemail"]
+    assert len(admin.get("/api/extensions/1011/voicemail-pin").json()["pin"]) == 6
+    assert create(admin, "1012", voicemail=True, voicemail_pin="9176").status_code == 201
+    assert admin.get("/api/extensions/1012/voicemail-pin").json()["pin"] == "9176"
+    actions = asyncio.run(_query(select(AuditLog.action).order_by(AuditLog.id)))
+    assert actions.count("extension.reveal_voicemail_pin") == 5
+    assert "extension.regenerate_voicemail_pin" in actions
+
+
+def test_voicemail_pin_operator_forbidden(client):
+    as_user(client, "admin")
+    create(client, voicemail=True)
+    client.post("/api/auth/logout")
+    as_user(client, "oper")
+    assert client.get("/api/extensions/1010/voicemail-pin").status_code == 403
+    assert client.post("/api/extensions/1010/regenerate-voicemail-pin").status_code == 403
+    assert client.get("/api/extensions/1010").json()["voicemail"] is True
+
+
+def test_voicemail_pin_from_phone(admin, settings, tmp_path):
+    from rpbx.crypto import SecretBox
+    from rpbx.voicemail import import_pins
+
+    create(admin, voicemail=True)
+    create(admin, "1011")
+    (tmp_path / "vmpin-1010.txt").write_text("5718\n")
+    (tmp_path / "vmpin-1011.txt").write_text("5718\n")  # no voicemail: ignored
+    (tmp_path / "vmpin-9999.txt").write_text("5718\n")  # no such extension
+    (tmp_path / "vmpin-1012.txt").write_text("12\n")  # not a PIN
+    (tmp_path / "vmpin-1013.txt").write_text("1111\n")  # too easy
+    (tmp_path / "7-1-2.ok.wav").write_bytes(b"x")  # a phone recording: not touched here
+
+    async def run():
+        engine = make_engine(TEST_DATABASE_URL)
+        changes = []
+        try:
+            n = await import_pins(
+                make_sessionmaker(engine),
+                tmp_path,
+                SecretBox(settings.secret_key),
+                lambda: changes.append(1),
+            )
+        finally:
+            await engine.dispose()
+        return n, len(changes)
+
+    assert asyncio.run(run()) == (1, 1)
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["7-1-2.ok.wav"]
+    assert admin.get("/api/extensions/1010/voicemail-pin").json()["pin"] == "5718"
+    actions = asyncio.run(_query(select(AuditLog.action).order_by(AuditLog.id)))
+    assert "extension.voicemail_pin_phone" in actions

@@ -14,6 +14,7 @@ Scenarios (the test provider is tests/trunksim on 127.0.0.1:5090, account 9000):
           of 1 s, then menu 2001 (1 try, then hang up); ring groups 2100 (1098 and 1099
           together, then hang up) and 2101 (1098, then 1099, then menu 2001); queue 2200
           (1098, 1099; then menu 2001)
+  voicemail        as trunk, extension 1098 with voicemail (PIN 1234), 1099 without
 """
 
 import sys
@@ -148,6 +149,11 @@ def main() -> None:
             RenderedQueue("2200", ("1098", "1099"), "rrmemory", 5, 30, 0, 0, True, True,
                           RenderedDest("menu", "2001")),
         ]  # fmt: skip
+    elif scenario == "voicemail":
+        exts = [
+            RenderedExtension("1098", "Smoke, 1098", "Smoke1098Password-123", voicemail_pin="1234"),
+            RenderedExtension("1099", "Smoke 1099", "Smoke1099Password-123"),
+        ]
     elif scenario not in ("trunk", "nat"):
         sys.exit(f"unknown scenario {scenario}")
     files = render(

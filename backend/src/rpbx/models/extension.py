@@ -21,6 +21,9 @@ class Extension(Base):
     # Caller ID number for outside calls; None = the trunk's caller ID.
     outbound_caller_id: Mapped[str | None] = mapped_column(String(24))
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
+    # Voicemail box <number>@rpbx; the PIN is a Fernet token like the SIP password.
+    voicemail: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
+    voicemail_pin_enc: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
