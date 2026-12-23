@@ -12,10 +12,10 @@ from rpbx import menus
 from rpbx.api.asterisk import request_apply
 from rpbx.audit import audit
 from rpbx.auth.deps import client_ip, require_admin, require_viewer
-from rpbx.call_settings import inbound_default
 from rpbx.deps import get_session as get_db
 from rpbx.errors import AppError
 from rpbx.models import Extension, Menu, User
+from rpbx.ring_groups import destination_users
 from rpbx.trunks import validate_label
 
 router = APIRouter(prefix="/menus", tags=["voice menus"])
@@ -27,8 +27,10 @@ Number = Annotated[str, Path(pattern=r"^[0-9]{1,8}$")]
 
 
 class Destination(BaseModel):
-    type: Literal["extension", "menu", "hangup", "repeat"]
-    target: str | None = Field(default=None, max_length=8, description="Extension or menu number")
+    type: Literal["extension", "menu", "group", "hangup", "repeat"]
+    target: str | None = Field(
+        default=None, max_length=8, description="Extension, menu or ring group number"
+    )
 
 
 class Option(Destination):
@@ -159,24 +161,13 @@ async def update_menu(
 @router.delete(
     "/{number}",
     status_code=status.HTTP_204_NO_CONTENT,
-    summary="Delete a voice menu (admin); refused while another menu leads to it",
+    summary="Delete a voice menu (admin); refused while something sends calls to it",
 )
 async def delete_menu(number: Number, request: Request, db: Db, user: Admin) -> Response:
     menu = await _get(db, number)
-    users = await menus.menus_using_menu(db, number)
+    users = await destination_users(db, "menu", number, skip_menu=number)
     if users:
-        raise AppError(
-            409, "menu.in_use", f"Voice menu {number} is used by menu {', '.join(users)}"
-        )
-    dids = await menus.inbound_using_menu(db, number)
-    if dids:
-        raise AppError(
-            409, "menu.in_use", f"Voice menu {number} is used by inbound route {', '.join(dids)}"
-        )
-    if await inbound_default(db) == {"type": "menu", "target": number}:
-        raise AppError(
-            409, "menu.in_use", f"Voice menu {number} is the destination for other inbound calls"
-        )
+        raise AppError(409, "menu.in_use", f"Voice menu {number} is used by {', '.join(users)}")
     await db.delete(menu)
     audit(db, "menu.delete", actor=user, target=f"menu:{number}", ip=client_ip(request))
     await db.commit()

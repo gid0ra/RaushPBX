@@ -24,6 +24,7 @@ from rpbx.asterisk import files
 from rpbx.asterisk.render import (
     RenderedDest,
     RenderedExtension,
+    RenderedGroup,
     RenderedInbound,
     RenderedMenu,
     RenderedRecording,
@@ -42,6 +43,7 @@ from rpbx.models import (
     InboundRoute,
     Menu,
     OutboundRoute,
+    RingGroup,
     Schedule,
     Sound,
     Trunk,
@@ -191,19 +193,21 @@ async def write_and_reload(
 
 
 def _resolver(
-    enabled_numbers: set[str], menu_numbers: set[str]
+    enabled_numbers: set[str], menu_numbers: set[str], group_numbers: frozenset[str] = frozenset()
 ) -> Callable[[dict], RenderedDest | None]:
     """Stored destination -> RenderedDest; None when its extension is not enabled or its menu
-    does not exist (or the value is broken)."""
+    or ring group does not exist (or the value is broken)."""
 
     def resolve(value: dict) -> RenderedDest | None:
         kind, target = value.get("type"), str(value.get("target") or "")
-        if (kind == "extension" and target not in enabled_numbers) or (
-            kind == "menu" and target not in menu_numbers
+        if (
+            (kind == "extension" and target not in enabled_numbers)
+            or (kind == "menu" and target not in menu_numbers)
+            or (kind == "group" and target not in group_numbers)
         ):
             return None
         try:
-            return RenderedDest(kind, target if kind in ("extension", "menu") else "")
+            return RenderedDest(kind, target if kind in ("extension", "menu", "group") else "")
         except ValueError:
             return None
 
@@ -243,6 +247,25 @@ async def _menus(
         )
         for m in rows
     ]
+
+
+async def _groups(
+    db: AsyncSession, enabled_numbers: set[str], resolve: Callable[[dict], RenderedDest | None]
+) -> list[RenderedGroup]:
+    """Ring groups for rendering: disabled extensions do not ring; a fallback that is not
+    available hangs up."""
+    out = []
+    for g in await db.scalars(select(RingGroup)):
+        fallback = resolve(g.fallback)
+        if fallback is None:
+            log.warning("ring group %s: fallback not available, unanswered calls are ended",
+                        g.number)  # fmt: skip
+            fallback = RenderedDest("hangup")
+        members = tuple(m for m in g.members if m in enabled_numbers)
+        if not members:
+            log.warning("ring group %s has no enabled member: calls go to the fallback", g.number)
+        out.append(RenderedGroup(g.number, members, g.strategy, g.ring_time, fallback))
+    return out
 
 
 class Applier:
@@ -358,7 +381,8 @@ class Applier:
             max_outbound = await max_outbound_calls(db)
             enabled_numbers = {e.number for e in exts}
             menu_numbers = set(await db.scalars(select(Menu.number)))
-            resolve = _resolver(enabled_numbers, menu_numbers)
+            group_numbers = frozenset(await db.scalars(select(RingGroup.number)))
+            resolve = _resolver(enabled_numbers, menu_numbers, group_numbers)
             tz = await pbx_timezone(db)
             schedules = [
                 RenderedSchedule(
@@ -401,6 +425,7 @@ class Applier:
                 )
             nat_address = await public_address(db)
             menus = await _menus(db, resolve)
+            groups = await _groups(db, enabled_numbers, resolve)
             armed = await current_recording(db)
             recording = (
                 RenderedRecording(
@@ -430,6 +455,7 @@ class Applier:
             recording=recording,
             menus=menus,
             schedules=schedules,
+            groups=groups,
         )
         return contents, expected, len(trunks)
 

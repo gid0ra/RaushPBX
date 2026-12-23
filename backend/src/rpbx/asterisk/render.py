@@ -193,13 +193,14 @@ def _digits(value: str) -> bool:
 
 @dataclass(frozen=True)
 class RenderedDest:
-    """Where a call goes: extension / menu (target = number), hangup, or repeat (menus)."""
+    """Where a call goes: extension / menu / group (target = number), hangup, or repeat
+    (menus)."""
 
     type: str
     target: str = ""
 
     def __post_init__(self) -> None:
-        if self.type in ("extension", "menu"):
+        if self.type in ("extension", "menu", "group"):
             if not (_digits(self.target) and len(self.target) <= 8):
                 raise ValueError(f"invalid {self.type} destination {self.target!r}")
         elif self.type not in ("hangup", "repeat") or self.target:
@@ -210,6 +211,8 @@ class RenderedDest:
             return f"Goto(rpbx-extensions,{self.target},1)"
         if self.type == "menu":
             return f"Goto(rpbx-ivr-{self.target},s,1)"
+        if self.type == "group":
+            return f"Goto(rpbx-group-{self.target},s,1)"
         if self.type == "repeat":
             return "Goto(s,play)"
         return "Hangup()"
@@ -300,6 +303,32 @@ class RenderedMenu:
         return None if self.invalid is None else f"rpbx/sound-{self.invalid}"
 
 
+@dataclass(frozen=True)
+class RenderedGroup:
+    """A ring group; ``members`` are the enabled extensions in ring order (may be empty: then
+    calls go straight to ``fallback``)."""
+
+    number: str
+    members: tuple[str, ...]
+    strategy: str  # ringall or hunt
+    ring_time: int
+    fallback: RenderedDest
+
+    def __post_init__(self) -> None:
+        if not (_digits(self.number) and len(self.number) <= 8):
+            raise ValueError(f"invalid ring group number {self.number!r}")
+        if any(not (_digits(m) and len(m) <= 8) for m in self.members):
+            raise ValueError(f"invalid member of ring group {self.number}")
+        if len(set(self.members)) != len(self.members):
+            raise ValueError(f"ring group {self.number}: a member is listed twice")
+        if self.strategy not in ("ringall", "hunt"):
+            raise ValueError(f"invalid strategy for ring group {self.number}")
+        if not (type(self.ring_time) is int and 5 <= self.ring_time <= 120):
+            raise ValueError(f"invalid ring time for ring group {self.number}")
+        if self.fallback.type == "repeat":
+            raise ValueError(f"ring group {self.number}: the fallback cannot repeat")
+
+
 def _template(name: str):
     source = files("rpbx.asterisk").joinpath("templates", f"{name}.j2").read_text("utf-8")
     return _env.from_string(source)
@@ -317,6 +346,7 @@ def render(
     recording: RenderedRecording | None = None,
     menus: Iterable[RenderedMenu] = (),
     schedules: Iterable[RenderedSchedule] = (),
+    groups: Iterable[RenderedGroup] = (),
 ) -> dict[str, str]:
     """Return {file name: content} for all generated files, sorted for stable output.
 
@@ -326,7 +356,7 @@ def render(
     ``routes`` are used in the order given (the caller sorts them by position). ``max_outbound``
     limits outside calls at the same time over all trunks (None = no limit). ``recording``
     lets one extension record a sound with *77. ``menus`` are voice menus, ``schedules`` office
-    hours (an inbound route may only use one of them).
+    hours (an inbound route may only use one of them), ``groups`` ring groups.
     """
     if max_outbound is not None and not (
         type(max_outbound) is int and 1 <= max_outbound <= route_rules.MAX_OUTBOUND_CALLS
@@ -366,5 +396,6 @@ def render(
             menus=sorted(menus, key=lambda m: int(m.number)),
             max_steps=MAX_MENU_STEPS,
             schedules=schedule_rows,
+            groups=sorted(groups, key=lambda g: int(g.number)),
         ),
     }

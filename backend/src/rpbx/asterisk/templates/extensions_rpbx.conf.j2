@@ -109,11 +109,15 @@ exten => *77,1,NoOp(RaushPBX record sound {{ recording.sound_id }} from ${CHANNE
  same => n,Goto(rpbx-record-sound,{{ recording.sound_id }},1)
 {% endif %}
 
-; Voice menus: dialled from phones by number; calls enter [rpbx-ivr-<number>] at s.
-; RPBX_IVR_TRIES counts plays without a valid key; RPBX_IVR_STEPS counts menus in this call.
+; Voice menus and ring groups: dialled from phones by number; calls enter
+; [rpbx-ivr-<number>] or [rpbx-group-<number>] at s. RPBX_IVR_TRIES counts plays without a
+; valid key; RPBX_IVR_STEPS counts menus and ring groups in this call.
 [rpbx-menus](+)
 {% for m in menus %}
 exten => {{ m.number }},1,Goto(rpbx-ivr-{{ m.number }},s,1)
+{% endfor %}
+{% for g in groups %}
+exten => {{ g.number }},1,Goto(rpbx-group-{{ g.number }},s,1)
 {% endfor %}
 {% for m in menus %}
 
@@ -152,6 +156,29 @@ exten => retry,1,Set(RPBX_IVR_TRIES=$[${RPBX_IVR_TRIES} + 1])
  same => n,GotoIf($[${RPBX_IVR_TRIES} < {{ m.tries }}]?s,play)
  same => n,Gosub(rpbx-cdr-key,s,1(-))
  same => n,{{ m.fallback.app() }}
+{% endfor %}
+{% for g in groups %}
+
+;---------------------------------------------------------------- ring group {{ g.number }}
+; {{ "All members ring together" if g.strategy == "ringall" else "Members ring one after another" }}, {{ g.ring_time }} s{{ "" if g.strategy == "ringall" else " each" }}; nobody answers: the fallback.
+[rpbx-group-{{ g.number }}]
+exten => s,1,Set(RPBX_IVR_STEPS=$[0${RPBX_IVR_STEPS} + 1])
+ same => n,GotoIf($[${RPBX_IVR_STEPS} > {{ max_steps }}]?loop)
+ same => n,NoOp(RaushPBX ring group {{ g.number }} for ${CALLERID(num)})
+ same => n,Gosub(rpbx-cdr-menu,s,1({{ g.number }}))
+{% if g.members and g.strategy == "ringall" %}
+ same => n,Dial({% for m in g.members %}PJSIP/{{ m }}{{ "&" if not loop.last }}{% endfor %},{{ g.ring_time }})
+ same => n,GotoIf($["${DIALSTATUS}" = "ANSWER"]?done)
+{% else %}
+{% for m in g.members %}
+ same => n,Dial(PJSIP/{{ m }},{{ g.ring_time }})
+ same => n,GotoIf($["${DIALSTATUS}" = "ANSWER"]?done)
+{% endfor %}
+{% endif %}
+ same => n,{{ g.fallback.app() }}
+ same => n(done),Hangup()
+ same => n(loop),Log(NOTICE,RaushPBX ring group {{ g.number }}: more than {{ max_steps }} menus and groups in one call)
+ same => n,Hangup()
 {% endfor %}
 {% for s in schedules %}
 
