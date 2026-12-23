@@ -12,6 +12,7 @@ allowmultiplelogin = yes
 secret = ${RPBX_AMI_PASSWORD}
 deny = 0.0.0.0/0.0.0.0
 permit = 127.0.0.1/255.255.255.255
-; PJSIPShowContacts needs "system"; the API sends Events: off and only uses that action.
+; Status actions (PJSIPShowContacts, ...) need "system"; VoicemailMove and VoicemailRemove (the
+; panel marks messages heard and deletes them) need "user". The API sends Events: off.
 read = system
-write = system
+write = system,user

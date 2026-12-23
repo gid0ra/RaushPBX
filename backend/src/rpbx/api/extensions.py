@@ -1,4 +1,6 @@
+import logging
 from datetime import datetime
+from pathlib import Path as FsPath
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Query, Request, Response, status
@@ -6,7 +8,9 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from rpbx import voicemail
 from rpbx.api.asterisk import request_apply
+from rpbx.asterisk.ami import AmiError
 from rpbx.audit import audit
 from rpbx.auth.deps import client_ip, require_admin, require_viewer
 from rpbx.crypto import SecretBox
@@ -24,6 +28,8 @@ from rpbx.menus import menus_using_extension
 from rpbx.models import Extension, User
 from rpbx.ring_groups import destination_users, groups_using_extension, queues_using_extension
 from rpbx.routes import validate_caller_id, validate_permission
+
+log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/extensions", tags=["extensions"])
 
@@ -246,11 +252,31 @@ async def delete_extension(number: Number, request: Request, db: Db, user: Admin
     users += [f"{u} (voicemail)" for u in await destination_users(db, "voicemail", number)]
     if users:
         raise AppError(409, "extension.in_use", f"Extension {number} is used by {', '.join(users)}")
+    if ext.voicemail:
+        await _remove_messages(request, number)
     await db.delete(ext)
     audit(db, "extension.delete", actor=user, target=number, ip=client_ip(request))
     await db.commit()
     request_apply(request)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+async def _remove_messages(request: Request, number: str) -> None:
+    """Delete the mailbox's messages while Asterisk still knows it, so a new extension with
+    this number does not find them. Best effort: a message that stays is logged."""
+    directory = request.app.state.settings.voicemail_dir
+    ami = getattr(request.app.state, "ami", None)
+    if not directory:
+        return
+    for msg in voicemail.list_messages(FsPath(directory), number):
+        try:
+            if ami is None:
+                raise AmiError("AMI not configured")
+            await ami.voicemail_remove(
+                voicemail.CONTEXT, number, voicemail.FOLDERS[msg.folder], msg.id
+            )
+        except AmiError as exc:
+            log.warning("voicemail message %s of %s not deleted: %s", msg.id, number, exc)
 
 
 @router.get(
