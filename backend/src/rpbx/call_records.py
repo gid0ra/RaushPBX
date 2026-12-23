@@ -120,7 +120,13 @@ def calls_query(f: CallFilter) -> Select:
             CallRecord.rpbx_direction.label("direction"),
             func.coalesce(CallRecord.rpbx_from, "").label("from_number"),
             func.coalesce(CallRecord.rpbx_to, "").label("to_number"),
-            func.coalesce(CallRecord.rpbx_extension, "").label("extension"),
+            # Calls to a ring group or queue ring the extension directly: the extension that
+            # was rung comes from the called channel (PJSIP/<number>-...).
+            func.coalesce(
+                func.nullif(CallRecord.rpbx_extension, ""),
+                func.substring(CallRecord.dstchannel, r"^PJSIP/([0-9]{1,8})-"),
+                "",
+            ).label("extension"),
             func.coalesce(CallRecord.rpbx_trunk, "").label("trunk"),
             _result_expr().label("result"),
             func.count().over(partition_by=call_key).label("records"),

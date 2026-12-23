@@ -4,6 +4,7 @@ A destination is ``{"type": ..., "target": ...}``:
 
 - ``extension``: ring an extension (target = its number)
 - ``menu``: go to a voice menu (target = its number)
+- ``group``: ring a ring group (target = its number)
 - ``hangup``: end the call
 - ``repeat``: play the menu again (menu keys only)
 
@@ -17,12 +18,14 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from rpbx.errors import AppError
-from rpbx.models import Extension, InboundRoute, Menu, Sound
+from rpbx.models import Extension, InboundRoute, Menu, RingGroup, Sound
 
 MENU_MIN = 2000
 MENU_MAX = 2099
 KEYS = ("1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "*", "#")
-DEST_TYPES = ("extension", "menu", "hangup", "repeat")
+DEST_TYPES = ("extension", "menu", "group", "hangup", "repeat")
+# Destination types with a target number.
+TARGET_TYPES = ("extension", "menu", "group")
 TIMEOUT_MIN, TIMEOUT_MAX = 1, 30
 TRIES_MIN, TRIES_MAX = 1, 5
 
@@ -45,7 +48,9 @@ def validate_range(value: int, low: int, high: int, code: str, what: str) -> int
 def clean_destination(value: Any, *, allow_repeat: bool) -> dict[str, str]:
     """Shape check only (no database): {"type"} or {"type", "target"}."""
     if not isinstance(value, dict) or value.get("type") not in DEST_TYPES:
-        raise AppError(422, "destination.invalid", "Destination: extension, menu or hang up")
+        raise AppError(
+            422, "destination.invalid", "Destination: extension, menu, ring group or hang up"
+        )
     kind = value["type"]
     if kind == "repeat" and not allow_repeat:
         raise AppError(422, "destination.invalid", "Repeat is only possible in a menu")
@@ -60,8 +65,8 @@ def clean_destination(value: Any, *, allow_repeat: bool) -> dict[str, str]:
 async def check_destination(
     db: AsyncSession, dest: dict[str, str], *, own_menu: str | None = None
 ) -> None:
-    """The extension or menu a destination points at must exist. ``own_menu`` is the number of
-    the menu being saved (it may point at itself)."""
+    """The extension, menu or ring group a destination points at must exist. ``own_menu`` is
+    the number of the menu being saved (it may point at itself)."""
     kind, target = dest["type"], dest.get("target")
     if kind == "extension" and not await db.scalar(
         select(Extension.id).where(Extension.number == target)
@@ -73,6 +78,10 @@ async def check_destination(
         and not await db.scalar(select(Menu.id).where(Menu.number == target))
     ):
         raise AppError(422, "destination.unknown_menu", f"Voice menu {target} does not exist")
+    if kind == "group" and not await db.scalar(
+        select(RingGroup.id).where(RingGroup.number == target)
+    ):
+        raise AppError(422, "destination.unknown_group", f"Ring group {target} does not exist")
 
 
 def clean_options(options: Any) -> list[dict[str, str]]:

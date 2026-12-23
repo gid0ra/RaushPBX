@@ -457,6 +457,19 @@ expect 1 "rpbx_to='1099' and rpbx_ivr='2000:1'"
 expect 1 "rpbx_to='1098' and rpbx_ivr='2000'"
 expect 1 "rpbx_to='2000' and rpbx_ivr like '2000:-/2001%'"
 
+step "ring groups: members ring together or one after another, then the fallback"
+ax "dialplan show 2100@internal" | has "rpbx-group-2100"
+ax "dialplan show 2101@rpbx-transfer" | has "rpbx-group-2101"
+# The smoke extensions have no phone: every Dial ends at once, so the fallback follows.
+call "2100@internal"
+ast_log "RaushPBX ring group 2100 for"
+ast_log "Executing \[s@rpbx-group-2100:7\]"  # the fallback (hang up) after the Dial
+call "2101@internal" 6
+ast_log "Executing \[s@rpbx-group-2101:7\]"  # the second member
+ast_log "Executing \[s@rpbx-group-2101:9\]"  # then the fallback: menu 2001
+expect 1 "rpbx_direction='internal' and rpbx_to='2100' and rpbx_ivr='2100'"
+expect 1 "rpbx_to='2101' and rpbx_ivr like '2101/2001%'"
+
 step "trunk: a wrong password is rejected by the provider"
 # A new auth id (rendered from the credentials) makes Asterisk register again at once.
 apply_conf trunk wrong-password-1

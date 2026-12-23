@@ -14,6 +14,7 @@ from rpbx.asterisk.render import (
     PJSIP_FILE,
     RenderedDest,
     RenderedExtension,
+    RenderedGroup,
     RenderedInbound,
     RenderedMenu,
     RenderedRecording,
@@ -88,8 +89,9 @@ exten => default,1,NoOp(RaushPBX inbound ${CALLERID(num)} -> ${RPBX_DID}: no rou
 ; See [rpbx-record-sound] in extensions.conf.
 [rpbx-record](+)
 
-; Voice menus: dialled from phones by number; calls enter [rpbx-ivr-<number>] at s.
-; RPBX_IVR_TRIES counts plays without a valid key; RPBX_IVR_STEPS counts menus in this call.
+; Voice menus and ring groups: dialled from phones by number; calls enter
+; [rpbx-ivr-<number>] or [rpbx-group-<number>] at s. RPBX_IVR_TRIES counts plays without a
+; valid key; RPBX_IVR_STEPS counts menus and ring groups in this call.
 [rpbx-menus](+)
 """
 
@@ -746,8 +748,9 @@ def test_rendered_recording_rejects_bad_values(sound_id, extension, until, token
 # ---------------------------------------------------------------------------- voice menus
 
 MENU_SNAPSHOT = """\
-; Voice menus: dialled from phones by number; calls enter [rpbx-ivr-<number>] at s.
-; RPBX_IVR_TRIES counts plays without a valid key; RPBX_IVR_STEPS counts menus in this call.
+; Voice menus and ring groups: dialled from phones by number; calls enter
+; [rpbx-ivr-<number>] or [rpbx-group-<number>] at s. RPBX_IVR_TRIES counts plays without a
+; valid key; RPBX_IVR_STEPS counts menus and ring groups in this call.
 [rpbx-menus](+)
 exten => 2000,1,Goto(rpbx-ivr-2000,s,1)
 
@@ -926,3 +929,89 @@ def test_rendered_schedule_rejects_bad_values(change):
 def test_rendered_inbound_hours_rejects_bad_values(schedule, closed):
     with pytest.raises(ValueError):
         RenderedInbound("0215", RenderedDest("hangup"), schedule, closed)
+
+
+# ---------------------------------------------------------------------------- ring groups
+
+GROUP_SNAPSHOT = """\
+;---------------------------------------------------------------- ring group 2100
+; All members ring together, 25 s; nobody answers: the fallback.
+[rpbx-group-2100]
+exten => s,1,Set(RPBX_IVR_STEPS=$[0${RPBX_IVR_STEPS} + 1])
+ same => n,GotoIf($[${RPBX_IVR_STEPS} > 20]?loop)
+ same => n,NoOp(RaushPBX ring group 2100 for ${CALLERID(num)})
+ same => n,Gosub(rpbx-cdr-menu,s,1(2100))
+ same => n,Dial(PJSIP/1010&PJSIP/1011,25)
+ same => n,GotoIf($["${DIALSTATUS}" = "ANSWER"]?done)
+ same => n,Goto(rpbx-ivr-2000,s,1)
+ same => n(done),Hangup()
+ same => n(loop),Log(NOTICE,RaushPBX ring group 2100: more than 20 menus and groups in one call)
+ same => n,Hangup()
+
+;---------------------------------------------------------------- ring group 2101
+; Members ring one after another, 10 s each; nobody answers: the fallback.
+[rpbx-group-2101]
+exten => s,1,Set(RPBX_IVR_STEPS=$[0${RPBX_IVR_STEPS} + 1])
+ same => n,GotoIf($[${RPBX_IVR_STEPS} > 20]?loop)
+ same => n,NoOp(RaushPBX ring group 2101 for ${CALLERID(num)})
+ same => n,Gosub(rpbx-cdr-menu,s,1(2101))
+ same => n,Dial(PJSIP/1011,10)
+ same => n,GotoIf($["${DIALSTATUS}" = "ANSWER"]?done)
+ same => n,Dial(PJSIP/1010,10)
+ same => n,GotoIf($["${DIALSTATUS}" = "ANSWER"]?done)
+ same => n,Goto(rpbx-group-2100,s,1)
+ same => n(done),Hangup()
+ same => n(loop),Log(NOTICE,RaushPBX ring group 2101: more than 20 menus and groups in one call)
+ same => n,Hangup()
+"""
+
+
+def test_render_group_snapshot():
+    groups = [
+        RenderedGroup("2101", ("1011", "1010"), "hunt", 10, RenderedDest("group", "2100")),
+        RenderedGroup("2100", ("1010", "1011"), "ringall", 25, RenderedDest("menu", "2000")),
+    ]
+    out = render(EXTS, groups=groups)[DIALPLAN_FILE]
+    assert (
+        "exten => 2100,1,Goto(rpbx-group-2100,s,1)\nexten => 2101,1,Goto(rpbx-group-2101,s,1)\n"
+        in out
+    )
+    block = out[
+        out.index(
+            ";---------------------------------------------------------------- ring group 2100"
+        ) :
+    ]
+    assert block == GROUP_SNAPSHOT
+
+
+def test_render_group_without_members_goes_to_fallback():
+    out = render(EXTS, groups=[RenderedGroup("2100", (), "ringall", 20, RenderedDest("hangup"))])[
+        DIALPLAN_FILE
+    ]
+    block = out[out.index("[rpbx-group-2100]") :]
+    assert "Dial(" not in block
+    assert (
+        " same => n,Gosub(rpbx-cdr-menu,s,1(2100))\n same => n,Hangup()\n same => n(done)" in block
+    )
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ("21,00", (), "ringall", 20, RenderedDest("hangup")),
+        ("2100", ("10&1",), "ringall", 20, RenderedDest("hangup")),
+        ("2100", ("1010", "1010"), "ringall", 20, RenderedDest("hangup")),
+        ("2100", (), "random", 20, RenderedDest("hangup")),
+        ("2100", (), "hunt", 4, RenderedDest("hangup")),
+        ("2100", (), "hunt", 20, RenderedDest("repeat")),
+    ],
+)
+def test_rendered_group_rejects_bad_values(args):
+    with pytest.raises(ValueError):
+        RenderedGroup(*args)
+
+
+def test_group_destination_app():
+    assert RenderedDest("group", "2100").app() == "Goto(rpbx-group-2100,s,1)"
+    with pytest.raises(ValueError):
+        RenderedDest("group", "")
