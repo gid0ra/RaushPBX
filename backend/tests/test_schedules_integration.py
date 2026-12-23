@@ -81,6 +81,11 @@ def test_schedule_lifecycle(client):
     assert _code(admin.delete(f"/api/schedules/{sid}")) == "schedule.in_use"
 
     # Changing only the closed destination keeps the schedule, and the other way round.
+    # A menu used only for closed times cannot be deleted either.
+    assert admin.post("/api/menus", json={"number": "2000", "name": "Closed"}).status_code == 201
+    patch = {"closed_destination": {"type": "menu", "target": "2000"}}
+    assert admin.patch("/api/inbound-routes/0215", json=patch).status_code == 200
+    assert _code(admin.delete("/api/menus/2000")) == "menu.in_use"
     patch = {"closed_destination": {"type": "extension", "target": "1001"}}
     body = admin.patch("/api/inbound-routes/0215", json=patch).json()
     assert (body["schedule_id"], body["closed_destination"]["target"]) == (sid, "1001")
@@ -89,6 +94,7 @@ def test_schedule_lifecycle(client):
     body = admin.patch("/api/inbound-routes/0215", json={"schedule_id": None}).json()
     assert (body["schedule_id"], body["closed_destination"]) == (None, None)
     assert admin.delete(f"/api/schedules/{sid}").status_code == 204
+    assert admin.delete("/api/menus/2000").status_code == 204
 
     admin.post("/api/auth/logout")
     oper = login(client, "oper")

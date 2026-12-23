@@ -215,8 +215,8 @@ class RenderedDest:
         return "Hangup()"
 
 
-_TZ_RE = re.compile(r"^[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*$")
-_TIMES_RE = re.compile(r"^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$")
+_TZ_RE = re.compile(r"[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*")
+_TIMES_RE = re.compile(r"([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]")
 _DAYS = ("sun", "mon", "tue", "wed", "thu", "fri", "sat")
 
 
@@ -233,10 +233,10 @@ class RenderedSchedule:
     def __post_init__(self) -> None:
         if not (type(self.id) is int and self.id > 0):
             raise ValueError("invalid office hours id")
-        if not _TZ_RE.match(self.tz):
+        if not _TZ_RE.fullmatch(self.tz):
             raise ValueError(f"invalid time zone {self.tz!r}")
         for days, times in self.ranges:
-            if not days or any(d not in _DAYS for d in days) or not _TIMES_RE.match(times):
+            if not days or any(d not in _DAYS for d in days) or not _TIMES_RE.fullmatch(times):
                 raise ValueError(f"invalid time range in office hours {self.id}")
         for day in self.holidays:
             if not (len(day) == 8 and day.isascii() and day.isdigit()):

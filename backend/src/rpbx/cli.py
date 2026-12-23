@@ -39,7 +39,7 @@ from rpbx.errors import AppError
 from rpbx.extensions import new_sip_password, validate_display_name, validate_number
 from rpbx.models import Extension, Role, Trunk, TrunkType, User
 
-USERNAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{2,63}$")
+USERNAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{2,63}\Z")
 CLI_ACTOR = "cli"
 
 

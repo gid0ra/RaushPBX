@@ -9,13 +9,13 @@ import re
 
 from rpbx.errors import AppError
 
-NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{1,31}$")
-PREFIX_RE = re.compile(r"^[0-9*#]{0,10}$")
+NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{1,31}\Z")
+PREFIX_RE = re.compile(r"^[0-9*#]{0,10}\Z")
 # Digits, * # +, X (0-9), Z (1-9), N (2-9), [ranges], and . or ! only at the end.
-MATCH_RE = re.compile(r"^(?:[0-9*#+XZN]|\[[0-9]+(?:-[0-9])?[0-9]*\]){1,40}[.!]?$")
-PREPEND_RE = re.compile(r"^\+?[0-9]{0,15}$")
-CALLER_ID_RE = re.compile(r"^\+?[0-9]{2,20}$")
-DID_RE = re.compile(r"^\+?[0-9]{1,31}$")
+MATCH_RE = re.compile(r"^(?:[0-9*#+XZN]|\[[0-9]+(?:-[0-9])?[0-9]*\]){1,40}[.!]?\Z")
+PREPEND_RE = re.compile(r"^\+?[0-9]{0,15}\Z")
+CALLER_ID_RE = re.compile(r"^\+?[0-9]{2,20}\Z")
+DID_RE = re.compile(r"^\+?[0-9]{1,31}\Z")
 MAX_PATTERNS = 20
 MAX_TRUNKS = 10
 

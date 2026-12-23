@@ -9,9 +9,9 @@ import re
 
 from rpbx.errors import AppError
 
-NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{1,31}$")
-HOST_LABEL_RE = re.compile(r"^(?!-)[A-Za-z0-9-]{1,63}(?<!-)$")
-SIP_USER_RE = re.compile(r"^[A-Za-z0-9._~+-]{1,64}$")
+NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{1,31}\Z")
+HOST_LABEL_RE = re.compile(r"^(?!-)[A-Za-z0-9-]{1,63}(?<!-)\Z")
+SIP_USER_RE = re.compile(r"^[A-Za-z0-9._~+-]{1,64}\Z")
 FORBIDDEN_LABEL_CHARS = set('"<>;\\') | {chr(c) for c in range(32)} | {chr(127)}
 CODECS = ("alaw", "ulaw", "g722", "g729", "opus", "gsm")
 DEFAULT_CODECS = "alaw,ulaw"

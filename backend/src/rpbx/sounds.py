@@ -52,7 +52,7 @@ FILE_MODE = 0o640
 # Name Asterisk plays a sound by (sounds directory mounted at /var/lib/asterisk/sounds/rpbx).
 ASTERISK_DIR = "rpbx"
 
-_RECORDED_RE = re.compile(r"^([0-9]{1,9})-([0-9]{9})-([0-9]{1,32})\.ok\.wav$")
+_RECORDED_RE = re.compile(r"^([0-9]{1,9})-([0-9]{9})-([0-9]{1,32})\.ok\.wav\Z")
 # Upper bound for each converted file (16 kHz 16-bit mono for MAX_SECONDS + 1, plus headers).
 _MAX_OUTPUT_BYTES = 32_000 * (MAX_SECONDS + 2)
 # Two conversions at a time at most; ffmpeg is the heavy part.

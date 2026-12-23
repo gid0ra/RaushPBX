@@ -33,6 +33,8 @@ def test_clean_ranges_sorts_days():
         ({"days": ["sat"], "start": "16:00", "end": "08:00"}, "schedule.invalid_time"),
         ({"days": ["sat"], "start": "08:00", "end": "08:00"}, "schedule.invalid_time"),
         ({"days": ["sat"], "start": "08:00", "end": "24:01"}, "schedule.invalid_time"),
+        ({"days": ["sat"], "start": "08:00\n", "end": "16:00"}, "schedule.invalid_time"),
+        ({"days": ["sat"], "start": "08:00", "end": "16:00\n"}, "schedule.invalid_time"),
         ("sat", "schedule.invalid_ranges"),
     ],
 )
