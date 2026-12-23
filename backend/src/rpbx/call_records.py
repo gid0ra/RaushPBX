@@ -4,10 +4,14 @@ Asterisk writes one record per party pair (table cdr, see models/call_record.py)
 can have several: one per trunk tried, or after a transfer. They share ``linkedid``. A call
 is shown as one row: its answered record with the longest talk time, else its latest one.
 Records without ``rpbx_direction`` (helper legs) are not calls of their own.
+
+The voice menu path (``rpbx_ivr``) is taken from the call's record with the longest path:
+the menus are passed before the call reaches its last party.
 """
 
 import asyncio
 import logging
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -30,6 +34,9 @@ RETENTION_DEFAULT = 365
 RETENTION_MIN = 30
 RETENTION_MAX = 3650
 
+# One step of a menu path: menu number, then the keys pressed there (see [rpbx-cdr-menu]).
+_STEP_RE = re.compile(r"([0-9]{1,8})((?::(?:[0-9*#]|-))*)")
+
 
 @dataclass(frozen=True)
 class CallFilter:
@@ -39,6 +46,24 @@ class CallFilter:
     number: str | None = None
     direction: str | None = None
     result: str | None = None
+    menu: str | None = None
+
+
+@dataclass(frozen=True)
+class MenuStep:
+    number: str
+    keys: tuple[str, ...]  # keys pressed in this menu; "-" = no valid key (fallback used)
+
+
+def parse_menu_path(path: str | None) -> tuple[MenuStep, ...]:
+    """``"2000:1/2001:-"`` -> steps. Parts that do not look like a step are left out."""
+    steps = []
+    for part in (path or "").split("/"):
+        m = _STEP_RE.fullmatch(part)
+        if m:
+            keys = tuple(k for k in m.group(2).split(":") if k)
+            steps.append(MenuStep(m.group(1), keys))
+    return tuple(steps)
 
 
 @dataclass(frozen=True)
@@ -56,6 +81,7 @@ class Call:
     trunk: str
     result: str
     records: int
+    menus: tuple[MenuStep, ...] = ()
 
 
 def _aware(value: datetime | None) -> datetime | None:
@@ -98,6 +124,12 @@ def calls_query(f: CallFilter) -> Select:
             func.coalesce(CallRecord.rpbx_trunk, "").label("trunk"),
             _result_expr().label("result"),
             func.count().over(partition_by=call_key).label("records"),
+            func.first_value(CallRecord.rpbx_ivr)
+            .over(
+                partition_by=call_key,
+                order_by=(func.length(CallRecord.rpbx_ivr).desc().nulls_last(), CallRecord.id),
+            )
+            .label("menu_path"),
             func.row_number()
             .over(
                 partition_by=call_key,
@@ -124,6 +156,9 @@ def calls_query(f: CallFilter) -> Select:
                 c.extension == f.extension, c.from_number == f.extension, c.to_number == f.extension
             )
         )
+    if f.menu:
+        # The menu number as a whole step: 2000 matches "2000:1/2001" but not "20001".
+        query = query.where(c.menu_path.regexp_match(f"(^|/){re.escape(f.menu)}(:|/|$)"))
     if f.number:
         query = query.where(
             or_(
@@ -152,6 +187,7 @@ def _call(row) -> Call:
         trunk=trunk[len(TRUNK_PREFIX) :] if trunk.startswith(TRUNK_PREFIX) else trunk,
         result=row.result,
         records=row.records,
+        menus=parse_menu_path(row.menu_path),
     )
 
 

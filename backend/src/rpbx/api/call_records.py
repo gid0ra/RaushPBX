@@ -45,11 +45,20 @@ def call_filter(
     ] = None,
     direction: Direction | None = None,
     result: Result | None = None,
+    menu: Annotated[
+        str | None,
+        Query(pattern=r"^[0-9]{1,8}$", description="Calls that passed this voice menu"),
+    ] = None,
 ) -> cr.CallFilter:
-    return cr.CallFilter(start_from, start_to, extension, number, direction, result)
+    return cr.CallFilter(start_from, start_to, extension, number, direction, result, menu)
 
 
 Filter = Annotated[cr.CallFilter, Depends(call_filter)]
+
+
+class MenuStepOut(BaseModel):
+    number: str = Field(description="Voice menu number")
+    keys: list[str] = Field(description='Keys pressed there; "-" = no valid key, fallback used')
 
 
 class CallOut(BaseModel):
@@ -66,6 +75,7 @@ class CallOut(BaseModel):
     trunk: str = Field(description="Trunk id (outbound and inbound calls)")
     result: Result
     records: int = Field(description="Call records of this call (e.g. one per trunk tried)")
+    menus: list[MenuStepOut] = Field(description="Voice menus the call passed, in order")
 
 
 class CallPage(BaseModel):
@@ -125,7 +135,13 @@ CSV_HEADER = [
     "result",
     "duration_seconds",
     "talk_seconds",
+    "menus",
 ]
+
+
+def menu_text(steps: tuple[cr.MenuStep, ...]) -> str:
+    """For the CSV: ``2000(1) > 2001(-)``."""
+    return " > ".join(f"{s.number}({','.join(s.keys)})" if s.keys else s.number for s in steps)
 
 
 @router.get("/export.csv", summary=f"Download the filtered calls as CSV (at most {EXPORT_LIMIT})")
@@ -159,6 +175,7 @@ async def export_calls(
             c.result,
             str(c.duration),
             str(c.talk),
+            menu_text(c.menus),
         ]
         for c in calls
     ]

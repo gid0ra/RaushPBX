@@ -140,7 +140,8 @@ exten => s,1,Set(RPBX_IVR_STEPS=$[0${RPBX_IVR_STEPS} + 1])
  same => n(loop),Log(NOTICE,RaushPBX menu {{ m.number }}: more than {{ max_steps }} menus in one call)
  same => n,Hangup()
 {% for key, dest in m.options %}
-exten => {{ key }},1,{{ dest.app() }}
+exten => {{ key }},1,Gosub(rpbx-cdr-key,s,1({{ key }}))
+ same => n,{{ dest.app() }}
 {% endfor %}
 exten => t,1,Goto(retry,1)
 exten => i,1,Goto(retry,1)
@@ -149,6 +150,7 @@ exten => retry,1,Set(RPBX_IVR_TRIES=$[${RPBX_IVR_TRIES} + 1])
  same => n,Playback({{ m.invalid_name }})
 {% endif %}
  same => n,GotoIf($[${RPBX_IVR_TRIES} < {{ m.tries }}]?s,play)
+ same => n,Gosub(rpbx-cdr-key,s,1(-))
  same => n,{{ m.fallback.app() }}
 {% endfor %}
 {% for s in schedules %}

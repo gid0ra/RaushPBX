@@ -30,6 +30,8 @@ export type Call = {
   trunk: string;
   result: CallResult;
   records: number;
+  /** Voice menus the call passed; a key "-" means no valid key (the fallback was used). */
+  menus: { number: string; keys: string[] }[];
 };
 
 export type CallPage = { items: Call[]; total: number; page: number; page_size: number };
@@ -51,6 +53,8 @@ export type CallFilters = {
   number: string;
   direction: Direction | "";
   result: CallResult | "";
+  /** A voice menu number the call passed. */
+  menu: string;
 };
 
 export const CDR_ERRORS = ["cdr.invalid_retention", "cdr.invalid_timezone", "auth.forbidden"] as const;
@@ -72,7 +76,7 @@ export function dayStart(day: string, days = 0): string {
 
 export function emptyFilters(today = new Date()): CallFilters {
   const day = localDay(today);
-  return { dayFrom: day, dayTo: day, extension: "", number: "", direction: "", result: "" };
+  return { dayFrom: day, dayTo: day, extension: "", number: "", direction: "", result: "", menu: "" };
 }
 
 /** The API query for the filters; the "to" day is included. */
@@ -84,6 +88,7 @@ export function filterParams(f: CallFilters): URLSearchParams {
   if (f.number) q.set("number", f.number);
   if (f.direction) q.set("direction", f.direction);
   if (f.result) q.set("result", f.result);
+  if (f.menu) q.set("menu", f.menu);
   return q;
 }
 
