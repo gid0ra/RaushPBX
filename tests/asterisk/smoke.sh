@@ -413,7 +413,12 @@ test "$(docker exec "$NAME" sh -c 'stat -c %s /var/lib/rpbx/recordings/7-*.ok.wa
 docker exec "$NAME" sh -c 'mkdir -p /var/lib/asterisk/sounds/rpbx &&
   cp /var/lib/rpbx/recordings/7-*.ok.wav /var/lib/asterisk/sounds/rpbx/sound-7.wav'
 call "7@rpbx-smoke-play"
-ast_log "Playing 'rpbx/sound-7.wav'"
+# (the log names the codec: a .wav file is slin)
+ast_log "Playing 'rpbx/sound-7.slin'"
+sleep 1
+if docker logs "$NAME" 2>&1 | has "Playback failed on Local/7@rpbx-smoke-play"; then
+  echo "rpbx/sound-7 could not be played"; exit 1
+fi
 expect 1 "rpbx_to='*77' and rpbx_result='denied'"
 expect 1 "rpbx_to='*77' and rpbx_result is null"
 
