@@ -2,7 +2,7 @@
 
 **English** · [فارسی](architecture.fa.md)
 
-State of version **v0.5.0**.
+State of version **v0.6.0**.
 
 ## Containers
 
@@ -12,7 +12,7 @@ All containers belong to the Compose project `rpbx` and use host networking. Eve
  phones (LAN) ── SIP 5060/udp, RTP 10000-10999/udp ──► rpbx_asterisk
                                                           ▲   ▲
  browser ── SSH tunnel ──► rpbx_web (nginx, 127.0.0.1:8480)    │   │ ARI 8482 (reload, info)
-                             │ /api                       │   │ AMI 8483 (contacts)
+                             │ /api                       │   │ AMI 8483 (status, voicemail)
                              ▼                            │   │
                            rpbx_api (FastAPI, 127.0.0.1:8481) ┘
                              │            │       writes generated config ──► /etc/asterisk/rpbx (read-only in Asterisk)
@@ -26,7 +26,7 @@ All containers belong to the Compose project `rpbx` and use host networking. Eve
 |---|---|
 | `rpbx_asterisk` | Asterisk 24.0.0 built from source. PJSIP on UDP 5060, RTP 10000–10999, ACL limited to `RPBX_LAN_CIDR` and the trunk providers. Writes call records to `rpbx_db`. ARI on 8482 and AMI on 8483, both loopback only |
 | `rpbx_api` | REST API under `/api` (OpenAPI at `/api/docs`). Users, sessions, extensions, CSV, Asterisk configuration, status. `rpbx-admin` CLI |
-| `rpbx_db` | PostgreSQL: users, extensions (SIP passwords encrypted), trunks (passwords encrypted), routes, sounds, voice menus, office hours, call settings, call records, audit log. A password is required for every TCP connection, also from loopback (`deploy/postgres/pg_hba.conf`) |
+| `rpbx_db` | PostgreSQL: users, extensions (SIP passwords encrypted), trunks (passwords encrypted), routes, sounds, voice menus, office hours, ring groups, queues, voicemail PINs (encrypted), call settings, call records, audit log. A password is required for every TCP connection, also from loopback (`deploy/postgres/pg_hba.conf`) |
 | `rpbx_redis` | Sessions, login rate limits, locks, short status cache |
 | `rpbx_web` | Unprivileged nginx serving the React panel, proxying `/api` to `rpbx_api`; strict CSP and security headers |
 
@@ -34,9 +34,9 @@ All containers belong to the Compose project `rpbx` and use host networking. Eve
 
 - Static files in `asterisk/config/` are part of the image. Files with secrets (`pjsip.conf`, `ari.conf`, `manager.conf`) are rendered from `*.tmpl` at container start with `envsubst` and an explicit variable list, so dialplan `${...}` stays untouched.
 - Extensions, trunks, routes and call settings live in the database. On every change `rpbx_api`:
-  1. renders `pjsip_rpbx.conf`, `extensions_rpbx.conf` and `queues_rpbx.conf` from Jinja2 templates (all values validated again),
+  1. renders `pjsip_rpbx.conf`, `extensions_rpbx.conf`, `queues_rpbx.conf` and `voicemail_rpbx.conf` from Jinja2 templates (all values validated again),
   2. writes them atomically to the generated directory (mode 0640, previous version kept as `.bak`, an `.unverified` marker until verified),
-  3. reloads `res_pjsip.so`, `res_pjsip_outbound_registration.so`, `app_queue.so` and `pbx_config.so` through ARI,
+  3. reloads `app_voicemail.so`, `res_pjsip.so`, `res_pjsip_outbound_registration.so`, `app_queue.so` and `pbx_config.so` through ARI,
   4. checks every endpoint (extensions and `trunk-<id>`) through ARI and restores the previous files if Asterisk disagrees.
 - Changes are debounced (2 s); a Redis lock prevents two applies at the same time; failed background applies are retried with backoff. The API also applies once at start.
 - The generated directory is owned by `2001:2000` with mode `2750`: the API (uid 2001) writes, Asterisk (gid 2000) reads, nobody else.
@@ -56,7 +56,8 @@ All containers belong to the Compose project `rpbx` and use host networking. Eve
                 └──► number called (request URI, or To header) ──► [rpbx-inbound] route
                                      ├─ office hours? [rpbx-hours-<id>] ── closed ──► closed destination
                                      └─ destination: extension, voice menu [rpbx-ivr-<number>],
-                                        ring group [rpbx-group-<number>], queue [rpbx-queue-<number>] or hang up
+                                        ring group [rpbx-group-<number>], queue [rpbx-queue-<number>],
+                                        voicemail [rpbx-voicemail] or hang up
                                      no route ──► default destination (extension 1001 at first)
 
  [rpbx-ivr-<number>]: Answer, Background(greeting), WaitExten
@@ -78,7 +79,7 @@ All containers belong to the Compose project `rpbx` and use host networking. Eve
 - **Sounds**: `rpbx_api` converts every upload with `ffmpeg` (input formats limited, length and size checked, a time limit on the converter) to 8 kHz and 16 kHz WAV and writes them to `RPBX_DATA_DIR/asterisk/sounds` as `sound-<id>.wav` and `.wav16`. Asterisk mounts that directory read-only and plays `rpbx/sound-<id>`. Files are replaced atomically, and a version number in the API makes browsers fetch the new audio.
 - **Recording by phone**: an admin arms recording for one sound and one extension for 10 minutes. The generated dialplan then has `*77` for that extension only, with a one-time token. Asterisk records into `asterisk/recordings` (group-writable); a kept recording is renamed `.ok.wav`, and `rpbx_api` picks it up within seconds, converts it like an upload and deletes the file.
 - **Voice menus** are rendered as `[rpbx-ivr-<number>]` contexts; `[rpbx-menus]` lets phones dial them and is included in `[internal]` and `[rpbx-transfer]`. `RPBX_IVR_TRIES` counts plays without a valid key; `RPBX_IVR_STEPS` stops a call after 20 menus. Direct dial includes `[rpbx-extensions]`, so it reaches extensions only.
-- **Destinations** share one shape everywhere: `{type: extension | menu | group | queue | hangup | repeat, target}`. The API refuses unknown targets and refuses to delete an extension, a menu, a sound or office hours that something still uses. A destination that is disabled when the config is rendered becomes hang up.
+- **Destinations** share one shape everywhere: `{type: extension | menu | group | queue | voicemail | hangup | repeat, target}`. The API refuses unknown targets and refuses to delete an extension, a menu, a sound or office hours that something still uses. A destination that is disabled when the config is rendered becomes hang up.
 - **Office hours** are rendered as `[rpbx-hours-<id>]`, a Gosub that returns `open` or `closed`. Holidays are compared with `STRFTIME(${EPOCH},<tz>,%Y%m%d)`, and ranges use `GotoIfTime` with the time zone. `GotoIfTime` includes the end minute, so `08:00–16:00` is written as `08:00-15:59`. The time zone is the call setting `calls.timezone` (default `Asia/Tehran`).
 
 ## Ring groups and queues
@@ -88,10 +89,19 @@ All containers belong to the Compose project `rpbx` and use host networking. Eve
 - Both are dialled from phones and transfers through `[rpbx-menus]`, count against the 20 menus per call, and add their number to the call's menu path.
 - Live queue status comes from AMI `QueueStatus` (`QueueParams`, `QueueMember`, `QueueEntry`), cached in Redis like the other status queries.
 
+## Voicemail
+
+- Asterisk `app_voicemail` with file storage in `RPBX_DATA_DIR/asterisk/spool/voicemail` (context `rpbx`, mailbox `<extension>@rpbx`, WAV). The static `voicemail.conf` holds the general settings and includes the generated `voicemail_rpbx.conf`, which lists the extensions with voicemail and their PINs.
+- The extension's dialplan sends an unanswered call (`NOANSWER`, `BUSY`, `CHANUNAVAIL`, …) to `[rpbx-voicemail]`, which runs `VoiceMail(<n>@rpbx,u)` (or `b` for busy). The destination type `voicemail` goes to the same context. The call record gets `rpbx_result = voicemail`.
+- `*97` (static `[rpbx-voicemail-main]`) opens `VoiceMailMain` only for the mailbox of the calling phone's own endpoint, so a phone cannot try another mailbox's PIN. The PJSIP endpoint has `mailboxes = <n>@rpbx` for the message light.
+- PINs are 4–8 digits, encrypted in the database like SIP passwords, and trivial PINs are refused. A PIN changed on the phone goes through `externpasscheck`/`externpass` (`/usr/local/bin/rpbx-vm-pin`): the script checks the same rules and leaves the new PIN in a file in the recordings directory, which `rpbx_api` stores encrypted within seconds.
+- `rpbx_api` mounts the spool read-write (group 2000; Asterisk runs with umask 007) and reads the message files directly to list and play them. Marking heard and deleting go through AMI `VoicemailMove` and `VoicemailRemove` (AMI write class `user`), so Asterisk keeps its message numbering and the message light right. Every listen and delete is written to the audit log.
+- Deleting an extension deletes its mailbox directory; creating one deletes any leftover directory with that number first.
+
 ## Call records
 
 - Asterisk's `cdr_pgsql` writes one record per party pair into the table `cdr`, as the role `rpbx_cdr`, which may only insert. Unanswered, busy, failed and refused calls are recorded too. Times are UTC.
-- The dialplan adds `rpbx_direction`, `rpbx_from`, `rpbx_to`, `rpbx_extension`, `rpbx_trunk`, and `rpbx_result` for calls RaushPBX refused itself (denied, limit, no-route, invalid, failed).
+- The dialplan adds `rpbx_direction`, `rpbx_from`, `rpbx_to`, `rpbx_extension`, `rpbx_trunk`, and `rpbx_result` for calls that went to voicemail (voicemail) and for calls RaushPBX refused itself (denied, limit, no-route, invalid, failed).
 - `rpbx_ivr` holds the voice menu path: menus separated by `/`, each followed by the keys pressed there, for example `2000:1/2001:-` (`-` means no valid key, so the fallback was used). It is kept on the channel in `RPBX_IVR_PATH` and stops growing at about 200 characters.
 - For calls to a ring group or queue the dialplan does not know which phone answers; the API then takes the extension from the called channel (`PJSIP/<extension>-…`).
 - A call can have several records: one per trunk tried, or after a transfer. They share `linkedid`. The API shows one row per call: its answered record with the longest talk time, else the latest one. Its voice menu path comes from the record with the longest path.
@@ -118,6 +128,6 @@ React, Vite, TypeScript, Tailwind CSS, TanStack Query, React Router, i18next. Tr
 
 GitHub Actions on every pull request: shell and Compose checks, translation key parity, Ruff and pytest with real PostgreSQL and Redis, an Asterisk build with a smoke test (boot, dialplan, ARI and AMI on loopback, config reload), and frontend lint, tests and image build.
 
-## Not in v0.5.0
+## Not in v0.6.0
 
-Voicemail, call recording, phone provisioning. The host firewall rules in `deploy/firewall/` are ready but not installed by default. They allow the LAN and the trunk providers, and the providers' addresses are refreshed every 5 minutes.
+Call recording, phone provisioning, voicemail by email, voice prompts in Persian. The host firewall rules in `deploy/firewall/` are ready but not installed by default. They allow the LAN and the trunk providers, and the providers' addresses are refreshed every 5 minutes.

@@ -2,6 +2,31 @@
 
 **English** · [فارسی](CHANGELOG.fa.md)
 
+## v0.6.0 — 2026-12-24
+
+Voicemail ("v0.6 Voicemail").
+
+### Added
+- Voicemail per extension (Asterisk `app_voicemail`): a call the phone does not answer (after 30 seconds, when busy, or when no phone is registered) goes to the extension's mailbox. Messages up to 3 minutes, 100 per mailbox.
+- Voicemail PIN, 4–8 digits, stored encrypted; easy PINs (the extension number, one digit repeated, a run like 1234) are refused. Admins can show (audited) and renew it.
+- `*97` on a phone: listen to its own mailbox, record greetings, change the PIN (saved back to the panel). The voice prompts are the standard English Asterisk prompts.
+- Message light on phones that support it (MWI).
+- Voicemail is a new destination for inbound routes (also outside office hours), menu keys, fallbacks and the default.
+- Panel page Voicemail: every mailbox with new and heard messages; admins play messages in the browser (marks them heard), mark heard and delete. Every listen and delete is written to the audit log. Operators see the counts only.
+- Call records: the result "Voicemail".
+- API: `/api/voicemail`, `/api/extensions/{n}/voicemail-pin`, `/api/extensions/{n}/regenerate-voicemail-pin`.
+
+### Changed
+- Deleting an extension deletes its mailbox; a new extension starts with an empty one.
+- The API's AMI user may also use voicemail actions (write class `user`).
+- DTMF is no longer written to Asterisk's `full` log (it would show PINs).
+
+### Upgrade
+- Run `sudo ./deploy/prepare-host.sh` once before `docker compose … up -d --build`: it gives the voicemail directory the group rights the API needs.
+
+### Not yet
+- Call recording, phone provisioning, voicemail by email, Persian voice prompts
+
 ## v0.5.0 — 2026-12-23
 
 Ring groups and call queues ("v0.5 Queues").
