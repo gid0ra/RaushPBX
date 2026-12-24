@@ -34,8 +34,6 @@ class FakeAmi:
 
 @pytest.fixture
 def spool(tmp_path):
-    write_message(tmp_path, "1001", "INBOX", 0, "1798063041-00000000", '"Ali" <1002>')
-    write_message(tmp_path, "1001", "Old", 0, "1798000000-000000ff", "Unknown", 1798000000)
     return tmp_path
 
 
@@ -47,17 +45,20 @@ def client(settings, spool):
         yield c
 
 
-def _setup(admin):
+def _setup(admin, spool=None):
     for n, vm in (("1001", True), ("1002", False)):
         resp = admin.post(
             "/api/extensions", json={"number": n, "display_name": f"Desk {n}", "voicemail": vm}
         )
         assert resp.status_code == 201, resp.text
+    if spool is not None:
+        write_message(spool, "1001", "INBOX", 0, "1798063041-00000000", '"Ali" <1002>')
+        write_message(spool, "1001", "Old", 0, "1798000000-000000ff", "Unknown", 1798000000)
 
 
-def test_messages(client):
+def test_messages(client, spool):
     admin = login(client, "admin")
-    _setup(admin)
+    _setup(admin, spool)
     assert admin.get("/api/voicemail").json() == [
         {"number": "1001", "display_name": "Desk 1001", "new": 1, "old": 1}
     ]
@@ -106,9 +107,9 @@ def test_messages(client):
     assert admin.delete(msg).json()["error"]["code"] == "voicemail.unavailable"
 
 
-def test_operator_sees_counts_only(client):
+def test_operator_sees_counts_only(client, spool):
     admin = login(client, "admin")
-    _setup(admin)
+    _setup(admin, spool)
     client.post("/api/auth/logout")
     oper = login(client, "oper")
     assert oper.get("/api/voicemail").json()[0]["new"] == 1
@@ -120,7 +121,7 @@ def test_operator_sees_counts_only(client):
 
 def test_deleting_the_extension_deletes_its_mailbox(client, spool):
     admin = login(client, "admin")
-    _setup(admin)
+    _setup(admin, spool)
     (spool / "rpbx" / "1001" / "unavail.wav").write_bytes(b"greeting")
     # Voicemail turned off later: the mailbox is deleted with the extension all the same.
     write_message(spool, "1002", "Family", 0, "1798000000-00000001", "1")
@@ -128,6 +129,25 @@ def test_deleting_the_extension_deletes_its_mailbox(client, spool):
     assert admin.delete("/api/extensions/1002").status_code == 204
     assert sorted(p.name for p in (spool / "rpbx").iterdir()) == []
     assert client.app.state.ami.calls == []
+
+
+def test_new_extension_starts_with_an_empty_mailbox(client, spool):
+    # A message left in the old mailbox after its extension was deleted (Asterisk had not
+    # reloaded yet), or a mailbox left by a failed earlier delete, never reaches the new owner.
+    write_message(spool, "1001", "INBOX", 0, "1798063041-00000000", '"Ali" <1002>')
+    write_message(spool, "1003", "INBOX", 0, "1798063041-00000003", "1")
+    admin = login(client, "admin")
+    _setup(admin)
+    assert admin.get("/api/voicemail").json()[0]["new"] == 0
+    assert not (spool / "rpbx" / "1001").exists()
+    csv = "number,display_name,enabled\n1003,Desk 1003,true\n"
+    resp = admin.post(
+        "/api/extensions/import",
+        params={"dry_run": "false"},
+        files={"file": ("x.csv", csv.encode(), "text/csv")},
+    )
+    assert resp.json()["created"] == 1, resp.text
+    assert not (spool / "rpbx" / "1003").exists()
 
 
 def test_no_storage(settings):

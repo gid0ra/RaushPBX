@@ -14,6 +14,7 @@ import { LoginPage } from "./pages/LoginPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { QueuesPage } from "./pages/queues/QueuesPage";
 import { RingGroupsPage } from "./pages/queues/RingGroupsPage";
+import { VoicemailPage } from "./pages/voicemail/VoicemailPage";
 import { RoutesPage } from "./pages/routes/RoutesPage";
 import { SystemPage } from "./pages/SystemPage";
 import { TrunksPage } from "./pages/trunks/TrunksPage";
@@ -87,6 +88,14 @@ export function App({ queryClient = new QueryClient() }: { queryClient?: QueryCl
                 element={
                   <RequireAuth>
                     <QueuesPage />
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path="voicemail"
+                element={
+                  <RequireAuth>
+                    <VoicemailPage />
                   </RequireAuth>
                 }
               />

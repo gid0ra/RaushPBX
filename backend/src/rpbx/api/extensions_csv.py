@@ -8,7 +8,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from rpbx import csv_io
+from rpbx import csv_io, voicemail
 from rpbx.api.asterisk import request_apply
 from rpbx.audit import audit
 from rpbx.auth.deps import client_ip, require_admin, require_viewer
@@ -97,6 +97,8 @@ async def import_extensions(
         return report
 
     box = request.app.state.secret_box
+    for r in valid:
+        voicemail.purge_mailbox(request.app.state.settings.voicemail_dir, r.number)
     for r in valid:
         db.add(
             Extension(

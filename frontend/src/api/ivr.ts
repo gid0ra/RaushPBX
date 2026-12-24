@@ -1,9 +1,9 @@
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from "./client";
 
 /** Where a call goes. `repeat` exists only on menu keys. */
-export type DestType = "extension" | "menu" | "group" | "queue" | "hangup" | "repeat";
+export type DestType = "extension" | "menu" | "group" | "queue" | "voicemail" | "hangup" | "repeat";
 /** Destination types that name a number (target). */
-export const TARGET_TYPES = ["extension", "menu", "group", "queue"] as const;
+export const TARGET_TYPES = ["extension", "menu", "group", "queue", "voicemail"] as const;
 export type TargetType = (typeof TARGET_TYPES)[number];
 
 export function hasTarget(type: DestType): type is TargetType {
@@ -88,6 +88,7 @@ export const IVR_ERRORS = [
   "destination.unknown_menu",
   "destination.unknown_group",
   "destination.unknown_queue",
+  "destination.unknown_voicemail",
   "schedule.exists",
   "schedule.not_found",
   "schedule.in_use",

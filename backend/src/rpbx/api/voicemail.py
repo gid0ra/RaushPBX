@@ -128,7 +128,9 @@ async def get_audio(
     # (the browser fetches audio in pieces) are written once per user and message in 10 minutes.
     redis = request.app.state.redis
     key = f"rpbx:vm-listen:{user.id}:{number}:{msg.id}"
-    if await redis.set(key, "1", nx=True, ex=LISTEN_DEDUP_SECONDS):
+    # The marker is set only after the audit row is committed, so a failed commit never hides
+    # a listen (two parallel first requests may both write a row, which is harmless).
+    if not await redis.exists(key):
         audit(
             db,
             "voicemail.listen",
@@ -138,6 +140,7 @@ async def get_audio(
             details={"message": msg.id},
         )
         await db.commit()
+        await redis.set(key, "1", ex=LISTEN_DEDUP_SECONDS)
     return FileResponse(
         msg.audio, media_type="audio/wav", headers={"Cache-Control": "private, no-store"}
     )

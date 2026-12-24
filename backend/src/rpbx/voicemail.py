@@ -11,6 +11,7 @@ import asyncio
 import contextlib
 import logging
 import re
+import shutil
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -201,3 +202,21 @@ def find_message(root: Path, mailbox: str, msg_id: str) -> Message | None:
     if not MSG_ID_RE.match(msg_id):
         return None
     return next((m for m in list_messages(root, mailbox) if m.id == msg_id), None)
+
+
+def purge_mailbox(directory: str, number: str) -> None:
+    """Delete a mailbox directory (messages in every folder, greetings, recorded name), so an
+    extension with this number starts empty. Called when an extension is deleted and again
+    when one is created. Raises voicemail.unavailable if it fails."""
+    if not directory:
+        return
+    mailbox = Path(directory) / CONTEXT / number
+    try:
+        if mailbox.is_symlink():
+            mailbox.unlink()
+        elif mailbox.exists():
+            shutil.rmtree(mailbox)
+    except OSError as exc:
+        raise AppError(
+            503, "voicemail.unavailable", f"The mailbox of {number} could not be deleted"
+        ) from exc

@@ -18,6 +18,7 @@ import { Spinner } from "../../components/Spinner";
 import { DeleteDialog } from "./DeleteDialog";
 import { ExtensionFormDialog } from "./ExtensionFormDialog";
 import { ImportDialog } from "./ImportDialog";
+import { PinDialog } from "./PinDialog";
 import { SecretDialog } from "./SecretDialog";
 
 export const PAGE_SIZE = 25;
@@ -27,6 +28,7 @@ type Open =
   | { kind: "edit"; extension: Extension }
   | { kind: "delete"; extension: Extension }
   | { kind: "secret"; number: string; initial?: string }
+  | { kind: "pin"; number: string }
   | { kind: "import" }
   | null;
 
@@ -137,6 +139,7 @@ export function ExtensionsPage() {
                 <th className="p-3 text-start">{t("extensions.status")}</th>
                 <th className="p-3 text-start">{t("extensions.device")}</th>
                 <th className="p-3 text-start">{t("extensions.form.permission")}</th>
+                <th className="p-3 text-start">{t("extensions.voicemail")}</th>
                 {isAdmin && <th className="p-3 text-end">{t("extensions.actions")}</th>}
               </tr>
             </thead>
@@ -189,6 +192,7 @@ export function ExtensionsPage() {
       {open?.kind === "secret" && (
         <SecretDialog number={open.number} initial={open.initial} onClose={close} />
       )}
+      {open?.kind === "pin" && <PinDialog number={open.number} onClose={close} />}
       {open?.kind === "import" && <ImportDialog onClose={close} />}
     </section>
   );
@@ -228,6 +232,7 @@ function Row({
         ) : null}
       </td>
       <td className="p-3">{ext.call_permission ? t(`permission.${ext.call_permission}`) : null}</td>
+      <td className="p-3">{ext.voicemail ? t("extensions.voicemailOn") : null}</td>
       {isAdmin && (
         <td className="p-3">
           <div className="flex justify-end gap-2">
@@ -241,6 +246,11 @@ function Row({
             >
               {t("extensions.password")}
             </button>
+            {ext.voicemail && (
+              <button type="button" className={btn.small} onClick={() => onOpen({ kind: "pin", number: ext.number })}>
+                {t("extensions.pin")}
+              </button>
+            )}
             <button
               type="button"
               className={btn.small}

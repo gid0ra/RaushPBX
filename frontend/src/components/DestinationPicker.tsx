@@ -17,7 +17,11 @@ export function useGroupsAndQueues(): { groups: Named[]; queues: Named[] } {
 }
 
 function choices(type: TargetType, { extensions, menus }: Lists, more: { groups: Named[]; queues: Named[] }) {
-  if (type === "extension") return extensions.map((x) => ({ value: x.number, text: `${x.number} · ${x.display_name}` }));
+  if (type === "extension" || type === "voicemail") {
+    return extensions
+      .filter((x) => type === "extension" || x.voicemail)
+      .map((x) => ({ value: x.number, text: `${x.number} · ${x.display_name}` }));
+  }
   const list = type === "menu" ? menus : type === "group" ? more.groups : more.queues;
   return list.map((x) => ({ value: x.number, text: `${x.number} · ${x.name}` }));
 }
@@ -36,8 +40,8 @@ export function useDestLabel(lists: Lists) {
   };
 }
 
-/** Type (extension / menu / ring group / queue / hang up / repeat) and, when it has one,
- * which one. */
+/** Type (extension / menu / ring group / queue / voicemail / hang up / repeat) and, when it
+ * has one, which one. */
 export function DestinationPicker({
   id,
   label,
@@ -61,7 +65,15 @@ export function DestinationPicker({
   const { t } = useTranslation();
   const more = useGroupsAndQueues();
   const lists = { extensions, menus };
-  const types: DestType[] = ["extension", "menu", "group", "queue", "hangup", ...(allowRepeat ? (["repeat"] as const) : [])];
+  const types: DestType[] = [
+    "extension",
+    "menu",
+    "group",
+    "queue",
+    "voicemail",
+    "hangup",
+    ...(allowRepeat ? (["repeat"] as const) : []),
+  ];
   const targets = hasTarget(value.type) ? choices(value.type, lists, more) : [];
   // A target that is no longer listed still shows, so the select never lies.
   if (value.target && hasTarget(value.type) && !targets.some((x) => x.value === value.target)) {
