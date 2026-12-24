@@ -1,12 +1,10 @@
 name: CI
 
 # Pull requests only: main changes only through pull requests, which were tested already.
-# Changes to documentation alone (docs/ and Markdown files) run no tests.
+# Changes to documentation alone (docs/ and Markdown files) run only the detection and the
+# final "CI result" job, which branch protection requires.
 on:
   pull_request:
-    paths-ignore:
-      - "docs/**"
-      - "**/*.md"
 
 permissions:
   contents: read
@@ -20,6 +18,7 @@ jobs:
     name: Detect components
     runs-on: ubuntu-latest
     outputs:
+      code: ${{ steps.detect.outputs.code }}
       backend: ${{ steps.detect.outputs.backend }}
       frontend: ${{ steps.detect.outputs.frontend }}
       asterisk: ${{ steps.detect.outputs.asterisk }}
@@ -31,6 +30,16 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
+          # code=false when every changed file is documentation (docs/** or *.md).
+          if changed=$(git diff --name-only "$BASE" HEAD 2>/dev/null) && [ -n "$changed" ] \
+            && ! echo "$changed" | grep -qvE '^docs/|\.md$'; then
+            echo "code=false" >> "$GITHUB_OUTPUT"
+            echo "backend=false" >> "$GITHUB_OUTPUT"
+            echo "frontend=false" >> "$GITHUB_OUTPUT"
+            echo "asterisk=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "code=true" >> "$GITHUB_OUTPUT"
           echo "backend=$([ -f backend/pyproject.toml ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "frontend=$([ -f frontend/package.json ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           # The Asterisk image is slow to build: test it only when its inputs change.
@@ -46,6 +55,8 @@ jobs:
 
   repo:
     name: Repo checks
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -171,3 +182,19 @@ jobs:
         run: python -m pip install --quiet ./backend
       - name: Smoke test
         run: tests/asterisk/smoke.sh rpbx/asterisk:ci
+
+  # The one check branch protection requires: passes when every job above passed or was skipped
+  # (skipped = not needed for this change), fails otherwise.
+  result:
+    name: CI result
+    needs: [changes, repo, backend, frontend, asterisk]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Job results: $RESULTS"
+          for r in $RESULTS; do
+            case "$r" in success|skipped) ;; *) exit 1 ;; esac
+          done
