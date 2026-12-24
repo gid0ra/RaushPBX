@@ -1,9 +1,12 @@
 name: CI
 
+# Pull requests only: main changes only through pull requests, which were tested already.
+# Changes to documentation alone (docs/ and Markdown files) run no tests.
 on:
   pull_request:
-  push:
-    branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
 
 permissions:
   contents: read
@@ -26,7 +29,7 @@ jobs:
           fetch-depth: 0
       - id: detect
         env:
-          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           echo "backend=$([ -f backend/pyproject.toml ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "frontend=$([ -f frontend/package.json ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
@@ -61,6 +64,8 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
 
       - name: i18n key parity (en/fa)
         run: python tests/repo/check_i18n.py frontend/locales
@@ -101,6 +106,8 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
       - run: pip install -e ".[dev]"
       - name: ffmpeg (sound conversion tests)
         run: command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg)
@@ -158,6 +165,8 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
       - name: Install backend (the smoke test renders config with the real generator)
         run: python -m pip install --quiet ./backend
       - name: Smoke test
