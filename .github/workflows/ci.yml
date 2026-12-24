@@ -30,8 +30,9 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          # code=false when every changed file is documentation (docs/** or *.md).
-          if changed=$(git diff --name-only "$BASE" HEAD 2>/dev/null) && [ -n "$changed" ] \
+          # code=false when every changed file is documentation (docs/** or *.md). --no-renames lists
+          # both paths of a rename, so moving code into docs/ still counts as a code change.
+          if changed=$(git diff --no-renames --name-only "$BASE" HEAD 2>/dev/null) && [ -n "$changed" ] \
             && ! echo "$changed" | grep -qvE '^docs/|\.md$'; then
             echo "code=false" >> "$GITHUB_OUTPUT"
             echo "backend=false" >> "$GITHUB_OUTPUT"
@@ -43,7 +44,7 @@ jobs:
           echo "backend=$([ -f backend/pyproject.toml ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "frontend=$([ -f frontend/package.json ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           # The Asterisk image is slow to build: test it only when its inputs change.
-          if changed=$(git diff --name-only "$BASE" HEAD 2>/dev/null); then
+          if changed=$(git diff --no-renames --name-only "$BASE" HEAD 2>/dev/null); then
             if echo "$changed" | grep -qE '^(asterisk/|tests/asterisk/|tests/trunksim/|backend/src/rpbx/asterisk/|backend/src/rpbx/(routes|trunks)\.py|\.github/workflows/)'; then
               echo "asterisk=true" >> "$GITHUB_OUTPUT"
             else
@@ -183,8 +184,8 @@ jobs:
       - name: Smoke test
         run: tests/asterisk/smoke.sh rpbx/asterisk:ci
 
-  # The one check branch protection requires: passes when every job above passed or was skipped
-  # (skipped = not needed for this change), fails otherwise.
+  # The one check branch protection requires: passes when every job above passed, or was skipped
+  # because the detection said this change does not need it; fails otherwise.
   result:
     name: CI result
     needs: [changes, repo, backend, frontend, asterisk]
@@ -192,9 +193,26 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
+          CHANGES: ${{ needs.changes.result }}
+          CODE: ${{ needs.changes.outputs.code }}
+          BACKEND: ${{ needs.changes.outputs.backend }}
+          FRONTEND: ${{ needs.changes.outputs.frontend }}
+          ASTERISK: ${{ needs.changes.outputs.asterisk }}
+          REPO_R: ${{ needs.repo.result }}
+          BACKEND_R: ${{ needs.backend.result }}
+          FRONTEND_R: ${{ needs.frontend.result }}
+          ASTERISK_R: ${{ needs.asterisk.result }}
         run: |
-          echo "Job results: $RESULTS"
-          for r in $RESULTS; do
-            case "$r" in success|skipped) ;; *) exit 1 ;; esac
-          done
+          # A job may only be skipped when the detection said it is not needed.
+          [ "$CHANGES" = success ] || { echo "detection: $CHANGES"; exit 1; }
+          check() { # name, needed (true/false), result
+            if [ "$3" = success ]; then return 0; fi
+            if [ "$3" = skipped ] && [ "$2" = false ]; then return 0; fi
+            echo "$1: $3 (needed: $2)"; return 1
+          }
+          ok=0
+          check repo "$CODE" "$REPO_R" || ok=1
+          check backend "$BACKEND" "$BACKEND_R" || ok=1
+          check frontend "$FRONTEND" "$FRONTEND_R" || ok=1
+          check asterisk "$ASTERISK" "$ASTERISK_R" || ok=1
+          exit $ok
