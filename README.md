@@ -64,6 +64,8 @@ Open the panel through an SSH tunnel: `ssh -L 8480:127.0.0.1:8480 <server>`, the
 
 The panel, API and Asterisk management ports listen on `127.0.0.1` only. SIP and RTP should only be reachable from the LAN; host firewall rules are in `deploy/firewall/`.
 
+To report a vulnerability, see [SECURITY.md](SECURITY.md) (please do not open a public issue).
+
 ## License
 
 GNU General Public License v3.0 — see [LICENSE](LICENSE).

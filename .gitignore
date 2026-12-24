@@ -10,7 +10,7 @@ secrets/
 # Generated Asterisk config with credentials (rendered from templates at deploy time)
 asterisk/generated/
 
-# Runtime data (lives in /mnt/ai-data/raush-pbx on the server)
+# Runtime data (lives in RPBX_DATA_DIR on the server)
 data/
 logs/
 *.log
@@ -45,3 +45,6 @@ desktop.ini
 
 # Claude local settings
 .claude/settings.local.json
+
+# Machine-specific instructions for Claude Code (server names, paths, approvals)
+CLAUDE.local.md

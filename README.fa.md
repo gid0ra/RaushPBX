@@ -70,6 +70,8 @@ docker exec rpbx_api rpbx-admin create-user admin --role admin   # prints the pa
 
 پنل، API و درگاه‌های مدیریتی Asterisk فقط روی `127.0.0.1` گوش می‌دهند. SIP و RTP باید فقط از شبکه داخلی در دسترس باشند؛ قوانین فایروال میزبان در `deploy/firewall/` است.
 
+برای گزارش آسیب‌پذیری [SECURITY.fa.md](SECURITY.fa.md) را ببینید (لطفاً issue عمومی باز نکنید).
+
 ## مجوز
 
 GNU General Public License نسخه ۳ — فایل [LICENSE](LICENSE) را ببینید.
