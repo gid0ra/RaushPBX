@@ -32,3 +32,21 @@ def test_user_agent_macs():
     assert provisioning.user_agent_macs("curl/8.0") == set()
     # Longer hex runs (serial numbers, hashes) are not MAC addresses.
     assert provisioning.user_agent_macs("build 0123456789abcdef") == set()
+
+
+def test_linphone_xml_escapes_values():
+    import xml.etree.ElementTree as ET  # our own output
+
+    from rpbx import softphone
+
+    text = softphone.linphone_xml("192.0.2.10", "1001", "Desk & <1>", "p&ss<")
+    root = ET.fromstring(text)  # noqa: S314
+    ns = "{http://www.linphone.org/xsds/lpconfig.xsd}"
+    entries = {e.get("name"): e.text for e in root.iter(f"{ns}entry")}
+    assert entries["passwd"] == "p&ss<"
+    assert entries["username"] == "1001"
+    assert entries["reg_proxy"] == "<sip:192.0.2.10:5060;transport=udp>"
+    assert entries["reg_identity"] == '"Desk & <1>" <sip:1001@192.0.2.10:5060>'
+    assert softphone.qr_data_uri("http://192.0.2.10:8485/s/x/linphone.xml").startswith(
+        "data:image/svg+xml"
+    )

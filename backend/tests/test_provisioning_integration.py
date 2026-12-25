@@ -109,3 +109,37 @@ def test_only_the_lan_and_rate_limited(lan_settings):
         # After 20 unknown links this address is blocked for a while, even with a good link.
         assert guesser.get(_path(link["file_url"]), headers=PHONE_UA).status_code == 429
     _flush_limits(lan_settings)
+
+
+def test_softphone_link_works_once(lan_settings):
+    _flush_limits(lan_settings)
+    with TestClient(create_app(lan_settings)) as api:
+        admin = login(api, "admin")
+        admin.post("/api/extensions", json={"number": "1001", "display_name": "Desk 1001"})
+        password = admin.get("/api/extensions/1001/secret").json()["password"]
+        resp = admin.post("/api/phones/softphone/1001")
+        assert resp.status_code == 200, resp.text
+        link = resp.json()
+        assert link["url"].startswith("http://192.0.2.10:8485/s/")
+        assert link["qr"].startswith("data:image/svg+xml") and link["expires_in"] == 900
+        assert admin.post("/api/phones/softphone/1999").status_code == 404
+        # A newer link ends the older one; a new password ends any link.
+        older = link
+        link = admin.post("/api/phones/softphone/1001").json()
+        rotated = admin.post("/api/phones/softphone/1001").json()
+        admin.post("/api/extensions/1001/regenerate-secret")
+        password = admin.get("/api/extensions/1001/secret").json()["password"]
+        link = admin.post("/api/phones/softphone/1001").json()
+        api.post("/api/auth/logout")
+        assert login(api, "oper").post("/api/phones/softphone/1001").status_code == 403
+    with TestClient(create_prov_app(lan_settings), client=("192.0.2.51", 5000)) as app:
+        resp = app.get(_path(link["url"]))
+        assert resp.status_code == 200
+        assert f'<entry name="passwd" overwrite="true">{password}</entry>' in resp.text
+        assert app.get(_path(link["url"])).status_code == 404  # used up
+        assert app.get(_path(older["url"])).status_code == 404
+        assert app.get(_path(rotated["url"])).status_code == 404
+    actions = asyncio.run(
+        _query(select(AuditLog.action).where(AuditLog.action.like("extension.softphone%")))
+    )
+    assert sorted(actions) == ["extension.softphone_fetch"] + ["extension.softphone_link"] * 4

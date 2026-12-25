@@ -26,6 +26,15 @@ export type PhoneLink = {
   fetched_ip: string | null;
 };
 
+export type SoftphoneLink = {
+  url: string;
+  qr: string;
+  expires_in: number;
+  server: string;
+  port: number;
+  username: string;
+};
+
 export type PhoneInput = { vendor: Vendor; model: string; extension: string | null; label: string };
 
 /** Error codes the phone screens translate (errors.<code>). */
@@ -41,6 +50,7 @@ export const PHONE_ERRORS = [
   "phone.duplicate_in_file",
   "phone.no_extension",
   "phone.no_server_address",
+  "extension.not_found",
   "csv.invalid_encoding",
   "csv.missing_columns",
   "csv.too_large",
@@ -59,6 +69,7 @@ export const phonesApi = {
   link: (mac: string) => apiGet<PhoneLink>(`/phones/${mac}/provisioning`),
   renewLink: (mac: string) => apiPost<PhoneLink>(`/phones/${mac}/provisioning`),
   revokeLink: (mac: string) => apiDelete(`/phones/${mac}/provisioning`),
+  softphoneLink: (number: string) => apiPost<SoftphoneLink>(`/phones/softphone/${number}`),
   config: (mac: string) => apiGet<{ file_name: string; content: string }>(`/phones/${mac}/config`),
   import: (file: File, dryRun: boolean) => {
     const form = new FormData();

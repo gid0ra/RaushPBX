@@ -21,10 +21,12 @@ import { describedBy, EmptyNote, ErrorAlert, Field, Ltr, rowClass, tableWrap, th
 import { ImportDialog } from "../../components/ImportDialog";
 import { Spinner } from "../../components/Spinner";
 import { ConfigDialog } from "./ConfigDialog";
+import { SoftphoneDialog } from "./SoftphoneDialog";
 
 type Open =
   | { kind: "config"; phone: Phone }
-  | { kind: "create" } | { kind: "edit"; phone: Phone } | { kind: "delete"; phone: Phone } | { kind: "import" } | null;
+  | { kind: "create" }
+  | { kind: "softphone" } | { kind: "edit"; phone: Phone } | { kind: "delete"; phone: Phone } | { kind: "import" } | null;
 
 const PHONES_KEY = ["phones"] as const;
 const SHORT_TIME: Intl.DateTimeFormatOptions = { dateStyle: "short", timeStyle: "short" };
@@ -56,6 +58,9 @@ export function PhonesPage() {
             </button>
             <button type="button" className={btn.secondary} onClick={() => setOpen({ kind: "import" })}>
               {t("import.open")}
+            </button>
+            <button type="button" className={btn.secondary} onClick={() => setOpen({ kind: "softphone" })}>
+              {t("phones.softphone")}
             </button>
           </>
         )}
@@ -150,6 +155,7 @@ export function PhonesPage() {
           onClose={close}
         />
       )}
+      {open?.kind === "softphone" && <SoftphoneDialog extensions={extensions.data ?? []} onClose={close} />}
       {open?.kind === "config" && <ConfigDialog phone={open.phone} onClose={close} />}
       {open?.kind === "delete" && (
         <ConfirmDelete

@@ -40,6 +40,11 @@ function backend(me: object) {
       return { status: 200, body: { url: "http://192.0.2.10:8485/p/NEW/", file_name: "001565abcdef.cfg",
         file_url: "http://192.0.2.10:8485/p/NEW/001565abcdef.cfg", fetched_at: null, fetched_ip: null } };
     },
+    "POST /phones/softphone/1002": () => {
+      sent.push({ key: "softphone" });
+      return { status: 200, body: { url: "http://192.0.2.10:8485/s/TOKEN/linphone.xml", qr: "data:image/svg+xml,QR",
+        expires_in: 900, server: "192.0.2.10", port: 5060, username: "1002" } };
+    },
     "GET /phones/001565abcdef/config": {
       status: 200,
       body: { file_name: "001565abcdef.cfg", content: "#!version:1.0.0.1\naccount.1.user_name = 1001\n" },
@@ -105,6 +110,21 @@ describe("Phones page", () => {
     const pre = await screen.findByTestId("phone-config");
     expect(pre.textContent).toContain("account.1.user_name = 1001");
     expect(screen.getByText("001565abcdef.cfg")).toBeInTheDocument();
+  });
+
+  it("makes a one-time softphone link with a QR code", async () => {
+    const { sent } = backend(ADMIN);
+    renderAt("/phones");
+    await screen.findByTestId("phone-001565abcdef");
+    await userEvent.click(screen.getByRole("button", { name: en["phones.softphone"] }));
+    const dialog = await screen.findByRole("dialog");
+    await waitFor(() => expect(within(dialog).getByRole("option", { name: "1002 · Sales" })).toBeInTheDocument());
+    await userEvent.selectOptions(within(dialog).getByLabelText(en["phones.field.extension"]), "1002");
+    await userEvent.click(within(dialog).getByRole("button", { name: en["phones.softphoneMake"] }));
+    const box = await within(dialog).findByTestId("softphone-link");
+    expect(within(box).getByRole("img", { name: en["phones.softphoneQr"] }).getAttribute("src")).toBe("data:image/svg+xml,QR");
+    expect(within(box).getByText("http://192.0.2.10:8485/s/TOKEN/linphone.xml")).toBeInTheDocument();
+    expect(sent).toContainEqual({ key: "softphone" });
   });
 
   it("is read-only for operators", async () => {
