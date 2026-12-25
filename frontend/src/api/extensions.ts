@@ -1,3 +1,4 @@
+import type { ImportReport } from "../components/ImportDialog";
 import { apiDelete, apiGet, apiPatch, apiPost } from "./client";
 import type { Permission } from "./trunks";
 
@@ -53,13 +54,7 @@ export type Pin = { number: string; pin: string };
 
 export type RowError = { row: number; field: string; code: string; message: string };
 
-export type ImportReport = {
-  dry_run: boolean;
-  total_rows: number;
-  valid_rows: number;
-  created: number;
-  errors: RowError[];
-};
+export type { ImportReport } from "../components/ImportDialog";
 
 /** Error codes the extension screens translate (errors.<code>). */
 export const EXTENSION_ERRORS = [

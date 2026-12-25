@@ -1,0 +1,82 @@
+"""Desk phones: MAC addresses, vendors and models, checks shared by the API and CSV import."""
+
+import re
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from rpbx.errors import AppError
+from rpbx.models import Extension, Phone
+
+# Vendors with a config template (templates/phones/<vendor>/). "generic" has no automatic
+# provisioning file of a phone's own: it shows the settings to enter by hand.
+VENDORS = ("yealink", "grandstream", "cisco-mpp", "generic")
+
+_MAC_SEPARATORS = re.compile(r"[\s:.\-]")
+_MAC = re.compile(r"^[0-9a-f]{12}$")
+_MODEL = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._+\-]{0,31}$")
+_FORBIDDEN_LABEL_CHARS = set('"<>;\\')
+
+
+def normalize_mac(mac: str) -> str:
+    """12 lowercase hex digits; accepts 00:15:65:AB:CD:EF, 00-15-65-ab-cd-ef, 0015.65ab.cdef."""
+    value = _MAC_SEPARATORS.sub("", mac or "").lower()
+    if not _MAC.match(value) or value in ("000000000000", "ffffffffffff"):
+        raise AppError(
+            422, "phone.invalid_mac", "MAC address: 12 hex digits, e.g. 00:15:65:AB:CD:EF"
+        )
+    if int(value[1], 16) & 1:
+        # The group bit of the first octet: a multicast address never belongs to a phone.
+        raise AppError(422, "phone.invalid_mac", "This is a multicast address, not a phone's MAC")
+    return value
+
+
+def format_mac(mac: str) -> str:
+    return ":".join(mac[i : i + 2] for i in range(0, 12, 2)).upper()
+
+
+def validate_vendor(vendor: str) -> str:
+    vendor = (vendor or "").strip().lower()
+    if vendor not in VENDORS:
+        raise AppError(422, "phone.invalid_vendor", f"Vendor: one of {', '.join(VENDORS)}")
+    return vendor
+
+
+def validate_model(model: str) -> str:
+    model = " ".join((model or "").split())
+    if model and not _MODEL.match(model):
+        raise AppError(
+            422, "phone.invalid_model", "Model: up to 32 letters, digits, spaces and . _ + -"
+        )
+    return model
+
+
+def validate_label(label: str) -> str:
+    label = " ".join((label or "").split())
+    if len(label) > 64 or any(c in _FORBIDDEN_LABEL_CHARS for c in label):
+        raise AppError(422, "phone.invalid_label", 'Label: up to 64 characters, without " < > ; \\')
+    return label
+
+
+async def check_extension(
+    db: AsyncSession, number: str | None, *, mac: str | None = None
+) -> str | None:
+    """The extension must exist and have no other phone. ``mac`` = the phone being saved."""
+    number = (number or "").strip() or None
+    if number is None:
+        return None
+    if await db.scalar(select(Extension.id).where(Extension.number == number)) is None:
+        raise AppError(422, "phone.unknown_extension", f"Extension {number} does not exist")
+    other = await db.scalar(select(Phone.mac).where(Phone.extension == number))
+    if other is not None and other != mac:
+        raise AppError(
+            409,
+            "phone.extension_taken",
+            f"Extension {number} already has phone {format_mac(other)}",
+        )
+    return number
+
+
+async def phone_of_extension(db: AsyncSession, number: str) -> str | None:
+    """The MAC of the phone assigned to an extension, if any."""
+    return await db.scalar(select(Phone.mac).where(Phone.extension == number))

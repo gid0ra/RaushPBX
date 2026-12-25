@@ -26,7 +26,7 @@ async def _reset() -> None:
         await conn.execute(
             text(
                 "TRUNCATE audit_log, users, extensions, trunks, outbound_routes, inbound_routes, app_settings,"
-                " menus, sounds, schedules, ring_groups, call_queues"
+                " menus, sounds, schedules, ring_groups, call_queues, phones"
                 " RESTART IDENTITY CASCADE"
             )
         )
