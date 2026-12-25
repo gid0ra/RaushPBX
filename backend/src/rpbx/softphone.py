@@ -20,6 +20,18 @@ def redis_key(token: str) -> str:
     return "rpbx:prov:soft:" + hashlib.sha256(token.encode()).hexdigest()
 
 
+def extension_key(number: str) -> str:
+    """The extension's live link (at most one: a new link ends the old one)."""
+    return f"rpbx:prov:soft-ext:{number}"
+
+
+def binding(ext_id: int, number: str, secret_enc: str) -> str:
+    """What a link is for: the extension row and its current password. A new password,
+    or a deleted and re-created extension, ends the link."""
+    digest = hashlib.sha256(secret_enc.encode()).hexdigest()
+    return f"{ext_id}:{number}:{digest}"
+
+
 def qr_data_uri(url: str) -> str:
     return segno.make(url, error="m").svg_data_uri(scale=6, border=2)
 

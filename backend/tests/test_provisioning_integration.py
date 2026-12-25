@@ -123,6 +123,13 @@ def test_softphone_link_works_once(lan_settings):
         assert link["url"].startswith("http://192.0.2.10:8485/s/")
         assert link["qr"].startswith("data:image/svg+xml") and link["expires_in"] == 900
         assert admin.post("/api/phones/softphone/1999").status_code == 404
+        # A newer link ends the older one; a new password ends any link.
+        older = link
+        link = admin.post("/api/phones/softphone/1001").json()
+        rotated = admin.post("/api/phones/softphone/1001").json()
+        admin.post("/api/extensions/1001/regenerate-secret")
+        password = admin.get("/api/extensions/1001/secret").json()["password"]
+        link = admin.post("/api/phones/softphone/1001").json()
         api.post("/api/auth/logout")
         assert login(api, "oper").post("/api/phones/softphone/1001").status_code == 403
     with TestClient(create_prov_app(lan_settings), client=("192.0.2.51", 5000)) as app:
@@ -130,6 +137,8 @@ def test_softphone_link_works_once(lan_settings):
         assert resp.status_code == 200
         assert f'<entry name="passwd" overwrite="true">{password}</entry>' in resp.text
         assert app.get(_path(link["url"])).status_code == 404  # used up
+        assert app.get(_path(older["url"])).status_code == 404
+        assert app.get(_path(rotated["url"])).status_code == 404
     actions = asyncio.run(
         _query(select(AuditLog.action).where(AuditLog.action.like("extension.softphone%")))
     )

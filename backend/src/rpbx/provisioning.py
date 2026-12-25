@@ -182,13 +182,18 @@ def create_prov_app(settings: Settings | None = None) -> FastAPI:
             return refused
         if not TOKEN_RE.match(token) or file_name != softphone.FILE_NAME:
             return await bad(request, ip)
-        number = await request.app.state.redis.getdel(softphone.redis_key(token))
-        if number is None:
+        bound = await request.app.state.redis.getdel(softphone.redis_key(token))
+        if bound is None:
             return await bad(request, ip)
+        number = bound.split(":")[1]
         server = phone_config.lan_address(settings.lan_cidr, settings.pbx_address)
         async with request.app.state.sessionmaker() as db:
             ext = await db.scalar(select(Extension).where(Extension.number == number))
-            if ext is None or server is None:
+            if (
+                ext is None
+                or server is None
+                or softphone.binding(ext.id, ext.number, ext.secret_enc) != bound
+            ):
                 return _not_found()
             content = softphone.linphone_xml(
                 server,

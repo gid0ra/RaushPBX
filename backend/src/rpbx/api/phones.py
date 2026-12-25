@@ -429,9 +429,14 @@ async def softphone_link(
             503, "phone.no_server_address", "The PBX address on the phone LAN is not known"
         )
     token = provisioning.new_token()
-    await request.app.state.redis.set(
-        softphone.redis_key(token), number, ex=softphone.SOFTPHONE_LINK_SECONDS
-    )
+    redis = request.app.state.redis
+    old = await redis.get(softphone.extension_key(number))
+    if old:
+        await redis.delete(old)
+    key = softphone.redis_key(token)
+    ttl = softphone.SOFTPHONE_LINK_SECONDS
+    await redis.set(key, softphone.binding(ext.id, number, ext.secret_enc), ex=ttl)
+    await redis.set(softphone.extension_key(number), key, ex=ttl)
     url = f"http://{server}:{settings.prov_port}/s/{token}/{softphone.FILE_NAME}"
     audit(db, "extension.softphone_link", actor=user, target=number, ip=client_ip(request))
     await db.commit()
