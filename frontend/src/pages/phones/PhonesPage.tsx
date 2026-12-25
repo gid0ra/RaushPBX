@@ -27,6 +27,7 @@ type Open =
   | { kind: "create" } | { kind: "edit"; phone: Phone } | { kind: "delete"; phone: Phone } | { kind: "import" } | null;
 
 const PHONES_KEY = ["phones"] as const;
+const SHORT_TIME: Intl.DateTimeFormatOptions = { dateStyle: "short", timeStyle: "short" };
 const LABEL_MAX = 64;
 const FORBIDDEN_LABEL = /["<>;\\]/;
 const MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9 ._+-]{0,31}$/;
@@ -108,7 +109,7 @@ export function PhonesPage() {
                   <td className="p-3">
                     {phone.fetched_at ? (
                       <>
-                        {new Date(phone.fetched_at).toLocaleString(i18n.language, { dateStyle: "short", timeStyle: "short" })}
+                        {new Date(phone.fetched_at).toLocaleString(i18n.language, SHORT_TIME)}
                         <span dir="ltr" className="ms-2 font-mono text-slate-500">
                           {phone.fetched_ip}
                         </span>
