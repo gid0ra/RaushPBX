@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- RaushPBX: settings for {{ mac }} (extension {{ number }}). Generated; changes on the phone are overwritten. -->
+<gs_provision version="1">
+  <mac>{{ mac }}</mac>
+  <config version="1">
+    <!-- Account 1: active, name, SIP server, user ID, auth ID, password, display name -->
+    <P271>1</P271>
+    <P270>{{ number }}</P270>
+    <P47>{{ server }}:{{ sip_port }}</P47>
+    <P35>{{ number }}</P35>
+    <P36>{{ number }}</P36>
+    <P34>{{ password }}</P34>
+    <P3>{{ display_name }}</P3>
+    <!-- Voicemail access number; subscribe for message waiting -->
+    <P33>{{ voicemail_number if voicemail else "" }}</P33>
+    <P99>{{ 1 if voicemail else 0 }}</P99>
+    <!-- NTP server; time zone: custom (P246, POSIX TZ) -->
+    <P30>{{ ntp_server }}</P30>
+    <P64>customize</P64>
+    <P246>{{ tz.posix_alpha }}</P246>
+  </config>
+</gs_provision>

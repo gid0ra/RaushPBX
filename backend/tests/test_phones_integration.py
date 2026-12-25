@@ -131,3 +131,28 @@ def test_csv_import_export(client):
     assert _code(_upload(admin, "vendor\nyealink\n", dry_run=True)) == "csv.missing_columns"
     template = admin.get("/api/phones/import/template").text
     assert template.lstrip("\ufeff").startswith("mac,vendor,model,extension,label")
+
+
+def test_config_file_is_rendered_and_audited(settings):
+    settings.pbx_address = "192.0.2.10"
+    with TestClient(create_app(settings)) as client:
+        admin = login(client, "admin")
+        _setup(admin)
+        admin.post(
+            "/api/phones", json={"mac": "001565abcdef", "vendor": "yealink", "extension": "1001"}
+        )
+        admin.post("/api/phones", json={"mac": "c074ad000001", "vendor": "grandstream"})
+        password = admin.get("/api/extensions/1001/secret").json()["password"]
+        resp = admin.get("/api/phones/001565abcdef/config")
+        assert resp.status_code == 200, resp.text
+        body = resp.json()
+        assert body["file_name"] == "001565abcdef.cfg"
+        assert f"account.1.password = {password}" in body["content"]
+        assert "account.1.sip_server.1.address = 192.0.2.10" in body["content"]
+        assert _code(admin.get("/api/phones/c074ad000001/config")) == "phone.no_extension"
+        client.post("/api/auth/logout")
+        assert login(client, "oper").get("/api/phones/001565abcdef/config").status_code == 403
+    actions = asyncio.run(
+        _query(select(AuditLog.action).where(AuditLog.action == "phone.view_config"))
+    )
+    assert actions == ["phone.view_config"]

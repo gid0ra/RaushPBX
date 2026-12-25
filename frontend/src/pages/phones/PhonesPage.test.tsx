@@ -28,6 +28,10 @@ function backend(me: object) {
       phones.push({ ...body, mac: normalizeMac(body.mac), created_at: NOW, updated_at: NOW });
       return { status: 201, body: phones.at(-1) };
     },
+    "GET /phones/001565abcdef/config": {
+      status: 200,
+      body: { file_name: "001565abcdef.cfg", content: "#!version:1.0.0.1\naccount.1.user_name = 1001\n" },
+    },
     "GET /extensions": {
       status: 200,
       body: { items: [ext("1001", "Reception"), ext("1002", "Sales")], total: 2, page: 1, page_size: 200 },
@@ -71,6 +75,16 @@ describe("Phones page", () => {
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]?.body).toMatchObject({ mac: "c0-74-ad-00-00-02", vendor: "grandstream", extension: "1002" });
     expect(await screen.findByTestId("phone-c074ad000002")).toBeInTheDocument();
+  });
+
+  it("shows the settings file of a phone", async () => {
+    backend(ADMIN);
+    renderAt("/phones");
+    const row = await screen.findByTestId("phone-001565abcdef");
+    await userEvent.click(within(row).getByRole("button", { name: en["phones.config"] }));
+    const pre = await screen.findByTestId("phone-config");
+    expect(pre.textContent).toContain("account.1.user_name = 1001");
+    expect(screen.getByText("001565abcdef.cfg")).toBeInTheDocument();
   });
 
   it("is read-only for operators", async () => {

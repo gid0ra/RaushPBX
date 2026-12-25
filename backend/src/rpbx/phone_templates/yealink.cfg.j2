@@ -1,0 +1,25 @@
+#!version:1.0.0.1
+## RaushPBX: settings for {{ mac }} (extension {{ number }}). Generated; changes on the phone are overwritten.
+account.1.enable = 1
+account.1.label = {{ number }}
+account.1.display_name = {{ display_name }}
+account.1.auth_name = {{ number }}
+account.1.user_name = {{ number }}
+account.1.password = {{ password }}
+account.1.sip_server.1.address = {{ server }}
+account.1.sip_server.1.port = {{ sip_port }}
+account.1.sip_server.1.transport_type = 0
+{% if voicemail %}
+account.1.subscribe_mwi = 1
+account.1.subscribe_mwi_to_vm = 1
+voice_mail.number.1 = {{ voicemail_number }}
+{% else %}
+account.1.subscribe_mwi = 0
+voice_mail.number.1 =
+{% endif %}
+local_time.ntp_server1 = {{ ntp_server }}
+local_time.time_zone = {{ tz.yealink_offset }}
+{% if tz.yealink_name %}
+local_time.time_zone_name = {{ tz.yealink_name }}
+{% endif %}
+local_time.summer_time = {{ 2 if tz.dst else 0 }}

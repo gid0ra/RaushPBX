@@ -20,8 +20,11 @@ import { btn, Dialog, inputClass } from "../../components/Dialog";
 import { describedBy, EmptyNote, ErrorAlert, Field, Ltr, rowClass, tableWrap, theadClass } from "../../components/Form";
 import { ImportDialog } from "../../components/ImportDialog";
 import { Spinner } from "../../components/Spinner";
+import { ConfigDialog } from "./ConfigDialog";
 
-type Open = { kind: "create" } | { kind: "edit"; phone: Phone } | { kind: "delete"; phone: Phone } | { kind: "import" } | null;
+type Open =
+  | { kind: "config"; phone: Phone }
+  | { kind: "create" } | { kind: "edit"; phone: Phone } | { kind: "delete"; phone: Phone } | { kind: "import" } | null;
 
 const PHONES_KEY = ["phones"] as const;
 const LABEL_MAX = 64;
@@ -104,6 +107,11 @@ export function PhonesPage() {
                   {isAdmin && (
                     <td className="p-3">
                       <div className="flex justify-end gap-2">
+                        {phone.extension && (
+                          <button type="button" className={btn.small} onClick={() => setOpen({ kind: "config", phone })}>
+                            {t("phones.config")}
+                          </button>
+                        )}
                         <button type="button" className={btn.small} onClick={() => setOpen({ kind: "edit", phone })}>
                           {t("common.edit")}
                         </button>
@@ -128,6 +136,7 @@ export function PhonesPage() {
           onClose={close}
         />
       )}
+      {open?.kind === "config" && <ConfigDialog mac={open.phone.mac} onClose={close} />}
       {open?.kind === "delete" && (
         <ConfirmDelete
           title={t("phones.deleteTitle", { mac: formatMac(open.phone.mac) })}

@@ -1,0 +1,117 @@
+"""Rendering of phone settings files (no database)."""
+
+import xml.etree.ElementTree as ET  # our own output, not untrusted input
+
+import pytest
+
+from rpbx import phone_config
+from rpbx.errors import AppError
+
+TEHRAN = phone_config.phone_timezone("Asia/Tehran", 2026)
+
+
+def _settings(**kw):
+    values = {
+        "mac": "001565abcdef",
+        "number": "1001",
+        "display_name": "Reception & <Sales>",
+        "password": "s3cret&Pass",
+        "voicemail": True,
+        "server": "192.0.2.10",
+        "timezone": TEHRAN,
+    }
+    values.update(kw)
+    return phone_config.PhoneSettings(**values)
+
+
+def test_timezones():
+    assert TEHRAN.yealink_offset == "+3:30"
+    assert TEHRAN.yealink_name == "Iran(Teheran)"
+    assert TEHRAN.cisco == "GMT+03:30"
+    assert TEHRAN.posix == "<+0330>-3:30"
+    assert TEHRAN.posix_alpha == "STD-3:30"
+    assert not TEHRAN.dst
+    berlin = phone_config.phone_timezone("Europe/Berlin", 2026)
+    assert (berlin.yealink_offset, berlin.cisco, berlin.dst) == ("+1", "GMT+01:00", True)
+    assert berlin.posix.startswith("CET-1CEST")
+    ny = phone_config.phone_timezone("America/New_York", 2026)
+    assert (ny.yealink_offset, ny.cisco) == ("-5", "GMT-05:00")
+
+
+def test_file_names():
+    assert phone_config.file_name("yealink", "001565abcdef") == "001565abcdef.cfg"
+    assert phone_config.file_name("grandstream", "000b82123456") == "cfg000b82123456.xml"
+    assert phone_config.file_name("cisco-mpp", "f4cfe2000001") == "f4cfe2000001.xml"
+
+
+def test_yealink():
+    text = phone_config.render("yealink", _settings())
+    lines = text.splitlines()
+    assert lines[0] == "#!version:1.0.0.1"
+    for line in (
+        "account.1.user_name = 1001",
+        "account.1.password = s3cret&Pass",
+        "account.1.display_name = Reception & <Sales>",
+        "account.1.sip_server.1.address = 192.0.2.10",
+        "account.1.sip_server.1.port = 5060",
+        "voice_mail.number.1 = *97",
+        "account.1.subscribe_mwi = 1",
+        "local_time.time_zone = +3:30",
+        "local_time.time_zone_name = Iran(Teheran)",
+        "local_time.summer_time = 0",
+    ):
+        assert line in lines, line
+    no_vm = phone_config.render("yealink", _settings(voicemail=False)).splitlines()
+    assert "voice_mail.number.1 =" in no_vm and "account.1.subscribe_mwi = 0" in no_vm
+
+
+def test_xml_vendors_escape_values():
+    gs = ET.fromstring(  # noqa: S314
+        phone_config.render("grandstream", _settings()).encode()
+    )
+    cfg = gs.find("config")
+    assert gs.findtext("mac") == "001565abcdef"
+    assert cfg.findtext("P47") == "192.0.2.10:5060"
+    assert cfg.findtext("P34") == "s3cret&Pass"
+    assert cfg.findtext("P3") == "Reception & <Sales>"
+    assert cfg.findtext("P33") == "*97"
+    assert cfg.findtext("P246") == "STD-3:30"
+
+    cisco = ET.fromstring(  # noqa: S314
+        phone_config.render(
+            "cisco-mpp",
+            _settings(voicemail=False, profile_rule="http://192.0.2.10:8485/p/x/$MA.xml"),
+        ).encode()
+    )
+    assert cisco.tag == "flat-profile"
+    assert cisco.findtext("User_ID_1_") == "1001"
+    assert cisco.findtext("Password_1_") == "s3cret&Pass"
+    assert cisco.findtext("Display_Name_1_") == "Reception & <Sales>"
+    assert cisco.findtext("Proxy_1_") == "192.0.2.10:5060"
+    assert cisco.findtext("Voice_Mail_Number") == ""
+    assert cisco.findtext("Time_Zone") == "GMT+03:30"
+    assert cisco.findtext("Profile_Rule") == "http://192.0.2.10:8485/p/x/$MA.xml"
+    no_rule = ET.fromstring(  # noqa: S314
+        phone_config.render("cisco-mpp", _settings()).encode()
+    )
+    assert no_rule.find("Profile_Rule") is None
+
+
+def test_generic_lists_settings():
+    text = phone_config.render("generic", _settings())
+    assert "SIP server (registrar / proxy): 192.0.2.10" in text
+    assert "Password: s3cret&Pass" in text
+    assert "Voicemail number: *97" in text
+
+
+def test_values_never_span_lines():
+    with pytest.raises(AppError):
+        phone_config.render("yealink", _settings(display_name="a\nconfig.evil = 1"))
+
+
+def test_lan_address():
+    assert phone_config.lan_address("192.0.2.0/24", "192.0.2.7") == "192.0.2.7"
+    assert phone_config.lan_address("not a network") is None
+    assert phone_config.lan_address("192.0.2.0/31") is None
+    # On a test machine the route to a documentation network is not on that network.
+    assert phone_config.lan_address("198.51.100.0/24") in (None, "198.51.100.1")
