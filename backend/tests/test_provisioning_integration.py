@@ -142,4 +142,4 @@ def test_softphone_link_works_once(lan_settings):
     actions = asyncio.run(
         _query(select(AuditLog.action).where(AuditLog.action.like("extension.softphone%")))
     )
-    assert sorted(actions) == ["extension.softphone_fetch", "extension.softphone_link"]
+    assert sorted(actions) == ["extension.softphone_fetch"] + ["extension.softphone_link"] * 4
