@@ -12,7 +12,7 @@
   <Voice_Mail_Number>{{ voicemail_number if voicemail else "" }}</Voice_Mail_Number>
   <Primary_NTP_Server>{{ ntp_server }}</Primary_NTP_Server>
   <Time_Zone>{{ tz.cisco }}</Time_Zone>
-{% if profile_rule %}
-  <Profile_Rule>{{ profile_rule }}</Profile_Rule>
+{% if provision_url %}
+  <Profile_Rule>{{ provision_url }}$MA.xml</Profile_Rule>
 {% endif %}
 </flat-profile>

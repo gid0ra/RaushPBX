@@ -14,7 +14,8 @@ const NOW = "2026-12-25T00:00:00Z";
 
 function backend(me: object) {
   const phones = [
-    { mac: "001565abcdef", vendor: "yealink", model: "T54W", extension: "1001", label: "Desk", created_at: NOW, updated_at: NOW },
+    { mac: "001565abcdef", vendor: "yealink", model: "T54W", extension: "1001", label: "Desk", has_link: true,
+      fetched_at: null, fetched_ip: null, created_at: NOW, updated_at: NOW },
   ];
   const sent: { key: string; body?: unknown }[] = [];
   const ext = (n: string, name: string) => ({ number: n, display_name: name, enabled: true, call_permission: "national",
@@ -25,8 +26,19 @@ function backend(me: object) {
     "POST /phones": (init) => {
       const body = JSON.parse(String(init?.body));
       sent.push({ key: "POST", body });
-      phones.push({ ...body, mac: normalizeMac(body.mac), created_at: NOW, updated_at: NOW });
+      phones.push({ ...body, mac: normalizeMac(body.mac), has_link: true, fetched_at: null, fetched_ip: null,
+        created_at: NOW, updated_at: NOW });
       return { status: 201, body: phones.at(-1) };
+    },
+    "GET /phones/001565abcdef/provisioning": {
+      status: 200,
+      body: { url: "http://192.0.2.10:8485/p/TOKEN/", file_name: "001565abcdef.cfg",
+        file_url: "http://192.0.2.10:8485/p/TOKEN/001565abcdef.cfg", fetched_at: null, fetched_ip: null },
+    },
+    "POST /phones/001565abcdef/provisioning": () => {
+      sent.push({ key: "renew" });
+      return { status: 200, body: { url: "http://192.0.2.10:8485/p/NEW/", file_name: "001565abcdef.cfg",
+        file_url: "http://192.0.2.10:8485/p/NEW/001565abcdef.cfg", fetched_at: null, fetched_ip: null } };
     },
     "GET /phones/001565abcdef/config": {
       status: 200,
@@ -77,11 +89,19 @@ describe("Phones page", () => {
     expect(await screen.findByTestId("phone-c074ad000002")).toBeInTheDocument();
   });
 
-  it("shows the settings file of a phone", async () => {
-    backend(ADMIN);
+  it("shows the provisioning link, renews it and shows the settings file", async () => {
+    const { sent } = backend(ADMIN);
     renderAt("/phones");
     const row = await screen.findByTestId("phone-001565abcdef");
     await userEvent.click(within(row).getByRole("button", { name: en["phones.config"] }));
+    expect((await screen.findByTestId("phone-link")).textContent).toBe("http://192.0.2.10:8485/p/TOKEN/");
+    await userEvent.click(screen.getByRole("button", { name: en["phones.renew"] }));
+    expect(screen.getByText(en["phones.renewConfirm"])).toBeInTheDocument();
+    const confirmBox = screen.getByText(en["phones.renewConfirm"]).parentElement as HTMLElement;
+    await userEvent.click(within(confirmBox).getByRole("button", { name: en["phones.renew"] }));
+    await waitFor(() => expect(screen.getByTestId("phone-link").textContent).toBe("http://192.0.2.10:8485/p/NEW/"));
+    expect(sent).toContainEqual({ key: "renew" });
+    await userEvent.click(screen.getByRole("button", { name: en["phones.showFile"] }));
     const pre = await screen.findByTestId("phone-config");
     expect(pre.textContent).toContain("account.1.user_name = 1001");
     expect(screen.getByText("001565abcdef.cfg")).toBeInTheDocument();

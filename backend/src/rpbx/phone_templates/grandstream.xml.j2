@@ -18,5 +18,10 @@
     <P30>{{ ntp_server }}</P30>
     <P64>customize</P64>
     <P246>{{ tz.posix_alpha }}</P246>
+{% if provision_path %}
+    <!-- Config server: HTTP, path of this phone's link -->
+    <P212>1</P212>
+    <P237>{{ provision_path }}</P237>
+{% endif %}
   </config>
 </gs_provision>

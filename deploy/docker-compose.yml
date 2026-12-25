@@ -108,6 +108,36 @@ services:
       driver: json-file
       options: { max-size: "10m", max-file: "5" }
 
+  # Provisioning server for desk phones (#102): plain HTTP on the PBX's LAN address only,
+  # port 8485. Serves a phone only its own settings, only to RPBX_LAN_CIDR; audited.
+  prov:
+    image: rpbx/api:dev
+    container_name: rpbx_prov
+    network_mode: host          # listens on RPBX_PBX_ADDRESS (or the LAN address found) :8485
+    restart: unless-stopped
+    command: ["rpbx-prov"]
+    depends_on:
+      api: { condition: service_healthy }
+    environment:
+      RPBX_ENVIRONMENT: prod
+      RPBX_LOG_LEVEL: info
+      RPBX_DATABASE_URL: postgresql+asyncpg://rpbx:${RPBX_DB_PASSWORD:?set in .env}@127.0.0.1:5482/rpbx
+      RPBX_REDIS_URL: redis://:${RPBX_REDIS_PASSWORD:?set in .env}@127.0.0.1:6382/0
+      RPBX_SECRET_KEY: ${RPBX_SECRET_KEY:?set in .env}
+      RPBX_LAN_CIDR: ${RPBX_LAN_CIDR:?set in .env}
+      RPBX_PBX_ADDRESS: ${RPBX_PBX_ADDRESS:-}
+      RPBX_PROV_PORT: "8485"
+      RPBX_MIGRATE_ON_START: "false"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; from rpbx.config import get_settings as g; from rpbx.phone_config import lan_address as a; s = g(); urllib.request.urlopen(f'http://{a(s.lan_cidr, s.pbx_address)}:{s.prov_port}/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+
   web:
     build:
       context: ../frontend

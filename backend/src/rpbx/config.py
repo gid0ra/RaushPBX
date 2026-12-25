@@ -36,6 +36,9 @@ class Settings(BaseSettings):
     # found from the route to that LAN.
     lan_cidr: str = ""
     pbx_address: str = ""
+    # Provisioning server for desk phones (rpbx-prov), on pbx_address only.
+    prov_port: int = 8485
+    prov_requests_per_minute: int = 60
     extension_min: int = 1000
     extension_max: int = 1999
 

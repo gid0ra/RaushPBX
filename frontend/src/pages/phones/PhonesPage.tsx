@@ -33,7 +33,7 @@ const MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9 ._+-]{0,31}$/;
 
 /** Desk phones by MAC address: vendor, model and the extension each one is for. */
 export function PhonesPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { can } = useAuth();
   const isAdmin = can("admin");
   const queryClient = useQueryClient();
@@ -78,6 +78,7 @@ export function PhonesPage() {
                 <th className="p-3 text-start">{t("phones.field.model")}</th>
                 <th className="p-3 text-start">{t("phones.field.extension")}</th>
                 <th className="p-3 text-start">{t("phones.field.label")}</th>
+                <th className="p-3 text-start">{t("phones.field.fetched")}</th>
                 {isAdmin && <th className="p-3 text-end">{t("extensions.actions")}</th>}
               </tr>
             </thead>
@@ -104,6 +105,18 @@ export function PhonesPage() {
                     )}
                   </td>
                   <td className="p-3">{phone.label}</td>
+                  <td className="p-3">
+                    {phone.fetched_at ? (
+                      <>
+                        {new Date(phone.fetched_at).toLocaleString(i18n.language, { dateStyle: "short", timeStyle: "short" })}
+                        <span dir="ltr" className="ms-2 font-mono text-slate-500">
+                          {phone.fetched_ip}
+                        </span>
+                      </>
+                    ) : (
+                      <span className="text-slate-500">{t("phones.neverFetchedShort")}</span>
+                    )}
+                  </td>
                   {isAdmin && (
                     <td className="p-3">
                       <div className="flex justify-end gap-2">
@@ -136,7 +149,7 @@ export function PhonesPage() {
           onClose={close}
         />
       )}
-      {open?.kind === "config" && <ConfigDialog mac={open.phone.mac} onClose={close} />}
+      {open?.kind === "config" && <ConfigDialog phone={open.phone} onClose={close} />}
       {open?.kind === "delete" && (
         <ConfirmDelete
           title={t("phones.deleteTitle", { mac: formatMac(open.phone.mac) })}
