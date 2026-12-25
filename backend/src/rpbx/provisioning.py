@@ -195,6 +195,8 @@ def main() -> None:
         log_level=settings.log_level,
         proxy_headers=False,
         server_header=False,
+        # Request lines hold the phone's token; fetches are in the audit log instead.
+        access_log=False,
     )
 
 
