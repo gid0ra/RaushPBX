@@ -11,17 +11,19 @@ import {
   type ExtensionState,
   type ExtensionStatus,
   extensionsApi,
+  TEMPLATE_URL,
 } from "../../api/extensions";
 import { useAuth } from "../../auth";
 import { btn, inputClass } from "../../components/Dialog";
+import { ImportDialog } from "../../components/ImportDialog";
 import { Spinner } from "../../components/Spinner";
 import { DeleteDialog } from "./DeleteDialog";
 import { ExtensionFormDialog } from "./ExtensionFormDialog";
-import { ImportDialog } from "./ImportDialog";
 import { PinDialog } from "./PinDialog";
 import { SecretDialog } from "./SecretDialog";
 
 export const PAGE_SIZE = 25;
+const EXTENSIONS_KEY = ["extensions"] as const;
 
 type Open =
   | { kind: "create" }
@@ -193,7 +195,16 @@ export function ExtensionsPage() {
         <SecretDialog number={open.number} initial={open.initial} onClose={close} />
       )}
       {open?.kind === "pin" && <PinDialog number={open.number} onClose={close} />}
-      {open?.kind === "import" && <ImportDialog onClose={close} />}
+      {open?.kind === "import" && (
+        <ImportDialog
+          onClose={close}
+          importFile={extensionsApi.import}
+          templateUrl={TEMPLATE_URL}
+          help={t("import.help")}
+          known={EXTENSION_ERRORS}
+          queryKey={EXTENSIONS_KEY}
+        />
+      )}
     </section>
   );
 }

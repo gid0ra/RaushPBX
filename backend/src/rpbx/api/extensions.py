@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from rpbx import voicemail
+from rpbx import phones, voicemail
 from rpbx.api.asterisk import request_apply
 from rpbx.audit import audit
 from rpbx.auth.deps import client_ip, require_admin, require_viewer
@@ -248,6 +248,9 @@ async def delete_extension(number: Number, request: Request, db: Db, user: Admin
     users += [f"ring group {g}" for g in await groups_using_extension(db, number)]
     users += [f"queue {q}" for q in await queues_using_extension(db, number)]
     users += [f"{u} (voicemail)" for u in await destination_users(db, "voicemail", number)]
+    phone = await phones.phone_of_extension(db, number)
+    if phone is not None:
+        users.append(f"phone {phones.format_mac(phone)}")
     if users:
         raise AppError(409, "extension.in_use", f"Extension {number} is used by {', '.join(users)}")
     voicemail.purge_mailbox(request.app.state.settings.voicemail_dir, number)

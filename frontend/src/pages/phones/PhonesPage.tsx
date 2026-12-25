@@ -1,0 +1,294 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type FormEvent, useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { type Extension, extensionsApi } from "../../api/extensions";
+import {
+  formatMac,
+  normalizeMac,
+  type Phone,
+  PHONE_ERRORS,
+  PHONES_EXPORT_URL,
+  PHONES_TEMPLATE_URL,
+  phonesApi,
+  type Vendor,
+  VENDORS,
+} from "../../api/phones";
+import { useAuth } from "../../auth";
+import { ConfirmDelete } from "../../components/ConfirmDelete";
+import { btn, Dialog, inputClass } from "../../components/Dialog";
+import { describedBy, EmptyNote, ErrorAlert, Field, Ltr, rowClass, tableWrap, theadClass } from "../../components/Form";
+import { ImportDialog } from "../../components/ImportDialog";
+import { Spinner } from "../../components/Spinner";
+
+type Open = { kind: "create" } | { kind: "edit"; phone: Phone } | { kind: "delete"; phone: Phone } | { kind: "import" } | null;
+
+const PHONES_KEY = ["phones"] as const;
+const LABEL_MAX = 64;
+const FORBIDDEN_LABEL = /["<>;\\]/;
+const MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9 ._+-]{0,31}$/;
+
+/** Desk phones by MAC address: vendor, model and the extension each one is for. */
+export function PhonesPage() {
+  const { t } = useTranslation();
+  const { can } = useAuth();
+  const isAdmin = can("admin");
+  const queryClient = useQueryClient();
+  const [open, setOpen] = useState<Open>(null);
+  const phones = useQuery({ queryKey: [...PHONES_KEY, "list"], queryFn: phonesApi.list });
+  const extensions = useQuery({ queryKey: ["extensions", "all"], queryFn: extensionsApi.all });
+  const names = new Map((extensions.data ?? []).map((x) => [x.number, x.display_name]));
+  const close = () => setOpen(null);
+  const refresh = () => void queryClient.invalidateQueries({ queryKey: PHONES_KEY });
+
+  return (
+    <section className="space-y-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 className="me-auto text-2xl font-bold">{t("phones.title")}</h1>
+        {isAdmin && (
+          <>
+            <button type="button" className={btn.primary} onClick={() => setOpen({ kind: "create" })}>
+              {t("phones.create")}
+            </button>
+            <button type="button" className={btn.secondary} onClick={() => setOpen({ kind: "import" })}>
+              {t("import.open")}
+            </button>
+          </>
+        )}
+        <a href={PHONES_EXPORT_URL} download className={btn.secondary}>
+          {t("phones.export")}
+        </a>
+      </div>
+      <p className="text-sm text-slate-600 dark:text-slate-300">{t("phones.intro")}</p>
+      {phones.isError && <ErrorAlert error={phones.error} known={PHONE_ERRORS} />}
+      {phones.isPending ? (
+        <Spinner />
+      ) : phones.data?.length === 0 ? (
+        <EmptyNote>{t("phones.empty")}</EmptyNote>
+      ) : (
+        <div className={tableWrap}>
+          <table className="w-full text-sm">
+            <thead className={theadClass}>
+              <tr>
+                <th className="p-3 text-start">{t("phones.field.mac")}</th>
+                <th className="p-3 text-start">{t("phones.field.vendor")}</th>
+                <th className="p-3 text-start">{t("phones.field.model")}</th>
+                <th className="p-3 text-start">{t("phones.field.extension")}</th>
+                <th className="p-3 text-start">{t("phones.field.label")}</th>
+                {isAdmin && <th className="p-3 text-end">{t("extensions.actions")}</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {phones.data?.map((phone) => (
+                <tr key={phone.mac} className={rowClass} data-testid={`phone-${phone.mac}`}>
+                  <td className="p-3">
+                    <Ltr className="font-mono">{formatMac(phone.mac)}</Ltr>
+                  </td>
+                  <td className="p-3">{t(`phones.vendor.${phone.vendor}`)}</td>
+                  <td className="p-3">
+                    <Ltr>{phone.model}</Ltr>
+                  </td>
+                  <td className="p-3">
+                    {phone.extension ? (
+                      <>
+                        <span dir="ltr" className="me-2 font-mono">
+                          {phone.extension}
+                        </span>
+                        {names.get(phone.extension)}
+                      </>
+                    ) : (
+                      <span className="text-slate-500">{t("phones.unassigned")}</span>
+                    )}
+                  </td>
+                  <td className="p-3">{phone.label}</td>
+                  {isAdmin && (
+                    <td className="p-3">
+                      <div className="flex justify-end gap-2">
+                        <button type="button" className={btn.small} onClick={() => setOpen({ kind: "edit", phone })}>
+                          {t("common.edit")}
+                        </button>
+                        <button type="button" className={btn.small} onClick={() => setOpen({ kind: "delete", phone })}>
+                          {t("common.delete")}
+                        </button>
+                      </div>
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {(open?.kind === "create" || open?.kind === "edit") && (
+        <PhoneDialog
+          phone={open.kind === "edit" ? open.phone : undefined}
+          phones={phones.data ?? []}
+          extensions={extensions.data ?? []}
+          onClose={close}
+        />
+      )}
+      {open?.kind === "delete" && (
+        <ConfirmDelete
+          title={t("phones.deleteTitle", { mac: formatMac(open.phone.mac) })}
+          message={t("phones.deleteConfirm", { mac: formatMac(open.phone.mac) })}
+          remove={() => phonesApi.remove(open.phone.mac)}
+          onDone={refresh}
+          onClose={close}
+          known={PHONE_ERRORS}
+        />
+      )}
+      {open?.kind === "import" && (
+        <ImportDialog
+          onClose={close}
+          importFile={phonesApi.import}
+          templateUrl={PHONES_TEMPLATE_URL}
+          help={t("phones.importHelp")}
+          known={PHONE_ERRORS}
+          queryKey={PHONES_KEY}
+        />
+      )}
+    </section>
+  );
+}
+
+/** Client-side checks that mirror the API; the API stays the authority. */
+export function validatePhone(v: { mac?: string; model: string; label: string }): Record<string, string> {
+  const errors: Record<string, string> = {};
+  if (v.mac !== undefined && normalizeMac(v.mac) === null) errors.mac = "phones.form.macInvalid";
+  const model = v.model.trim().replace(/\s+/g, " ");
+  if (model && !MODEL_RE.test(model)) errors.model = "phones.form.modelInvalid";
+  const label = v.label.trim().replace(/\s+/g, " ");
+  if (label.length > LABEL_MAX || FORBIDDEN_LABEL.test(label)) errors.label = "phones.form.labelInvalid";
+  return errors;
+}
+
+function PhoneDialog({
+  phone,
+  phones,
+  extensions,
+  onClose,
+}: {
+  phone?: Phone;
+  phones: Phone[];
+  extensions: Extension[];
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const editing = !!phone;
+  const [mac, setMac] = useState("");
+  const [vendor, setVendor] = useState<Vendor>(phone?.vendor ?? "yealink");
+  const [model, setModel] = useState(phone?.model ?? "");
+  const [extension, setExtension] = useState(phone?.extension ?? "");
+  const [label, setLabel] = useState(phone?.label ?? "");
+  const [touched, setTouched] = useState(false);
+  const errors = validatePhone({ mac: editing ? undefined : mac, model, label });
+  const shown = touched ? errors : {};
+  // Extensions that have no phone yet (and this phone's own).
+  const taken = new Set(phones.filter((p) => p.mac !== phone?.mac && p.extension).map((p) => p.extension));
+  const free = extensions.filter((x) => !taken.has(x.number));
+
+  const save = useMutation({
+    mutationFn: async () => {
+      const body = { vendor, model: model.trim(), extension: extension || null, label: label.trim() };
+      if (phone) await phonesApi.update(phone.mac, body);
+      else await phonesApi.create({ ...body, mac: mac.trim() });
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: PHONES_KEY });
+      onClose();
+    },
+  });
+
+  function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    setTouched(true);
+    if (Object.keys(errors).length === 0) save.mutate();
+  }
+
+  const aria = {
+    mac: describedBy("phone-mac", shown.mac, true),
+    model: describedBy("phone-model", shown.model, true),
+    label: describedBy("phone-label", shown.label),
+    extension: describedBy("phone-extension", undefined, true),
+    vendor: describedBy("phone-vendor", undefined, true),
+  };
+  const extensionChoices = free.map((x) => ({ value: x.number, text: `${x.number} · ${x.display_name}` }));
+
+  return (
+    <Dialog
+      title={editing ? t("phones.editTitle", { mac: formatMac(phone.mac) }) : t("phones.createTitle")}
+      onClose={onClose}
+    >
+      <form onSubmit={onSubmit} noValidate className="space-y-4">
+        {save.isError && <ErrorAlert error={save.error} known={PHONE_ERRORS} />}
+        {!editing && (
+          <Field id="phone-mac" label={t("phones.field.mac")} error={shown.mac} help={t("phones.form.macHelp")}>
+            <input
+              id="phone-mac"
+              className={`${inputClass} font-mono`}
+              dir="ltr"
+              autoComplete="off"
+              value={mac}
+              onChange={(e) => setMac(e.target.value)}
+              {...aria.mac}
+            />
+          </Field>
+        )}
+        <Field id="phone-vendor" label={t("phones.field.vendor")} help={t(`phones.vendorHelp.${vendor}`)}>
+          <select
+            id="phone-vendor"
+            className={inputClass}
+            value={vendor}
+            onChange={(e) => setVendor(e.target.value as Vendor)}
+            {...aria.vendor}
+          >
+            {VENDORS.map((v) => (
+              <option key={v} value={v}>
+                {t(`phones.vendor.${v}`)}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field id="phone-model" label={t("phones.field.model")} error={shown.model} help={t("phones.form.modelHelp")}>
+          <input
+            id="phone-model"
+            className={inputClass}
+            dir="ltr"
+            value={model}
+            onChange={(e) => setModel(e.target.value)}
+            {...aria.model}
+          />
+        </Field>
+        <Field id="phone-extension" label={t("phones.field.extension")} help={t("phones.form.extensionHelp")}>
+          <select
+            id="phone-extension"
+            className={inputClass}
+            value={extension}
+            onChange={(e) => setExtension(e.target.value)}
+            {...aria.extension}
+          >
+            <option value="">{t("phones.unassigned")}</option>
+            {extensionChoices.map((x) => (
+              <option key={x.value} value={x.value}>
+                {x.text}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field id="phone-label" label={t("phones.field.label")} error={shown.label}>
+          <input id="phone-label" className={inputClass} value={label} onChange={(e) => setLabel(e.target.value)} {...aria.label} />
+        </Field>
+        <div className="flex justify-end gap-2 pt-2">
+          <button type="button" onClick={onClose} className={btn.secondary}>
+            {t("common.cancel")}
+          </button>
+          <button type="submit" disabled={save.isPending} className={btn.primary}>
+            {save.isPending ? t("common.saving") : t("common.save")}
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}

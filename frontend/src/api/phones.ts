@@ -1,0 +1,64 @@
+import type { ImportReport } from "../components/ImportDialog";
+import { apiDelete, apiGet, apiPost, apiPut } from "./client";
+
+export const VENDORS = ["yealink", "grandstream", "cisco-mpp", "generic"] as const;
+export type Vendor = (typeof VENDORS)[number];
+
+export type Phone = {
+  /** 12 lowercase hex digits. */
+  mac: string;
+  vendor: Vendor;
+  model: string;
+  extension: string | null;
+  label: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type PhoneInput = { vendor: Vendor; model: string; extension: string | null; label: string };
+
+/** Error codes the phone screens translate (errors.<code>). */
+export const PHONE_ERRORS = [
+  "phone.invalid_mac",
+  "phone.invalid_vendor",
+  "phone.invalid_model",
+  "phone.invalid_label",
+  "phone.exists",
+  "phone.not_found",
+  "phone.unknown_extension",
+  "phone.extension_taken",
+  "phone.duplicate_in_file",
+  "csv.invalid_encoding",
+  "csv.missing_columns",
+  "csv.too_large",
+  "csv.too_many_rows",
+  "auth.forbidden",
+] as const;
+
+export const PHONES_EXPORT_URL = "/api/phones/export";
+export const PHONES_TEMPLATE_URL = "/api/phones/import/template";
+
+export const phonesApi = {
+  list: () => apiGet<Phone[]>("/phones"),
+  create: (body: PhoneInput & { mac: string }) => apiPost<Phone>("/phones", body),
+  update: (mac: string, body: PhoneInput) => apiPut<Phone>(`/phones/${mac}`, body),
+  remove: (mac: string) => apiDelete(`/phones/${mac}`),
+  import: (file: File, dryRun: boolean) => {
+    const form = new FormData();
+    form.append("file", file);
+    return apiPost<ImportReport>(`/phones/import?dry_run=${dryRun}`, form);
+  },
+};
+
+/** 12 lowercase hex digits, or null when the text is not a MAC address (same rule as the API). */
+export function normalizeMac(text: string): string | null {
+  const value = text.replace(/[\s:.-]/g, "").toLowerCase();
+  if (!/^[0-9a-f]{12}$/.test(value) || value === "000000000000" || value === "ffffffffffff") return null;
+  if (parseInt(value[1] ?? "0", 16) & 1) return null; // multicast
+  return value;
+}
+
+/** 00:15:65:AB:CD:EF */
+export function formatMac(mac: string): string {
+  return (mac.match(/../g) ?? []).join(":").toUpperCase();
+}

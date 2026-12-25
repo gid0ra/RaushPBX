@@ -1,0 +1,96 @@
+import { QueryClient } from "@tanstack/react-query";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it } from "vitest";
+
+import en from "../../../locales/en.json";
+import { formatMac, normalizeMac } from "../../api/phones";
+import { App } from "../../App";
+import i18n, { initI18n } from "../../i18n";
+import { ADMIN, fakeApi, OPERATOR } from "../../test/fakeApi";
+import { validatePhone } from "./PhonesPage";
+
+const NOW = "2026-12-25T00:00:00Z";
+
+function backend(me: object) {
+  const phones = [
+    { mac: "001565abcdef", vendor: "yealink", model: "T54W", extension: "1001", label: "Desk", created_at: NOW, updated_at: NOW },
+  ];
+  const sent: { key: string; body?: unknown }[] = [];
+  const ext = (n: string, name: string) => ({ number: n, display_name: name, enabled: true, call_permission: "national",
+    outbound_caller_id: null, voicemail: false, created_at: NOW, updated_at: NOW });
+  fakeApi({
+    "GET /auth/me": { status: 200, body: me },
+    "GET /phones": () => ({ status: 200, body: phones }),
+    "POST /phones": (init) => {
+      const body = JSON.parse(String(init?.body));
+      sent.push({ key: "POST", body });
+      phones.push({ ...body, mac: normalizeMac(body.mac), created_at: NOW, updated_at: NOW });
+      return { status: 201, body: phones.at(-1) };
+    },
+    "GET /extensions": {
+      status: 200,
+      body: { items: [ext("1001", "Reception"), ext("1002", "Sales")], total: 2, page: 1, page_size: 200 },
+    },
+  });
+  return { sent };
+}
+
+function renderAt(path: string) {
+  window.history.pushState({}, "", path);
+  return render(<App queryClient={new QueryClient({ defaultOptions: { queries: { retry: false } } })} />);
+}
+
+describe("Phones page", () => {
+  beforeEach(async () => {
+    initI18n();
+    await act(() => i18n.changeLanguage("en"));
+  });
+
+  it("lists phones and adds one for a free extension", async () => {
+    const { sent } = backend(ADMIN);
+    renderAt("/phones");
+    const row = await screen.findByTestId("phone-001565abcdef");
+    expect(within(row).getByText("00:15:65:AB:CD:EF")).toBeInTheDocument();
+    expect(within(row).getByText("Reception")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: en["phones.create"] }));
+    const dialog = await screen.findByRole("dialog");
+    const extSelect = within(dialog).getByLabelText(en["phones.field.extension"]);
+    // 1001 already has a phone: only 1002 is offered.
+    expect(within(extSelect).queryByText("1001 · Reception")).toBeNull();
+    await userEvent.type(within(dialog).getByLabelText(en["phones.field.mac"]), "nope");
+    await userEvent.click(within(dialog).getByRole("button", { name: en["common.save"] }));
+    expect(await within(dialog).findByText(en["phones.form.macInvalid"])).toBeInTheDocument();
+    const mac = within(dialog).getByLabelText(en["phones.field.mac"]);
+    await userEvent.clear(mac);
+    await userEvent.type(mac, "c0-74-ad-00-00-02");
+    await userEvent.selectOptions(within(dialog).getByLabelText(en["phones.field.vendor"]), "grandstream");
+    await userEvent.selectOptions(extSelect, "1002");
+    await userEvent.click(within(dialog).getByRole("button", { name: en["common.save"] }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]?.body).toMatchObject({ mac: "c0-74-ad-00-00-02", vendor: "grandstream", extension: "1002" });
+    expect(await screen.findByTestId("phone-c074ad000002")).toBeInTheDocument();
+  });
+
+  it("is read-only for operators", async () => {
+    backend(OPERATOR);
+    renderAt("/phones");
+    await screen.findByTestId("phone-001565abcdef");
+    expect(screen.queryByRole("button", { name: en["phones.create"] })).toBeNull();
+    expect(screen.queryByRole("button", { name: en["common.edit"] })).toBeNull();
+    expect(screen.getByRole("link", { name: en["phones.export"] })).toBeInTheDocument();
+  });
+
+  it("checks MAC, model and note like the API", () => {
+    expect(normalizeMac("0015.65AB.CDEF")).toBe("001565abcdef");
+    expect(normalizeMac("01:00:5e:00:00:01")).toBeNull();
+    expect(normalizeMac("ff:ff:ff:ff:ff:ff")).toBeNull();
+    expect(formatMac("001565abcdef")).toBe("00:15:65:AB:CD:EF");
+    expect(validatePhone({ mac: "00:15:65:AB:CD:EF", model: "CP-8841-3PCC", label: "" })).toEqual({});
+    expect(validatePhone({ model: "<x>", label: 'a"b' })).toEqual({
+      model: "phones.form.modelInvalid",
+      label: "phones.form.labelInvalid",
+    });
+  });
+});

@@ -2,26 +2,50 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { ApiError, errorKey } from "../../api/client";
-import { EXTENSION_ERRORS, extensionsApi, type ImportReport, TEMPLATE_URL } from "../../api/extensions";
-import { btn, Dialog } from "../../components/Dialog";
+import { ApiError, errorKey } from "../api/client";
+import { btn, Dialog } from "./Dialog";
+
+export type ImportReport = {
+  dry_run: boolean;
+  total_rows: number;
+  valid_rows: number;
+  created: number;
+  errors: { row: number; field: string; code: string; message: string }[];
+};
 
 /** CSV import wizard: choose file → check (dry run) → confirm → result. */
-export function ImportDialog({ onClose }: { onClose: () => void }) {
+export function ImportDialog({
+  onClose,
+  importFile,
+  templateUrl,
+  help,
+  known,
+  queryKey,
+}: {
+  onClose: () => void;
+  importFile: (file: File, dryRun: boolean) => Promise<ImportReport>;
+  templateUrl: string;
+  /** Translated help text above the file field. */
+  help: string;
+  /** Error codes that have a translation (errors.<code>). */
+  known: readonly string[];
+  /** Query to refresh after an import. */
+  queryKey: readonly string[];
+}) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [file, setFile] = useState<File | null>(null);
   const [report, setReport] = useState<ImportReport | null>(null);
 
   const check = useMutation({
-    mutationFn: (f: File) => extensionsApi.import(f, true),
+    mutationFn: (f: File) => importFile(f, true),
     onSuccess: setReport,
   });
   const run = useMutation({
-    mutationFn: (f: File) => extensionsApi.import(f, false),
+    mutationFn: (f: File) => importFile(f, false),
     onSuccess: (r) => {
       setReport(r);
-      void queryClient.invalidateQueries({ queryKey: ["extensions"] });
+      void queryClient.invalidateQueries({ queryKey });
     },
     onError: (e) => {
       // 422 with a report: rows became invalid between check and import.
@@ -77,8 +101,8 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
         </p>
       ) : (
         <div className="space-y-4">
-          <p className="text-sm text-slate-600 dark:text-slate-300">{t("import.help")}</p>
-          <a href={TEMPLATE_URL} download className="inline-block text-sm text-teal-700 underline dark:text-teal-400">
+          <p className="text-sm text-slate-600 dark:text-slate-300">{help}</p>
+          <a href={templateUrl} download className="inline-block text-sm text-teal-700 underline dark:text-teal-400">
             {t("import.template")}
           </a>
           <div>
@@ -100,17 +124,17 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
           {check.isPending && <p role="status">{t("import.checking")}</p>}
           {error && !reportError && (
             <p role="alert" className="text-red-700 dark:text-red-400">
-              {t(errorKey(error, EXTENSION_ERRORS))}
+              {t(errorKey(error, known))}
             </p>
           )}
-          {report && <ReportView report={report} />}
+          {report && <ReportView report={report} known={known} />}
         </div>
       )}
     </Dialog>
   );
 }
 
-function ReportView({ report }: { report: ImportReport }) {
+function ReportView({ report, known }: { report: ImportReport; known: readonly string[] }) {
   const { t } = useTranslation();
   return (
     <div className="space-y-3" data-testid="import-report">
@@ -139,7 +163,7 @@ function ReportView({ report }: { report: ImportReport }) {
                       {e.field}
                     </td>
                     <td className="p-1">
-                      {(EXTENSION_ERRORS as readonly string[]).includes(e.code)
+                      {known.includes(e.code)
                         ? t(`errors.${e.code}`)
                         : e.message}
                     </td>
