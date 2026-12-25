@@ -15,17 +15,23 @@ const pad2 = (n: number) => (n < 10 ? `0${n}` : `${n}`);
 export function SoftphoneDialog({ extensions, onClose }: { extensions: Extension[]; onClose: () => void }) {
   const { t } = useTranslation();
   const [number, setNumber] = useState(extensions[0]?.number ?? "");
-  const [left, setLeft] = useState(0);
-  const make = useMutation({ mutationFn: (n: string) => phonesApi.softphoneLink(n) });
+  const [until, setUntil] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+  const make = useMutation({
+    mutationFn: (n: string) => phonesApi.softphoneLink(n),
+    onSuccess: (data) => {
+      setNow(Date.now());
+      setUntil(Date.now() + data.expires_in * 1000);
+    },
+  });
   const link = make.data;
+  const left = Math.max(0, Math.round((until - now) / 1000));
 
   useEffect(() => {
-    if (!link) return;
-    const until = Date.now() + link.expires_in * 1000;
-    setLeft(link.expires_in);
-    const timer = window.setInterval(() => setLeft(Math.max(0, Math.round((until - Date.now()) / 1000))), 1000);
+    if (!until) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
-  }, [link]);
+  }, [until]);
 
   const choices = extensions.map((x) => ({ value: x.number, text: `${x.number} · ${x.display_name}` }));
   const expired = link && left === 0;
