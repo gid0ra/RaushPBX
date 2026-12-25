@@ -2,6 +2,27 @@
 
 **English** · [فارسی](CHANGELOG.fa.md)
 
+## v0.7.0 — 2026-12-25
+
+Phone provisioning ("v0.7 Provisioning").
+
+### Added
+- Panel page Phones: desk phones by MAC address with brand, model, extension and a note; one phone per extension. CSV import (checked first, all rows or none), export and template. Admins change; operators read.
+- Settings files for Yealink (`<mac>.cfg`), Grandstream (`cfg<mac>.xml`) and Cisco multiplatform / 3PCC (`<mac>.xml`) phones, and a settings list for any other SIP phone: extension, name, SIP password, server, voicemail `*97` with message light, NTP, the PBX time zone.
+- Provisioning server `rpbx_prov`: plain HTTP on the PBX's LAN address, port 8485, LAN only. One random link per phone (show, renew, remove in the panel); a phone gets only its own file; every fetch is audited; limits per address. The phone list shows each phone's last fetch.
+- Softphone setup: a one-time, 15-minute link for Linphone shown as a QR code; the QR code holds the link, not the password.
+- API: `/api/phones`, `/api/phones/{mac}/provisioning`, `/api/phones/{mac}/config`, `/api/phones/softphone/{n}`.
+
+### Changed
+- An extension with a phone cannot be deleted.
+- `rpbx_api` gets `RPBX_LAN_CIDR` and the optional `RPBX_PBX_ADDRESS`. Firewall rules (not installed by default) allow 8485 from the LAN only.
+
+### Upgrade
+- Nothing extra: `docker compose … up -d --build` adds the container `rpbx_prov`. If the server has more than one address in `RPBX_LAN_CIDR`, set `RPBX_PBX_ADDRESS` in `.env`.
+
+### Not yet
+- Older Cisco enterprise phones (TFTP), provisioning over HTTPS, one DHCP address for all phones, call recording, voicemail by email, Persian voice prompts
+
 ## v0.6.0 — 2026-12-24
 
 Voicemail ("v0.6 Voicemail").

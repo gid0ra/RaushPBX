@@ -4,7 +4,7 @@
 
 RaushPBX is an open-source IP-PBX built on **Asterisk 24 LTS**, packaged with Docker, with a web panel in English and Persian.
 
-> Status: **v0.6.0 — voicemail**. Extensions, telephone providers (trunks), outbound and inbound call routes, call permissions, NAT, call records, sounds, voice menus (IVR), office hours, ring groups and call queues, voicemail, web panel, live dashboard.
+> Status: **v0.7.0 — phone provisioning**. Extensions, telephone providers (trunks), outbound and inbound call routes, call permissions, NAT, call records, sounds, voice menus (IVR), office hours, ring groups and call queues, voicemail, phone provisioning, web panel, live dashboard.
 
 ## Features
 
@@ -21,6 +21,7 @@ RaushPBX is an open-source IP-PBX built on **Asterisk 24 LTS**, packaged with Do
   - ring groups: several extensions on one number, all together or one after another, with a fallback
   - call queues: callers wait with music on hold; six strategies, longest wait, queue size, rest after a call, position announcement, fallback
   - voicemail per extension: unanswered calls leave a message; listen on the phone with `*97` or in the browser; PIN shown and renewed in the panel; message light on the phone
+  - phones: list by MAC address with brand, model and extension, CSV import and export; automatic settings for Yealink, Grandstream and Cisco multiplatform phones over the LAN (port 8485, one random link per phone, every fetch audited); softphone setup for Linphone by QR code (one-time link)
   - call permission per extension (internal, local, mobile, national, international) and outside caller ID; emergency numbers always allowed
   - call records: every call with direction, numbers, voice menus and keys, extension, trunk, result and talk time; filters and CSV export; kept 365 days
   - two roles: **admin** (everything) and **operator** (read-only)
