@@ -95,6 +95,8 @@ services:
       # Voicemail messages (#89): Asterisk's spool. Messages change through AMI; the API only
       # deletes the mailbox directory of a deleted extension.
       RPBX_VOICEMAIL_DIR: /var/lib/rpbx/voicemail
+      RPBX_LAN_CIDR: ${RPBX_LAN_CIDR:?set in .env}
+      RPBX_PBX_ADDRESS: ${RPBX_PBX_ADDRESS:-}
     # Group asterisk (2000): voicemail and phone recordings that Asterisk writes (umask 007).
     group_add: ["2000"]
     volumes:

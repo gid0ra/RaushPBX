@@ -1,0 +1,11 @@
+RaushPBX: settings for {{ mac }} (extension {{ number }})
+
+SIP server (registrar / proxy): {{ server }}
+Port: {{ sip_port }} (UDP)
+User name / user ID: {{ number }}
+Authentication name: {{ number }}
+Password: {{ password }}
+Display name: {{ display_name }}
+Voicemail number: {{ voicemail_number if voicemail else "-" }}
+NTP server: {{ ntp_server }}
+Time zone: {{ tz.name }} ({{ tz.cisco }})

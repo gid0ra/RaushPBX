@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- RaushPBX: settings for {{ mac }} (extension {{ number }}). Generated; changes on the phone are overwritten. -->
+<flat-profile>
+  <Station_Name>{{ number }}</Station_Name>
+  <Line_Enable_1_>Yes</Line_Enable_1_>
+  <Display_Name_1_>{{ display_name }}</Display_Name_1_>
+  <User_ID_1_>{{ number }}</User_ID_1_>
+  <Password_1_>{{ password }}</Password_1_>
+  <Use_Auth_ID_1_>No</Use_Auth_ID_1_>
+  <Proxy_1_>{{ server }}:{{ sip_port }}</Proxy_1_>
+  <Register_1_>Yes</Register_1_>
+  <Voice_Mail_Number>{{ voicemail_number if voicemail else "" }}</Voice_Mail_Number>
+  <Primary_NTP_Server>{{ ntp_server }}</Primary_NTP_Server>
+  <Time_Zone>{{ tz.cisco }}</Time_Zone>
+{% if profile_rule %}
+  <Profile_Rule>{{ profile_rule }}</Profile_Rule>
+{% endif %}
+</flat-profile>

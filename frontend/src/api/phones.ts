@@ -28,6 +28,8 @@ export const PHONE_ERRORS = [
   "phone.unknown_extension",
   "phone.extension_taken",
   "phone.duplicate_in_file",
+  "phone.no_extension",
+  "phone.no_server_address",
   "csv.invalid_encoding",
   "csv.missing_columns",
   "csv.too_large",
@@ -43,6 +45,7 @@ export const phonesApi = {
   create: (body: PhoneInput & { mac: string }) => apiPost<Phone>("/phones", body),
   update: (mac: string, body: PhoneInput) => apiPut<Phone>(`/phones/${mac}`, body),
   remove: (mac: string) => apiDelete(`/phones/${mac}`),
+  config: (mac: string) => apiGet<{ file_name: string; content: string }>(`/phones/${mac}/config`),
   import: (file: File, dryRun: boolean) => {
     const form = new FormData();
     form.append("file", file);

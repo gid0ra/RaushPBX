@@ -11,12 +11,12 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from rpbx import csv_io, phones
+from rpbx import call_settings, csv_io, phone_config, phones
 from rpbx.audit import audit
 from rpbx.auth.deps import client_ip, require_admin, require_viewer
 from rpbx.deps import get_session as get_db
 from rpbx.errors import AppError
-from rpbx.models import Phone, User
+from rpbx.models import Extension, Phone, User
 
 router = APIRouter(prefix="/phones", tags=["phones"])
 
@@ -291,3 +291,48 @@ async def delete_phone(mac: Mac, request: Request, db: Db, user: Admin) -> Respo
     audit(db, "phone.delete", actor=user, target=phone.mac, ip=client_ip(request))
     await db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+class ConfigOut(BaseModel):
+    file_name: str = Field(description="The file the phone asks for")
+    content: str
+
+
+async def build_config(request: Request, db: AsyncSession, phone: Phone) -> tuple[str, str]:
+    """The phone's file name and settings. Contains the SIP password."""
+    if phone.extension is None:
+        raise AppError(409, "phone.no_extension", "This phone has no extension")
+    ext = await db.scalar(select(Extension).where(Extension.number == phone.extension))
+    if ext is None:
+        raise AppError(409, "phone.no_extension", "This phone has no extension")
+    settings = request.app.state.settings
+    server = phone_config.lan_address(settings.lan_cidr, settings.pbx_address)
+    if server is None:
+        raise AppError(
+            503, "phone.no_server_address", "The PBX address on the phone LAN is not known"
+        )
+    values = phone_config.PhoneSettings(
+        mac=phone.mac,
+        number=ext.number,
+        display_name=ext.display_name,
+        password=request.app.state.secret_box.decrypt(ext.secret_enc),
+        voicemail=ext.voicemail,
+        server=server,
+        timezone=phone_config.phone_timezone(await call_settings.pbx_timezone(db)),
+    )
+    return phone_config.file_name(phone.vendor, phone.mac), phone_config.render(
+        phone.vendor, values
+    )
+
+
+@router.get(
+    "/{mac}/config",
+    response_model=ConfigOut,
+    summary="The phone's settings file, with the SIP password (admin, audited)",
+)
+async def phone_config_file(mac: Mac, request: Request, db: Db, user: Admin) -> ConfigOut:
+    phone = await _get(db, mac)
+    file_name, content = await build_config(request, db, phone)
+    audit(db, "phone.view_config", actor=user, target=phone.mac, ip=client_ip(request))
+    await db.commit()
+    return ConfigOut(file_name=file_name, content=content)
