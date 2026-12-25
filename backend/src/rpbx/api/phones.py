@@ -11,12 +11,12 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from rpbx import call_settings, csv_io, phone_config, phones
+from rpbx import csv_io, phone_config, phones, provisioning
 from rpbx.audit import audit
 from rpbx.auth.deps import client_ip, require_admin, require_viewer
 from rpbx.deps import get_session as get_db
 from rpbx.errors import AppError
-from rpbx.models import Extension, Phone, User
+from rpbx.models import Phone, User
 
 router = APIRouter(prefix="/phones", tags=["phones"])
 
@@ -45,6 +45,9 @@ class PhoneOut(BaseModel):
     model: str
     extension: str | None
     label: str
+    has_link: bool = Field(description="The phone has a provisioning link")
+    fetched_at: datetime | None = Field(description="Last time the phone fetched its settings")
+    fetched_ip: str | None
     created_at: datetime
     updated_at: datetime
 
@@ -71,6 +74,9 @@ def _out(p: Phone) -> PhoneOut:
         model=p.model,
         extension=p.extension,
         label=p.label,
+        has_link=p.prov_token_hash is not None,
+        fetched_at=p.prov_fetched_at,
+        fetched_ip=p.prov_fetched_ip,
         created_at=p.created_at,
         updated_at=p.updated_at,
     )
@@ -90,6 +96,15 @@ async def _apply_body(db: AsyncSession, phone: Phone, body: PhoneIn) -> None:
     phone.extension = await phones.check_extension(db, body.extension, mac=phone.mac)
 
 
+def _set_token(request: Request, phone: Phone) -> str:
+    token = provisioning.new_token()
+    phone.prov_token_enc = request.app.state.secret_box.encrypt(token)
+    phone.prov_token_hash = provisioning.token_hash(token)
+    phone.prov_fetched_at = None
+    phone.prov_fetched_ip = None
+    return token
+
+
 def _details(p: Phone) -> dict:
     return {"vendor": p.vendor, "model": p.model, "extension": p.extension}
 
@@ -107,6 +122,7 @@ async def create_phone(body: PhoneCreate, request: Request, db: Db, user: Admin)
         raise AppError(409, "phone.exists", f"Phone {phones.format_mac(mac)} already exists")
     phone = Phone(mac=mac)
     await _apply_body(db, phone, body)
+    _set_token(request, phone)
     db.add(phone)
     audit(
         db, "phone.create", actor=user, target=mac, ip=client_ip(request), details=_details(phone)
@@ -254,6 +270,8 @@ async def import_phones(
         return JSONResponse(status_code=422, content=report.model_dump())
     if dry_run:
         return report
+    for phone in valid:
+        _set_token(request, phone)
     db.add_all(valid)
     audit(
         db,
@@ -298,33 +316,6 @@ class ConfigOut(BaseModel):
     content: str
 
 
-async def build_config(request: Request, db: AsyncSession, phone: Phone) -> tuple[str, str]:
-    """The phone's file name and settings. Contains the SIP password."""
-    if phone.extension is None:
-        raise AppError(409, "phone.no_extension", "This phone has no extension")
-    ext = await db.scalar(select(Extension).where(Extension.number == phone.extension))
-    if ext is None:
-        raise AppError(409, "phone.no_extension", "This phone has no extension")
-    settings = request.app.state.settings
-    server = phone_config.lan_address(settings.lan_cidr, settings.pbx_address)
-    if server is None:
-        raise AppError(
-            503, "phone.no_server_address", "The PBX address on the phone LAN is not known"
-        )
-    values = phone_config.PhoneSettings(
-        mac=phone.mac,
-        number=ext.number,
-        display_name=ext.display_name,
-        password=request.app.state.secret_box.decrypt(ext.secret_enc),
-        voicemail=ext.voicemail,
-        server=server,
-        timezone=phone_config.phone_timezone(await call_settings.pbx_timezone(db)),
-    )
-    return phone_config.file_name(phone.vendor, phone.mac), phone_config.render(
-        phone.vendor, values
-    )
-
-
 @router.get(
     "/{mac}/config",
     response_model=ConfigOut,
@@ -332,7 +323,80 @@ async def build_config(request: Request, db: AsyncSession, phone: Phone) -> tupl
 )
 async def phone_config_file(mac: Mac, request: Request, db: Db, user: Admin) -> ConfigOut:
     phone = await _get(db, mac)
-    file_name, content = await build_config(request, db, phone)
+    values = await phones.phone_settings(
+        db, request.app.state.settings, request.app.state.secret_box, phone
+    )
+    file_name = phone_config.file_name(phone.vendor, phone.mac)
+    content = phone_config.render(phone.vendor, values)
     audit(db, "phone.view_config", actor=user, target=phone.mac, ip=client_ip(request))
     await db.commit()
     return ConfigOut(file_name=file_name, content=content)
+
+
+class LinkOut(BaseModel):
+    url: str | None = Field(description="Provisioning link (base); null = no link")
+    file_name: str = Field(description="The file the phone asks for under the link")
+    file_url: str | None
+    fetched_at: datetime | None
+    fetched_ip: str | None
+
+
+def _link(request: Request, phone: Phone) -> LinkOut:
+    token = (
+        request.app.state.secret_box.decrypt(phone.prov_token_enc) if phone.prov_token_enc else None
+    )
+    url = phones.provision_base_url(request.app.state.settings, token) if token else None
+    if token and url is None:
+        raise AppError(
+            503, "phone.no_server_address", "The PBX address on the phone LAN is not known"
+        )
+    file_name = phone_config.file_name(phone.vendor, phone.mac)
+    return LinkOut(
+        url=url,
+        file_name=file_name,
+        file_url=f"{url}{file_name}" if url else None,
+        fetched_at=phone.prov_fetched_at,
+        fetched_ip=phone.prov_fetched_ip,
+    )
+
+
+@router.get(
+    "/{mac}/provisioning",
+    response_model=LinkOut,
+    summary="The phone's provisioning link (admin, audited: it gives the SIP password)",
+)
+async def get_link(mac: Mac, request: Request, db: Db, user: Admin) -> LinkOut:
+    phone = await _get(db, mac)
+    out = _link(request, phone)
+    if out.url:
+        audit(db, "phone.view_link", actor=user, target=phone.mac, ip=client_ip(request))
+        await db.commit()
+    return out
+
+
+@router.post(
+    "/{mac}/provisioning",
+    response_model=LinkOut,
+    summary="Make a new provisioning link; the old one stops working (admin, audited)",
+)
+async def renew_link(mac: Mac, request: Request, db: Db, user: Admin) -> LinkOut:
+    phone = await _get(db, mac)
+    _set_token(request, phone)
+    audit(db, "phone.renew_link", actor=user, target=phone.mac, ip=client_ip(request))
+    await db.commit()
+    await db.refresh(phone)
+    return _link(request, phone)
+
+
+@router.delete(
+    "/{mac}/provisioning",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Remove the provisioning link (admin, audited)",
+)
+async def revoke_link(mac: Mac, request: Request, db: Db, user: Admin) -> Response:
+    phone = await _get(db, mac)
+    phone.prov_token_enc = None
+    phone.prov_token_hash = None
+    audit(db, "phone.revoke_link", actor=user, target=phone.mac, ip=client_ip(request))
+    await db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

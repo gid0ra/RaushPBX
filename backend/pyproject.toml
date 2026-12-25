@@ -35,6 +35,7 @@ dev = [
 [project.scripts]
 rpbx-api = "rpbx.__main__:main"
 rpbx-admin = "rpbx.cli:main"
+rpbx-prov = "rpbx.provisioning:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/rpbx"]

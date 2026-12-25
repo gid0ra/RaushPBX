@@ -53,6 +53,10 @@ Rules for one particular machine or server (dev server, its paths, approvals, de
   `*97` opens only the calling phone's own mailbox. Prompts are English.
 - Ports (all on `127.0.0.1`): web 8480, API 8481, ARI 8482, AMI 8483 (status: contacts,
   registrations, queues; voicemail move/remove), PostgreSQL 5482, Redis 6382.
+- Phone provisioning: `rpbx_prov` (same image, `rpbx-prov`) serves plain HTTP on the PBX's LAN
+  address only (`RPBX_PBX_ADDRESS` or found from `RPBX_LAN_CIDR`), port 8485: `/p/<token>/<file>`,
+  one random token per phone, only to `RPBX_LAN_CIDR`, every fetch audited. Templates in
+  `backend/src/rpbx/phone_templates/`.
 
 ## Product decisions
 

@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import DateTime, String, func
+from sqlalchemy import DateTime, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from rpbx.db import Base
@@ -20,6 +20,12 @@ class Phone(Base):
     # Extension number; at most one phone per extension.
     extension: Mapped[str | None] = mapped_column(String(8), unique=True, nullable=True)
     label: Mapped[str] = mapped_column(String(64), nullable=False, server_default="")
+    # Provisioning link /p/<token>/ (rpbx.provisioning): the token encrypted for the panel,
+    # and its SHA-256 for lookup. No token = no link.
+    prov_token_enc: Mapped[str | None] = mapped_column(Text)
+    prov_token_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
+    prov_fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    prov_fetched_ip: Mapped[str | None] = mapped_column(String(45))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

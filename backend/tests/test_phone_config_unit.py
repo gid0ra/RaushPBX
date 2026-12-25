@@ -61,6 +61,9 @@ def test_yealink():
         "local_time.summer_time = 0",
     ):
         assert line in lines, line
+    assert not any(line.startswith("static.auto_provision") for line in lines)
+    linked = phone_config.render("yealink", _settings(provision_url="http://192.0.2.10:8485/p/x/"))
+    assert "static.auto_provision.server.url = http://192.0.2.10:8485/p/x/" in linked.splitlines()
     no_vm = phone_config.render("yealink", _settings(voicemail=False)).splitlines()
     assert "voice_mail.number.1 =" in no_vm and "account.1.subscribe_mwi = 0" in no_vm
 
@@ -76,11 +79,17 @@ def test_xml_vendors_escape_values():
     assert cfg.findtext("P3") == "Reception & <Sales>"
     assert cfg.findtext("P33") == "*97"
     assert cfg.findtext("P246") == "STD-3:30"
+    assert cfg.find("P237") is None
+    linked = ET.fromstring(  # noqa: S314
+        phone_config.render("grandstream", _settings(provision_url="http://192.0.2.10:8485/p/x/"))
+    )
+    assert linked.find("config").findtext("P237") == "192.0.2.10:8485/p/x/"
+    assert linked.find("config").findtext("P212") == "1"
 
     cisco = ET.fromstring(  # noqa: S314
         phone_config.render(
             "cisco-mpp",
-            _settings(voicemail=False, profile_rule="http://192.0.2.10:8485/p/x/$MA.xml"),
+            _settings(voicemail=False, provision_url="http://192.0.2.10:8485/p/x/"),
         ).encode()
     )
     assert cisco.tag == "flat-profile"

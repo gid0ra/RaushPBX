@@ -5,6 +5,9 @@ import re
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from rpbx import call_settings, phone_config
+from rpbx.config import Settings
+from rpbx.crypto import SecretBox
 from rpbx.errors import AppError
 from rpbx.models import Extension, Phone
 
@@ -80,3 +83,37 @@ async def check_extension(
 async def phone_of_extension(db: AsyncSession, number: str) -> str | None:
     """The MAC of the phone assigned to an extension, if any."""
     return await db.scalar(select(Phone.mac).where(Phone.extension == number))
+
+
+def provision_base_url(settings: Settings, token: str) -> str | None:
+    server = phone_config.lan_address(settings.lan_cidr, settings.pbx_address)
+    return f"http://{server}:{settings.prov_port}/p/{token}/" if server else None
+
+
+async def phone_settings(
+    db: AsyncSession, settings: Settings, box: SecretBox, phone: Phone
+) -> phone_config.PhoneSettings:
+    """Everything a phone's settings file needs. Raises AppError when it cannot be made."""
+    ext = (
+        await db.scalar(select(Extension).where(Extension.number == phone.extension))
+        if phone.extension
+        else None
+    )
+    if ext is None:
+        raise AppError(409, "phone.no_extension", "This phone has no extension")
+    server = phone_config.lan_address(settings.lan_cidr, settings.pbx_address)
+    if server is None:
+        raise AppError(
+            503, "phone.no_server_address", "The PBX address on the phone LAN is not known"
+        )
+    token = box.decrypt(phone.prov_token_enc) if phone.prov_token_enc else None
+    return phone_config.PhoneSettings(
+        mac=phone.mac,
+        number=ext.number,
+        display_name=ext.display_name,
+        password=box.decrypt(ext.secret_enc),
+        voicemail=ext.voicemail,
+        server=server,
+        timezone=phone_config.phone_timezone(await call_settings.pbx_timezone(db)),
+        provision_url=f"http://{server}:{settings.prov_port}/p/{token}/" if token else None,
+    )

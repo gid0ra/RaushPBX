@@ -11,8 +11,19 @@ export type Phone = {
   model: string;
   extension: string | null;
   label: string;
+  has_link: boolean;
+  fetched_at: string | null;
+  fetched_ip: string | null;
   created_at: string;
   updated_at: string;
+};
+
+export type PhoneLink = {
+  url: string | null;
+  file_name: string;
+  file_url: string | null;
+  fetched_at: string | null;
+  fetched_ip: string | null;
 };
 
 export type PhoneInput = { vendor: Vendor; model: string; extension: string | null; label: string };
@@ -45,6 +56,9 @@ export const phonesApi = {
   create: (body: PhoneInput & { mac: string }) => apiPost<Phone>("/phones", body),
   update: (mac: string, body: PhoneInput) => apiPut<Phone>(`/phones/${mac}`, body),
   remove: (mac: string) => apiDelete(`/phones/${mac}`),
+  link: (mac: string) => apiGet<PhoneLink>(`/phones/${mac}/provisioning`),
+  renewLink: (mac: string) => apiPost<PhoneLink>(`/phones/${mac}/provisioning`),
+  revokeLink: (mac: string) => apiDelete(`/phones/${mac}/provisioning`),
   config: (mac: string) => apiGet<{ file_name: string; content: string }>(`/phones/${mac}/config`),
   import: (file: File, dryRun: boolean) => {
     const form = new FormData();

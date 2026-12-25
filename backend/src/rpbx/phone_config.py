@@ -120,8 +120,9 @@ class PhoneSettings:
     server: str
     timezone: PhoneTimezone
     ntp_server: str = DEFAULT_NTP_SERVER
-    # Cisco: where the phone fetches its settings from on resync (#102).
-    profile_rule: str | None = None
+    # The phone's provisioning link http://<pbx>:8485/p/<token>/ (rpbx.provisioning): written
+    # into the settings so the phone keeps fetching them from there.
+    provision_url: str | None = None
 
 
 def file_name(vendor: str, mac: str) -> str:
@@ -142,7 +143,8 @@ def render(vendor: str, s: PhoneSettings) -> str:
         sip_port=SIP_PORT,
         ntp_server=s.ntp_server,
         tz=s.timezone,
-        profile_rule=s.profile_rule,
+        provision_url=s.provision_url,
+        provision_path=s.provision_url.split("://", 1)[1] if s.provision_url else None,
     )
 
 

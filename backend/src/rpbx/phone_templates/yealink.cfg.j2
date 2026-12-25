@@ -23,3 +23,6 @@ local_time.time_zone = {{ tz.yealink_offset }}
 local_time.time_zone_name = {{ tz.yealink_name }}
 {% endif %}
 local_time.summer_time = {{ 2 if tz.dst else 0 }}
+{% if provision_url %}
+static.auto_provision.server.url = {{ provision_url }}
+{% endif %}
