@@ -11,12 +11,12 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from rpbx import csv_io, phone_config, phones, provisioning
+from rpbx import csv_io, phone_config, phones, provisioning, softphone
 from rpbx.audit import audit
 from rpbx.auth.deps import client_ip, require_admin, require_viewer
 from rpbx.deps import get_session as get_db
 from rpbx.errors import AppError
-from rpbx.models import Phone, User
+from rpbx.models import Extension, Phone, User
 
 router = APIRouter(prefix="/phones", tags=["phones"])
 
@@ -400,3 +400,46 @@ async def revoke_link(mac: Mac, request: Request, db: Db, user: Admin) -> Respon
     audit(db, "phone.revoke_link", actor=user, target=phone.mac, ip=client_ip(request))
     await db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+class SoftphoneLinkOut(BaseModel):
+    url: str = Field(description="One-time setup link for Linphone and similar apps")
+    qr: str = Field(description="The link as a QR code (SVG data URI)")
+    expires_in: int = Field(description="Seconds the link stays valid; it works once")
+    server: str
+    port: int
+    username: str
+
+
+@router.post(
+    "/softphone/{number}",
+    response_model=SoftphoneLinkOut,
+    summary="One-time softphone setup link and QR code for an extension (admin, audited)",
+)
+async def softphone_link(
+    number: Annotated[str, Path(pattern=r"^[0-9]{1,8}$")], request: Request, db: Db, user: Admin
+) -> SoftphoneLinkOut:
+    ext = await db.scalar(select(Extension).where(Extension.number == number))
+    if ext is None:
+        raise AppError(404, "extension.not_found", f"Extension {number} not found")
+    settings = request.app.state.settings
+    server = phone_config.lan_address(settings.lan_cidr, settings.pbx_address)
+    if server is None:
+        raise AppError(
+            503, "phone.no_server_address", "The PBX address on the phone LAN is not known"
+        )
+    token = provisioning.new_token()
+    await request.app.state.redis.set(
+        softphone.redis_key(token), number, ex=softphone.SOFTPHONE_LINK_SECONDS
+    )
+    url = f"http://{server}:{settings.prov_port}/s/{token}/{softphone.FILE_NAME}"
+    audit(db, "extension.softphone_link", actor=user, target=number, ip=client_ip(request))
+    await db.commit()
+    return SoftphoneLinkOut(
+        url=url,
+        qr=softphone.qr_data_uri(url),
+        expires_in=softphone.SOFTPHONE_LINK_SECONDS,
+        server=server,
+        port=phone_config.SIP_PORT,
+        username=number,
+    )

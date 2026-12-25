@@ -21,14 +21,14 @@ from fastapi import FastAPI, Request, Response
 from fastapi.responses import PlainTextResponse
 from sqlalchemy import select
 
-from rpbx import phone_config, phones
+from rpbx import phone_config, phones, softphone
 from rpbx.audit import audit
 from rpbx.config import Settings, get_settings
 from rpbx.crypto import SecretBox
 from rpbx.db import make_engine, make_sessionmaker
 from rpbx.errors import AppError
 from rpbx.log import configure_logging
-from rpbx.models import Phone
+from rpbx.models import Extension, Phone
 
 log = logging.getLogger(__name__)
 
@@ -96,33 +96,40 @@ def create_prov_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.secret_box = SecretBox(settings.secret_key)
 
-    @app.get("/p/{token}/{file_name}", include_in_schema=False)
-    async def provision(token: str, file_name: str, request: Request) -> Response:
+    async def gate(request: Request) -> tuple[str, Response | None]:
+        """LAN check and per-address limits; returns the client address and a refusal."""
         ip = request.client.host if request.client else None
-        if not _in_lan(ip, settings.lan_cidr):
-            return PlainTextResponse("Forbidden\n", status_code=403)
+        if ip is None or not _in_lan(ip, settings.lan_cidr):
+            return "", PlainTextResponse("Forbidden\n", status_code=403)
         redis = request.app.state.redis
         minute = int(datetime.now(UTC).timestamp() // 60)
         rate_key = f"rpbx:prov:rate:{ip}:{minute}"
         count = await redis.incr(rate_key)
         if count == 1:
             await redis.expire(rate_key, 120)
-        bad_key = f"rpbx:prov:bad:{ip}"
-        bad_count = int(await redis.get(bad_key) or 0)
+        bad_count = int(await redis.get(f"rpbx:prov:bad:{ip}") or 0)
         if count > settings.prov_requests_per_minute or bad_count >= BAD_TOKEN_LIMIT:
-            return PlainTextResponse("Too many requests\n", status_code=429)
+            return ip, PlainTextResponse("Too many requests\n", status_code=429)
+        return ip, None
 
-        async def bad() -> Response:
-            if await redis.incr(bad_key) == 1:
-                await redis.expire(bad_key, BAD_TOKEN_WINDOW)
-            return _not_found()
+    async def bad(request: Request, ip: str) -> Response:
+        """An unknown link: counted, so that guessing gets the address blocked."""
+        redis = request.app.state.redis
+        if await redis.incr(f"rpbx:prov:bad:{ip}") == 1:
+            await redis.expire(f"rpbx:prov:bad:{ip}", BAD_TOKEN_WINDOW)
+        return _not_found()
 
+    @app.get("/p/{token}/{file_name}", include_in_schema=False)
+    async def provision(token: str, file_name: str, request: Request) -> Response:
+        ip, refused = await gate(request)
+        if refused is not None:
+            return refused
         if not TOKEN_RE.match(token):
-            return await bad()
+            return await bad(request, ip)
         async with request.app.state.sessionmaker() as db:
             phone = await db.scalar(select(Phone).where(Phone.prov_token_hash == token_hash(token)))
             if phone is None:
-                return await bad()
+                return await bad(request, ip)
             if file_name not in accepted_files(phone.vendor, phone.mac):
                 return _not_found()  # common files such as y000000000000.cfg: not used
             agent = request.headers.get("user-agent", "")[:200]
@@ -165,6 +172,41 @@ def create_prov_app(settings: Settings | None = None) -> FastAPI:
             content,
             media_type=CONTENT_TYPES.get(suffix, "text/plain"),
             headers={"Cache-Control": "no-store"},
+        )
+
+    @app.get("/s/{token}/{file_name}", include_in_schema=False)
+    async def softphone_setup(token: str, file_name: str, request: Request) -> Response:
+        """A softphone's one-time setup link (rpbx.softphone): used once, then gone."""
+        ip, refused = await gate(request)
+        if refused is not None:
+            return refused
+        if not TOKEN_RE.match(token) or file_name != softphone.FILE_NAME:
+            return await bad(request, ip)
+        number = await request.app.state.redis.getdel(softphone.redis_key(token))
+        if number is None:
+            return await bad(request, ip)
+        server = phone_config.lan_address(settings.lan_cidr, settings.pbx_address)
+        async with request.app.state.sessionmaker() as db:
+            ext = await db.scalar(select(Extension).where(Extension.number == number))
+            if ext is None or server is None:
+                return _not_found()
+            content = softphone.linphone_xml(
+                server,
+                ext.number,
+                ext.display_name,
+                request.app.state.secret_box.decrypt(ext.secret_enc),
+            )
+            audit(
+                db,
+                "extension.softphone_fetch",
+                actor="provisioning",
+                target=ext.number,
+                ip=ip,
+                details={"user_agent": request.headers.get("user-agent", "")[:200]},
+            )
+            await db.commit()
+        return Response(
+            content, media_type="application/xml", headers={"Cache-Control": "no-store"}
         )
 
     @app.get("/health", include_in_schema=False)
