@@ -14,9 +14,14 @@ const NOW = "2026-12-25T00:00:00Z";
 
 function backend(me: object) {
   const phones = [
-    { mac: "001565abcdef", vendor: "yealink", model: "T54W", extension: "1001", label: "Desk", has_link: true,
-      fetched_at: null, fetched_ip: null, created_at: NOW, updated_at: NOW },
+    { mac: "001565abcdef", vendor: "yealink", model: "T54W", extension: "1001", label: "Desk", firmware: "",
+      has_link: true, fetched_at: null, fetched_ip: null, created_at: NOW, updated_at: NOW },
+    { mac: "001ebe123456", vendor: "cisco-79xx", model: "7962", extension: "1003", label: "", firmware: "",
+      has_link: true, fetched_at: null, fetched_ip: null, created_at: NOW, updated_at: NOW },
   ];
+  const tftpClosed = { server: "192.0.2.10", file_name: "SEP001EBE123456.cnf.xml", open: false, expires_in: null,
+    registration_check: null, fetched_at: null, fetched_ip: null, password_length: 24 };
+  let tftp: object = tftpClosed;
   const sent: { key: string; body?: unknown }[] = [];
   const ext = (n: string, name: string) => ({ number: n, display_name: name, enabled: true, call_permission: "national",
     outbound_caller_id: null, voicemail: false, created_at: NOW, updated_at: NOW });
@@ -45,13 +50,34 @@ function backend(me: object) {
       return { status: 200, body: { url: "http://192.0.2.10:8485/s/TOKEN/linphone.xml", qr: "data:image/svg+xml,QR",
         expires_in: 900, server: "192.0.2.10", port: 5060, username: "1002" } };
     },
+    "GET /phones/001ebe123456/tftp": () => ({ status: 200, body: tftp }),
+    "POST /phones/001ebe123456/tftp": () => {
+      sent.push({ key: "tftp-open" });
+      tftp = { ...tftpClosed, open: true, expires_in: 900, registration_check: true };
+      return { status: 200, body: tftp };
+    },
+    "DELETE /phones/001ebe123456/tftp": () => {
+      sent.push({ key: "tftp-close" });
+      tftp = tftpClosed;
+      return { status: 204 };
+    },
+    "POST /extensions/1003/regenerate-secret": () => {
+      sent.push({ key: "short-password" });
+      tftp = { ...tftp, password_length: 12 };
+      return { status: 200, body: { number: "1003", password: "abcdefgh1234" } };
+    },
     "GET /phones/001565abcdef/config": {
       status: 200,
       body: { file_name: "001565abcdef.cfg", content: "#!version:1.0.0.1\naccount.1.user_name = 1001\n" },
     },
     "GET /extensions": {
       status: 200,
-      body: { items: [ext("1001", "Reception"), ext("1002", "Sales")], total: 2, page: 1, page_size: 200 },
+      body: {
+        items: [ext("1001", "Reception"), ext("1002", "Sales"), ext("1003", "Store")],
+        total: 3,
+        page: 1,
+        page_size: 200,
+      },
     },
   });
   return { sent };
@@ -112,6 +138,30 @@ describe("Phones page", () => {
     expect(screen.getByText("001565abcdef.cfg")).toBeInTheDocument();
   });
 
+  it("opens a Cisco 79xx phone's file over TFTP", async () => {
+    const { sent } = backend(ADMIN);
+    renderAt("/phones");
+    const row = await screen.findByTestId("phone-001ebe123456");
+    await userEvent.click(within(row).getByRole("button", { name: en["phones.config"] }));
+    expect((await screen.findByTestId("tftp-server")).textContent).toBe("192.0.2.10");
+    expect(screen.queryByTestId("phone-link")).toBeNull();
+    expect(screen.getByTestId("tftp-state").textContent).toBe(en["phones.tftp.closed"]);
+    await userEvent.click(screen.getByRole("button", { name: en["phones.tftp.openButton"] }));
+    await waitFor(() => expect(screen.getByTestId("tftp-state").textContent).toContain(en["phones.tftp.closesOnRegister"]));
+    expect(sent).toContainEqual({ key: "tftp-open" });
+    await userEvent.click(screen.getByRole("button", { name: en["phones.tftp.closeButton"] }));
+    await waitFor(() => expect(screen.getByTestId("tftp-state").textContent).toBe(en["phones.tftp.closed"]));
+    expect(sent).toContainEqual({ key: "tftp-close" });
+
+    const short = en["phones.tftp.shortButton"].replace("{{max}}", "12");
+    await userEvent.click(screen.getByRole("button", { name: short }));
+    const confirmBox = screen.getByText(en["phones.tftp.shortConfirm"].replace("{{extension}}", "1003"))
+      .parentElement as HTMLElement;
+    await userEvent.click(within(confirmBox).getByRole("button", { name: short }));
+    await waitFor(() => expect(sent).toContainEqual({ key: "short-password" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: short })).toBeNull());
+  });
+
   it("makes a one-time softphone link with a QR code", async () => {
     const { sent } = backend(ADMIN);
     renderAt("/phones");
@@ -142,9 +192,10 @@ describe("Phones page", () => {
     expect(normalizeMac("ff:ff:ff:ff:ff:ff")).toBeNull();
     expect(formatMac("001565abcdef")).toBe("00:15:65:AB:CD:EF");
     expect(validatePhone({ mac: "00:15:65:AB:CD:EF", model: "CP-8841-3PCC", label: "" })).toEqual({});
-    expect(validatePhone({ model: "<x>", label: 'a"b' })).toEqual({
+    expect(validatePhone({ model: "<x>", label: 'a"b', firmware: "a/b" })).toEqual({
       model: "phones.form.modelInvalid",
       label: "phones.form.labelInvalid",
+      firmware: "phones.form.firmwareInvalid",
     });
   });
 });

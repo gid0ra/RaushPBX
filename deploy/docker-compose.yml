@@ -113,9 +113,14 @@ services:
   prov:
     image: rpbx/api:dev
     container_name: rpbx_prov
-    network_mode: host          # listens on RPBX_PBX_ADDRESS (or the LAN address found) :8485
+    network_mode: host          # RPBX_PBX_ADDRESS (or the LAN address found): tcp 8485, udp 69
     restart: unless-stopped
     command: ["rpbx-prov"]
+    # Starts as root only to bind TFTP (udp 69), then runs as the rpbx user (uid 2001).
+    user: "0:0"
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE, SETUID, SETGID]
+    security_opt: ["no-new-privileges:true"]
     depends_on:
       api: { condition: service_healthy }
     environment:
@@ -128,6 +133,15 @@ services:
       RPBX_PBX_ADDRESS: ${RPBX_PBX_ADDRESS:-}
       RPBX_PROV_PORT: "8485"
       RPBX_MIGRATE_ON_START: "false"
+      # Cisco 79xx over TFTP: firmware files the admin puts here; AMI to see registrations.
+      RPBX_TFTP_PORT: "69"
+      RPBX_TFTP_DIR: /var/lib/rpbx/tftp
+      RPBX_AMI_HOST: 127.0.0.1
+      RPBX_AMI_PORT: "8483"
+      RPBX_AMI_USER: rpbx
+      RPBX_AMI_PASSWORD: ${RPBX_AMI_PASSWORD:?set in .env}
+    volumes:
+      - ${RPBX_DATA_DIR:?set in .env}/tftp:/var/lib/rpbx/tftp:ro
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; from rpbx.config import get_settings as g; from rpbx.phone_config import lan_address as a; s = g(); urllib.request.urlopen(f'http://{a(s.lan_cidr, s.pbx_address)}:{s.prov_port}/health', timeout=3)"]
       interval: 30s

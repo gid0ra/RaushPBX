@@ -330,11 +330,13 @@ Menu **Phones**. RaushPBX writes each desk phone's settings (extension, name, SI
 | Yealink | T3x, T4x, T5x and other SIP models | `<mac>.cfg` |
 | Grandstream | GRP, GXP and other SIP models | `cfg<mac>.xml` |
 | Cisco multiplatform (3PCC / MPP) | 6800, 7800, 8800 with multiplatform firmware, SPA5xx | `<mac>.xml` |
+| Cisco 79xx (SIP firmware, over TFTP) | 7941/7961, 7942/7962, 7945/7965, 7970/7975 | `SEP<MAC>.cnf.xml` |
+| Cisco 79xx (SIP firmware, over TFTP) | 7940/7960 | `SIP<MAC>.cnf` |
 | Other | any SIP phone | none: the panel shows the settings to type in |
 
-Older Cisco phones with enterprise firmware (7942, 7945, 7965, 7970 and similar) can only fetch settings over TFTP and are **not** supported yet.
+The older Cisco 79xx phones are described under *Cisco 79xx over TFTP* below.
 
-**Add a phone**: **New phone**, then the MAC address (on the label under the phone or in its menu), the brand, the model (optional), the extension and a note. Each extension can have one phone; an extension with a phone cannot be deleted. **Import CSV** takes many phones at once: columns `mac,vendor,model,extension,label` (`vendor` is `yealink`, `grandstream`, `cisco-mpp` or `generic`); the file is checked first and nothing is saved while it has errors. **Export CSV** saves the list.
+**Add a phone**: **New phone**, then the MAC address (on the label under the phone or in its menu), the brand, the model (optional), the extension and a note. Each extension can have one phone; an extension with a phone cannot be deleted. **Import CSV** takes many phones at once: columns `mac,vendor,model,extension,label,firmware` (`vendor` is `yealink`, `grandstream`, `cisco-mpp`, `cisco-79xx` or `generic`; `firmware` is optional); the file is checked first and nothing is saved while it has errors. **Export CSV** saves the list.
 
 **Set up the phone**: **Set up** on the phone's row shows its **provisioning link** (`http://<pbx>:8485/p/<code>/`) and where to enter it:
 
@@ -356,7 +358,23 @@ The settings written to the phone contain the link, so the phone keeps fetching 
 
 **Softphone (Linphone)**: **Softphone** on the Phones page → choose the extension → **Make link and QR code**. In Linphone (on a mobile or computer on the phone LAN) choose *Fetch remote configuration* / *Scan QR code* and scan the code. The QR code holds a link, not the password; the link works **once**, for **15 minutes**, and stops when a newer link is made or the extension gets a new password. Other apps (Zoiper, MicroSIP and so on): enter the server, port 5060 UDP, the extension number as user name, and the SIP password from **Extensions** → **Password**.
 
-**DHCP**: the links are per phone, so a DHCP option 66/160 cannot hand out one address for all phones; enter each phone's link on the phone.
+**DHCP**: the links are per phone, so a DHCP option 66/160 cannot hand out one address for all phones; enter each phone's link on the phone. (Cisco 79xx phones are different: they only need the TFTP server's address, see below.)
+
+### Cisco 79xx over TFTP
+
+The older Cisco enterprise phones (7940/7960, 7941/7961, 7942/7962, 7945/7965, 7970/7975) fetch their settings only over TFTP. They must run **SIP firmware**; RaushPBX does not ship Cisco firmware.
+
+1. **New phone**: brand **Cisco 79xx (SIP firmware, TFTP)**, the MAC address, the model (it decides the file format: 7940 and 7960 use `SIP<MAC>.cnf`, the others `SEP<MAC>.cnf.xml`) and the extension.
+2. Point the phone at the PBX: either your DHCP server gives **option 150** (or 66) = the PBX's LAN address, or on the phone: **Settings → Network Configuration → IPv4 Configuration**, unlock with `**#`, set **Alternate TFTP** to *Yes* and **TFTP Server 1** to the PBX's LAN address.
+3. **Set up** on the phone's row → **Open the phone's file (15 minutes)**, then restart the phone.
+
+The file with the SIP password is available **only while it is open**: it closes as soon as the extension registers on Asterisk, or after 15 minutes, whichever comes first (**Close now** closes it at once). Each open, fetch and close is written to the audit log. TFTP has no secret link, so while the file is open anyone on the phone LAN who knows the MAC address could read it; that is why it opens only on request. Files without passwords are always available: `XMLDefault.cnf.xml`, `SIPDefault.cnf` (7940/7960), `dialplan.xml` and the firmware files.
+
+**Firmware** (for example to move a phone from SCCP to SIP): get the files from Cisco, put them in `RPBX_DATA_DIR/tftp` on the server (readable by everyone, for example `sudo cp *.loads *.sb2 *.sbn *.bin /mnt/ai-data/raush-pbx/tftp/ && sudo chmod 644 /mnt/ai-data/raush-pbx/tftp/*`, with your data directory) and enter the load name (for example `SIP42.9-4-2SR3-1S`) in the phone's **Firmware load** field. The phone loads it at its next restart while its file is open.
+
+**SIP password length**: some older Cisco firmware refuses long SIP passwords. If the phone fetches its file but does not register, use **Set a 12-character password** in the Set up dialog (it gives the extension a new password; every other device on the extension needs it too).
+
+TFTP (UDP 69) listens on the PBX's LAN address and answers only `RPBX_LAN_CIDR`; it only reads, never writes.
 
 ## 19. Update
 
@@ -368,7 +386,7 @@ sudo ./deploy/prepare-host.sh  # adds data directories that new versions need
 docker compose -p rpbx -f deploy/docker-compose.yml --env-file .env up -d --build
 ```
 
-Version 0.7 adds the container `rpbx_prov` (phone provisioning, port 8485 on the LAN); nothing else to do. Version 0.6 needs `sudo ./deploy/prepare-host.sh` once: it gives the voicemail directory the rights the API needs to play and delete messages. Version 0.5 needs nothing new: the update builds the new Asterisk image with queues and music on hold. Version 0.4 needs two new data directories for sounds (`asterisk/sounds`, `asterisk/recordings`); `prepare-host.sh` makes them. Version 0.3 needs `RPBX_CDR_DB_PASSWORD` (call records); `gen-secrets.sh` adds it. From 0.3 on, the database asks for a password also from programs on the server itself (`deploy/postgres/pg_hba.conf`).
+Version 0.7.1 adds TFTP for Cisco 79xx phones (UDP 69 on the LAN, in `rpbx_prov`) and the folder `RPBX_DATA_DIR/tftp` for their firmware; run `sudo ./deploy/prepare-host.sh` once (or the update creates the folder itself). Version 0.7 adds the container `rpbx_prov` (phone provisioning, port 8485 on the LAN); nothing else to do. Version 0.6 needs `sudo ./deploy/prepare-host.sh` once: it gives the voicemail directory the rights the API needs to play and delete messages. Version 0.5 needs nothing new: the update builds the new Asterisk image with queues and music on hold. Version 0.4 needs two new data directories for sounds (`asterisk/sounds`, `asterisk/recordings`); `prepare-host.sh` makes them. Version 0.3 needs `RPBX_CDR_DB_PASSWORD` (call records); `gen-secrets.sh` adds it. From 0.3 on, the database asks for a password also from programs on the server itself (`deploy/postgres/pg_hba.conf`).
 
 ## 20. Backup
 
@@ -405,13 +423,14 @@ Keep both files together and in a safe place: the database without the matching 
 | The voicemail page says storage cannot be reached | Run `sudo ./deploy/prepare-host.sh` once and restart: `docker compose -p rpbx -f deploy/docker-compose.yml --env-file .env up -d`. |
 | An inbound call goes to the wrong place at some hours | Check the **Time zone** and the ranges on the **Office hours** page; the list shows whether they are open now. |
 | A phone does not fetch its settings | Is the phone on `RPBX_LAN_CIDR` and is the link typed exactly? `docker ps --filter name=rpbx_prov` shows "Up"? The audit log shows `phone.provision_refused` when the phone's MAC differs from the list. A blocked address (429) is free again after 10 minutes. |
+| A Cisco 79xx phone does not get its file | Is the file open (**Set up**)? Does the phone use the PBX as TFTP server (option 150 or Alternate TFTP)? The audit log shows `phone.provision_refused` with `closed` when it asked while the file was closed. `docker logs rpbx_prov` shows each TFTP transfer. If it says "TFTP not started", another program on the server uses UDP 69. |
 | `rpbx_prov` stops at start | It found no address of its own in `RPBX_LAN_CIDR`: set `RPBX_PBX_ADDRESS` in `.env`. |
 | Logs | `docker logs -f rpbx_api`, `docker logs -f rpbx_asterisk`, `docker logs -f rpbx_web`, `docker logs -f rpbx_prov` |
 | Asterisk console | `docker exec -it rpbx_asterisk asterisk -rvvv` |
 
 ## 22. Host firewall (optional)
 
-Asterisk accepts SIP only from `RPBX_LAN_CIDR` and the trunk providers, but the ports are still open on the host. `deploy/firewall/` adds its own nftables table (`inet rpbx`) that allows SIP and RTP from the LAN and the providers only, and phone provisioning (8485) from the LAN only, and leaves all other rules alone. The providers' addresses are taken from the trunks every 5 minutes (`rpbx-firewall-providers.timer`):
+Asterisk accepts SIP only from `RPBX_LAN_CIDR` and the trunk providers, but the ports are still open on the host. `deploy/firewall/` adds its own nftables table (`inet rpbx`) that allows SIP and RTP from the LAN and the providers only, and phone provisioning (8485, TFTP 69) from the LAN only, and leaves all other rules alone. The providers' addresses are taken from the trunks every 5 minutes (`rpbx-firewall-providers.timer`):
 
 ```bash
 sudo ufw status verbose                      # note what is active today

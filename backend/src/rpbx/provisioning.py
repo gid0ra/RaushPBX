@@ -4,16 +4,26 @@ A phone fetches ``http://<pbx>:8485/p/<token>/<file>``. The token is random and 
 one phone; only that phone's own file is served, only to addresses in RPBX_LAN_CIDR, and
 every answer with settings is written to the audit log. Plain HTTP on the LAN was the
 owner's decision for v0.7 (most desk phones cannot check a certificate of a local server).
+
+Cisco 79xx phones fetch their files over TFTP instead (UDP 69, rpbx.tftp): a phone's own file
+only while an admin has opened it (rpbx.tftp_window), files without secrets always.
+
+The process starts as root only to bind UDP 69, then runs as the unprivileged rpbx user.
 """
 
+import asyncio
+import contextlib
 import hashlib
 import ipaddress
 import logging
+import os
 import re
 import secrets
+import socket
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from pathlib import Path
 
 import redis.asyncio as aioredis
 import uvicorn
@@ -21,7 +31,8 @@ from fastapi import FastAPI, Request, Response
 from fastapi.responses import PlainTextResponse
 from sqlalchemy import select
 
-from rpbx import phone_config, phones, softphone
+from rpbx import call_settings, phone_config, phones, softphone, tftp, tftp_window
+from rpbx.asterisk.ami import AmiClient, AmiError
 from rpbx.audit import audit
 from rpbx.config import Settings, get_settings
 from rpbx.crypto import SecretBox
@@ -53,6 +64,8 @@ def base_url(address: str, port: int, token: str) -> str:
 
 
 def accepted_files(vendor: str, mac: str) -> set[str]:
+    if vendor == "cisco-79xx":
+        return set()  # these phones fetch over TFTP only
     name = phone_config.file_name(vendor, mac)
     names = {name, name.upper().replace(".CFG", ".cfg").replace(".XML", ".xml")}
     if vendor == "grandstream":
@@ -225,6 +238,219 @@ def create_prov_app(settings: Settings | None = None) -> FastAPI:
     return app
 
 
+# Cisco 79xx: the phone's own file over TFTP, SEP<MAC>.cnf.xml or SIP<MAC>.cnf.
+_CISCO_PHONE_FILE = re.compile(r"^(?:SEP|SIP)([0-9A-Fa-f]{12})\.cnf(?:\.xml)?$")
+_FIRMWARE_FILE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+MAX_FIRMWARE_BYTES = 64 * 1024 * 1024
+REFUSED_AUDIT_SECONDS = 60  # a closed file asked again and again is audited once a minute
+WATCH_SECONDS = 5.0
+
+
+class TftpFiles:
+    """What a Cisco 79xx phone gets over TFTP for a file name (rpbx.tftp resolver)."""
+
+    def __init__(self, settings: Settings, sessionmaker, redis, box: SecretBox) -> None:
+        self.settings = settings
+        self.sessionmaker = sessionmaker
+        self.redis = redis
+        self.box = box
+
+    async def __call__(self, name: str, ip: str) -> bytes | None:
+        if "/" in name or "\\" in name or ".." in name:
+            return None
+        match = _CISCO_PHONE_FILE.match(name)
+        if match:
+            return await self._phone_file(name, match.group(1).lower(), ip)
+        common = phone_config.cisco_common_file(name)
+        if common is not None:
+            return await self._common_file(common)
+        return self._firmware_file(name)
+
+    async def _common_file(self, name: str) -> bytes | None:
+        server = phone_config.lan_address(self.settings.lan_cidr, self.settings.pbx_address)
+        if server is None:
+            return None
+        async with self.sessionmaker() as db:
+            zone = phone_config.phone_timezone(await call_settings.pbx_timezone(db))
+        return phone_config.render_cisco_common(name, server, zone).encode()
+
+    def _firmware_file(self, name: str) -> bytes | None:
+        if not self.settings.tftp_dir or not _FIRMWARE_FILE.match(name):
+            return None
+        folder = Path(self.settings.tftp_dir)
+        try:
+            path = folder / name
+            if not path.is_file():  # phones ask in varying case
+                lowered = name.lower()
+                path = next((p for p in folder.iterdir() if p.name.lower() == lowered), path)
+            if (
+                path.is_symlink()
+                or not path.is_file()
+                or path.resolve().parent != folder.resolve()
+                or path.stat().st_size > MAX_FIRMWARE_BYTES
+            ):
+                return None
+            return path.read_bytes()
+        except OSError:
+            return None
+
+    async def _refused(self, db, mac: str, ip: str, reason: str, name: str) -> None:
+        if await self.redis.set(f"rpbx:tftp:refused:{mac}", "1", nx=True, ex=REFUSED_AUDIT_SECONDS):
+            audit(
+                db,
+                "phone.provision_refused",
+                actor="provisioning",
+                target=mac,
+                ip=ip,
+                details={"reason": reason, "file": name, "via": "tftp"},
+            )
+            await db.commit()
+
+    async def _phone_file(self, name: str, mac: str, ip: str) -> bytes | None:
+        async with self.sessionmaker() as db:
+            phone = await db.scalar(select(Phone).where(Phone.mac == mac))
+            if phone is None or phone.vendor != "cisco-79xx":
+                return None
+            if name.lower() != phone_config.file_name(phone.vendor, mac, phone.model).lower():
+                return None
+            state = await tftp_window.get_window(self.redis, mac)
+            if state is None:
+                await self._refused(db, mac, ip, "closed", name)
+                return None
+            window, _ = state
+            if window.number != phone.extension:
+                await self._refused(db, mac, ip, "extension_changed", name)
+                return None
+            try:
+                values = await phones.phone_settings(db, self.settings, self.box, phone)
+                content = phone_config.render(phone.vendor, values)
+            except AppError:
+                return None
+            await tftp_window.record_fetch(self.redis, mac, window, ip, name)
+            phone.prov_fetched_at = datetime.now(UTC)
+            phone.prov_fetched_ip = ip
+            audit(
+                db,
+                "phone.provision",
+                actor="provisioning",
+                target=mac,
+                ip=ip,
+                details={"file": name, "via": "tftp"},
+            )
+            await db.commit()
+        return content.encode()
+
+
+async def close_registered_windows(redis, ami, sessionmaker) -> list[str]:
+    """Close the TFTP windows of phones whose extension registered since; returns their MACs."""
+    macs = await tftp_window.open_macs(redis)
+    if not macs or ami is None:
+        return []
+    try:
+        events = await ami.pjsip_contacts()
+    except AmiError as exc:
+        log.warning("tftp windows: contacts not read: %s", exc)
+        return []
+    closed = []
+    for mac in macs:
+        state = await tftp_window.get_window(redis, mac)
+        if state is None or not tftp_window.registered_since(state[0], events):
+            continue
+        if await tftp_window.close_window(redis, mac):
+            closed.append(mac)
+            async with sessionmaker() as db:
+                audit(
+                    db,
+                    "phone.tftp_close",
+                    actor="provisioning",
+                    target=mac,
+                    details={"reason": "registered", "extension": state[0].number},
+                )
+                await db.commit()
+    return closed
+
+
+async def _watch_windows(redis, ami, sessionmaker) -> None:
+    while True:
+        try:
+            await close_registered_windows(redis, ami, sessionmaker)
+        except Exception:
+            log.exception("tftp windows: check failed")
+        await asyncio.sleep(WATCH_SECONDS)
+
+
+def _bind_tftp(host: str, port: int) -> socket.socket | None:
+    if not port:
+        return None
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        sock.bind((host, port))
+    except OSError as exc:
+        sock.close()
+        log.error("rpbx-prov: TFTP not started, UDP %s on %s: %s", port, host, exc)
+        return None
+    return sock
+
+
+def _drop_privileges(user: str = "rpbx") -> None:
+    """Started as root (only to bind UDP 69): continue as the unprivileged user."""
+    if not hasattr(os, "geteuid") or os.geteuid() != 0:
+        return
+    import pwd  # Unix only
+
+    entry = pwd.getpwnam(user)
+    os.setgroups([])
+    os.setgid(entry.pw_gid)
+    os.setuid(entry.pw_uid)
+    # Root's HOME would stay set; libraries look there (asyncpg for ~/.postgresql).
+    os.environ.update(HOME=entry.pw_dir, USER=user, LOGNAME=user)
+    if os.getuid() == 0 or os.geteuid() == 0:
+        raise SystemExit("rpbx-prov: could not drop root privileges")
+
+
+async def _serve(settings: Settings, host: str, http_sock: socket.socket, udp_sock) -> None:
+    app = create_prov_app(settings)
+    config = uvicorn.Config(
+        app,
+        log_level=settings.log_level,
+        proxy_headers=False,
+        server_header=False,
+        # Request lines hold the phone's token; fetches are in the audit log instead.
+        access_log=False,
+    )
+    server = uvicorn.Server(config)
+    if udp_sock is None:
+        await server.serve(sockets=[http_sock])
+        return
+    engine = make_engine(settings.database_url)
+    sessionmaker = make_sessionmaker(engine)
+    redis = aioredis.from_url(settings.redis_url, decode_responses=True)
+    ami = (
+        AmiClient(settings.ami_host, settings.ami_port, settings.ami_user, settings.ami_password)
+        if settings.ami_password
+        else None
+    )
+    if ami is None:
+        log.warning("rpbx-prov: no AMI password; TFTP files close only after 15 minutes")
+    files = TftpFiles(settings, sessionmaker, redis, SecretBox(settings.secret_key))
+    loop = asyncio.get_running_loop()
+    transport, tftp_server = await loop.create_datagram_endpoint(
+        lambda: tftp.TftpServer(files, host, settings.lan_cidr), sock=udp_sock
+    )
+    watcher = asyncio.create_task(_watch_windows(redis, ami, sessionmaker))
+    log.info("rpbx-prov: TFTP on %s:%s", host, udp_sock.getsockname()[1])
+    try:
+        await server.serve(sockets=[http_sock])
+    finally:
+        watcher.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await watcher
+        await tftp_server.close()
+        transport.close()
+        await redis.aclose()
+        await engine.dispose()
+
+
 def main() -> None:
     """Entry point ``rpbx-prov``: listens only on the PBX address in RPBX_LAN_CIDR."""
     settings = get_settings()
@@ -234,17 +460,12 @@ def main() -> None:
         raise SystemExit(
             "rpbx-prov: no local address in RPBX_LAN_CIDR; set RPBX_PBX_ADDRESS in .env"
         )
-    uvicorn.run(
-        "rpbx.provisioning:create_prov_app",
-        factory=True,
-        host=host,
-        port=settings.prov_port,
-        log_level=settings.log_level,
-        proxy_headers=False,
-        server_header=False,
-        # Request lines hold the phone's token; fetches are in the audit log instead.
-        access_log=False,
-    )
+    http_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    http_sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    http_sock.bind((host, settings.prov_port))
+    udp_sock = _bind_tftp(host, settings.tftp_port)
+    _drop_privileges()
+    asyncio.run(_serve(settings, host, http_sock, udp_sock))
 
 
 if __name__ == "__main__":

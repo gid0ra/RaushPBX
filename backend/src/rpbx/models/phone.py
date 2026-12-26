@@ -20,6 +20,9 @@ class Phone(Base):
     # Extension number; at most one phone per extension.
     extension: Mapped[str | None] = mapped_column(String(8), unique=True, nullable=True)
     label: Mapped[str] = mapped_column(String(64), nullable=False, server_default="")
+    # Cisco 79xx: the firmware load the phone should run (it fetches the files over TFTP from
+    # RPBX_DATA_DIR/tftp). Empty = keep the phone's firmware.
+    firmware: Mapped[str] = mapped_column(String(64), nullable=False, server_default="")
     # Provisioning link /p/<token>/ (rpbx.provisioning): the token encrypted for the panel,
     # and its SHA-256 for lookup. No token = no link.
     prov_token_enc: Mapped[str | None] = mapped_column(Text)

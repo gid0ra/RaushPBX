@@ -2,6 +2,23 @@
 
 **English** · [فارسی](CHANGELOG.fa.md)
 
+## v0.7.1 — 2026-12-26
+
+Older Cisco phones over TFTP ("v0.7.1 Cisco TFTP").
+
+### Added
+- Brand **Cisco 79xx (SIP firmware, TFTP)** on the Phones page: 7940/7960 (`SIP<MAC>.cnf`), 7941/7961, 7942/7962, 7945/7965, 7970/7975 (`SEP<MAC>.cnf.xml`), with an optional firmware load name.
+- TFTP server in `rpbx_prov`: UDP 69 on the PBX's LAN address, LAN only, read only, with rate limits. A phone's own file (it holds the SIP password) is served only after an admin opens it in **Set up**, and closes when the extension registers or after 15 minutes, whichever comes first. Files without secrets (`XMLDefault.cnf.xml`, `SIPDefault.cnf`, `dialplan.xml`) and firmware files placed in `RPBX_DATA_DIR/tftp` are always served. Opens, fetches, refusals and closes are audited.
+- **Set a 12-character password** for an extension used on an older Cisco phone (some firmware refuses long passwords); API `POST /api/extensions/{n}/regenerate-secret?length=12`.
+- API: `GET/POST/DELETE /api/phones/{mac}/tftp`; phones have a `firmware` field (also in CSV).
+
+### Changed
+- `rpbx_prov` starts as root only to bind UDP 69, then runs as the `rpbx` user (all other capabilities dropped). It gets the AMI login to see registrations.
+- Firewall rules (not installed by default) also allow UDP 69 from the LAN only.
+
+### Upgrade
+- `sudo ./deploy/prepare-host.sh` once (it adds the folder `RPBX_DATA_DIR/tftp`), then `docker compose … up -d --build`.
+
 ## v0.7.0 — 2026-12-25
 
 Phone provisioning ("v0.7 Provisioning").

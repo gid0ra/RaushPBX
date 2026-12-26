@@ -124,3 +124,40 @@ def test_lan_address():
     assert phone_config.lan_address("192.0.2.0/31") is None
     # On a test machine the route to a documentation network is not on that network.
     assert phone_config.lan_address("198.51.100.0/24") in (None, "198.51.100.1")
+
+
+def test_cisco_79xx_files():
+    assert phone_config.file_name("cisco-79xx", "001ebe123456", "CP-7962G") == (
+        "SEP001EBE123456.cnf.xml"
+    )
+    assert phone_config.file_name("cisco-79xx", "001ebe123456", "7960G") == "SIP001EBE123456.cnf"
+    assert phone_config.file_name("cisco-79xx", "001ebe123456", "7940") == "SIP001EBE123456.cnf"
+    assert phone_config.is_cisco_7940("CP-7940G") and not phone_config.is_cisco_7940("79401")
+    assert (TEHRAN.cisco_name, TEHRAN.cisco_code) == ("Iran Standard/Daylight Time", "IT")
+
+    s = _settings(model="7962", firmware="SIP42.9-4-2SR3-1S")
+    root = ET.fromstring(phone_config.render("cisco-79xx", s))  # noqa: S314
+    line = root.find("sipProfile/sipLines/line")
+    assert line.findtext("authPassword") == "s3cret&Pass"
+    assert line.findtext("displayName") == "Reception & <Sales>"
+    assert line.findtext("messagesNumber") == "*97"
+    assert root.findtext("loadInformation") == "SIP42.9-4-2SR3-1S"
+    assert root.findtext(".//processNodeName") == "192.0.2.10"
+    assert root.findtext(".//timeZone") == "Iran Standard/Daylight Time"
+
+    old = phone_config.render("cisco-79xx", _settings(model="7960", firmware="", voicemail=False))
+    assert 'line1_password: "s3cret&Pass"' in old
+    assert 'line1_displayname: "Reception & <Sales>"' in old
+    assert 'messages_uri: ""' in old and "image_version" not in old
+
+
+def test_cisco_common_files_have_no_secrets():
+    assert phone_config.cisco_common_file("xmldefault.CNF.xml") == "XMLDefault.cnf.xml"
+    assert phone_config.cisco_common_file("SEP001EBE123456.cnf.xml") is None
+    xml = phone_config.render_cisco_common("XMLDefault.cnf.xml", "192.0.2.10", TEHRAN)
+    assert ET.fromstring(xml).findtext(".//processNodeName") == "192.0.2.10"  # noqa: S314
+    sip = phone_config.render_cisco_common("SIPDefault.cnf", "192.0.2.10", TEHRAN)
+    assert 'proxy1_address: "192.0.2.10"' in sip and "time_zone: IT" in sip
+    assert "password" not in sip.lower()
+    dialplan = phone_config.render_cisco_common("dialplan.xml", "192.0.2.10", TEHRAN)
+    assert ET.fromstring(dialplan).find("TEMPLATE").get("MATCH") == "*"  # noqa: S314

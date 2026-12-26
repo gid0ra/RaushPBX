@@ -52,9 +52,15 @@ def validate_sip_password(password: str) -> str:
     return password
 
 
-def new_sip_password() -> str:
-    while True:  # 24 alphanumeric chars; retry the rare draw without a letter or a digit
-        pw = generate_password(24)
+SIP_PASSWORD_LENGTH = 24
+# Older Cisco SIP firmware (79xx) is known to refuse long passwords; the panel offers this
+# shorter length for an extension used on such a phone (12 alphanumeric chars, ~71 bits).
+SHORT_SIP_PASSWORD_LENGTH = 12
+
+
+def new_sip_password(length: int = SIP_PASSWORD_LENGTH) -> str:
+    while True:  # alphanumeric; retry the rare draw without a letter or a digit
+        pw = generate_password(length)
         if any(c.isalpha() for c in pw) and any(c.isdigit() for c in pw):
             return pw
 

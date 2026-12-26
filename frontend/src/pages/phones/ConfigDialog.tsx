@@ -6,6 +6,7 @@ import { errorKey } from "../../api/client";
 import { formatMac, type Phone, PHONE_ERRORS, phonesApi } from "../../api/phones";
 import { btn, Dialog } from "../../components/Dialog";
 import { Spinner } from "../../components/Spinner";
+import { TftpSection } from "./TftpSection";
 
 /** Setting up one phone (admin): its provisioning link, where to enter it, and the settings
  * file. Both hold or give the SIP password; the API audits every view. */
@@ -14,9 +15,12 @@ export function ConfigDialog({ phone, onClose }: { phone: Phone; onClose: () => 
   const queryClient = useQueryClient();
   const [confirm, setConfirm] = useState<"renew" | "revoke" | null>(null);
   const [showFile, setShowFile] = useState(false);
+  // Cisco 79xx phones fetch over TFTP, not through a link.
+  const tftp = phone.vendor === "cisco-79xx";
   const link = useQuery({
     queryKey: ["phone-link", phone.mac],
     queryFn: () => phonesApi.link(phone.mac),
+    enabled: !tftp,
     gcTime: 0,
     staleTime: Infinity,
   });
@@ -58,8 +62,9 @@ export function ConfigDialog({ phone, onClose }: { phone: Phone; onClose: () => 
             {t(errorKey(error, PHONE_ERRORS))}
           </p>
         )}
-        {link.isPending && <Spinner />}
-        {data && (
+        {tftp && <TftpSection phone={phone} />}
+        {!tftp && link.isPending && <Spinner />}
+        {!tftp && data && (
           <section className="space-y-2" aria-labelledby="phone-link-title">
             <h3 id="phone-link-title" className="font-semibold">
               {t("phones.link")}

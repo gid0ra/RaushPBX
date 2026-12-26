@@ -1,0 +1,16 @@
+# RaushPBX: shared settings for Cisco 7940/7960 phones with SIP firmware. Generated; no secrets.
+proxy1_address: "{{ server }}"
+proxy1_port: {{ sip_port }}
+proxy_register: 1
+timer_register_expires: 3600
+nat_enable: 0
+sntp_mode: unicast
+sntp_server: "{{ ntp_server }}"
+time_zone: {{ tz.cisco_code }}
+dst_auto_adjust: {{ 1 if tz.dst else 0 }}
+date_format: D/M/Y
+time_format_24hr: 1
+dial_template: "dialplan"
+telnet_level: 0
+dtmf_outofband: avt
+dtmf_avt_payload: 101

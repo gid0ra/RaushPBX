@@ -14,6 +14,8 @@ from rpbx.crypto import SecretBox
 from rpbx.deps import get_session as get_db
 from rpbx.errors import AppError
 from rpbx.extensions import (
+    SHORT_SIP_PASSWORD_LENGTH,
+    SIP_PASSWORD_LENGTH,
     new_sip_password,
     new_voicemail_pin,
     validate_display_name,
@@ -276,11 +278,31 @@ async def reveal_secret(number: Number, request: Request, db: Db, user: Admin) -
     response_model=SecretOut,
     summary="Generate a new SIP password (admin, audited)",
 )
-async def regenerate_secret(number: Number, request: Request, db: Db, user: Admin) -> SecretOut:
+async def regenerate_secret(
+    number: Number,
+    request: Request,
+    db: Db,
+    user: Admin,
+    length: Annotated[
+        int,
+        Query(
+            ge=SHORT_SIP_PASSWORD_LENGTH,
+            le=SIP_PASSWORD_LENGTH,
+            description="Password length; 12 for older Cisco phones that refuse long ones",
+        ),
+    ] = SIP_PASSWORD_LENGTH,
+) -> SecretOut:
     ext = await _get(db, number)
-    password = new_sip_password()
+    password = new_sip_password(length)
     ext.secret_enc = box(request).encrypt(password)
-    audit(db, "extension.regenerate_secret", actor=user, target=number, ip=client_ip(request))
+    audit(
+        db,
+        "extension.regenerate_secret",
+        actor=user,
+        target=number,
+        ip=client_ip(request),
+        details={"length": length},
+    )
     await db.commit()
     request_apply(request)
     return SecretOut(number=number, password=password)

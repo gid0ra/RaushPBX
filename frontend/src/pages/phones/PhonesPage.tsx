@@ -33,6 +33,7 @@ const SHORT_TIME: Intl.DateTimeFormatOptions = { dateStyle: "short", timeStyle: 
 const LABEL_MAX = 64;
 const FORBIDDEN_LABEL = /["<>;\\]/;
 const MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9 ._+-]{0,31}$/;
+const FIRMWARE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 
 /** Desk phones by MAC address: vendor, model and the extension each one is for. */
 export function PhonesPage() {
@@ -182,13 +183,20 @@ export function PhonesPage() {
 }
 
 /** Client-side checks that mirror the API; the API stays the authority. */
-export function validatePhone(v: { mac?: string; model: string; label: string }): Record<string, string> {
+export function validatePhone(v: {
+  mac?: string;
+  model: string;
+  label: string;
+  firmware?: string;
+}): Record<string, string> {
   const errors: Record<string, string> = {};
   if (v.mac !== undefined && normalizeMac(v.mac) === null) errors.mac = "phones.form.macInvalid";
   const model = v.model.trim().replace(/\s+/g, " ");
   if (model && !MODEL_RE.test(model)) errors.model = "phones.form.modelInvalid";
   const label = v.label.trim().replace(/\s+/g, " ");
   if (label.length > LABEL_MAX || FORBIDDEN_LABEL.test(label)) errors.label = "phones.form.labelInvalid";
+  const firmware = (v.firmware ?? "").trim();
+  if (firmware && !FIRMWARE_RE.test(firmware)) errors.firmware = "phones.form.firmwareInvalid";
   return errors;
 }
 
@@ -211,8 +219,15 @@ function PhoneDialog({
   const [model, setModel] = useState(phone?.model ?? "");
   const [extension, setExtension] = useState(phone?.extension ?? "");
   const [label, setLabel] = useState(phone?.label ?? "");
+  const [firmware, setFirmware] = useState(phone?.firmware ?? "");
+  const usesFirmware = vendor === "cisco-79xx"; // older Cisco phones load firmware over TFTP
   const [touched, setTouched] = useState(false);
-  const errors = validatePhone({ mac: editing ? undefined : mac, model, label });
+  const errors = validatePhone({
+    mac: editing ? undefined : mac,
+    model,
+    label,
+    firmware: usesFirmware ? firmware : "",
+  });
   const shown = touched ? errors : {};
   // Extensions that have no phone yet (and this phone's own).
   const taken = new Set(phones.filter((p) => p.mac !== phone?.mac && p.extension).map((p) => p.extension));
@@ -220,7 +235,13 @@ function PhoneDialog({
 
   const save = useMutation({
     mutationFn: async () => {
-      const body = { vendor, model: model.trim(), extension: extension || null, label: label.trim() };
+      const body = {
+        vendor,
+        model: model.trim(),
+        extension: extension || null,
+        label: label.trim(),
+        firmware: usesFirmware ? firmware.trim() : "",
+      };
       if (phone) await phonesApi.update(phone.mac, body);
       else await phonesApi.create({ ...body, mac: mac.trim() });
     },
@@ -240,6 +261,7 @@ function PhoneDialog({
     mac: describedBy("phone-mac", shown.mac, true),
     model: describedBy("phone-model", shown.model, true),
     label: describedBy("phone-label", shown.label),
+    firmware: describedBy("phone-firmware", shown.firmware, true),
     extension: describedBy("phone-extension", undefined, true),
     vendor: describedBy("phone-vendor", undefined, true),
   };
@@ -290,6 +312,24 @@ function PhoneDialog({
             {...aria.model}
           />
         </Field>
+        {usesFirmware && (
+          <Field
+            id="phone-firmware"
+            label={t("phones.field.firmware")}
+            error={shown.firmware}
+            help={t("phones.form.firmwareHelp")}
+          >
+            <input
+              id="phone-firmware"
+              className={`${inputClass} font-mono`}
+              dir="ltr"
+              autoComplete="off"
+              value={firmware}
+              onChange={(e) => setFirmware(e.target.value)}
+              {...aria.firmware}
+            />
+          </Field>
+        )}
         <Field id="phone-extension" label={t("phones.field.extension")} help={t("phones.form.extensionHelp")}>
           <select
             id="phone-extension"
