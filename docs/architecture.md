@@ -2,7 +2,7 @@
 
 **English** · [فارسی](architecture.fa.md)
 
-State of version **v0.7.0**.
+State of version **v0.7.1**.
 
 ## Containers
 
@@ -10,7 +10,7 @@ All containers belong to the Compose project `rpbx` and use host networking. Eve
 
 ```text
  phones (LAN) ── SIP 5060/udp, RTP 10000-10999/udp ──► rpbx_asterisk
- phones (LAN) ── HTTP 8485 (settings files) ──► rpbx_prov ──► rpbx_db, rpbx_redis
+ phones (LAN) ── HTTP 8485 / TFTP 69 (settings files) ──► rpbx_prov ──► rpbx_db, rpbx_redis
                                                           ▲   ▲
  browser ── SSH tunnel ──► rpbx_web (nginx, 127.0.0.1:8480)    │   │ ARI 8482 (reload, info)
                              │ /api                       │   │ AMI 8483 (status, voicemail)
@@ -27,7 +27,7 @@ All containers belong to the Compose project `rpbx` and use host networking. Eve
 |---|---|
 | `rpbx_asterisk` | Asterisk 24.0.0 built from source. PJSIP on UDP 5060, RTP 10000–10999, ACL limited to `RPBX_LAN_CIDR` and the trunk providers. Writes call records to `rpbx_db`. ARI on 8482 and AMI on 8483, both loopback only |
 | `rpbx_api` | REST API under `/api` (OpenAPI at `/api/docs`). Users, sessions, extensions, CSV, Asterisk configuration, status. `rpbx-admin` CLI |
-| `rpbx_prov` | Phone provisioning: plain HTTP on the PBX's LAN address, port 8485, settings files for desk phones and one-time softphone setup files, LAN only, audited |
+| `rpbx_prov` | Phone provisioning: plain HTTP on the PBX's LAN address, port 8485, settings files for desk phones and one-time softphone setup files; TFTP (UDP 69) for Cisco 79xx phones; LAN only, audited |
 | `rpbx_db` | PostgreSQL: users, extensions (SIP passwords encrypted), trunks (passwords encrypted), routes, sounds, voice menus, office hours, ring groups, queues, voicemail PINs (encrypted), phones (provisioning tokens encrypted), call settings, call records, audit log. A password is required for every TCP connection, also from loopback (`deploy/postgres/pg_hba.conf`) |
 | `rpbx_redis` | Sessions, login rate limits, locks, short status cache |
 | `rpbx_web` | Unprivileged nginx serving the React panel, proxying `/api` to `rpbx_api`; strict CSP and security headers |
@@ -107,6 +107,7 @@ All containers belong to the Compose project `rpbx` and use host networking. Eve
 - `rpbx_prov` (same image as `rpbx_api`, command `rpbx-prov`, host network) listens only on the PBX's LAN address (`RPBX_PBX_ADDRESS`, or the local address on the route to `RPBX_LAN_CIDR`), port 8485, plain HTTP. `GET /p/<token>/<file>` gives one phone its own file only; clients outside `RPBX_LAN_CIDR` get 403; a User-Agent naming another MAC is refused; everything else is 404 with no detail. Redis limits: 60 requests a minute per address; 20 unknown links in 10 minutes block the address for 10 minutes. No access log (paths hold tokens); every fetch and refusal is in the audit log.
 - Softphones: the API stores a one-time token in Redis for 15 minutes, bound to the extension row and a hash of its encrypted password (at most one per extension), and returns `http://<pbx>:8485/s/<token>/linphone.xml` as a QR code (`segno`). `rpbx_prov` takes the token with `GETDEL` and serves a Linphone remote provisioning XML.
 - Plain HTTP on the LAN is a decision for v0.7: most desk phones cannot check a certificate of a local server. Keep phones on their own network where possible.
+- Cisco 79xx phones (SIP firmware) fetch over TFTP: `rpbx_prov` also runs a small read-only TFTP server (`rpbx.tftp`, RFC 1350 with the blksize, tsize and timeout options) on the same address, UDP 69, answering only `RPBX_LAN_CIDR`, each transfer from its own UDP port. The container starts as root only to bind port 69 (capabilities `NET_BIND_SERVICE`, `SETUID`, `SETGID`, all others dropped, `no-new-privileges`) and then runs as the `rpbx` user. A phone's own file (`SEP<MAC>.cnf.xml`, or `SIP<MAC>.cnf` for 7940/7960) holds the SIP password and has no secret link, so it is served only while an admin has opened it (`POST /api/phones/{mac}/tftp`): the window lives in Redis for 15 minutes and `rpbx_prov` closes it as soon as the extension registers (every 5 seconds it compares the extension's PJSIP contacts through AMI with those noted when the window opened). Files without secrets (`XMLDefault.cnf.xml`, `SIPDefault.cnf`, `dialplan.xml`) are generated on request; firmware files are served as they are from `RPBX_DATA_DIR/tftp` (mounted read-only). After the first fetch only that address may fetch the file again. Clients cannot ask for TFTP timeouts above 5 seconds; packets other than read and write requests on port 69, and requests over the limits, are dropped without a reply. Opens, fetches, refusals and closes are audited.
 
 ## Call records
 
@@ -138,6 +139,6 @@ React, Vite, TypeScript, Tailwind CSS, TanStack Query, React Router, i18next. Tr
 
 GitHub Actions on every pull request: shell and Compose checks, translation key parity, Ruff and pytest with real PostgreSQL and Redis, an Asterisk build with a smoke test (boot, dialplan, ARI and AMI on loopback, config reload), and frontend lint, tests and image build.
 
-## Not in v0.7.0
+## Not in v0.7.1
 
-Call recording, voicemail by email, voice prompts in Persian, older Cisco enterprise phones (TFTP), provisioning over HTTPS. The host firewall rules in `deploy/firewall/` are ready but not installed by default. They allow the LAN and the trunk providers, and the providers' addresses are refreshed every 5 minutes.
+Call recording, voicemail by email, voice prompts in Persian, provisioning over HTTPS, Cisco firmware (the admin supplies it). The host firewall rules in `deploy/firewall/` are ready but not installed by default. They allow the LAN and the trunk providers, and the providers' addresses are refreshed every 5 minutes.

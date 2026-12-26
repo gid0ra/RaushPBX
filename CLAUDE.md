@@ -56,7 +56,9 @@ Rules for one particular machine or server (dev server, its paths, approvals, de
 - Phone provisioning: `rpbx_prov` (same image, `rpbx-prov`) serves plain HTTP on the PBX's LAN
   address only (`RPBX_PBX_ADDRESS` or found from `RPBX_LAN_CIDR`), port 8485: `/p/<token>/<file>`,
   one random token per phone, only to `RPBX_LAN_CIDR`, every fetch audited. Templates in
-  `backend/src/rpbx/phone_templates/`.
+  `backend/src/rpbx/phone_templates/`. Cisco 79xx: TFTP on UDP 69 in `rpbx_prov` (starts as root
+  to bind, then runs as `rpbx`); a phone's own file only while an admin has opened it (15 minutes
+  or until the extension registers); firmware from `RPBX_DATA_DIR/tftp`.
 
 ## Product decisions
 

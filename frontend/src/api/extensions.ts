@@ -104,7 +104,9 @@ export const extensionsApi = {
     apiPatch<Extension>(`/extensions/${enc(number)}`, body),
   remove: (number: string) => apiDelete(`/extensions/${enc(number)}`),
   reveal: (number: string) => apiGet<Secret>(`/extensions/${enc(number)}/secret`),
-  regenerate: (number: string) => apiPost<Secret>(`/extensions/${enc(number)}/regenerate-secret`),
+  /** A new SIP password; ``length`` 12 for older Cisco phones that refuse long ones. */
+  regenerate: (number: string, length?: number) =>
+    apiPost<Secret>(`/extensions/${enc(number)}/regenerate-secret${length ? `?length=${length}` : ""}`),
   revealPin: (number: string) => apiGet<Pin>(`/extensions/${enc(number)}/voicemail-pin`),
   regeneratePin: (number: string) => apiPost<Pin>(`/extensions/${enc(number)}/regenerate-voicemail-pin`),
   import: (file: File, dryRun: boolean) => {

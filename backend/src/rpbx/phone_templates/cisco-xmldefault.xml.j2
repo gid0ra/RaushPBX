@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- RaushPBX: default settings for Cisco 79xx phones with SIP firmware. Generated; no secrets. -->
+<Default>
+  <callManagerGroup>
+    <members>
+      <member priority="0">
+        <callManager>
+          <ports>
+            <ethernetPhonePort>2000</ethernetPhonePort>
+            <sipPort>{{ sip_port }}</sipPort>
+            <securedSipPort>5061</securedSipPort>
+          </ports>
+          <processNodeName>{{ server }}</processNodeName>
+        </callManager>
+      </member>
+    </members>
+  </callManagerGroup>
+</Default>

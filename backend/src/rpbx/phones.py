@@ -11,14 +11,17 @@ from rpbx.crypto import SecretBox
 from rpbx.errors import AppError
 from rpbx.models import Extension, Phone
 
-# Vendors with a config template (templates/phones/<vendor>/). "generic" has no automatic
-# provisioning file of a phone's own: it shows the settings to enter by hand.
-VENDORS = ("yealink", "grandstream", "cisco-mpp", "generic")
+# Vendors with a config template (rpbx/phone_templates/). "generic" has no automatic
+# provisioning file of a phone's own: it shows the settings to enter by hand. "cisco-79xx" =
+# older Cisco enterprise phones with SIP firmware, provisioned over TFTP (rpbx.tftp).
+VENDORS = ("yealink", "grandstream", "cisco-mpp", "cisco-79xx", "generic")
 
 _MAC_SEPARATORS = re.compile(r"[\s:.\-]")
 _MAC = re.compile(r"^[0-9a-f]{12}$")
 _MODEL = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._+\-]{0,31}$")
 _FORBIDDEN_LABEL_CHARS = set('"<>;\\')
+# A Cisco firmware load name such as SIP41.9-4-2SR3-1S or P0S3-8-12-00 (no file extension).
+_FIRMWARE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
 
 def normalize_mac(mac: str) -> str:
@@ -59,6 +62,17 @@ def validate_label(label: str) -> str:
     if len(label) > 64 or any(c in _FORBIDDEN_LABEL_CHARS for c in label):
         raise AppError(422, "phone.invalid_label", 'Label: up to 64 characters, without " < > ; \\')
     return label
+
+
+def validate_firmware(firmware: str) -> str:
+    firmware = (firmware or "").strip()
+    if firmware and not _FIRMWARE.match(firmware):
+        raise AppError(
+            422,
+            "phone.invalid_firmware",
+            "Firmware: the load name without extension, e.g. SIP41.9-4-2SR3-1S",
+        )
+    return firmware
 
 
 async def check_extension(
@@ -109,6 +123,8 @@ async def phone_settings(
     token = box.decrypt(phone.prov_token_enc) if phone.prov_token_enc else None
     return phone_config.PhoneSettings(
         mac=phone.mac,
+        model=phone.model,
+        firmware=phone.firmware,
         number=ext.number,
         display_name=ext.display_name,
         password=box.decrypt(ext.secret_enc),

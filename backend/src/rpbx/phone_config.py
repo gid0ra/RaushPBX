@@ -13,16 +13,40 @@ from jinja2 import Environment, PackageLoader, StrictUndefined
 from rpbx.errors import AppError
 
 SIP_PORT = 5060
+# 7940 and 7960 use the older SIP<MAC>.cnf format; the other 79xx models SEP<MAC>.cnf.xml.
+_CISCO_7940_MODEL = re.compile(r"(?<![0-9])79[46]0(?![0-9])")
 VOICEMAIL_NUMBER = "*97"
 DEFAULT_NTP_SERVER = "pool.ntp.org"
 
-# vendor -> (template, file name the phone asks for; {mac} = 12 lowercase hex digits)
+# vendor -> (template, file name the phone asks for; {mac} = 12 lowercase hex digits,
+# {MAC} = the same in capitals)
 FILES = {
     "yealink": ("yealink.cfg.j2", "{mac}.cfg"),
     "grandstream": ("grandstream.xml.j2", "cfg{mac}.xml"),
     "cisco-mpp": ("cisco-mpp.xml.j2", "{mac}.xml"),
+    "cisco-79xx": ("cisco-79xx.xml.j2", "SEP{MAC}.cnf.xml"),
+    # Cisco 7940/7960: chosen by the phone's model (rpbx.phones.is_cisco_7940).
+    "cisco-7940": ("cisco-7940.cnf.j2", "SIP{MAC}.cnf"),
     "generic": ("generic.txt.j2", "{mac}.txt"),
 }
+
+# Files without secrets that every Cisco 79xx phone may fetch over TFTP: name -> template.
+CISCO_COMMON_FILES = {
+    "XMLDefault.cnf.xml": "cisco-xmldefault.xml.j2",
+    "SIPDefault.cnf": "cisco-sipdefault.cnf.j2",
+    "dialplan.xml": "cisco-dialplan.xml.j2",
+}
+
+# Cisco enterprise phones name their time zones (the CUCM list); only zones listed here get
+# theirs, others fall back to Greenwich. (name on 7941 and newer, code on 7940/7960)
+_CISCO_ZONE_NAMES = {
+    "Asia/Tehran": ("Iran Standard/Daylight Time", "IT"),
+    "UTC": ("Greenwich Standard/Daylight Time", "GMT"),
+    "Etc/UTC": ("Greenwich Standard/Daylight Time", "GMT"),
+    "Europe/London": ("GMT Standard/Daylight Time", "GMT"),
+    "Europe/Berlin": ("W. Europe Standard/Daylight Time", "CET"),
+}
+_CISCO_ZONE_DEFAULT = ("Greenwich Standard/Daylight Time", "GMT")
 
 # Yealink selects summer-time rules by a name of its own; only zones listed here get one.
 _YEALINK_ZONE_NAMES = {
@@ -60,6 +84,8 @@ class PhoneTimezone:
     yealink_offset: str  # +3:30, -5, +0
     yealink_name: str | None
     cisco: str  # GMT+03:30
+    cisco_name: str  # Iran Standard/Daylight Time (Cisco 7941 and newer enterprise phones)
+    cisco_code: str  # IT (Cisco 7940/7960)
     posix: str  # <+0330>-3:30, CET-1CEST,M3.5.0,M10.5.0/3
     dst: bool
 
@@ -105,6 +131,8 @@ def phone_timezone(name: str, year: int | None = None) -> PhoneTimezone:
         yealink_offset=yealink,
         yealink_name=_YEALINK_ZONE_NAMES.get(name),
         cisco=f"GMT{sign}{hours:02d}:{minutes:02d}",
+        cisco_name=_CISCO_ZONE_NAMES.get(name, _CISCO_ZONE_DEFAULT)[0],
+        cisco_code=_CISCO_ZONE_NAMES.get(name, _CISCO_ZONE_DEFAULT)[1],
         posix=posix,
         dst=dst,
     )
@@ -123,28 +151,73 @@ class PhoneSettings:
     # The phone's provisioning link http://<pbx>:8485/p/<token>/ (rpbx.provisioning): written
     # into the settings so the phone keeps fetching them from there.
     provision_url: str | None = None
+    model: str = ""
+    # Cisco 79xx: firmware load name the phone should run; empty = keep its own.
+    firmware: str = ""
 
 
-def file_name(vendor: str, mac: str) -> str:
-    return FILES[vendor][1].format(mac=mac)
+def is_cisco_7940(model: str) -> bool:
+    """A Cisco 7940 or 7960 (older SIP<MAC>.cnf settings format)."""
+    return bool(_CISCO_7940_MODEL.search(model or ""))
+
+
+def _files_key(vendor: str, model: str) -> str:
+    if vendor == "cisco-79xx" and is_cisco_7940(model):
+        return "cisco-7940"
+    return vendor
+
+
+def file_name(vendor: str, mac: str, model: str = "") -> str:
+    return FILES[_files_key(vendor, model)][1].format(mac=mac, MAC=mac.upper())
+
+
+def _env(template: str) -> Environment:
+    return _xml if template.endswith(".xml.j2") else _text
 
 
 def render(vendor: str, s: PhoneSettings) -> str:
-    template, _ = FILES[vendor]
-    env = _xml if template.endswith(".xml.j2") else _text
-    return env.get_template(template).render(
-        mac=s.mac,
-        number=s.number,
-        display_name=s.display_name,
-        password=s.password,
-        voicemail=s.voicemail,
-        voicemail_number=VOICEMAIL_NUMBER,
-        server=s.server,
-        sip_port=SIP_PORT,
-        ntp_server=s.ntp_server,
-        tz=s.timezone,
-        provision_url=s.provision_url,
-        provision_path=s.provision_url.split("://", 1)[1] if s.provision_url else None,
+    template, _ = FILES[_files_key(vendor, s.model)]
+    return (
+        _env(template)
+        .get_template(template)
+        .render(
+            mac=s.mac,
+            MAC=s.mac.upper(),
+            firmware=s.firmware,
+            number=s.number,
+            display_name=s.display_name,
+            password=s.password,
+            voicemail=s.voicemail,
+            voicemail_number=VOICEMAIL_NUMBER,
+            server=s.server,
+            sip_port=SIP_PORT,
+            ntp_server=s.ntp_server,
+            tz=s.timezone,
+            provision_url=s.provision_url,
+            provision_path=s.provision_url.split("://", 1)[1] if s.provision_url else None,
+        )
+    )
+
+
+def cisco_common_file(name: str) -> str | None:
+    """The real name of a common Cisco file (phones ask in varying case), or None."""
+    lowered = name.lower()
+    return next((n for n in CISCO_COMMON_FILES if n.lower() == lowered), None)
+
+
+def render_cisco_common(name: str, server: str, timezone: PhoneTimezone) -> str:
+    """A Cisco file without secrets (CISCO_COMMON_FILES): the same for every phone."""
+    template = CISCO_COMMON_FILES[name]
+    return (
+        _env(template)
+        .get_template(template)
+        .render(
+            server=server,
+            sip_port=SIP_PORT,
+            ntp_server=DEFAULT_NTP_SERVER,
+            tz=timezone,
+            voicemail_number=VOICEMAIL_NUMBER,
+        )
     )
 
 

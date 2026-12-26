@@ -1,0 +1,14 @@
+# RaushPBX: settings for {{ MAC }} (extension {{ number }}), Cisco 7940/7960 with SIP firmware.
+# Generated; changes on the phone are overwritten. Shared settings are in SIPDefault.cnf.
+{% if firmware %}
+image_version: "{{ firmware }}"
+{% endif %}
+phone_label: "{{ number }}"
+proxy1_address: "{{ server }}"
+proxy1_port: {{ sip_port }}
+line1_name: "{{ number }}"
+line1_shortname: "{{ number }}"
+line1_displayname: "{{ display_name | replace('"', '') }}"
+line1_authname: "{{ number }}"
+line1_password: "{{ password | replace('"', '') }}"
+messages_uri: "{{ voicemail_number if voicemail else "" }}"

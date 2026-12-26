@@ -1,7 +1,7 @@
 import type { ImportReport } from "../components/ImportDialog";
 import { apiDelete, apiGet, apiPost, apiPut } from "./client";
 
-export const VENDORS = ["yealink", "grandstream", "cisco-mpp", "generic"] as const;
+export const VENDORS = ["yealink", "grandstream", "cisco-mpp", "cisco-79xx", "generic"] as const;
 export type Vendor = (typeof VENDORS)[number];
 
 export type Phone = {
@@ -11,6 +11,8 @@ export type Phone = {
   model: string;
   extension: string | null;
   label: string;
+  /** Cisco 79xx: firmware load to run; empty = keep the phone's own. */
+  firmware: string;
   has_link: boolean;
   fetched_at: string | null;
   fetched_ip: string | null;
@@ -35,7 +37,26 @@ export type SoftphoneLink = {
   username: string;
 };
 
-export type PhoneInput = { vendor: Vendor; model: string; extension: string | null; label: string };
+/** Cisco 79xx over TFTP: the phone's own file opens on request (15 minutes, or until its
+ * extension registers). */
+export type TftpState = {
+  server: string | null;
+  file_name: string;
+  open: boolean;
+  expires_in: number | null;
+  registration_check: boolean | null;
+  fetched_at: string | null;
+  fetched_ip: string | null;
+  password_length: number | null;
+};
+
+export type PhoneInput = {
+  vendor: Vendor;
+  model: string;
+  extension: string | null;
+  label: string;
+  firmware: string;
+};
 
 /** Error codes the phone screens translate (errors.<code>). */
 export const PHONE_ERRORS = [
@@ -43,6 +64,8 @@ export const PHONE_ERRORS = [
   "phone.invalid_vendor",
   "phone.invalid_model",
   "phone.invalid_label",
+  "phone.invalid_firmware",
+  "phone.not_tftp",
   "phone.exists",
   "phone.not_found",
   "phone.unknown_extension",
@@ -70,6 +93,9 @@ export const phonesApi = {
   renewLink: (mac: string) => apiPost<PhoneLink>(`/phones/${mac}/provisioning`),
   revokeLink: (mac: string) => apiDelete(`/phones/${mac}/provisioning`),
   softphoneLink: (number: string) => apiPost<SoftphoneLink>(`/phones/softphone/${number}`),
+  tftp: (mac: string) => apiGet<TftpState>(`/phones/${mac}/tftp`),
+  openTftp: (mac: string) => apiPost<TftpState>(`/phones/${mac}/tftp`),
+  closeTftp: (mac: string) => apiDelete(`/phones/${mac}/tftp`),
   config: (mac: string) => apiGet<{ file_name: string; content: string }>(`/phones/${mac}/config`),
   import: (file: File, dryRun: boolean) => {
     const form = new FormData();

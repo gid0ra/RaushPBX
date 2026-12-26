@@ -39,6 +39,10 @@ class Settings(BaseSettings):
     # Provisioning server for desk phones (rpbx-prov), on pbx_address only.
     prov_port: int = 8485
     prov_requests_per_minute: int = 60
+    # TFTP for Cisco 79xx phones (rpbx.tftp), on pbx_address only. 0 = off.
+    tftp_port: int = 69
+    # Firmware files for Cisco 79xx phones, served over TFTP as they are. Empty = none.
+    tftp_dir: str = ""
     extension_min: int = 1000
     extension_max: int = 1999
 

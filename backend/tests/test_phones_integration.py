@@ -126,11 +126,11 @@ def test_csv_import_export(client):
     assert _upload(admin, good, dry_run=False).json()["created"] == 2
     assert _upload(admin, good, dry_run=True).json()["errors"][0]["code"] == "phone.exists"
     csv = admin.get("/api/phones/export").text
-    assert csv.splitlines()[0].lstrip("\ufeff") == "mac,vendor,model,extension,label"
-    assert "00:15:65:00:00:01,yealink,T31P,1001," in csv
+    assert csv.splitlines()[0].lstrip("\ufeff") == "mac,vendor,model,extension,label,firmware"
+    assert "00:15:65:00:00:01,yealink,T31P,1001,,\n" in csv.replace("\r\n", "\n")
     assert _code(_upload(admin, "vendor\nyealink\n", dry_run=True)) == "csv.missing_columns"
     template = admin.get("/api/phones/import/template").text
-    assert template.lstrip("\ufeff").startswith("mac,vendor,model,extension,label")
+    assert template.lstrip("\ufeff").startswith("mac,vendor,model,extension,label,firmware")
 
 
 def test_config_file_is_rendered_and_audited(settings):
