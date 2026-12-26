@@ -3,7 +3,7 @@
 {% for e in extensions %}
 
 ;---------------------------------------------------------------- {{ e.number }}
-[{{ e.number }}](endpoint-internal)
+[{{ e.number }}]({{ "endpoint-fixed-port" if e.fixed_port else "endpoint-internal" }})
 auth = {{ e.number }}
 aors = {{ e.number }}
 callerid = "{{ e.display_name }}" <{{ e.number }}>

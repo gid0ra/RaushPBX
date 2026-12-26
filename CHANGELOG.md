@@ -2,6 +2,17 @@
 
 **English** · [فارسی](CHANGELOG.fa.md)
 
+## v0.7.2 — 2026-12-26
+
+Cisco 79xx registration fix.
+
+### Fixed
+- Cisco 79xx phones send from a random port but want answers on 5060, so they could not register. An extension whose phone is a Cisco 79xx now gets `force_rport = no` and `rewrite_contact = no`; all other extensions are unchanged. Their Contact address must be on the LAN. Adding, removing or changing such a phone (brand or extension) rewrites the configuration and reloads Asterisk.
+- An extension with the 12-character password made for older Cisco phones (v0.7.1) stopped the Asterisk configuration from being written; such passwords are accepted now.
+
+### Notes
+- A softphone on the same extension as a Cisco 79xx phone may not work properly (see the admin guide).
+
 ## v0.7.1 — 2026-12-26
 
 Older Cisco phones over TFTP ("v0.7.1 Cisco TFTP").

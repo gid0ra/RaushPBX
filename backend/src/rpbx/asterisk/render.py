@@ -12,7 +12,7 @@ from jinja2 import Environment, StrictUndefined
 from rpbx import routes as route_rules
 from rpbx import trunks as trunk_rules
 from rpbx.errors import AppError
-from rpbx.extensions import FORBIDDEN_NAME_CHARS, SIP_PASSWORD_RE, VOICEMAIL_PIN_RE
+from rpbx.extensions import FORBIDDEN_NAME_CHARS, SIP_PASSWORD_CONFIG_RE, VOICEMAIL_PIN_RE
 
 PJSIP_FILE = "pjsip_rpbx.conf"
 DIALPLAN_FILE = "extensions_rpbx.conf"
@@ -43,6 +43,9 @@ class RenderedExtension:
     call_permission: str = route_rules.DEFAULT_PERMISSION
     # PIN of the extension's voicemail box; None = no voicemail.
     voicemail_pin: str | None = None
+    # The extension's phone is a Cisco 79xx: it sends from a random port but wants answers on
+    # the port in its Via and Contact (5060), so no force_rport / rewrite_contact for it.
+    fixed_port: bool = False
 
     def __post_init__(self) -> None:
         # The API validates these on input; check again so a bad row can never inject config.
@@ -50,7 +53,7 @@ class RenderedExtension:
             raise ValueError(f"invalid extension number {self.number!r}")
         if not self.display_name or any(c in FORBIDDEN_NAME_CHARS for c in self.display_name):
             raise ValueError(f"invalid display name for extension {self.number}")
-        if not SIP_PASSWORD_RE.match(self.password):
+        if not SIP_PASSWORD_CONFIG_RE.match(self.password):
             raise ValueError(f"invalid SIP password for extension {self.number}")
         if self.outbound_caller_id is not None and not route_rules.CALLER_ID_RE.match(
             self.outbound_caller_id

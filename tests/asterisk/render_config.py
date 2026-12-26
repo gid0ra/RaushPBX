@@ -16,6 +16,7 @@ Scenarios (the test provider is tests/trunksim on 127.0.0.1:5090, account 9000):
           (1098, 1099; then menu 2001)
   voicemail        as trunk, extension 1098 with voicemail (PIN 1234), 1099 without;
                    02155550009 -> voicemail of 1098
+  cisco   as trunk, extension 1096 used by a Cisco 79xx phone (no force_rport), 1097 not
 """
 
 import sys
@@ -156,6 +157,11 @@ def main() -> None:
             RenderedExtension("1099", "Smoke 1099", "Smoke1099Password-123"),
         ]
         inbound = [RenderedInbound("02155550009", RenderedDest("voicemail", "1098"))]
+    elif scenario == "cisco":
+        exts = [
+            RenderedExtension("1096", "Smoke Cisco", "Smoke1096Password", fixed_port=True),
+            RenderedExtension("1097", "Smoke 1097", "Smoke1097Password"),
+        ]
     elif scenario not in ("trunk", "nat"):
         sys.exit(f"unknown scenario {scenario}")
     files = render(

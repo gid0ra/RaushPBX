@@ -4,7 +4,7 @@
 
 RaushPBX is an open-source IP-PBX built on **Asterisk 24 LTS**, packaged with Docker, with a web panel in English and Persian.
 
-> Status: **v0.7.1 — phone provisioning, Cisco 79xx over TFTP**. Extensions, telephone providers (trunks), outbound and inbound call routes, call permissions, NAT, call records, sounds, voice menus (IVR), office hours, ring groups and call queues, voicemail, phone provisioning, web panel, live dashboard.
+> Status: **v0.7.2 — phone provisioning, Cisco 79xx over TFTP**. Extensions, telephone providers (trunks), outbound and inbound call routes, call permissions, NAT, call records, sounds, voice menus (IVR), office hours, ring groups and call queues, voicemail, phone provisioning, web panel, live dashboard.
 
 ## Features
 

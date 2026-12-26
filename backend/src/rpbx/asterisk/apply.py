@@ -45,6 +45,7 @@ from rpbx.models import (
     InboundRoute,
     Menu,
     OutboundRoute,
+    Phone,
     RingGroup,
     Schedule,
     Sound,
@@ -377,6 +378,15 @@ class Applier:
     async def _render(self) -> tuple[dict[str, str], set[str], int]:
         async with self.sessionmaker() as db:
             rows = (await db.scalars(select(Extension).where(Extension.enabled))).all()
+            fixed_port = set(
+                (
+                    await db.scalars(
+                        select(Phone.extension).where(
+                            Phone.vendor == "cisco-79xx", Phone.extension.is_not(None)
+                        )
+                    )
+                ).all()
+            )
             exts = [
                 RenderedExtension(
                     number=e.number,
@@ -389,6 +399,7 @@ class Applier:
                         if e.voicemail and e.voicemail_pin_enc
                         else None
                     ),
+                    fixed_port=e.number in fixed_port,
                 )
                 for e in rows
             ]

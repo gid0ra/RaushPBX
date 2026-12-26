@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from rpbx import csv_io, phone_config, phones, provisioning, softphone, tftp_window
+from rpbx.api.asterisk import request_apply
 from rpbx.asterisk.ami import AmiError
 from rpbx.audit import audit
 from rpbx.auth.deps import client_ip, require_admin, require_viewer
@@ -115,6 +116,19 @@ def _set_token(request: Request, phone: Phone) -> str:
     return token
 
 
+CISCO_79XX = "cisco-79xx"
+
+
+def _needs_apply(
+    before: tuple[str, str | None] | None, after: tuple[str, str | None] | None
+) -> bool:
+    """A Cisco 79xx phone's extension gets its own SIP settings (no force_rport, see
+    rpbx.asterisk.render): regenerate when such a phone comes, goes, or changes extension."""
+    if before == after:
+        return False
+    return any(v is not None and v[0] == CISCO_79XX and v[1] for v in (before, after))
+
+
 def _details(p: Phone) -> dict:
     return {"vendor": p.vendor, "model": p.model, "extension": p.extension, "firmware": p.firmware}
 
@@ -139,6 +153,8 @@ async def create_phone(body: PhoneCreate, request: Request, db: Db, user: Admin)
     )
     await db.commit()
     await db.refresh(phone)
+    if _needs_apply(None, (phone.vendor, phone.extension)):
+        request_apply(request)
     return _out(phone)
 
 
@@ -297,6 +313,8 @@ async def import_phones(
     )
     await db.commit()
     report.created = len(valid)
+    if any(_needs_apply(None, (p.vendor, p.extension)) for p in valid):
+        request_apply(request)
     return report
 
 
@@ -305,7 +323,8 @@ async def update_phone(mac: Mac, body: PhoneIn, request: Request, db: Db, user: 
     phone = await _get(db, mac)
     before = (phone.vendor, phone.model, phone.extension)
     await _apply_body(db, phone, body)
-    if (phone.vendor, phone.model, phone.extension) != before:
+    after = (phone.vendor, phone.model, phone.extension)
+    if after != before:
         await tftp_window.close_window(request.app.state.redis, phone.mac)
     audit(
         db,
@@ -317,6 +336,8 @@ async def update_phone(mac: Mac, body: PhoneIn, request: Request, db: Db, user: 
     )
     await db.commit()
     await db.refresh(phone)
+    if _needs_apply((before[0], before[2]), (after[0], after[2])):
+        request_apply(request)
     return _out(phone)
 
 
@@ -324,9 +345,12 @@ async def update_phone(mac: Mac, body: PhoneIn, request: Request, db: Db, user: 
 async def delete_phone(mac: Mac, request: Request, db: Db, user: Admin) -> Response:
     phone = await _get(db, mac)
     await tftp_window.close_window(request.app.state.redis, phone.mac)
+    gone = (phone.vendor, phone.extension)
     await db.delete(phone)
     audit(db, "phone.delete", actor=user, target=phone.mac, ip=client_ip(request))
     await db.commit()
+    if _needs_apply(gone, None):
+        request_apply(request)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
