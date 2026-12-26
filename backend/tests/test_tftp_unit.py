@@ -32,7 +32,9 @@ def test_negotiate():
         "blksize": str(tftp.MAX_BLKSIZE),
         "tsize": "1234",
     }
-    assert tftp.negotiate({"blksize": "4", "timeout": "999", "x": "1"}, 0) == {}
+    assert tftp.negotiate({"blksize": "256", "timeout": "999", "x": "1"}, 0) == {}
+    assert tftp.transfer_deadline(10) == tftp.MIN_TRANSFER_SECONDS
+    assert tftp.transfer_deadline(64 * 1024 * 1024) == 64 * 1024 * 1024 / tftp.MIN_RATE
     assert tftp.negotiate({"timeout": "60"}, 0) == {"timeout": str(tftp.MAX_TIMEOUT)}
     assert tftp.to_netascii(b"a\nb\r\n") == b"a\r\nb\r\n"
 

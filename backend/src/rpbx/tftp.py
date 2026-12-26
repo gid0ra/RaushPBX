@@ -22,11 +22,17 @@ ERR_UNDEFINED, ERR_NOT_FOUND, ERR_ACCESS = 0, 1, 2
 ERR_ILLEGAL, ERR_UNKNOWN_TID, ERR_OPTION = 4, 5, 8
 
 DEFAULT_BLKSIZE = 512
+MIN_BLKSIZE = 512  # smaller blocks are not offered (more packets, longer transfers)
 MAX_BLKSIZE = 1468  # fits an Ethernet frame without IP fragments
 RETRIES = 5
 DEFAULT_TIMEOUT = 2.0
 MAX_TIMEOUT = 5  # a client may not ask for longer waits (it would hold a transfer slot)
 MAX_FILE_NAME = 128
+# Every transfer ends after this long, or longer for big files at MIN_RATE bytes a second.
+MIN_TRANSFER_SECONDS = 60
+MIN_RATE = 16 * 1024
+# netascii means a copy of the file in memory; only small (generated) files get it.
+MAX_NETASCII_BYTES = 1024 * 1024
 
 # A resolver gets (file name, client address) and returns the file's bytes, or None.
 Resolver = Callable[[str, str], Awaitable[bytes | None]]
@@ -79,7 +85,7 @@ def negotiate(options: dict[str, str], size: int) -> dict[str, str]:
     if "blksize" in options:
         with contextlib.suppress(ValueError):
             value = int(options["blksize"])
-            if value >= 8:
+            if value >= MIN_BLKSIZE:
                 accepted["blksize"] = str(min(value, MAX_BLKSIZE))
     if "tsize" in options:
         accepted["tsize"] = str(size)
@@ -89,6 +95,10 @@ def negotiate(options: dict[str, str], size: int) -> dict[str, str]:
             if 1 <= value <= 255:
                 accepted["timeout"] = str(min(value, MAX_TIMEOUT))
     return accepted
+
+
+def transfer_deadline(size: int) -> float:
+    return max(MIN_TRANSFER_SECONDS, size / MIN_RATE)
 
 
 def oack_packet(options: dict[str, str]) -> bytes:
@@ -256,8 +266,15 @@ class TftpServer(asyncio.DatagramProtocol):
             self._reply_error(addr, ERR_NOT_FOUND, "File not found")
             return
         if request.mode == "netascii":
+            if len(content) > MAX_NETASCII_BYTES:
+                self._reply_error(addr, ERR_ILLEGAL, "Use octet mode")
+                return
             content = to_netascii(content)
-        ok = await send_file(content, addr, self.local_host, request.options)
+        try:
+            async with asyncio.timeout(transfer_deadline(len(content))):
+                ok = await send_file(content, addr, self.local_host, request.options)
+        except TimeoutError:
+            ok = False
         log.info("tftp: %s to %s %s", request.file_name, addr[0], "sent" if ok else "not finished")
 
     async def close(self) -> None:
