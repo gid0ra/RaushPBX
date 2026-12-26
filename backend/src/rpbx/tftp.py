@@ -25,6 +25,7 @@ DEFAULT_BLKSIZE = 512
 MAX_BLKSIZE = 1468  # fits an Ethernet frame without IP fragments
 RETRIES = 5
 DEFAULT_TIMEOUT = 2.0
+MAX_TIMEOUT = 5  # a client may not ask for longer waits (it would hold a transfer slot)
 MAX_FILE_NAME = 128
 
 # A resolver gets (file name, client address) and returns the file's bytes, or None.
@@ -86,7 +87,7 @@ def negotiate(options: dict[str, str], size: int) -> dict[str, str]:
         with contextlib.suppress(ValueError):
             value = int(options["timeout"])
             if 1 <= value <= 255:
-                accepted["timeout"] = str(value)
+                accepted["timeout"] = str(min(value, MAX_TIMEOUT))
     return accepted
 
 
@@ -220,6 +221,10 @@ class TftpServer(asyncio.DatagramProtocol):
         ip = addr[0]
         if not self._in_lan(ip):
             return  # outside the phone LAN: no answer at all
+        if len(data) < 2 or struct.unpack("!H", data[:2])[0] not in (OP_RRQ, OP_WRQ):
+            return  # DATA, ACK, ERROR, OACK or noise on port 69: never answered (no reply loops)
+        if self._over_limit(ip):
+            return  # over the limits: dropped without a reply
         try:
             request = parse_request(data)
         except (TftpError, UnicodeDecodeError):
@@ -227,9 +232,6 @@ class TftpServer(asyncio.DatagramProtocol):
             return
         if request.opcode == OP_WRQ:
             self._reply_error(addr, ERR_ACCESS, "Read only")
-            return
-        if self._over_limit(ip):
-            self._reply_error(addr, ERR_UNDEFINED, "Busy, try again")
             return
         task = asyncio.create_task(self._serve(request, addr))
         self.tasks.add(task)

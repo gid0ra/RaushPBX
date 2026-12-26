@@ -121,6 +121,11 @@ def test_tftp_window_and_files(lan_settings):
         assert f"<authPassword>{password}</authPassword>".encode() in own
         state = admin.get(f"/api/phones/{MAC}/tftp").json()
         assert state["fetched_ip"] == "192.0.2.50" and state["open"]
+        # Once fetched, the window belongs to that address; the same phone may fetch again.
+        other, again = asyncio.run(
+            _resolve(lan_settings, (FILE, "192.0.2.66"), (FILE, "192.0.2.50"))
+        )
+        assert other is None and again is not None
 
         # The old device refreshing nothing new: still open. The phone registering: closed.
         same = FakeAmi([_contact("1001", "sip:1001@192.0.2.9:5060", "100")])
@@ -163,6 +168,6 @@ def test_tftp_window_and_files(lan_settings):
     actions = asyncio.run(_query(select(AuditLog.action).where(AuditLog.action.like("phone.%"))))
     assert actions.count("phone.tftp_open") == 3
     assert actions.count("phone.tftp_close") == 2  # registered, admin
-    assert actions.count("phone.provision") == 1
+    assert actions.count("phone.provision") == 2
     assert "phone.provision_refused" in actions
     _flush(lan_settings)

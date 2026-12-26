@@ -33,6 +33,7 @@ def test_negotiate():
         "tsize": "1234",
     }
     assert tftp.negotiate({"blksize": "4", "timeout": "999", "x": "1"}, 0) == {}
+    assert tftp.negotiate({"timeout": "60"}, 0) == {"timeout": str(tftp.MAX_TIMEOUT)}
     assert tftp.to_netascii(b"a\nb\r\n") == b"a\r\nb\r\n"
 
 
@@ -114,6 +115,10 @@ def test_write_refused_and_lan_only():
             transport.sendto(wrq, ("127.0.0.1", port))
             data, _ = await asyncio.wait_for(client.packets.get(), 3)
             assert struct.unpack("!HH", data[:4]) == (tftp.OP_ERROR, tftp.ERR_ACCESS)
+            # An ERROR (or ACK, DATA) sent to port 69 is never answered: no reply loops.
+            transport.sendto(tftp.error_packet(0, "x"), ("127.0.0.1", port))
+            with pytest.raises(TimeoutError):
+                await asyncio.wait_for(client.packets.get(), 0.5)
         finally:
             transport.close()
             await server.close()

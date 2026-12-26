@@ -254,6 +254,8 @@ class TftpFiles:
         self.sessionmaker = sessionmaker
         self.redis = redis
         self.box = box
+        # Firmware read once and shared by concurrent transfers: (path, mtime, size) -> bytes.
+        self._firmware_cache: tuple[tuple[str, float, int], bytes] | None = None
 
     async def __call__(self, name: str, ip: str) -> bytes | None:
         if "/" in name or "\\" in name or ".." in name:
@@ -290,7 +292,11 @@ class TftpFiles:
                 or path.stat().st_size > MAX_FIRMWARE_BYTES
             ):
                 return None
-            return path.read_bytes()
+            stat = path.stat()
+            key = (str(path), stat.st_mtime, stat.st_size)
+            if self._firmware_cache is None or self._firmware_cache[0] != key:
+                self._firmware_cache = (key, path.read_bytes())
+            return self._firmware_cache[1]
         except OSError:
             return None
 
@@ -320,6 +326,11 @@ class TftpFiles:
             window, _ = state
             if window.number != phone.extension:
                 await self._refused(db, mac, ip, "extension_changed", name)
+                return None
+            if window.fetched_ip is not None and window.fetched_ip != ip:
+                # The first address that fetched the file owns the window: a second one asking
+                # is someone else on the LAN (or a moved phone: open the file again).
+                await self._refused(db, mac, ip, "other_address", name)
                 return None
             try:
                 values = await phones.phone_settings(db, self.settings, self.box, phone)
