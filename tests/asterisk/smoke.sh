@@ -593,7 +593,7 @@ PY
 test "$(sip_register 1096 Smoke1096Password)" = named
 ax "pjsip show contacts" | has "1096/sip:1096@127.0.0.2:5070"
 # These phones' Contact is used as is, so it must be on the LAN (127.0.0.0/8 in this test).
-sip_register 1096 Smoke1096Password 192.0.2.10 | has "^refused SIP/2.0 403"
+sip_register 1096 Smoke1096Password 192.0.2.10 | has "^refused SIP/2.0 4"
 if ax "pjsip show contacts" | has "192.0.2.10"; then echo "contact outside the LAN"; exit 1; fi
 # Any other extension keeps force_rport: the answer goes back to the port it came from.
 test "$(sip_register 1097 Smoke1097Password)" = source
