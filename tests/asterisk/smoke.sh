@@ -527,6 +527,69 @@ if docker exec -u asterisk "$NAME" rpbx-vm-pin set rpbx '1098;x' 5718; then
   echo "rpbx-vm-pin accepted a broken mailbox"; exit 1
 fi
 
+step "Cisco 79xx: answers go to the port in Via/Contact, not the port the phone sent from"
+apply_conf cisco
+ax "pjsip show endpoint 1096" | has "force_rport  *: false"
+ax "pjsip show endpoint 1096" | has "rewrite_contact  *: false"
+ax "pjsip show endpoint 1097" | has "force_rport  *: true"
+# A phone at 127.0.0.2 sends REGISTER from a random port; Via and Contact name its SIP port,
+# without rport. (Asterisk itself holds 5060 on this host, so the phone's port here is 5070:
+# the rule is the same, the answer must reach the named port.)
+sip_register() {  # sip_register <extension> <password> -> "named" or "source"
+  python3 - "$1" "$2" <<'PY'
+import hashlib, random, re, socket, sys
+user, pw = sys.argv[1], sys.argv[2]
+phone, sip_port, server = "127.0.0.2", 5070, ("127.0.0.1", 5060)
+named = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+named.bind((phone, sip_port))
+named.settimeout(0.3)
+sender = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+sender.bind((phone, 0))  # random source port
+sender.settimeout(0.3)
+call_id, tag = f"{random.getrandbits(48):x}@smoke", f"{random.getrandbits(32):x}"
+
+def register(cseq, auth=""):
+    sender.sendto((
+        f"REGISTER sip:127.0.0.1 SIP/2.0\r\n"
+        f"Via: SIP/2.0/UDP {phone}:{sip_port};branch=z9hG4bK{random.getrandbits(40):x}\r\n"
+        f"Max-Forwards: 70\r\nFrom: <sip:{user}@127.0.0.1>;tag={tag}\r\n"
+        f"To: <sip:{user}@127.0.0.1>\r\nCall-ID: {call_id}\r\nCSeq: {cseq} REGISTER\r\n"
+        f"Contact: <sip:{user}@{phone}:{sip_port}>\r\nExpires: 60\r\n"
+        f"User-Agent: Cisco-CP7962G/9.4.2\r\n{auth}Content-Length: 0\r\n\r\n"
+    ).encode(), server)
+    for _ in range(20):  # 6 s
+        for where, sock in (("named", named), ("source", sender)):
+            try:
+                answer = sock.recv(65535).decode(errors="replace")
+            except TimeoutError:
+                continue
+            if not answer.startswith("SIP/2.0 100"):
+                return where, answer
+    sys.exit("no answer")
+
+where, answer = register(1)
+challenge = dict(re.findall(r'(\w+)="?([^",\r\n]+)"?', answer.split("WWW-Authenticate: Digest", 1)[1].split("\r\n", 1)[0]))
+uri = "sip:127.0.0.1"
+ha1 = hashlib.md5(f"{user}:{challenge['realm']}:{pw}".encode()).hexdigest()
+ha2 = hashlib.md5(f"REGISTER:{uri}".encode()).hexdigest()
+cnonce = f"{random.getrandbits(32):x}"
+response = hashlib.md5(f"{ha1}:{challenge['nonce']}:00000001:{cnonce}:auth:{ha2}".encode()).hexdigest()
+auth = (f'Authorization: Digest username="{user}", realm="{challenge["realm"]}", '
+        f'nonce="{challenge["nonce"]}", uri="{uri}", response="{response}", algorithm=MD5, '
+        f'qop=auth, nc=00000001, cnonce="{cnonce}"\r\n')
+where2, answer = register(2, auth)
+if not answer.startswith("SIP/2.0 200"):
+    sys.exit("not registered: " + answer.split("\r\n", 1)[0])
+if where != where2:
+    sys.exit(f"challenge went to {where}, 200 OK to {where2}")
+print(where)
+PY
+}
+test "$(sip_register 1096 Smoke1096Password)" = named
+ax "pjsip show contacts" | has "1096/sip:1096@127.0.0.2:5070"
+# Any other extension keeps force_rport: the answer goes back to the port it came from.
+test "$(sip_register 1097 Smoke1097Password)" = source
+
 step "trunk: a wrong password is rejected by the provider"
 # A new auth id (rendered from the credentials) makes Asterisk register again at once.
 apply_conf trunk wrong-password-1

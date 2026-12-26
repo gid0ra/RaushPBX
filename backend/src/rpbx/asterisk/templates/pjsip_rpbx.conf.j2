@@ -8,6 +8,11 @@ auth = {{ e.number }}
 aors = {{ e.number }}
 callerid = "{{ e.display_name }}" <{{ e.number }}>
 set_var = RPBX_PERM={{ e.call_permission }}
+{% if e.fixed_port %}
+; Cisco 79xx phone: answer on the port it names (Via/Contact), not the one it sent from.
+force_rport = no
+rewrite_contact = no
+{% endif %}
 {% if e.voicemail %}
 mailboxes = {{ e.number }}@rpbx
 mwi_subscribe_replaces_unsolicited = yes

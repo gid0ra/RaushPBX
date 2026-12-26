@@ -121,6 +121,24 @@ def test_render_empty_is_valid():
     assert "endpoint" not in out[PJSIP_FILE].split("live there.")[1]
 
 
+def test_render_cisco_79xx_answers_on_its_own_port():
+    out = render(
+        [
+            RenderedExtension("1010", "Cisco", PW_A, fixed_port=True),
+            RenderedExtension("1011", "Other", PW_B),
+        ]
+    )[PJSIP_FILE]
+    cisco = out[out.index("[1010](endpoint-internal)") : out.index("[1010](auth-userpass)")]
+    other = out[out.index("[1011](endpoint-internal)") : out.index("[1011](auth-userpass)")]
+    assert "force_rport = no\nrewrite_contact = no\n" in cisco
+    assert "force_rport" not in other and "rewrite_contact" not in other
+    # The 12-character password the panel makes for these phones is written too.
+    short = render([RenderedExtension("1012", "Cisco", "abcdefgh1234", fixed_port=True)])
+    assert "password = abcdefgh1234" in short[PJSIP_FILE]
+    with pytest.raises(ValueError):
+        RenderedExtension("1012", "Cisco", "abcdefgh123")
+
+
 def test_render_unicode_name():
     out = render([RenderedExtension("1011", "پذیرش", PW_A)])
     assert 'callerid = "پذیرش" <1011>' in out[PJSIP_FILE]

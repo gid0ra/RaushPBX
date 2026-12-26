@@ -10,6 +10,9 @@ from rpbx.errors import AppError
 # Characters that are safe inside pjsip.conf values. Must start with a letter or digit, so a
 # CSV export never begins a cell with a formula character.
 SIP_PASSWORD_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._~@#%+=-]{15,63}\Z")
+# What may be written to pjsip.conf: the same characters, and from 12 characters, because the
+# panel can generate a 12-character password for older Cisco phones (typed ones need 16).
+SIP_PASSWORD_CONFIG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._~@#%+=-]{11,63}\Z")
 # Forbidden in caller ID names: they would break `callerid = "Name" <1001>` in pjsip.conf.
 FORBIDDEN_NAME_CHARS = set('"<>;\\') | {chr(c) for c in range(32)} | {chr(127)}
 # Voicemail PIN: digits only (typed on a phone), 4-8 of them.

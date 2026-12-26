@@ -51,3 +51,16 @@ def test_vendor_model_label():
     assert phones.validate_label("Reception  desk") == "Reception desk"
     with pytest.raises(AppError):
         phones.validate_label('a"b')
+
+
+def test_cisco_79xx_change_needs_apply():
+    from rpbx.api.phones import _needs_apply
+
+    assert _needs_apply(None, ("cisco-79xx", "1001"))
+    assert not _needs_apply(None, ("cisco-79xx", None))
+    assert not _needs_apply(None, ("yealink", "1001"))
+    assert _needs_apply(("cisco-79xx", "1001"), ("yealink", "1001"))
+    assert _needs_apply(("yealink", "1001"), ("cisco-79xx", "1001"))
+    assert _needs_apply(("cisco-79xx", "1001"), ("cisco-79xx", "1002"))
+    assert not _needs_apply(("cisco-79xx", "1001"), ("cisco-79xx", "1001"))
+    assert _needs_apply(("cisco-79xx", "1001"), None)
