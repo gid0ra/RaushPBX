@@ -128,10 +128,10 @@ def test_render_cisco_79xx_answers_on_its_own_port():
             RenderedExtension("1011", "Other", PW_B),
         ]
     )[PJSIP_FILE]
-    cisco = out[out.index("[1010](endpoint-internal)") : out.index("[1010](auth-userpass)")]
-    other = out[out.index("[1011](endpoint-internal)") : out.index("[1011](auth-userpass)")]
-    assert "force_rport = no\nrewrite_contact = no\n" in cisco
-    assert "force_rport" not in other and "rewrite_contact" not in other
+    # endpoint-fixed-port (pjsip.conf): force_rport/rewrite_contact off, Contact on the LAN only.
+    assert "[1010](endpoint-fixed-port)" in out
+    assert "[1011](endpoint-internal)" in out
+    assert "[1010](endpoint-internal)" not in out
     # The 12-character password the panel makes for these phones is written too.
     short = render([RenderedExtension("1012", "Cisco", "abcdefgh1234", fixed_port=True)])
     assert "password = abcdefgh1234" in short[PJSIP_FILE]

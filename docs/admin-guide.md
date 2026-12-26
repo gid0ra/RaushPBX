@@ -374,7 +374,7 @@ The file with the SIP password is available **only while it is open**: it closes
 
 **SIP password length**: some older Cisco firmware refuses long SIP passwords. If the phone fetches its file but does not register, use **Set a 12-character password** in the Set up dialog (it gives the extension a new password; every other device on the extension needs it too).
 
-**SIP port**: Cisco 79xx phones send from a random port but want answers on the port in their messages (5060). So for an extension whose phone is a Cisco 79xx, RaushPBX turns off `force_rport` and `rewrite_contact` (all other extensions keep them); adding, removing or changing such a phone updates Asterisk by itself. Because of this, a **softphone on the same extension** (for example Linphone on a mobile) may not work properly, especially over Wi-Fi or behind a router: give the softphone its own extension.
+**SIP port**: Cisco 79xx phones send from a random port but want answers on the port in their messages (5060). So for an extension whose phone is a Cisco 79xx, RaushPBX turns off `force_rport` and `rewrite_contact` (all other extensions keep them), and accepts their registration only with a Contact address on the LAN (`RPBX_LAN_CIDR`); adding, removing or changing such a phone updates Asterisk by itself. Because of this, a **softphone on the same extension** (for example Linphone on a mobile) may not work properly, especially over Wi-Fi or behind a router: give the softphone its own extension.
 
 TFTP (UDP 69) listens on the PBX's LAN address and answers only `RPBX_LAN_CIDR`; it only reads, never writes.
 

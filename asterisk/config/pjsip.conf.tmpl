@@ -39,6 +39,14 @@ force_rport = yes
 rewrite_contact = yes
 dtmf_mode = rfc4733
 
+; Extensions whose phone is a Cisco 79xx: these phones send from a random port but want answers
+; on the port in Via and Contact, so the address they name is used as is. It must be on the LAN.
+[endpoint-fixed-port](!,endpoint-internal)
+force_rport = no
+rewrite_contact = no
+contact_deny = 0.0.0.0/0.0.0.0
+contact_permit = ${RPBX_LAN_CIDR}
+
 [aor-single](!)
 type = aor
 max_contacts = 2

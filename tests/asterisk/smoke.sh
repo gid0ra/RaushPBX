@@ -535,10 +535,10 @@ ax "pjsip show endpoint 1097" | has "force_rport  *: true"
 # A phone at 127.0.0.2 sends REGISTER from a random port; Via and Contact name its SIP port,
 # without rport. (Asterisk itself holds 5060 on this host, so the phone's port here is 5070:
 # the rule is the same, the answer must reach the named port.)
-sip_register() {  # sip_register <extension> <password> -> "named" or "source"
-  python3 - "$1" "$2" <<'PY'
+sip_register() {  # sip_register <extension> <password> [contact host] -> "named" or "source"
+  python3 - "$1" "$2" "${3:-127.0.0.2}" <<'PY'
 import hashlib, random, re, socket, sys
-user, pw = sys.argv[1], sys.argv[2]
+user, pw, contact_host = sys.argv[1], sys.argv[2], sys.argv[3]
 phone, sip_port, server = "127.0.0.2", 5070, ("127.0.0.1", 5060)
 named = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 named.bind((phone, sip_port))
@@ -554,7 +554,7 @@ def register(cseq, auth=""):
         f"Via: SIP/2.0/UDP {phone}:{sip_port};branch=z9hG4bK{random.getrandbits(40):x}\r\n"
         f"Max-Forwards: 70\r\nFrom: <sip:{user}@127.0.0.1>;tag={tag}\r\n"
         f"To: <sip:{user}@127.0.0.1>\r\nCall-ID: {call_id}\r\nCSeq: {cseq} REGISTER\r\n"
-        f"Contact: <sip:{user}@{phone}:{sip_port}>\r\nExpires: 60\r\n"
+        f"Contact: <sip:{user}@{contact_host}:{sip_port}>\r\nExpires: 60\r\n"
         f"User-Agent: Cisco-CP7962G/9.4.2\r\n{auth}Content-Length: 0\r\n\r\n"
     ).encode(), server)
     for _ in range(20):  # 6 s
@@ -563,11 +563,16 @@ def register(cseq, auth=""):
                 answer = sock.recv(65535).decode(errors="replace")
             except TimeoutError:
                 continue
-            if not answer.startswith("SIP/2.0 100"):
+            # Only answers to this REGISTER: Asterisk also sends requests to a registered
+            # phone (qualify OPTIONS), and a provisional 100 Trying is not the answer.
+            if answer.startswith("SIP/2.0 ") and not answer.startswith("SIP/2.0 100") \
+                    and re.search(rf"^CSeq: *{cseq} REGISTER", answer, re.M | re.I):
                 return where, answer
     sys.exit("no answer")
 
 where, answer = register(1)
+if not answer.startswith("SIP/2.0 401"):
+    print("refused " + answer.split("\r\n", 1)[0]); sys.exit(0)
 challenge = dict(re.findall(r'(\w+)="?([^",\r\n]+)"?', answer.split("WWW-Authenticate: Digest", 1)[1].split("\r\n", 1)[0]))
 uri = "sip:127.0.0.1"
 ha1 = hashlib.md5(f"{user}:{challenge['realm']}:{pw}".encode()).hexdigest()
@@ -579,7 +584,7 @@ auth = (f'Authorization: Digest username="{user}", realm="{challenge["realm"]}",
         f'qop=auth, nc=00000001, cnonce="{cnonce}"\r\n')
 where2, answer = register(2, auth)
 if not answer.startswith("SIP/2.0 200"):
-    sys.exit("not registered: " + answer.split("\r\n", 1)[0])
+    print("refused " + answer.split("\r\n", 1)[0]); sys.exit(0)
 if where != where2:
     sys.exit(f"challenge went to {where}, 200 OK to {where2}")
 print(where)
@@ -587,6 +592,9 @@ PY
 }
 test "$(sip_register 1096 Smoke1096Password)" = named
 ax "pjsip show contacts" | has "1096/sip:1096@127.0.0.2:5070"
+# These phones' Contact is used as is, so it must be on the LAN (127.0.0.0/8 in this test).
+sip_register 1096 Smoke1096Password 192.0.2.10 | has "^refused SIP/2.0 403"
+if ax "pjsip show contacts" | has "192.0.2.10"; then echo "contact outside the LAN"; exit 1; fi
 # Any other extension keeps force_rport: the answer goes back to the port it came from.
 test "$(sip_register 1097 Smoke1097Password)" = source
 
