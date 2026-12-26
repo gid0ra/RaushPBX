@@ -24,8 +24,15 @@ WINDOW_SECONDS = 900
 _PREFIX = "rpbx:tftp:window:"
 
 
+_OWNER_PREFIX = "rpbx:tftp:owner:"
+
+
 def redis_key(mac: str) -> str:
     return f"{_PREFIX}{mac}"
+
+
+def owner_key(mac: str) -> str:
+    return f"{_OWNER_PREFIX}{mac}"
 
 
 def mac_of_key(key: str) -> str:
@@ -68,6 +75,7 @@ async def open_window(
         opened_at=time.time(),
         contacts=None if events is None else contact_marks(events, number),
     )
+    await redis.delete(owner_key(mac))
     await redis.set(redis_key(mac), json.dumps(asdict(window)), ex=WINDOW_SECONDS)
     return window
 
@@ -94,6 +102,14 @@ async def get_window(redis: Redis, mac: str) -> tuple[Window, int] | None:
     return window, int(ttl)
 
 
+async def claim(redis: Redis, mac: str, ip: str, ttl: int) -> bool:
+    """The first address that fetches an open file owns it until the window closes (atomic,
+    so two first requests at once cannot both get it). True when ``ip`` owns it."""
+    if await redis.set(owner_key(mac), ip, nx=True, ex=max(ttl, 1)):
+        return True
+    return await redis.get(owner_key(mac)) == ip
+
+
 async def record_fetch(redis: Redis, mac: str, window: Window, ip: str, file_name: str) -> None:
     window.fetched_ip = ip
     window.fetched_at = time.time()
@@ -104,6 +120,7 @@ async def record_fetch(redis: Redis, mac: str, window: Window, ip: str, file_nam
 
 
 async def close_window(redis: Redis, mac: str) -> bool:
+    await redis.delete(owner_key(mac))
     return bool(await redis.delete(redis_key(mac)))
 
 

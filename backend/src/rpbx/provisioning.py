@@ -242,6 +242,7 @@ def create_prov_app(settings: Settings | None = None) -> FastAPI:
 _CISCO_PHONE_FILE = re.compile(r"^(?:SEP|SIP)([0-9A-Fa-f]{12})\.cnf(?:\.xml)?$")
 _FIRMWARE_FILE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 MAX_FIRMWARE_BYTES = 64 * 1024 * 1024
+FIRMWARE_CACHE_BYTES = 192 * 1024 * 1024
 REFUSED_AUDIT_SECONDS = 60  # a closed file asked again and again is audited once a minute
 WATCH_SECONDS = 5.0
 
@@ -254,8 +255,9 @@ class TftpFiles:
         self.sessionmaker = sessionmaker
         self.redis = redis
         self.box = box
-        # Firmware read once and shared by concurrent transfers: (path, mtime, size) -> bytes.
-        self._firmware_cache: tuple[tuple[str, float, int], bytes] | None = None
+        # Firmware read once and shared by concurrent transfers: path -> ((mtime, size), bytes),
+        # at most FIRMWARE_CACHE_BYTES in all (oldest dropped first).
+        self._firmware_cache: dict[str, tuple[tuple[float, int], bytes]] = {}
 
     async def __call__(self, name: str, ip: str) -> bytes | None:
         if "/" in name or "\\" in name or ".." in name:
@@ -293,10 +295,15 @@ class TftpFiles:
             ):
                 return None
             stat = path.stat()
-            key = (str(path), stat.st_mtime, stat.st_size)
-            if self._firmware_cache is None or self._firmware_cache[0] != key:
-                self._firmware_cache = (key, path.read_bytes())
-            return self._firmware_cache[1]
+            version = (stat.st_mtime, stat.st_size)
+            cached = self._firmware_cache.get(str(path))
+            if cached is not None and cached[0] == version:
+                return cached[1]
+            content = path.read_bytes()
+            self._firmware_cache[str(path)] = (version, content)
+            while sum(len(c) for _, c in self._firmware_cache.values()) > FIRMWARE_CACHE_BYTES:
+                del self._firmware_cache[next(iter(self._firmware_cache))]
+            return content
         except OSError:
             return None
 
@@ -323,11 +330,11 @@ class TftpFiles:
             if state is None:
                 await self._refused(db, mac, ip, "closed", name)
                 return None
-            window, _ = state
+            window, ttl = state
             if window.number != phone.extension:
                 await self._refused(db, mac, ip, "extension_changed", name)
                 return None
-            if window.fetched_ip is not None and window.fetched_ip != ip:
+            if not await tftp_window.claim(self.redis, mac, ip, ttl):
                 # The first address that fetched the file owns the window: a second one asking
                 # is someone else on the LAN (or a moved phone: open the file again).
                 await self._refused(db, mac, ip, "other_address", name)
