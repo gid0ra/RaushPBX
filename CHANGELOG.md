@@ -2,7 +2,9 @@
 
 **English** · [فارسی](CHANGELOG.fa.md)
 
-## Unreleased
+## v0.7.3 — 2026-12-27
+
+End-to-end test and panel display fixes.
 
 ### Added
 - End-to-end test in `tests/e2e` (one command, `tests/e2e/run.sh`): simulated phones make real calls with a two-way audio check, a trunk simulator stands in for the provider, and a real browser goes through every panel page in both languages, both themes, desktop and mobile. It uses only its own test data and removes it at the end. See `tests/e2e/README.md`.
