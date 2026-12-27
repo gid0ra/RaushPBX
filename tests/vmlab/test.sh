@@ -16,11 +16,11 @@ no_published_port() { [ -z "$(docker port rpbx_isolab)" ]; }
 screen_page() { curl -fsS --unix-socket "$LAB/run/screen.sock" http://lab/vnc.html | grep -i novnc; }
 # RFB: version, then the offered security types: exactly one, 2 = password.
 screen_password() {
-  docker exec rpbx_isolab sh -c '(printf "RFB 003.008\n"; sleep 1) | socat -t2 - UNIX-CONNECT:/lab/run/vnc.sock' |
+  docker exec -u "$(id -u):$(id -g)" rpbx_isolab sh -c '(printf "RFB 003.008\n"; sleep 1) | socat -t2 - UNIX-CONNECT:/lab/run/vnc.sock' |
     tail -c +13 | od -An -tu1 | grep -E '^ +1 +2$'
 }
 small_log() {
-  docker logs rpbx_isolab 2>&1 | grep 'rpbx-lab login' &&
+  docker logs rpbx_isolab 2>&1 | grep 'rpbx-lab ttyS0' &&
     [ "$(docker inspect -f '{{index .HostConfig.LogConfig.Config "max-size"}} {{index .HostConfig.LogConfig.Config "max-file"}}' rpbx_isolab)" = "5m 2" ] &&
     [ -z "$(find "$LAB/run" -type f)" ]
 }
