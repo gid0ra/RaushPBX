@@ -3,10 +3,12 @@
 import asyncio
 import io
 import json
+import os
 import tarfile
 from pathlib import Path
 
 import pytest
+import redis.asyncio as aioredis
 from fastapi.testclient import TestClient
 from pyrage import passphrase as other_age
 from sqlalchemy import make_url
@@ -190,8 +192,12 @@ def test_refused_files_change_nothing(first, second, tmp_path):
         (variant(renamed("sounds/sound-1.wav", "sounds/../../x")), PASS, "damaged"),
         (variant(renamed("sounds/sound-1.wav", "/x")), PASS, "damaged"),
         (variant(renamed("tls/ca/ca.key", "tls/server/x")), PASS, "damaged"),
-        (variant(renamed("db/extensions", None)), PASS, "damaged"),
-        (variant(lambda n, d: (n, b"1\tbad\n" if n == "db/extensions" else d)), PASS, "damaged"),
+        (variant(renamed("db/extensions/000000", None)), PASS, "damaged"),
+        (
+            variant(lambda n, d: (n, b"1\tbad\n" if n == "db/extensions/000000" else d)),
+            PASS,
+            "damaged",
+        ),
         (variant(lambda n, d: (n, b"z" * 40 if n == "secret-key" else d)), PASS, "damaged"),
     ]
     file = tmp_path / "file"
@@ -227,9 +233,7 @@ def test_power_cut_around_the_switch(first, second, monkeypatch, moment):
     """The next start finishes or undoes the files, as the database in use says."""
     file = asyncio.run(backup.create(first, PASS))
     before = content(second)
-    real_switch, real_recover, real_drop = (
-        backup._switch_database, backup.recover, backup._drop
-    )  # fmt: skip
+    real_switch, real_settle = backup._switch_database, backup._settle
 
     class PowerCut(BaseException):
         pass
@@ -242,14 +246,17 @@ def test_power_cut_around_the_switch(first, second, monkeypatch, moment):
     async def nothing(*_args):
         pass
 
+    async def settle_once(*args):
+        monkeypatch.setattr(backup, "_settle", nothing)
+        await real_settle(*args)
+
     monkeypatch.setattr(backup, "_switch_database", cut)
-    monkeypatch.setattr(backup, "recover", nothing)
+    monkeypatch.setattr(backup, "_settle", settle_once)
     monkeypatch.setattr(backup, "_drop", nothing)
     with pytest.raises(PowerCut):
         restore(second, file)
-    asyncio.run(real_recover(second))
-    for name in ("restore", "previous"):
-        asyncio.run(real_drop(second, f"{OTHER_DB}_{name}"))
+    monkeypatch.undo()
+    asyncio.run(backup.recover(second))
     if moment == "before":
         assert content(second) == before
     else:
@@ -288,3 +295,97 @@ def test_command_line(first, second, monkeypatch):
     assert "restored" in run(second, "restore", str(path), "--yes", "--passphrase-stdin")
     with pytest.raises(cli.CliError, match="no such file"):
         run(second, "restore", "nothing", "--yes", "--passphrase-stdin")
+
+
+def test_large_tables_go_in_pieces(first, second, monkeypatch):
+    monkeypatch.setattr(backup, "PIECE", 10)
+    file = asyncio.run(backup.create(first, PASS))
+    with tarfile.open(
+        fileobj=io.BytesIO(other_age.decrypt(file.read_bytes(), PASS)), mode="r:gz"
+    ) as tar:
+        assert sum(n.startswith("db/users/") for n in tar.getnames()) > 1
+    restore(second, file)
+    assert content(second)[1][0][0] == "1001"
+
+
+def test_full_disk_stops_the_backup(first, monkeypatch):
+    monkeypatch.setattr(backup, "PIECE", 10)
+    monkeypatch.setattr(backup, "RESERVE", 1 << 60)
+    with pytest.raises(AppError) as error:
+        asyncio.run(backup.create(first, PASS))
+    assert error.value.code == "backup.no_space"
+    assert [p.name for p in Path(first.backup_dir).iterdir()] == [".lock"]
+
+
+def test_nothing_readable_is_on_the_disk_while_a_backup_runs(first, monkeypatch):
+    seen = []
+    real = backup._add_files
+
+    def look(*args):
+        seen.extend(p.name for p in Path(first.backup_dir).iterdir())
+        real(*args)
+
+    monkeypatch.setattr(backup, "_add_files", look)
+    asyncio.run(backup.create(first, PASS))
+    assert all(n == ".lock" or n.endswith(".age.part") for n in seen) and len(seen) == 2
+
+
+def test_links_from_asterisk_are_not_followed(first):
+    """Asterisk can write to the voicemail directory; the CA's key must not end up as a message."""
+    box = Path(first.voicemail_dir, "rpbx/1001/INBOX")
+    (box / "msg0001.wav").symlink_to(Path(first.tls_dir, "ca/ca.key"))
+    (box.parent / "Old").symlink_to(Path(first.tls_dir, "ca"))
+    os.mkfifo(box / "msg0002.wav")
+    names = [n for n, _, _ in backup._contents(backup.areas(first)["voicemail"])]
+    assert names == ["rpbx/1001/INBOX/msg0000.wav"]
+
+
+def test_a_foreign_work_directory_is_not_used(first, second, monkeypatch, tmp_path):
+    """Somebody swaps the restore's directory for a link to another place."""
+    file = asyncio.run(backup.create(first, PASS))
+    target = tmp_path / "elsewhere"
+    (target / "new").mkdir(parents=True)
+    real = backup._unpack
+
+    def swapped(*args):
+        work = Path(second.voicemail_dir, backup.WORK)
+        work.rename(work.with_name(".aside"))
+        work.symlink_to(target)
+        return real(*args)
+
+    monkeypatch.setattr(backup, "_unpack", swapped)
+    restore(second, file)
+    assert not list((target / "new").iterdir())
+    assert Path(second.voicemail_dir, "rpbx/1001/INBOX/msg0000.wav").exists()
+    # A forged one is refused, and the start goes on.
+    area = backup.areas(second)["voicemail"]
+    Path(second.voicemail_dir, backup.WORK).mkdir(mode=0o777)
+    os.chmod(Path(second.voicemail_dir, backup.WORK), 0o777)  # noqa: S103
+    with pytest.raises(PermissionError), backup._work(area):
+        pass
+    asyncio.run(backup.recover(second))
+
+
+def test_sessions_end_with_a_restore_and_at_the_next_start(first, second):
+    def sessions(value=None):
+        async def run():
+            r = aioredis.from_url(TEST_REDIS_URL)
+            try:
+                if value:
+                    await r.set("session:x", value)
+                return await r.dbsize()
+            finally:
+                await r.aclose()
+
+        return asyncio.run(run())
+
+    file = asyncio.run(backup.create(first, PASS))
+    sessions("old user")
+    restore(second, file)
+    assert sessions() == 0
+    sessions("began in the moment of the switch")
+    asyncio.run(backup.recover(second))
+    assert sessions() == 0
+    sessions("a normal one")
+    asyncio.run(backup.recover(second))
+    assert sessions() == 1

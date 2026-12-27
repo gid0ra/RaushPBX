@@ -70,7 +70,7 @@ def _passphrase(args: argparse.Namespace, again: bool = False) -> str:
     return value
 
 
-async def _backup(args: argparse.Namespace, redis: aioredis.Redis, settings: Settings) -> str:
+async def _backup(args: argparse.Namespace, settings: Settings) -> str:
     if args.command == "backup":
         return str(await backup.create(settings, _passphrase(args, again=True)))
     source = Path(settings.backup_dir, args.file)  # an absolute path stays as it is
@@ -81,7 +81,6 @@ async def _backup(args: argparse.Namespace, redis: aioredis.Redis, settings: Set
         if input('Type "restore" to go on: ').strip() != "restore":
             raise CliError("nothing was changed")
     manifest = await backup.restore(settings, source, _passphrase(args), CLI_ACTOR)
-    await redis.flushdb()  # sessions belong to the users from before
     return f"restored the backup of {manifest['created']} (version {manifest['version']})"
 
 
@@ -143,7 +142,7 @@ async def run(args: argparse.Namespace, settings: Settings) -> str:
         if args.command == "apply-asterisk":
             return await _apply_asterisk(settings, redis, sessionmaker)
         if args.command in ("backup", "restore"):
-            return await _backup(args, redis, settings)
+            return await _backup(args, settings)
         async with sessionmaker() as db:
             out = await _dispatch(args, db, redis, settings)
         if args.command in ("create-extension", "create-trunk") or (

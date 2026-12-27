@@ -4,7 +4,7 @@ The file is a tar.gz inside age encryption (rpbx.age):
 
     manifest.json     format, version, schema revision, tables, positions of the sequences
     secret-key        the RPBX_SECRET_KEY that the stored SIP passwords are encrypted with
-    db/<table>        table data (COPY text format); no SQL, so a backup cannot run anything
+    db/<table>/<n>    table data in pieces (COPY text format); no SQL, so nothing can be run
     sounds/ voicemail/ tftp/ tls/     files
 
 The device's internal passwords (database, Redis, ARI, AMI) are not in it, and a restore does not
@@ -27,17 +27,19 @@ import re
 import secrets
 import shutil
 import socket
+import stat
 import tarfile
 import tempfile
 import zlib
-from collections.abc import Iterator
-from contextlib import contextmanager
+from collections.abc import Callable, Iterator
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
-from typing import Any
+from typing import Any, BinaryIO
 
 import asyncpg
+import redis.asyncio as aioredis
 from alembic.script import ScriptDirectory
 from alembic.util import CommandError
 from sqlalchemy.engine import make_url
@@ -57,9 +59,12 @@ MIN_PASSPHRASE = 12
 SUFFIX = ".tar.gz.age"
 NAME = re.compile(r"raushpbx-\d{8}-\d{6}\.tar\.gz\.age")
 RESTORED_KEY = "backup.restored"
+STATUS_KEY = "backup.status"  # rpbx.backup_jobs
+RESERVE = 1 << 30  # a backup stops before the disk is full: database and voicemail need room
+PIECE = 4 << 20
 WORK = ".restore"  # in every directory that is restored; renames work only within one mount
 _TABLE = re.compile(r"[a-z][a-z0-9_]{0,62}")
-_NOT_RESTORED = (setup.CODE_KEY, networks.PENDING_KEY)
+_NOT_RESTORED = (setup.CODE_KEY, networks.PENDING_KEY, STATUS_KEY)
 
 
 def _error(code: str, message: str, status: int = 422) -> AppError:
@@ -98,7 +103,21 @@ def _one_at_a_time(settings: Settings) -> Iterator[Path]:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise _error("busy", "Another backup or restore is running", 409) from None
+        for path in (*folder.glob(".work-*"), *folder.glob(".*.part")):  # after a power cut
+            _remove(path)
         yield folder
+
+
+class _Roomy:
+    """A file that refuses to grow when the disk has less than RESERVE left."""
+
+    def __init__(self, file: BinaryIO, folder: Path) -> None:
+        self._file, self._folder = file, folder
+
+    def write(self, data: bytes) -> int:
+        if shutil.disk_usage(self._folder).free < RESERVE + len(data):
+            raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+        return self._file.write(data)
 
 
 def check_passphrase(value: str) -> str:
@@ -123,31 +142,51 @@ def _quoted(name: str) -> str:
     return '"' + name.replace('"', '""') + '"'
 
 
-async def _dump(settings: Settings, folder: Path) -> dict[str, Any]:
-    """Every table as it was at one moment."""
-    db = await _connect(settings)
-    try:
-        async with db.transaction(isolation="repeatable_read", readonly=True):
-            revision = await db.fetchval("SELECT version_num FROM alembic_version")
-            rows = await db.fetch(
-                "SELECT table_name, column_name FROM information_schema.columns"
-                " JOIN information_schema.tables USING (table_schema, table_name)"
-                " WHERE table_schema = 'public' AND table_type = 'BASE TABLE'"
-                " AND table_name <> 'alembic_version' AND is_generated = 'NEVER'"
-                " ORDER BY table_name, ordinal_position"
-            )
-            tables: dict[str, list[str]] = {}
-            for table, column in rows:
-                tables.setdefault(table, []).append(column)
-            for table, columns in tables.items():
-                await db.copy_from_table(table, output=folder / table, columns=columns)
-            sequences = await db.fetch(
-                "SELECT sequencename, last_value FROM pg_sequences"
-                " WHERE schemaname = 'public' AND last_value IS NOT NULL"
-            )
-        return {"revision": revision, "tables": tables, "sequences": dict(map(tuple, sequences))}
-    finally:
-        await db.close()
+async def _describe(db: asyncpg.Connection) -> dict[str, Any]:
+    rows = await db.fetch(
+        "SELECT table_name, column_name FROM information_schema.columns"
+        " JOIN information_schema.tables USING (table_schema, table_name)"
+        " WHERE table_schema = 'public' AND table_type = 'BASE TABLE'"
+        " AND table_name <> 'alembic_version' AND is_generated = 'NEVER'"
+        " ORDER BY table_name, ordinal_position"
+    )
+    tables: dict[str, list[str]] = {}
+    for table, column in rows:
+        tables.setdefault(table, []).append(column)
+    sequences = await db.fetch(
+        "SELECT sequencename, last_value FROM pg_sequences"
+        " WHERE schemaname = 'public' AND last_value IS NOT NULL"
+    )
+    revision = await db.fetchval("SELECT version_num FROM alembic_version")
+    return {"revision": revision, "tables": tables, "sequences": dict(map(tuple, sequences))}
+
+
+async def _dump_table(
+    db: asyncpg.Connection, table: str, columns: list[str], add: Callable[[str, bytes], None]
+) -> None:
+    """The table goes into the archive in pieces; nothing readable is written to the disk."""
+    buffer, count, error = bytearray(), 0, None
+
+    async def piece() -> None:
+        nonlocal count
+        await asyncio.to_thread(add, f"db/{table}/{count:06}", bytes(buffer))
+        buffer.clear()
+        count += 1
+
+    async def write(data: bytes) -> None:
+        nonlocal error
+        if error is None:
+            buffer.extend(data)
+            try:
+                if len(buffer) >= PIECE:
+                    await piece()
+            except OSError as exc:  # raised in here, asyncpg would wait forever
+                error = exc
+
+    await db.copy_from_table(table, output=write, columns=columns)
+    if error is not None:
+        raise error
+    await piece()
 
 
 def _secret_columns() -> Iterator[tuple[str, str]]:
@@ -198,6 +237,14 @@ async def _fill(
                         row[0],
                     )
             await db.execute("DELETE FROM app_settings WHERE key = ANY($1)", list(_NOT_RESTORED))
+            for key, text in await db.fetch("SELECT key, value FROM app_settings"):
+                value = json.loads(text)
+                names = [n for n in value if n.endswith("_enc")] if isinstance(value, dict) else []
+                if names:
+                    value |= {n: new.encrypt(old.decrypt(value[n])) for n in names if value[n]}
+                    await db.execute(
+                        "UPDATE app_settings SET value = $1 WHERE key = $2", json.dumps(value), key
+                    )
     finally:
         await db.close()
 
@@ -234,49 +281,51 @@ async def _drop(settings: Settings, database: str) -> None:
 
 
 # ---------------------------------------------------------------------- create
-def _files(area: Area) -> Iterator[tuple[str, Path]]:
+def _read(name: str, folder_fd: int | None = None) -> tuple[int, bytes] | None:
+    """Mode and content of a regular file. Asterisk can write to the voicemail directory, so a
+    link in it is never followed, and what is checked is the file that is read."""
+    try:
+        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=folder_fd)
+    except OSError as exc:
+        if exc.errno in (errno.ENOENT, errno.ELOOP, errno.ENXIO):  # just deleted; link; socket
+            return None
+        raise
+    with open(fd, "rb") as file:
+        mode = os.fstat(fd).st_mode
+        return (mode, file.read()) if stat.S_ISREG(mode) else None
+
+
+def _contents(area: Area) -> Iterator[tuple[str, int, bytes]]:
     if area.only:
-        yield from ((name, area.path / name) for name in area.only)
+        for name in area.only:
+            if found := _read(str(area.path / name)):
+                yield name, *found
         return
-    for folder, folders, names in os.walk(area.path):
+    for folder, folders, names, fd in os.fwalk(area.path):  # does not follow links
         folders[:] = sorted(f for f in folders if not f.startswith("."))
         for name in sorted(names):
-            path = Path(folder, name)
-            yield path.relative_to(area.path).as_posix(), path
+            if found := _read(name, fd):
+                yield Path(folder, name).relative_to(area.path).as_posix(), *found
 
 
-def _pack(
-    settings: Settings, folder: Path, target: Path, passphrase: str, manifest: dict[str, Any]
-) -> None:
-    def add(name: str, data: bytes, mode: int = 0o600) -> None:
-        info = tarfile.TarInfo(name)
-        info.size, info.mode = len(data), mode
-        tar.addfile(info, io.BytesIO(data))
-
+@contextmanager
+def _archive(target: Path, passphrase: str) -> Iterator[Callable[..., None]]:
+    """A new backup file; it gets its name only when it is complete."""
     part = target.with_name(f".{target.name}.part")
     try:
         with open(part, "wb", opener=lambda p, f: os.open(p, f, 0o600)) as out:
             with (
-                age.Writer(out, passphrase) as encrypted,
+                age.Writer(_Roomy(out, target.parent), passphrase) as encrypted,
                 gzip.GzipFile(fileobj=encrypted, mode="wb", compresslevel=6) as packed,
                 tarfile.open(fileobj=packed, mode="w|", format=tarfile.PAX_FORMAT) as tar,
             ):
-                add("manifest.json", json.dumps(manifest).encode())
-                add("secret-key", settings.secret_key.encode())
-                for table in manifest["tables"]:
-                    with open(folder / table, "rb") as data:
-                        info = tarfile.TarInfo(f"db/{table}")
-                        info.size = os.fstat(data.fileno()).st_size
-                        tar.addfile(info, data)
-                for name, area in areas(settings).items():
-                    for relative, path in _files(area):
-                        if path.is_symlink() or not path.is_file():
-                            continue
-                        try:
-                            mode, content = path.stat().st_mode, path.read_bytes()
-                        except FileNotFoundError:  # a voicemail was just moved or deleted
-                            continue
-                        add(f"{name}/{relative}", content, mode & 0o666)
+
+                def add(name: str, data: bytes, mode: int = 0o600) -> None:
+                    info = tarfile.TarInfo(name)
+                    info.size, info.mode = len(data), mode
+                    tar.addfile(info, io.BytesIO(data))
+
+                yield add
             out.flush()
             os.fsync(out.fileno())
         os.replace(part, target)
@@ -290,20 +339,50 @@ async def create(settings: Settings, passphrase: str) -> Path:
     with _one_at_a_time(settings) as backups:
         now = datetime.now(UTC)
         target = backups / f"raushpbx-{now:%Y%m%d-%H%M%S}{SUFFIX}"
+        db = await _connect(settings)
         try:
-            with tempfile.TemporaryDirectory(dir=backups, prefix=".work-") as work:
-                manifest = {
-                    "format": FORMAT,
-                    "version": __version__,
-                    "created": now.isoformat(timespec="seconds"),
-                    "device": socket.gethostname(),
-                    **await _dump(settings, Path(work)),
-                }
-                await asyncio.to_thread(_pack, settings, Path(work), target, passphrase, manifest)
+            with _archive(target, passphrase) as add:
+                async with db.transaction(isolation="repeatable_read", readonly=True):
+                    manifest = {
+                        "format": FORMAT,
+                        "version": __version__,
+                        "created": now.isoformat(timespec="seconds"),
+                        "device": socket.gethostname(),
+                        **await _describe(db),
+                    }
+                    add("manifest.json", json.dumps(manifest).encode())
+                    add("secret-key", settings.secret_key.encode())
+                    for table, columns in manifest["tables"].items():
+                        await _dump_table(db, table, columns, add)
+                await asyncio.to_thread(_add_files, settings, add)
         except OSError as exc:
             raise _disk_error(exc) from exc
+        finally:
+            await db.close()
     log.info("backup: %s written", target.name)
     return target
+
+
+def _add_files(settings: Settings, add: Callable[..., None]) -> None:
+    for name, area in areas(settings).items():
+        for relative, mode, content in _contents(area):
+            add(f"{name}/{relative}", content, mode & 0o666)
+
+
+def files(settings: Settings) -> list[Path]:
+    """The finished backups, newest first."""
+    folder = Path(settings.backup_dir) if settings.backup_dir else None
+    if folder is None or not os.access(folder, os.R_OK | os.X_OK):
+        return []
+    return sorted((p for p in folder.iterdir() if NAME.fullmatch(p.name)), reverse=True)
+
+
+def verify(path: Path, passphrase: str) -> None:
+    """Read a backup back to its end: it can be opened and is complete."""
+    with open(path, "rb") as file:
+        reader = age.Reader(file, passphrase)
+        while reader.read(1 << 20):
+            pass
 
 
 def _disk_error(exc: OSError) -> AppError:
@@ -343,11 +422,12 @@ def _check_manifest(manifest: Any) -> None:
         raise _wrong("bad manifest")
 
 
-def _write_new(area: Area, relative: PurePosixPath, tar: tarfile.TarFile, info) -> None:
-    root = area.path / WORK / "new"
+def _write_new(
+    area: Area, work: Path, relative: PurePosixPath, tar: tarfile.TarFile, info: tarfile.TarInfo
+) -> None:
     owner = area.path.stat()
     folder_mode = 0o700 if area.only else owner.st_mode & 0o7777
-    folder = root
+    folder = work / "new"
     for part in relative.parts[:-1]:
         folder = folder / part
         if not folder.exists():
@@ -356,19 +436,21 @@ def _write_new(area: Area, relative: PurePosixPath, tar: tarfile.TarFile, info) 
             os.chmod(folder, folder_mode)
     target = folder / relative.name
     with open(target, "xb") as file:
-        shutil.copyfileobj(tar.extractfile(info), file)
+        shutil.copyfileobj(tar.extractfile(info), _Roomy(file, area.path))
     os.chown(target, -1, owner.st_gid)
     os.chmod(target, info.mode & 0o666)
 
 
-def _unpack(settings: Settings, source: Path, passphrase: str, folder: Path) -> tuple[Any, str]:
+def _unpack(
+    settings: Settings, works: dict[str, Path], source: Path, passphrase: str, folder: Path
+) -> tuple[Any, str]:
     """Read the whole file, check it, and put everything next to its later place."""
     known = areas(settings)
-    manifest, key, seen = None, None, set()
+    manifest, key, seen, tables = None, None, set(), {}
     try:
         with (
-            open(source, "rb") as file,
-            io.BufferedReader(age.Reader(file, passphrase)) as plain,
+            open(source, "rb") as encrypted,
+            io.BufferedReader(age.Reader(encrypted, passphrase)) as plain,
             gzip.GzipFile(fileobj=plain) as packed,
         ):
             with tarfile.open(fileobj=packed, mode="r|") as tar:
@@ -385,18 +467,23 @@ def _unpack(settings: Settings, source: Path, passphrase: str, folder: Path) -> 
                             raise _wrong("no manifest")
                         manifest = json.loads(tar.extractfile(info).read())
                         _check_manifest(manifest)
+                        tables = dict.fromkeys(manifest["tables"], 0)
                     elif info.name == "secret-key":
                         key = tar.extractfile(info).read().decode()
-                    elif top == "db" and rest.name in manifest["tables"] and len(path.parts) == 2:
-                        with open(folder / rest.name, "xb") as table:
-                            shutil.copyfileobj(tar.extractfile(info), table)
+                    elif top == "db" and len(rest.parts) == 2 and rest.parts[0] in tables:
+                        table = rest.parts[0]
+                        if rest.name != f"{tables[table]:06}":
+                            raise _wrong("a piece of a table is missing")
+                        tables[table] += 1
+                        with open(folder / table, "ab") as file:
+                            shutil.copyfileobj(tar.extractfile(info), _Roomy(file, folder))
                     elif len(path.parts) > 1 and top in ("sounds", "voicemail", "tftp", "tls"):
                         area = known.get(top)
                         if area is None:
                             continue
                         if area.only and str(rest) not in area.only:
                             raise _wrong("unexpected file")
-                        _write_new(area, rest, tar, info)
+                        _write_new(area, works[top], rest, tar, info)
                     else:
                         raise _wrong("unexpected entry")
             # Read to the very end: only then is the file known to be complete.
@@ -412,7 +499,7 @@ def _unpack(settings: Settings, source: Path, passphrase: str, folder: Path) -> 
         raise _wrong("unreadable content") from exc
     if manifest is None or key is None or len(key) < 32:
         raise _wrong("not complete")
-    if any(f"db/{t}" not in seen for t in manifest["tables"]):
+    if not all(tables.values()):
         raise _wrong("a table is missing")
     return manifest, key
 
@@ -433,35 +520,47 @@ def _remove(path: Path) -> None:
         path.unlink(missing_ok=True)
 
 
-def _prepare(area: Area, restore_id: str) -> None:
-    work = area.path / WORK
-    _remove(work)
-    work.mkdir(mode=0o700)
-    (work / "new").mkdir()
-    (work / "old").mkdir()
-    (work / "id").write_text(restore_id)
+@contextmanager
+def _work(area: Area) -> Iterator[Path]:
+    """The restore's own directory inside an area. Asterisk owns the voicemail directory and could
+    put another one in its place, so it has to be ours and is used through its descriptor."""
+    fd = os.open(area.path / WORK, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        found = os.fstat(fd)
+        if found.st_uid != os.geteuid() or found.st_mode & 0o077:
+            raise PermissionError(errno.EPERM, "not made by a restore", str(area.path / WORK))
+        yield Path(f"/proc/self/fd/{fd}")
+    finally:
+        os.close(fd)
 
 
-def _switch_files(area: Area) -> None:
-    work = area.path / WORK
+def _prepare(area: Area) -> None:
+    _remove(area.path / WORK)
+    (area.path / WORK).mkdir(mode=0o700)
+    with _work(area) as work:
+        (work / "new").mkdir()
+        (work / "old").mkdir()
+
+
+def _switch_files(area: Area, work: Path, moved: Path) -> None:
     for path in _current(area):
         path.rename(work / "old" / path.name)
-    (work / "moved").touch()  # from here on everything in the directory is new
+    moved.touch()  # from here on everything in the directory is new
     for path in list((work / "new").iterdir()):
         target = area.path / path.name
         _remove(target)  # Asterisk may have made a mailbox directory in this moment
         path.rename(target)
 
 
-def _undo_files(area: Area) -> None:
-    work = area.path / WORK
-    if (work / "moved").exists():
-        for path in _current(area):
-            _remove(path)
-    if (work / "old").is_dir():
+def _undo_files(area: Area, moved: Path) -> None:
+    with _work(area) as work:
+        if moved.exists():
+            for path in _current(area):
+                _remove(path)
         for path in list((work / "old").iterdir()):
             path.rename(area.path / path.name)
-    _remove(work)
+    _remove(area.path / WORK)
+    moved.unlink(missing_ok=True)
 
 
 async def _restored_id(settings: Settings) -> str | None:
@@ -473,51 +572,91 @@ async def _restored_id(settings: Settings) -> str | None:
     return json.loads(value).get("id") if value else None
 
 
-async def recover(settings: Settings) -> None:
-    """Finish or undo a restore that was interrupted. The database in use decides."""
-    left = [a for a in areas(settings).values() if (a.path / WORK).exists()]
-    if not left:
+async def _end_sessions(settings: Settings) -> None:
+    """Sessions name users by their id, which is somebody else in another database."""
+    redis = aioredis.from_url(settings.redis_url)
+    try:
+        await redis.flushdb()
+    finally:
+        await redis.aclose()
+
+
+async def _settle(settings: Settings, state: Path) -> None:
+    """Finish or undo the last restore; the database in use decides which."""
+    if not (state / "id").exists():
+        _remove(state)
         return
-    restored = await _restored_id(settings)
-    for area in left:
-        mark = area.path / WORK / "id"
-        if restored and mark.exists() and mark.read_text() == restored:
-            _remove(area.path / WORK)
-        else:
-            _undo_files(area)
-            log.warning("restore: %s is as it was before", area.path)
+    done = (state / "id").read_text() == await _restored_id(settings)
+    failed = False
+    for name, area in areas(settings).items():
+        try:
+            if done:
+                _remove(area.path / WORK)
+            else:
+                _undo_files(area, state / name)
+        except FileNotFoundError:
+            pass  # not begun, or settled before
+        except OSError:  # one directory must not keep the phone system from starting
+            log.exception("restore: %s could not be put in order", area.path)
+            failed = True
+    if done:
+        await _end_sessions(settings)
+    if not failed:
+        _remove(state)
+
+
+async def recover(settings: Settings) -> None:
+    """At every start, before the API answers: settle an interrupted restore, end the sessions
+    after a completed one, and remove what a power cut left."""
+    try:
+        with _one_at_a_time(settings) as backups:
+            await _settle(settings, backups / WORK)
+            base = make_url(settings.database_url).database or "rpbx"
+            for name in (f"{base}_restore", f"{base}_previous"):
+                await _drop(settings, name)
+    except AppError as exc:
+        log.info("backup: %s", exc.message)
 
 
 async def restore(settings: Settings, source: Path, passphrase: str, actor: str) -> dict[str, Any]:
     """Replace everything with the content of a backup; returns its manifest. The processes that
-    use the database must start again afterwards, and all sessions must end."""
-    with _one_at_a_time(settings) as backups:
-        await recover(settings)
+    use the database must start again afterwards."""
+    with _one_at_a_time(settings) as backups, ExitStack() as opened:
+        state = backups / WORK
+        await _settle(settings, state)
         restore_id = secrets.token_hex(8)
         base = make_url(settings.database_url).database or "rpbx"
         new, old = f"{base}_restore", f"{base}_previous"
         try:
-            for area in areas(settings).values():
-                _prepare(area, restore_id)
+            state.mkdir(mode=0o700)
+            (state / "id").write_text(restore_id)
+            works = {}
+            for name, area in areas(settings).items():
+                _prepare(area)
+                works[name] = opened.enter_context(_work(area))
             with tempfile.TemporaryDirectory(dir=backups, prefix=".work-") as work:
                 manifest, key = await asyncio.to_thread(
-                    _unpack, settings, source, passphrase, Path(work)
+                    _unpack, settings, works, source, passphrase, Path(work)
                 )
                 try:
                     await _fill(settings, new, manifest, Path(work), key)
                 except (asyncpg.PostgresError, ValueError) as exc:
                     raise _wrong(f"the data does not fit ({type(exc).__name__})") from exc
             await _note(settings, new, restore_id, manifest, actor)
-            for area in areas(settings).values():
-                await asyncio.to_thread(_switch_files, area)
+            for name, area in areas(settings).items():
+                await asyncio.to_thread(_switch_files, area, works[name], state / name)
             await _switch_database(settings, new, old)
         except BaseException as exc:
-            await recover(settings)
+            await _settle(settings, state)
             await _drop(settings, new)
             if isinstance(exc, OSError):
                 raise _disk_error(exc) from exc
             raise
-        await recover(settings)  # removes the old files
+        for area in areas(settings).values():
+            _remove(area.path / WORK)
+        # ``state`` stays: the next start ends the sessions once more, also one that began
+        # with the old database in the moment of the switch.
+        await _end_sessions(settings)
         await _drop(settings, old)
     log.info("restore: backup of %s from version %s is in use",
              manifest.get("created"), manifest.get("version"))  # fmt: skip

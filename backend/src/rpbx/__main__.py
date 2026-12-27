@@ -16,7 +16,7 @@ def main() -> None:
     configure_logging(settings.log_level)
     if settings.migrate_on_start:
         upgrade(settings.database_url)
-        asyncio.run(recover(settings))  # a restore that a power cut interrupted
+        asyncio.run(recover(settings))  # after a restore or a power cut
         ensure_writer(settings.database_url, settings.cdr_db_password)
     uvicorn.run(
         "rpbx.main:create_app",
