@@ -1,0 +1,5 @@
+# Lint like the backend; a test script may assert, run programs and use fixed test values.
+extend = "../../backend/pyproject.toml"
+
+[lint]
+extend-ignore = ["E501", "S101", "S105", "S108", "S311", "S324", "S603", "S607"]
