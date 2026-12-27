@@ -7,11 +7,12 @@
 ### Added
 - Test lab in `tests/vmlab`: one command starts a throw-away Debian 13 virtual machine (QEMU/KVM) in the container `rpbx_isolab`, with UEFI or BIOS, with or without internet, viewable in a browser through an SSH tunnel. For development only; not part of an installation. See `tests/vmlab/README.md`.
 - Phone networks and panel management networks are two separate lists (System page → Networks), each with several IPv4 subnets. A management change that leaves out your own address is refused; any other goes back by itself unless you confirm it within 60 seconds. `rpbx-admin list-networks` and `set-networks` do the same on the server.
-
 - Ready-made images on GHCR (`ghcr.io/gid0ra/raushpbx-api`, `-web`, `-asterisk`), published for every release tag from this version on. An installation no longer builds anything.
+- Signed releases (the tools; the updater will use them): each release gets a manifest with the digest of every image, signed with minisign. Devices know a primary and a spare public key and follow signed key replacements. See `docs/release-signing.md`.
 
 ### Changed
 - `deploy/docker-compose.yml` uses the released images. To build from source add `-f deploy/docker-compose.build.yml`; the update command in the admin guide changed accordingly.
+- The PostgreSQL and Redis images are pinned by digest, so every installation of a version runs the same ones.
 - Neutral defaults for new installs: `RPBX_DATA_DIR` is `/var/lib/raushpbx` and `RPBX_LAN_CIDR` has no default any more (it must be set). `gen-secrets.sh` no longer makes the two passwords for the automated checks; `gen-secrets.sh --selftest` does. An existing `.env` keeps working unchanged.
 - `RPBX_LAN_CIDR` is now the first value of both network lists and stops counting once a list is saved in the panel. Asterisk takes the phone networks from the configuration the API writes: right after this update, phones may be refused for a few seconds until `rpbx_api` has started.
 - The audit log and the login limit see the client's real address when the panel's web server passes it on.

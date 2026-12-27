@@ -36,6 +36,7 @@ RaushPBX is an open-source IP-PBX built on **Asterisk 24 LTS**, packaged with Do
 |---|---|---|
 | Admin guide (install, panel access, extensions, CSV, trunks, call routes and permissions, call records, sounds, voice menus, office hours, troubleshooting) | [docs/admin-guide.md](docs/admin-guide.md) | [docs/admin-guide.fa.md](docs/admin-guide.fa.md) |
 | Architecture | [docs/architecture.md](docs/architecture.md) | [docs/architecture.fa.md](docs/architecture.fa.md) |
+| Release signing (maintainer) | [docs/release-signing.md](docs/release-signing.md) | [docs/release-signing.fa.md](docs/release-signing.fa.md) |
 | Changes | [CHANGELOG.md](CHANGELOG.md) | [CHANGELOG.fa.md](CHANGELOG.fa.md) |
 
 ## Quick start

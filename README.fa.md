@@ -38,6 +38,7 @@ RaushPBX یک مرکز تلفن تحت شبکه (IP-PBX) متن‌باز بر پ
 |---|---|---|
 | راهنمای مدیر (نصب، ورود به پنل، داخلی‌ها، CSV، ترانک، مسیر و مجوز تماس، گزارش تماس، صداها، منوی صوتی، ساعت کاری، رفع اشکال) | [docs/admin-guide.md](docs/admin-guide.md) | [docs/admin-guide.fa.md](docs/admin-guide.fa.md) |
 | معماری | [docs/architecture.md](docs/architecture.md) | [docs/architecture.fa.md](docs/architecture.fa.md) |
+| امضای نسخه‌ها (نگه‌دارنده) | [docs/release-signing.md](docs/release-signing.md) | [docs/release-signing.fa.md](docs/release-signing.fa.md) |
 | تغییرات | [CHANGELOG.md](CHANGELOG.md) | [CHANGELOG.fa.md](CHANGELOG.fa.md) |
 
 ## شروع سریع
