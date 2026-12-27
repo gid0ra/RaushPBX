@@ -491,6 +491,8 @@ def test_operator_read_only(request, browser, operator):
     found = []
     try:
         login(page, OPERATOR)
+        # Before sign-in the app asks /auth/me and gets 401 (expected), as in the sweep.
+        errors.clear()
         for name, path in PAGES.items():
             if name in ("not-found",):
                 continue
