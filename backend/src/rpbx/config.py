@@ -31,9 +31,8 @@ class Settings(BaseSettings):
 
     # Encrypts SIP passwords at rest. Required in production (generated into .env).
     secret_key: str = ""
-    # Allowed extension numbers.
-    # Phone LAN (RPBX_LAN_CIDR) and the PBX's address on it for phone settings; empty =
-    # found from the route to that LAN.
+    # First value of the phone and management networks, until lists are saved in the panel
+    # (rpbx.networks), and the PBX's address for phones; empty = found in the phone networks.
     lan_cidr: str = ""
     pbx_address: str = ""
     # Provisioning server for desk phones (rpbx-prov), on pbx_address only.
@@ -43,6 +42,7 @@ class Settings(BaseSettings):
     tftp_port: int = 69
     # Firmware files for Cisco 79xx phones, served over TFTP as they are. Empty = none.
     tftp_dir: str = ""
+    # Allowed extension numbers.
     extension_min: int = 1000
     extension_max: int = 1999
 

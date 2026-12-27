@@ -1,13 +1,12 @@
 """A small read-only TFTP server (RFC 1350, options RFC 2347/2348/2349) for Cisco 79xx phones.
 
 Runs inside rpbx-prov on the PBX's LAN address, UDP 69. It only answers read requests from
-RPBX_LAN_CIDR; what a file name gives is decided by a resolver (rpbx.provisioning). Writes
+the phone networks; what a file name gives is decided by a resolver (rpbx.provisioning). Writes
 are refused. Each transfer uses its own UDP port, as the protocol requires.
 """
 
 import asyncio
 import contextlib
-import ipaddress
 import logging
 import struct
 import time
@@ -186,7 +185,7 @@ class TftpServer(asyncio.DatagramProtocol):
         self,
         resolver: Resolver,
         local_host: str,
-        lan_cidr: str,
+        allowed: Callable[[str], bool],
         *,
         requests_per_minute: int = 120,
         max_transfers: int = 32,
@@ -194,7 +193,7 @@ class TftpServer(asyncio.DatagramProtocol):
     ) -> None:
         self.resolver = resolver
         self.local_host = local_host
-        self.lan = ipaddress.ip_network(lan_cidr, strict=False)
+        self.allowed = allowed
         self.requests_per_minute = requests_per_minute
         self.max_transfers = max_transfers
         self.max_transfers_per_client = max_transfers_per_client
@@ -210,12 +209,6 @@ class TftpServer(asyncio.DatagramProtocol):
         if self.transport is not None:
             self.transport.sendto(error_packet(code, message), addr)
 
-    def _in_lan(self, ip: str) -> bool:
-        try:
-            return ipaddress.ip_address(ip) in self.lan
-        except ValueError:
-            return False
-
     def _over_limit(self, ip: str) -> bool:
         minute = int(time.time() // 60)
         for key in [k for k in self._counts if k[1] < minute - 1]:
@@ -229,8 +222,8 @@ class TftpServer(asyncio.DatagramProtocol):
 
     def datagram_received(self, data: bytes, addr: tuple[str, int]) -> None:
         ip = addr[0]
-        if not self._in_lan(ip):
-            return  # outside the phone LAN: no answer at all
+        if not self.allowed(ip):
+            return  # outside the phone networks: no answer at all
         if len(data) < 2 or struct.unpack("!H", data[:2])[0] not in (OP_RRQ, OP_WRQ):
             return  # DATA, ACK, ERROR, OACK or noise on port 69: never answered (no reply loops)
         if self._over_limit(ip):

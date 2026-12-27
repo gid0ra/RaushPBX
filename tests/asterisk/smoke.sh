@@ -62,7 +62,6 @@ python3 -c 'import sys; from rpbx.cdr import ensure_writer; ensure_writer(sys.ar
   "$DB_URL" "$CDR_PW"
 
 docker run -d --name "$NAME" --network host \
-  -e RPBX_LAN_CIDR=127.0.0.0/8 \
   -e RPBX_ARI_PASSWORD="$ARI_PW" \
   -e RPBX_AMI_PASSWORD="$AMI_PW" \
   -e RPBX_CDR_DB_PASSWORD="$CDR_PW" \
@@ -535,11 +534,12 @@ ax "pjsip show endpoint 1097" | has "force_rport  *: true"
 # A phone at 127.0.0.2 sends REGISTER from a random port; Via and Contact name its SIP port,
 # without rport. (Asterisk itself holds 5060 on this host, so the phone's port here is 5070:
 # the rule is the same, the answer must reach the named port.)
-sip_register() {  # sip_register <extension> <password> [contact host] -> "named" or "source"
-  python3 - "$1" "$2" "${3:-127.0.0.2}" <<'PY'
+sip_register() {  # sip_register <extension> <password> [contact host] [phone address]
+  # prints "named" or "source" (where the answers went), or "refused ..."
+  python3 - "$1" "$2" "${3:-${4:-127.0.0.2}}" "${4:-127.0.0.2}" <<'PY'
 import hashlib, random, re, socket, sys
 user, pw, contact_host = sys.argv[1], sys.argv[2], sys.argv[3]
-phone, sip_port, server = "127.0.0.2", 5070, ("127.0.0.1", 5060)
+phone, sip_port, server = sys.argv[4], 5070, ("127.0.0.1", 5060)
 named = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 named.bind((phone, sip_port))
 named.settimeout(0.3)
@@ -597,6 +597,18 @@ sip_register 1096 Smoke1096Password 192.0.2.10 | has "^refused SIP/2.0 4"
 if ax "pjsip show contacts" | has "192.0.2.10"; then echo "contact outside the LAN"; exit 1; fi
 # Any other extension keeps force_rport: the answer goes back to the port it came from.
 test "$(sip_register 1097 Smoke1097Password)" = source
+
+step "phone networks: phones register from two subnets, not from others"
+apply_conf networks
+test "$(sip_register 1097 Smoke1097Password "" 127.0.1.9)" = source
+test "$(sip_register 1097 Smoke1097Password "" 127.0.2.9)" = source
+test "$(sip_register 1096 Smoke1096Password "" 127.0.2.10)" = named
+# 127.0.0.2 was allowed until now: the reload takes a removed network out of the ACL.
+for phone in 127.0.0.2 127.0.3.9; do
+  out="$(sip_register 1097 Smoke1097Password "" "$phone" 2>&1 || true)"
+  echo "$phone: $out"
+  case "$out" in "refused SIP/2.0 403"*|"no answer") ;; *) exit 1 ;; esac
+done
 
 step "trunk: a wrong password is rejected by the provider"
 # A new auth id (rendered from the credentials) makes Asterisk register again at once.

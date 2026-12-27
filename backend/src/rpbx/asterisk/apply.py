@@ -38,6 +38,7 @@ from rpbx.asterisk.render import (
 )
 from rpbx.audit import audit
 from rpbx.call_settings import inbound_default, max_outbound_calls, pbx_timezone
+from rpbx.config import Settings
 from rpbx.crypto import SecretBox
 from rpbx.models import (
     CallQueue,
@@ -53,6 +54,7 @@ from rpbx.models import (
     User,
 )
 from rpbx.network import public_address
+from rpbx.networks import phone_networks
 from rpbx.schedules import asterisk_times
 from rpbx.sounds import current_recording
 
@@ -324,6 +326,7 @@ class Applier:
         redis: Redis,
         sessionmaker: async_sessionmaker[AsyncSession],
         secret_box: SecretBox,
+        settings: Settings,
         debounce: float = 2.0,
         resolve: Resolver = resolve_ipv4,
     ) -> None:
@@ -333,6 +336,7 @@ class Applier:
         self.redis = redis
         self.sessionmaker = sessionmaker
         self.secret_box = secret_box
+        self.settings = settings
         self.debounce = debounce
         self._pending = asyncio.Event()
         self._task: asyncio.Task[None] | None = None
@@ -490,6 +494,7 @@ class Applier:
                     default.get("target", ""),
                 )
             nat_address = await public_address(db)
+            phone_nets = await phone_networks(db, self.settings)
             menus = await _menus(db, resolve)
             groups = await _groups(db, enabled_numbers, resolve)
             queues = await _queues(db, enabled_numbers, resolve)
@@ -524,6 +529,7 @@ class Applier:
             schedules=schedules,
             groups=groups,
             queues=queues,
+            phone_networks=phone_nets,
         )
         return contents, expected, len(trunks)
 

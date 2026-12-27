@@ -31,4 +31,4 @@ Out of scope: weaknesses of Asterisk, PostgreSQL, Redis or other upstream projec
 
 - The panel, API, ARI, AMI, PostgreSQL and Redis listen on `127.0.0.1` only; the panel is reached through an SSH tunnel.
 - Every secret lives in `.env`, which is never committed. SIP and voicemail passwords are stored encrypted; revealing one is written to the audit log.
-- Asterisk accepts SIP only from the LAN (`RPBX_LAN_CIDR`) and the configured trunk providers.
+- Asterisk accepts SIP only from the phone networks (set in the panel) and the configured trunk providers.

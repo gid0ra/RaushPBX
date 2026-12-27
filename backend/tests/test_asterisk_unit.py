@@ -139,6 +139,22 @@ def test_render_cisco_79xx_answers_on_its_own_port():
         RenderedExtension("1012", "Cisco", "abcdefgh123")
 
 
+def test_render_phone_networks():
+    exts = [
+        RenderedExtension("1010", "Cisco", PW_A, fixed_port=True),
+        RenderedExtension("1011", "Other", PW_B),
+    ]
+    out = render(exts, phone_networks=["192.168.1.0/24", "10.20.0.0/16"])[PJSIP_FILE]
+    assert "[transport-udp](+)\nlocal_net = 192.168.1.0/24\nlocal_net = 10.20.0.0/16\n" in out
+    assert "[lan-only](+)\npermit = 192.168.1.0/24\npermit = 10.20.0.0/16\n" in out
+    # Only the Cisco phone's Contact is limited here (the template denies all others).
+    assert out.count("contact_permit = 192.168.1.0/24\ncontact_permit = 10.20.0.0/16\n") == 1
+    assert out.index("contact_permit") < out.index("[1011](endpoint-internal)")
+    with pytest.raises(ValueError):
+        render(exts, phone_networks=["10.0.0.1/8"])
+    assert "[lan-only](+)" not in render(exts)[PJSIP_FILE]
+
+
 def test_render_unicode_name():
     out = render([RenderedExtension("1011", "پذیرش", PW_A)])
     assert 'callerid = "پذیرش" <1011>' in out[PJSIP_FILE]
@@ -395,7 +411,7 @@ def test_render_registration_trunk_snapshot():
     assert body.startswith(REG_TRUNK_SNAPSHOT)
     assert body.endswith(
         "\n;---------------------------------------------------------------- provider addresses\n"
-        "; The base ACL only accepts the LAN; let the trunk providers in as well.\n"
+        "; The ACL only accepts the phone networks; let the trunk providers in as well.\n"
         "[lan-only](+)\npermit = 198.51.100.7/32\n"
     )
 

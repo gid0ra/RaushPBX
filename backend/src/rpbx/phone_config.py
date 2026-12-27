@@ -3,6 +3,7 @@
 import ipaddress
 import re
 import socket
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from importlib import resources
@@ -221,15 +222,16 @@ def render_cisco_common(name: str, server: str, timezone: PhoneTimezone) -> str:
     )
 
 
-def lan_address(lan_cidr: str, configured: str = "") -> str | None:
-    """The PBX's own address on the phone LAN: ``configured`` when set, otherwise the
-    local address the host uses to reach that network (no packet is sent)."""
+def lan_address(networks: Iterable[ipaddress.IPv4Network], configured: str = "") -> str | None:
+    """The PBX's own address for phones: ``configured`` when set, otherwise its address in the
+    first phone network it is itself in."""
     if configured:
         return configured
-    try:
-        network = ipaddress.ip_network(lan_cidr, strict=False)
-    except ValueError:
-        return None
+    return next((a for a in map(_address_in, networks) if a), None)
+
+
+def _address_in(network: ipaddress.IPv4Network) -> str | None:
+    """The local address the host uses to reach that network (no packet is sent)."""
     if network.num_addresses < 4:
         return None
     probe = str(network.network_address + 1)

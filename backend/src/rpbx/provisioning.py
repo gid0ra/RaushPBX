@@ -1,7 +1,7 @@
 """Provisioning server for desk phones: ``rpbx-prov`` on the phone LAN (port 8485).
 
 A phone fetches ``http://<pbx>:8485/p/<token>/<file>``. The token is random and belongs to
-one phone; only that phone's own file is served, only to addresses in RPBX_LAN_CIDR, and
+one phone; only that phone's own file is served, only to the phone networks (rpbx.networks), and
 every answer with settings is written to the audit log. Plain HTTP on the LAN was the
 owner's decision for v0.7 (most desk phones cannot check a certificate of a local server).
 
@@ -14,7 +14,6 @@ The process starts as root only to bind UDP 69, then runs as the unprivileged rp
 import asyncio
 import contextlib
 import hashlib
-import ipaddress
 import logging
 import os
 import re
@@ -30,8 +29,9 @@ import uvicorn
 from fastapi import FastAPI, Request, Response
 from fastapi.responses import PlainTextResponse
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 
-from rpbx import call_settings, phone_config, phones, softphone, tftp, tftp_window
+from rpbx import call_settings, networks, phone_config, phones, softphone, tftp, tftp_window
 from rpbx.asterisk.ami import AmiClient, AmiError
 from rpbx.audit import audit
 from rpbx.config import Settings, get_settings
@@ -77,15 +77,6 @@ def user_agent_macs(user_agent: str) -> set[str]:
     return {re.sub(r"[:-]", "", m).lower() for m in _UA_MAC.findall(user_agent or "")}
 
 
-def _in_lan(ip: str | None, lan_cidr: str) -> bool:
-    try:
-        return ip is not None and ipaddress.ip_address(ip) in ipaddress.ip_network(
-            lan_cidr, strict=False
-        )
-    except ValueError:
-        return False
-
-
 def _not_found() -> Response:
     return PlainTextResponse("Not found\n", status_code=404)
 
@@ -99,9 +90,13 @@ def create_prov_app(settings: Settings | None = None) -> FastAPI:
         app.state.engine = make_engine(settings.database_url)
         app.state.sessionmaker = make_sessionmaker(app.state.engine)
         app.state.redis = aioredis.from_url(settings.redis_url, decode_responses=True)
+        app.state.phone_networks = networks.PhoneNetworks(app.state.sessionmaker, settings)
+        await app.state.phone_networks.refresh()
+        watcher = asyncio.create_task(app.state.phone_networks.watch())
         try:
             yield
         finally:
+            watcher.cancel()
             await app.state.redis.aclose()
             await app.state.engine.dispose()
 
@@ -110,9 +105,9 @@ def create_prov_app(settings: Settings | None = None) -> FastAPI:
     app.state.secret_box = SecretBox(settings.secret_key)
 
     async def gate(request: Request) -> tuple[str, Response | None]:
-        """LAN check and per-address limits; returns the client address and a refusal."""
+        """Phone network check and per-address limits; returns the client address and a refusal."""
         ip = request.client.host if request.client else None
-        if ip is None or not _in_lan(ip, settings.lan_cidr):
+        if ip is None or not request.app.state.phone_networks.allows(ip):
             return "", PlainTextResponse("Forbidden\n", status_code=403)
         redis = request.app.state.redis
         minute = int(datetime.now(UTC).timestamp() // 60)
@@ -199,8 +194,8 @@ def create_prov_app(settings: Settings | None = None) -> FastAPI:
         if bound is None:
             return await bad(request, ip)
         number = bound.split(":")[1]
-        server = phone_config.lan_address(settings.lan_cidr, settings.pbx_address)
         async with request.app.state.sessionmaker() as db:
+            server = await networks.pbx_address(db, settings)
             ext = await db.scalar(select(Extension).where(Extension.number == number))
             if (
                 ext is None
@@ -245,6 +240,7 @@ MAX_FIRMWARE_BYTES = 64 * 1024 * 1024
 FIRMWARE_CACHE_BYTES = 192 * 1024 * 1024
 REFUSED_AUDIT_SECONDS = 60  # a closed file asked again and again is audited once a minute
 WATCH_SECONDS = 5.0
+ADDRESS_FILE = Path("/run/rpbx-prov.address")
 
 
 class TftpFiles:
@@ -271,10 +267,10 @@ class TftpFiles:
         return self._firmware_file(name)
 
     async def _common_file(self, name: str) -> bytes | None:
-        server = phone_config.lan_address(self.settings.lan_cidr, self.settings.pbx_address)
-        if server is None:
-            return None
         async with self.sessionmaker() as db:
+            server = await networks.pbx_address(db, self.settings)
+            if server is None:
+                return None
             zone = phone_config.phone_timezone(await call_settings.pbx_timezone(db))
         return phone_config.render_cisco_common(name, server, zone).encode()
 
@@ -437,11 +433,22 @@ async def _serve(settings: Settings, host: str, http_sock: socket.socket, udp_so
         access_log=False,
     )
     server = uvicorn.Server(config)
-    if udp_sock is None:
-        await server.serve(sockets=[http_sock])
-        return
     engine = make_engine(settings.database_url)
     sessionmaker = make_sessionmaker(engine)
+    moved = asyncio.create_task(_watch_address(settings, sessionmaker, host, server))
+    try:
+        if udp_sock is None:
+            await server.serve(sockets=[http_sock])
+        else:
+            await _serve_with_tftp(settings, host, server, sessionmaker, http_sock, udp_sock)
+    finally:
+        moved.cancel()
+        await engine.dispose()
+
+
+async def _serve_with_tftp(
+    settings: Settings, host: str, server: uvicorn.Server, sessionmaker, http_sock, udp_sock
+) -> None:
     redis = aioredis.from_url(settings.redis_url, decode_responses=True)
     ami = (
         AmiClient(settings.ami_host, settings.ami_port, settings.ami_user, settings.ami_password)
@@ -451,37 +458,69 @@ async def _serve(settings: Settings, host: str, http_sock: socket.socket, udp_so
     if ami is None:
         log.warning("rpbx-prov: no AMI password; TFTP files close only after 15 minutes")
     files = TftpFiles(settings, sessionmaker, redis, SecretBox(settings.secret_key))
+    phone_networks = networks.PhoneNetworks(sessionmaker, settings)
+    await phone_networks.refresh()
+    networks_watcher = asyncio.create_task(phone_networks.watch())
     loop = asyncio.get_running_loop()
     transport, tftp_server = await loop.create_datagram_endpoint(
-        lambda: tftp.TftpServer(files, host, settings.lan_cidr), sock=udp_sock
+        lambda: tftp.TftpServer(files, host, phone_networks.allows), sock=udp_sock
     )
     watcher = asyncio.create_task(_watch_windows(redis, ami, sessionmaker))
     log.info("rpbx-prov: TFTP on %s:%s", host, udp_sock.getsockname()[1])
     try:
         await server.serve(sockets=[http_sock])
     finally:
+        networks_watcher.cancel()
         watcher.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await watcher
         await tftp_server.close()
         transport.close()
         await redis.aclose()
+
+
+async def _pbx_address(settings: Settings) -> str | None:
+    engine = make_engine(settings.database_url)
+    try:
+        async with make_sessionmaker(engine)() as db:
+            return await networks.pbx_address(db, settings)
+    finally:
         await engine.dispose()
 
 
+async def _watch_address(settings: Settings, sessionmaker, host: str, server) -> None:
+    """Stop when the PBX's address for phones changes (other phone networks saved in the panel):
+    only a new start may bind port 69 again, and Docker starts the container again."""
+    while True:
+        await asyncio.sleep(WATCH_SECONDS)
+        try:
+            async with sessionmaker() as db:
+                address = await networks.pbx_address(db, settings)
+        except (SQLAlchemyError, OSError) as exc:
+            log.warning("rpbx-prov: address not checked: %s", exc)
+            continue
+        if address is not None and address != host:
+            log.info("rpbx-prov: the address for phones is now %s: starting again", address)
+            server.should_exit = True
+            return
+
+
 def main() -> None:
-    """Entry point ``rpbx-prov``: listens only on the PBX address in RPBX_LAN_CIDR."""
+    """Entry point ``rpbx-prov``: listens only on the PBX address in the phone networks."""
     settings = get_settings()
     configure_logging(settings.log_level)
-    host = phone_config.lan_address(settings.lan_cidr, settings.pbx_address)
+    host = asyncio.run(_pbx_address(settings))
     if host is None:
         raise SystemExit(
-            "rpbx-prov: no local address in RPBX_LAN_CIDR; set RPBX_PBX_ADDRESS in .env"
+            "rpbx-prov: no local address in the phone networks; set RPBX_PBX_ADDRESS in .env"
         )
     http_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     http_sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     http_sock.bind((host, settings.prov_port))
     udp_sock = _bind_tftp(host, settings.tftp_port)
+    # For the container's health check (deploy/docker-compose.yml).
+    with contextlib.suppress(OSError):
+        ADDRESS_FILE.write_text(f"{host}:{settings.prov_port}", encoding="ascii")
     _drop_privileges()
     asyncio.run(_serve(settings, host, http_sock, udp_sock))
 

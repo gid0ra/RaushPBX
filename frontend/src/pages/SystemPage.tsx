@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { apiGet, apiPost, errorKey } from "../api/client";
 import { CallRecordSettings } from "./CallRecordSettings";
 import { NetworkSettings } from "./NetworkSettings";
+import { NetworksSettings } from "./NetworksSettings";
 
 type Status = {
   asterisk: {
@@ -74,6 +75,7 @@ export function SystemPage() {
           </p>
         )}
       </div>
+      <NetworksSettings />
       <NetworkSettings />
       <CallRecordSettings />
     </section>
