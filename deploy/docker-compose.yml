@@ -95,6 +95,9 @@ services:
       RPBX_PBX_ADDRESS: ${RPBX_PBX_ADDRESS:-}
       # Optional host service (deploy/hostd); without it some panel functions are not available.
       RPBX_HOSTD_SOCKET: /run/rpbx-hostd/hostd.sock
+      # Panel over HTTPS on the LAN: "on" makes the certificate here and opens 443 in rpbx_web.
+      RPBX_PANEL_HTTPS: ${RPBX_PANEL_HTTPS:-off}
+      RPBX_TLS_DIR: /var/lib/rpbx/tls
     # Group asterisk (2000): voicemail and phone recordings that Asterisk writes (umask 007).
     group_add: ["2000"]
     volumes:
@@ -103,6 +106,7 @@ services:
       - ${RPBX_DATA_DIR}/asterisk/recordings:/var/lib/rpbx/recordings
       - ${RPBX_DATA_DIR}/asterisk/spool/voicemail:/var/lib/rpbx/voicemail
       - ${RPBX_DATA_DIR}/hostd:/run/rpbx-hostd:ro
+      - ${RPBX_DATA_DIR}/tls:/var/lib/rpbx/tls
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "5" }
@@ -154,10 +158,18 @@ services:
   web:
     image: ghcr.io/gid0ra/raushpbx-web:${RPBX_VERSION:-0.7.3}
     container_name: rpbx_web
-    network_mode: host          # nginx on 127.0.0.1:8480 only; /api is proxied to 127.0.0.1:8481
+    network_mode: host          # nginx on 127.0.0.1:8480; with RPBX_PANEL_HTTPS=on also 443 and 80
     restart: unless-stopped
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
     depends_on:
       api: { condition: service_healthy }
+    environment:
+      RPBX_PANEL_HTTPS: ${RPBX_PANEL_HTTPS:-off}
+    # Group rpbx (2001) of rpbx_api: reads the certificate and its key, not the CA's key.
+    group_add: ["2001"]
+    volumes:
+      - ${RPBX_DATA_DIR:?set in .env}/tls/server:/etc/rpbx-tls:ro
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "5" }

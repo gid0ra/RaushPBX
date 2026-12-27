@@ -27,6 +27,16 @@ def client_ip(request: Request) -> str:
     return peer
 
 
+def over_https(request: Request) -> bool:
+    """Whether the browser came over HTTPS. As above, only nginx on this host is believed."""
+    peer = request.client.host if request.client else "unknown"
+    try:
+        local = ipaddress.ip_address(peer).is_loopback
+    except ValueError:
+        local = False
+    return local and request.headers.get("x-forwarded-proto") == "https"
+
+
 async def current_session(request: Request) -> Session:
     token = request.cookies.get(COOKIE_NAME)
     if not token:

@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from rpbx.audit import audit
 from rpbx.auth import ratelimit
-from rpbx.auth.deps import client_ip, current_session, current_user
+from rpbx.auth.deps import client_ip, current_session, current_user, over_https
 from rpbx.auth.passwords import DUMMY_HASH, hash_password, needs_rehash, verify_password
 from rpbx.auth.sessions import COOKIE_NAME, Session, create_session, delete_session
 from rpbx.deps import get_session as get_db
@@ -80,7 +80,7 @@ async def login(body: LoginRequest, request: Request, response: Response, db: Db
         token,
         max_age=settings.session_absolute_hours * 3600,
         httponly=True,
-        secure=settings.cookie_secure,
+        secure=settings.cookie_secure or over_https(request),
         samesite="strict",
         path="/",
     )
