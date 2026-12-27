@@ -48,3 +48,6 @@ desktop.ini
 
 # Machine-specific instructions for Claude Code (server names, paths, approvals)
 CLAUDE.local.md
+
+# End-to-end test output (screenshots, results)
+tests/e2e/out/
