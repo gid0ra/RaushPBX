@@ -48,7 +48,7 @@ Push the tag `vX.Y.Z` and wait for the **Images** workflow; it makes a draft rel
 python deploy/release/maintain.py sign X.Y.Z --sign-with PATH/primary.key --upload
 ```
 
-It first checks with GitHub that the Images workflow of this repository built every image from this tag, and stops otherwise. Then it shows the manifest, minisign asks for the pass phrase, the signature is checked the way a device does, and the files are added to the draft. PostgreSQL and Redis come from the compose file in your checkout. Publish the release afterwards.
+It first checks with GitHub that the Images workflow of this repository built every image from this tag and from exactly the commit you have checked out, and stops otherwise. The checkout must have no local changes. Then it shows the manifest, minisign asks for the pass phrase, the signature is checked the way a device does, and the files are added to the draft. PostgreSQL and Redis come from the compose file in your checkout. Publish the release afterwards.
 
 ## Replace a key
 

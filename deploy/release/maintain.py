@@ -71,16 +71,31 @@ def sign(path: Path, secret: Path, comment: str) -> None:
     )
 
 
-def check_origin(image: str, tag: str) -> None:
-    """Only what the Images workflow built from this tag is signed. images.txt alone proves
+def reviewed_commit(root: Path) -> str:
+    """The commit that is checked out. Local changes are refused: the compose file is read here."""
+
+    def git(*args: str) -> str:
+        done = subprocess.run(["git", "-C", str(root), *args],
+                              check=True, capture_output=True, text=True)  # fmt: skip
+        return done.stdout.strip()
+
+    if git("status", "--porcelain"):
+        raise trust.TrustError("the checkout has local changes; sign from a clean one")
+    return git("rev-parse", "HEAD")
+
+
+def check_origin(image: str, tag: str, commit: str) -> None:
+    """Only what the Images workflow built from this tag and this commit is signed. The commit is
+    the one checked out here, because a tag can be moved. images.txt alone proves
     nothing: whoever can write to the release can change it."""
     subprocess.run(
         ["gh", "attestation", "verify", f"oci://{image}", "--repo", REPO,
          "--signer-workflow", f"{REPO}/.github/workflows/images.yml",
-         "--source-ref", f"refs/tags/{tag}", "--deny-self-hosted-runners"],
+         "--source-ref", f"refs/tags/{tag}", "--source-digest", commit,
+         "--deny-self-hosted-runners"],
         check=True, stdout=subprocess.DEVNULL,
     )  # fmt: skip
-    print("built by the Images workflow from", tag + ":", image)
+    print(f"built by the Images workflow from {tag} ({commit}): {image}")
 
 
 def newest_keys() -> dict:
@@ -119,6 +134,7 @@ def command_keys(args: argparse.Namespace) -> None:
 
 def command_sign(args: argparse.Namespace) -> None:
     keys = newest_keys()
+    commit = reviewed_commit(HERE.parents[1])
     tag = f"v{args.version}"
     with tempfile.TemporaryDirectory() as folder:
         gh = ["gh", "release", "--repo", REPO]
@@ -127,7 +143,7 @@ def command_sign(args: argparse.Namespace) -> None:
         images = Path(folder, "images.txt").read_text(encoding="utf-8")
         data = make_manifest(args.version, images, COMPOSE.read_text(encoding="utf-8"))
         for name in ("api", "asterisk", "web"):
-            check_origin(json.loads(data)["images"][name], tag)
+            check_origin(json.loads(data)["images"][name], tag, commit)
         print(data.decode())
         manifest = Path(folder, "manifest.json")
         manifest.write_bytes(data)

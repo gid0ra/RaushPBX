@@ -218,6 +218,21 @@ def test_compose_pins_the_database_images():
     maintain.make_manifest("1.2.3", images, compose)
 
 
+def test_signing_needs_a_clean_checkout(tmp_path):
+    def git(*args):
+        subprocess.run(["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@t",
+                        *args], check=True, capture_output=True)  # fmt: skip
+
+    git("init")
+    (tmp_path / "file").write_text("1")
+    git("add", "-A")
+    git("commit", "-m", "one")
+    assert len(maintain.reviewed_commit(tmp_path)) == 40
+    (tmp_path / "file").write_text("2")
+    with pytest.raises(trust.TrustError):
+        maintain.reviewed_commit(tmp_path)
+
+
 def test_scripts_have_no_way_to_pass_the_pass_phrase():
     for name in ("trust.py", "maintain.py"):
         text = (REPO / "deploy/release" / name).read_text(encoding="utf-8")
