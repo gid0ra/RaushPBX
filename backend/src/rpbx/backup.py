@@ -42,6 +42,7 @@ import asyncpg
 import redis.asyncio as aioredis
 from alembic.script import ScriptDirectory
 from alembic.util import CommandError
+from redis.exceptions import RedisError
 from sqlalchemy.engine import make_url
 
 import rpbx.models  # noqa: F401  (registers all tables)
@@ -302,8 +303,8 @@ def _contents(area: Area) -> Iterator[tuple[str, int, bytes]]:
                 yield name, *found
         return
     for folder, folders, names, fd in os.fwalk(area.path):  # does not follow links
-        folders[:] = sorted(f for f in folders if not f.startswith("."))
-        for name in sorted(names):
+        folders[:] = sorted(filter(_good_name, folders))
+        for name in sorted(filter(_good_name, names)):
             if found := _read(name, fd):
                 yield Path(folder, name).relative_to(area.path).as_posix(), *found
 
@@ -359,6 +360,12 @@ async def create(settings: Settings, passphrase: str) -> Path:
             raise _disk_error(exc) from exc
         finally:
             await db.close()
+        # Read it back like a restore would; only then it counts.
+        try:
+            await asyncio.to_thread(_entries, settings, target, passphrase)
+        except AppError as exc:
+            target.unlink(missing_ok=True)
+            raise _error("failed", f"The new backup is not usable: {exc.message}", 500) from exc
     log.info("backup: %s written", target.name)
     return target
 
@@ -375,14 +382,6 @@ def files(settings: Settings) -> list[Path]:
     if folder is None or not os.access(folder, os.R_OK | os.X_OK):
         return []
     return sorted((p for p in folder.iterdir() if NAME.fullmatch(p.name)), reverse=True)
-
-
-def verify(path: Path, passphrase: str) -> None:
-    """Read a backup back to its end: it can be opened and is complete."""
-    with open(path, "rb") as file:
-        reader = age.Reader(file, passphrase)
-        while reader.read(1 << 20):
-            pass
 
 
 def _disk_error(exc: OSError) -> AppError:
@@ -422,9 +421,7 @@ def _check_manifest(manifest: Any) -> None:
         raise _wrong("bad manifest")
 
 
-def _write_new(
-    area: Area, work: Path, relative: PurePosixPath, tar: tarfile.TarFile, info: tarfile.TarInfo
-) -> None:
+def _write_new(area: Area, work: Path, relative: PurePosixPath, mode: int, data: BinaryIO) -> None:
     owner = area.path.stat()
     folder_mode = 0o700 if area.only else owner.st_mode & 0o7777
     folder = work / "new"
@@ -436,17 +433,60 @@ def _write_new(
             os.chmod(folder, folder_mode)
     target = folder / relative.name
     with open(target, "xb") as file:
-        shutil.copyfileobj(tar.extractfile(info), _Roomy(file, area.path))
+        shutil.copyfileobj(data, _Roomy(file, area.path))
     os.chown(target, -1, owner.st_gid)
-    os.chmod(target, info.mode & 0o666)
+    os.chmod(target, mode & 0o666)
 
 
-def _unpack(
-    settings: Settings, works: dict[str, Path], source: Path, passphrase: str, folder: Path
+def _good_name(name: str) -> bool:
+    """The same rule for what goes into a backup and what a restore accepts."""
+    odd = any(c in "\\\0" or "\ud800" <= c <= "\udfff" for c in name)
+    return not (odd or name.startswith("."))
+
+
+def _entries(
+    settings: Settings,
+    source: Path,
+    passphrase: str,
+    on_table: Callable[[str, BinaryIO], None] = lambda *_: None,
+    on_file: Callable[[str, PurePosixPath, int, BinaryIO], None] = lambda *_: None,
 ) -> tuple[Any, str]:
-    """Read the whole file, check it, and put everything next to its later place."""
+    """Read the whole file and check everything in it; returns the manifest and the secret key."""
     known = areas(settings)
     manifest, key, seen, tables = None, None, set(), {}
+
+    def entry(info: tarfile.TarInfo, data: BinaryIO) -> None:
+        nonlocal manifest, key, tables
+        path = PurePosixPath(info.name)
+        if path.is_absolute() or str(path) != info.name or info.name in seen:
+            raise _wrong("unexpected entry")
+        if not all(map(_good_name, path.parts)):
+            raise _wrong("unexpected name")
+        seen.add(info.name)
+        top, rest = path.parts[0], PurePosixPath(*path.parts[1:])
+        if manifest is None:
+            if info.name != "manifest.json":
+                raise _wrong("no manifest")
+            manifest = json.loads(data.read())
+            _check_manifest(manifest)
+            tables = dict.fromkeys(manifest["tables"], 0)
+        elif info.name == "secret-key":
+            key = data.read().decode()
+        elif top == "db" and len(rest.parts) == 2 and rest.parts[0] in tables:
+            table = rest.parts[0]
+            if rest.name != f"{tables[table]:06}":
+                raise _wrong("a piece of a table is missing")
+            tables[table] += 1
+            on_table(table, data)
+        elif len(path.parts) > 1 and top in ("sounds", "voicemail", "tftp", "tls"):
+            if (area := known.get(top)) is None:
+                return
+            if area.only and str(rest) not in area.only:
+                raise _wrong("unexpected file")
+            on_file(top, rest, info.mode, data)
+        else:
+            raise _wrong("unexpected entry")
+
     try:
         with (
             open(source, "rb") as encrypted,
@@ -455,37 +495,10 @@ def _unpack(
         ):
             with tarfile.open(fileobj=packed, mode="r|") as tar:
                 for info in tar:
-                    path = PurePosixPath(info.name)
-                    if not info.isreg() or path.is_absolute() or info.name in seen:
+                    data = tar.extractfile(info) if info.isreg() else None
+                    if data is None:
                         raise _wrong("unexpected entry")
-                    if any(p.startswith(".") or "\\" in p or "\0" in p for p in path.parts):
-                        raise _wrong("unexpected name")
-                    seen.add(info.name)
-                    top, rest = path.parts[0], PurePosixPath(*path.parts[1:])
-                    if manifest is None:
-                        if info.name != "manifest.json":
-                            raise _wrong("no manifest")
-                        manifest = json.loads(tar.extractfile(info).read())
-                        _check_manifest(manifest)
-                        tables = dict.fromkeys(manifest["tables"], 0)
-                    elif info.name == "secret-key":
-                        key = tar.extractfile(info).read().decode()
-                    elif top == "db" and len(rest.parts) == 2 and rest.parts[0] in tables:
-                        table = rest.parts[0]
-                        if rest.name != f"{tables[table]:06}":
-                            raise _wrong("a piece of a table is missing")
-                        tables[table] += 1
-                        with open(folder / table, "ab") as file:
-                            shutil.copyfileobj(tar.extractfile(info), _Roomy(file, folder))
-                    elif len(path.parts) > 1 and top in ("sounds", "voicemail", "tftp", "tls"):
-                        area = known.get(top)
-                        if area is None:
-                            continue
-                        if area.only and str(rest) not in area.only:
-                            raise _wrong("unexpected file")
-                        _write_new(area, works[top], rest, tar, info)
-                    else:
-                        raise _wrong("unexpected entry")
+                    entry(info, data)
             # Read to the very end: only then is the file known to be complete.
             while packed.read(1 << 20):
                 pass
@@ -502,6 +515,22 @@ def _unpack(
     if not all(tables.values()):
         raise _wrong("a table is missing")
     return manifest, key
+
+
+def _unpack(
+    settings: Settings, works: dict[str, Path], source: Path, passphrase: str, folder: Path
+) -> tuple[Any, str]:
+    """Check the whole file and put everything next to its later place."""
+    known = areas(settings)
+
+    def table(name: str, data: BinaryIO) -> None:
+        with open(folder / name, "ab") as file:
+            shutil.copyfileobj(data, _Roomy(file, folder))
+
+    def file(top: str, name: PurePosixPath, mode: int, data: BinaryIO) -> None:
+        _write_new(known[top], works[top], name, mode, data)
+
+    return _entries(settings, source, passphrase, table, file)
 
 
 # ---------------------------------------------------------------------- restore: switch
@@ -553,14 +582,17 @@ def _switch_files(area: Area, work: Path, moved: Path) -> None:
 
 
 def _undo_files(area: Area, moved: Path) -> None:
+    """Can be interrupted and called again at any point."""
     with _work(area) as work:
         if moved.exists():
             for path in _current(area):
                 _remove(path)
+            moved.unlink()  # before the first old file is back: a second call must not remove it
         for path in list((work / "old").iterdir()):
-            path.rename(area.path / path.name)
+            target = area.path / path.name
+            _remove(target)
+            path.rename(target)
     _remove(area.path / WORK)
-    moved.unlink(missing_ok=True)
 
 
 async def _restored_id(settings: Settings) -> str | None:
@@ -652,12 +684,16 @@ async def restore(settings: Settings, source: Path, passphrase: str, actor: str)
             if isinstance(exc, OSError):
                 raise _disk_error(exc) from exc
             raise
-        for area in areas(settings).values():
-            _remove(area.path / WORK)
-        # ``state`` stays: the next start ends the sessions once more, also one that began
-        # with the old database in the moment of the switch.
-        await _end_sessions(settings)
-        await _drop(settings, old)
+        # The restore is done. ``state`` stays: the next start ends the sessions once more, also
+        # one that began with the old database in the moment of the switch, and cleans up what
+        # could not be cleaned up here.
+        try:
+            await _end_sessions(settings)
+            for area in areas(settings).values():
+                _remove(area.path / WORK)
+            await _drop(settings, old)
+        except (RedisError, OSError, asyncpg.PostgresError):
+            log.exception("restore: cleaning up is left for the next start")
     log.info("restore: backup of %s from version %s is in use",
              manifest.get("created"), manifest.get("version"))  # fmt: skip
     return manifest

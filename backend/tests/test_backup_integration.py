@@ -389,3 +389,87 @@ def test_sessions_end_with_a_restore_and_at_the_next_start(first, second):
     sessions("a normal one")
     asyncio.run(backup.recover(second))
     assert sessions() == 1
+
+
+@pytest.mark.parametrize("cut_at", range(1, 9))
+def test_a_second_power_cut_during_the_undo_loses_nothing(first, second, monkeypatch, cut_at):
+    for name in ("a.wav", "b.wav", "c.wav"):
+        Path(second.sounds_dir, name).write_text(name)
+    file = asyncio.run(backup.create(first, PASS))
+    before = content(second)
+
+    class PowerCut(BaseException):
+        pass
+
+    async def cut(*_args):
+        raise PowerCut
+
+    async def nothing(*_args):
+        pass
+
+    real_settle = backup._settle
+
+    async def settle_once(*args):
+        monkeypatch.setattr(backup, "_settle", nothing)
+        await real_settle(*args)
+
+    monkeypatch.setattr(backup, "_switch_database", cut)
+    monkeypatch.setattr(backup, "_settle", settle_once)
+    monkeypatch.setattr(backup, "_drop", nothing)
+    with pytest.raises(PowerCut):
+        restore(second, file)
+    monkeypatch.undo()
+
+    steps = []
+    real_remove, real_rename = backup._remove, Path.rename
+
+    def counted(real):
+        def call(*args):
+            steps.append(1)
+            if len(steps) == cut_at:
+                raise PowerCut
+            return real(*args)
+
+        return call
+
+    monkeypatch.setattr(backup, "_remove", counted(real_remove))
+    monkeypatch.setattr(Path, "rename", counted(real_rename))
+    with pytest.raises(PowerCut):
+        asyncio.run(backup.recover(second))
+    monkeypatch.undo()
+    asyncio.run(backup.recover(second))
+    assert content(second) == before
+
+
+def test_odd_names_do_not_spoil_a_backup(first, second):
+    """What a restore would refuse is not put into a backup."""
+    box = Path(first.voicemail_dir, "rpbx/1001/INBOX")
+    for name in (".hidden", "back\\slash", os.fsdecode(b"not-utf8-\xff"), "نام.wav"):
+        (box / name).write_bytes(b"x")
+    restore(second, asyncio.run(backup.create(first, PASS)))
+    names = {p.name for p in Path(second.voicemail_dir, "rpbx/1001/INBOX").iterdir()}
+    assert names == {"msg0000.wav", "نام.wav"}
+
+
+def test_a_backup_that_cannot_be_read_back_is_not_kept(first, monkeypatch):
+    def broken(*_args):
+        raise backup._wrong("test")
+
+    monkeypatch.setattr(backup, "_entries", broken)
+    with pytest.raises(AppError) as error:
+        asyncio.run(backup.create(first, PASS))
+    assert error.value.code == "backup.failed" and not backup.files(first)
+
+
+def test_failed_clean_up_does_not_undo_a_restore(first, second, monkeypatch):
+    file = asyncio.run(backup.create(first, PASS))
+
+    async def down(*_args):
+        raise OSError("redis is down")
+
+    monkeypatch.setattr(backup, "_end_sessions", down)
+    restore(second, file)
+    monkeypatch.undo()
+    asyncio.run(backup.recover(second))
+    assert content(second)[1][0][0] == "1001"
+    assert not list(Path(second.sounds_dir).glob(".restore"))
