@@ -160,6 +160,26 @@ jobs:
       - name: Image builds
         run: docker build -t rpbx/web:ci .
 
+  setup:
+    name: Setup wizard (browser)
+    needs: changes
+    if: needs.changes.outputs.backend == 'true' && needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build images
+        run: |
+          docker build -q -t rpbx/api:ci backend & api=$!
+          docker build -q -t rpbx/web:ci frontend
+          wait "$api"
+      - run: tests/setup/run.sh rpbx/api:ci rpbx/web:ci
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: setup-wizard-screens
+          path: tests/setup/out
+
   asterisk:
     name: Asterisk (build + smoke test)
     needs: changes
@@ -191,7 +211,7 @@ jobs:
   # because the detection said this change does not need it; fails otherwise.
   result:
     name: CI result
-    needs: [changes, repo, backend, frontend, asterisk]
+    needs: [changes, repo, backend, frontend, setup, asterisk]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -205,6 +225,7 @@ jobs:
           BACKEND_R: ${{ needs.backend.result }}
           FRONTEND_R: ${{ needs.frontend.result }}
           ASTERISK_R: ${{ needs.asterisk.result }}
+          SETUP_R: ${{ needs.setup.result }}
         run: |
           # A job may only be skipped when the detection said it is not needed.
           [ "$CHANGES" = success ] || { echo "detection: $CHANGES"; exit 1; }
@@ -218,4 +239,6 @@ jobs:
           check backend "$BACKEND" "$BACKEND_R" || ok=1
           check frontend "$FRONTEND" "$FRONTEND_R" || ok=1
           check asterisk "$ASTERISK" "$ASTERISK_R" || ok=1
+          if [ "$BACKEND" = true ] && [ "$FRONTEND" = true ]; then setup=true; else setup=false; fi
+          check setup "$setup" "$SETUP_R" || ok=1
           exit $ok

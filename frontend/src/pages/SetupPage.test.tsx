@@ -8,6 +8,7 @@ import fa from "../../locales/fa.json";
 import { App } from "../App";
 import i18n, { initI18n } from "../i18n";
 import { ANON, fakeApi } from "../test/fakeApi";
+import { contains } from "./NetworksSettings";
 
 const PW = "a-long-password";
 
@@ -40,6 +41,12 @@ function open(path: string, state = { needed: true, language: null as string | n
 
 const next = () => userEvent.click(screen.getByRole("button", { name: en["common.next"] }));
 
+it("knows whether an address is in a subnet", () => {
+  expect(contains(["10.0.0.0/8"], "10.255.0.1")).toBe(true);
+  expect(contains(["192.168.1.0/25", "203.0.113.9"], "192.168.1.200")).toBe(false);
+  expect(contains(["192.168.1.0/25", "203.0.113.9"], "203.0.113.9")).toBe(true);
+});
+
 describe("Setup wizard", () => {
   beforeEach(async () => {
     initI18n();
@@ -71,6 +78,14 @@ describe("Setup wizard", () => {
     const phone = screen.getByLabelText(en["system.networks.phone"]);
     expect(phone).toHaveValue("192.0.2.0/24");
     await userEvent.type(phone, "\n198.51.100.0/24");
+    const management = screen.getByLabelText(en["system.networks.management"]);
+    await userEvent.clear(management);
+    await userEvent.type(management, "198.51.100.0/24");
+    expect(screen.getByRole("alert")).toHaveTextContent("192.0.2.7");
+    await next();
+    await userEvent.clear(management);
+    await userEvent.type(management, "192.0.2.0/24");
+    expect(screen.queryByRole("alert")).toBeNull();
     await next();
 
     const zone = screen.getByLabelText(en["hours.timezone"]);

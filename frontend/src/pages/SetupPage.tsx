@@ -8,7 +8,7 @@ import { btn, inputClass } from "../components/Dialog";
 import { describedBy, ErrorAlert, Field } from "../components/Form";
 import { Spinner } from "../components/Spinner";
 import { LANGUAGES } from "../i18n";
-import { NETWORKS_ERRORS, splitSubnets } from "./NetworksSettings";
+import { contains, NETWORKS_ERRORS, splitSubnets } from "./NetworksSettings";
 
 const ERRORS = [
   ...NETWORKS_ERRORS,
@@ -93,10 +93,13 @@ function Wizard() {
     timezone: ariaOf("timezone", true),
   };
 
+  const mine = check.data?.your_address;
+  const lockout = !!mine && splitSubnets(management).length > 0 && !contains(splitSubnets(management), mine);
+
   function onSubmit(e: FormEvent) {
     e.preventDefault();
     setTouched(true);
-    if (fields[name].some((f) => problems[f])) return;
+    if (fields[name].some((f) => problems[f]) || (name === "networks" && lockout)) return;
     if (name === "code") check.mutate();
     else if (name === "time") finish.mutate();
     else go(step + 1);
@@ -207,6 +210,9 @@ function Wizard() {
         {name === "networks" && (
           <>
             <p className="text-sm text-slate-600 dark:text-slate-300">{t("system.networks.intro")}</p>
+            <p className="rounded-md bg-sky-100 p-3 text-sm text-sky-900 dark:bg-sky-900/40 dark:text-sky-100">
+              {t("setup.fixedAddress")}
+            </p>
             <Field
               id="setup-phone"
               label={t("system.networks.phone")}
@@ -239,8 +245,15 @@ function Wizard() {
                 {...aria.management}
               />
             </Field>
-            {check.data?.your_address && (
-              <p className="text-sm">{t("system.networks.yourAddress", { address: check.data.your_address })}</p>
+            {mine && !lockout && <p className="text-sm">{t("system.networks.yourAddress", { address: mine })}</p>}
+            {lockout && (
+              <p
+                role="alert"
+                data-testid="setup-lockout"
+                className="rounded-md bg-amber-100 p-3 text-sm text-amber-900 dark:bg-amber-900/40 dark:text-amber-100"
+              >
+                {t("setup.lockout", { address: mine })}
+              </p>
             )}
           </>
         )}
