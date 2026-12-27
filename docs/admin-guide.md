@@ -19,7 +19,7 @@ All RaushPBX containers, networks and volumes start with `rpbx`, so they can sha
 git clone https://github.com/gid0ra/RaushPBX.git raush-pbx
 cd raush-pbx
 cp .env.example .env
-nano .env                      # check RPBX_DATA_DIR and RPBX_LAN_CIDR (your LAN, e.g. 192.168.1.0/24)
+nano .env                      # set RPBX_LAN_CIDR (your LAN, e.g. 192.168.1.0/24); check RPBX_DATA_DIR
 ./deploy/gen-secrets.sh        # fills every empty password/key with a random value
 sudo deploy/prepare-host.sh    # creates the data directories
 docker compose -p rpbx -f deploy/docker-compose.yml --env-file .env up -d --build
@@ -165,7 +165,7 @@ The provider's address is added to the SIP access list automatically, so calls f
 
 ### Behind a router (NAT)
 
-When the server has a private address (for example `172.30.20.205`) and reaches the internet through a router, do both steps:
+When the server has a private address (for example `192.168.1.10`) and reaches the internet through a router, do both steps:
 
 1. **On the router**, forward these ports to the server's LAN address. The menu is usually called *Port forwarding*, *Virtual server* or *NAT*.
 
@@ -370,7 +370,7 @@ The older Cisco enterprise phones (7940/7960, 7941/7961, 7942/7962, 7945/7965, 7
 
 The file with the SIP password is available **only while it is open**: it closes as soon as the extension registers on Asterisk, or after 15 minutes, whichever comes first (**Close now** closes it at once). Once a phone has fetched the file, only that address may fetch it again until it closes (a phone that moved: open the file again). Each open, fetch and close is written to the audit log. TFTP has no secret link, so while the file is open anyone on the phone LAN who knows the MAC address could read it; that is why it opens only on request. Files without passwords are always available: `XMLDefault.cnf.xml`, `SIPDefault.cnf` (7940/7960), `dialplan.xml` and the firmware files.
 
-**Firmware** (for example to move a phone from SCCP to SIP): get the files from Cisco, put them in `RPBX_DATA_DIR/tftp` on the server (readable by everyone, for example `sudo cp *.loads *.sb2 *.sbn *.bin /mnt/ai-data/raush-pbx/tftp/ && sudo chmod 644 /mnt/ai-data/raush-pbx/tftp/*`, with your data directory) and enter the load name (for example `SIP42.9-4-2SR3-1S`) in the phone's **Firmware load** field. The phone loads it at its next restart while its file is open.
+**Firmware** (for example to move a phone from SCCP to SIP): get the files from Cisco, put them in `RPBX_DATA_DIR/tftp` on the server (readable by everyone, for example `sudo cp *.loads *.sb2 *.sbn *.bin /var/lib/raushpbx/tftp/ && sudo chmod 644 /var/lib/raushpbx/tftp/*`, with your data directory) and enter the load name (for example `SIP42.9-4-2SR3-1S`) in the phone's **Firmware load** field. The phone loads it at its next restart while its file is open.
 
 **SIP password length**: some older Cisco firmware refuses long SIP passwords. If the phone fetches its file but does not register, use **Set a 12-character password** in the Set up dialog (it gives the extension a new password; every other device on the extension needs it too).
 
@@ -397,7 +397,7 @@ docker exec rpbx_db pg_dump -p 5482 -U rpbx rpbx > rpbx-$(date +%F).sql
 cp .env rpbx-env-$(date +%F).backup
 ```
 
-Keep both files together and in a safe place: the database without the matching `RPBX_SECRET_KEY` cannot decrypt SIP passwords. The sounds and voicemail messages are files: also copy `RPBX_DATA_DIR/asterisk/sounds` and `RPBX_DATA_DIR/asterisk/spool/voicemail` (for example `sudo tar czf rpbx-files-$(date +%F).tgz -C /mnt/ai-data/raush-pbx/asterisk sounds spool/voicemail`, with your data directory).
+Keep both files together and in a safe place: the database without the matching `RPBX_SECRET_KEY` cannot decrypt SIP passwords. The sounds and voicemail messages are files: also copy `RPBX_DATA_DIR/asterisk/sounds` and `RPBX_DATA_DIR/asterisk/spool/voicemail` (for example `sudo tar czf rpbx-files-$(date +%F).tgz -C /var/lib/raushpbx/asterisk sounds spool/voicemail`, with your data directory).
 
 ## 21. Troubleshooting
 

@@ -29,7 +29,7 @@ is about 1.4 GB.
 
 - The RaushPBX containers running (`docker compose -p rpbx ...`), with the Asterisk image built.
 - In `.env`: `RPBX_SELFTEST_PASSWORD`, `RPBX_SELFTEST_OPERATOR_PASSWORD` (users `selftest` and
-  `selftest-op`, made with `rpbx-admin`), `RPBX_AMI_PASSWORD` and `RPBX_LAN_CIDR`. Another `.env`
+  `selftest-op`, made with `rpbx-admin`; `./deploy/gen-secrets.sh --selftest` adds the two passwords), `RPBX_AMI_PASSWORD` and `RPBX_LAN_CIDR`. Another `.env`
   can be given with `RPBX_ENV_FILE=/path/.env`.
 - Free UDP ports 5090, 5091 and 11000–11099 on 127.0.0.1 (the trunk simulator), and 5070 and
   21000–29000 on the PBX's LAN address (the simulated phones).

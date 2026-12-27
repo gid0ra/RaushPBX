@@ -29,7 +29,7 @@ tests/e2e/run.sh calls -k queue   # بقیهٔ آرگومان‌ها به pytest
 
 - کانتینرهای RaushPBX در حال اجرا (`docker compose -p rpbx ...`) و تصویر Asterisk ساخته‌شده.
 - در `.env`: `RPBX_SELFTEST_PASSWORD` و `RPBX_SELFTEST_OPERATOR_PASSWORD` (کاربرهای `selftest` و
-  `selftest-op` که با `rpbx-admin` ساخته می‌شوند)، `RPBX_AMI_PASSWORD` و `RPBX_LAN_CIDR`. فایل `.env`
+  `selftest-op` که با `rpbx-admin` ساخته می‌شوند؛ دستور `./deploy/gen-secrets.sh --selftest` این دو رمز را اضافه می‌کند)، `RPBX_AMI_PASSWORD` و `RPBX_LAN_CIDR`. فایل `.env`
   دیگری را می‌شود با `RPBX_ENV_FILE=/path/.env` داد.
 - پورت‌های UDP آزاد ۵۰۹۰، ۵۰۹۱ و ۱۱۰۰۰ تا ۱۱۰۹۹ روی 127.0.0.1 (شبیه‌ساز ترانک) و ۵۰۷۰ و ۲۱۰۰۰ تا ۲۹۰۰۰ روی
   نشانی LAN سرور (تلفن‌های شبیه‌سازی‌شده).

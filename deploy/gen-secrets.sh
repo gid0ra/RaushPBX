@@ -3,8 +3,18 @@
 #  - keys missing from .env are appended (with the example's default value)
 #  - empty *_PASSWORD / *_SECRET* / *_KEY values are filled with strong random values
 # Existing values are never overwritten.
+#   deploy/gen-secrets.sh              normal install
+#   deploy/gen-secrets.sh --selftest   also the passwords of the panel users selftest and
+#                                      selftest-op, only for the automated checks (tests/e2e)
 set -euo pipefail
 cd "$(dirname "$0")/.."
+
+selftest=""
+case "${1:-}" in
+  "") ;;
+  --selftest) selftest=1 ;;
+  *) echo "unknown option: $1" >&2; exit 2 ;;
+esac
 
 touch .env
 chmod 600 .env
@@ -23,4 +33,7 @@ while IFS= read -r line; do
     sed -i "s|^${key}=$|${key}=$(gen)|" .env
     echo "generated ${key}"
   fi
-done < .env.example
+done < <(
+  cat .env.example
+  [ -z "$selftest" ] || printf '%s=\n' RPBX_SELFTEST_PASSWORD RPBX_SELFTEST_OPERATOR_PASSWORD
+)

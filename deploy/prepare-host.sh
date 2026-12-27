@@ -10,7 +10,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 DATA_DIR="$(grep -E '^RPBX_DATA_DIR=' .env 2>/dev/null | cut -d= -f2- || true)"
-DATA_DIR="${DATA_DIR:-/mnt/ai-data/raush-pbx}"
+[ -n "$DATA_DIR" ] || { echo "RPBX_DATA_DIR is not set in .env" >&2; exit 1; }
 
 install -d -m 0750 "$DATA_DIR/asterisk"
 install -d -o 2001 -g 2000 -m 2750 "$DATA_DIR/asterisk/generated"

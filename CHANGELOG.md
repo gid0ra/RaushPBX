@@ -7,6 +7,9 @@
 ### Added
 - Test lab in `tests/vmlab`: one command starts a throw-away Debian 13 virtual machine (QEMU/KVM) in the container `rpbx_isolab`, with UEFI or BIOS, with or without internet, viewable in a browser through an SSH tunnel. For development only; not part of an installation. See `tests/vmlab/README.md`.
 
+### Changed
+- Neutral defaults for new installs: `RPBX_DATA_DIR` is `/var/lib/raushpbx` and `RPBX_LAN_CIDR` has no default any more (it must be set). `gen-secrets.sh` no longer makes the two passwords for the automated checks; `gen-secrets.sh --selftest` does. An existing `.env` keeps working unchanged.
+
 ## v0.7.3 — 2026-12-27
 
 End-to-end test and panel display fixes.
