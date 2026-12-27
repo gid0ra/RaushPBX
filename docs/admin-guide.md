@@ -506,5 +506,14 @@ docker compose -p rpbx -f deploy/docker-compose.yml --env-file .env up -d
 
 - Port 443 serves the panel, only to the management networks; other addresses get "403". Port 80 only redirects to 443. Both must be free on the server. Phones still fetch their settings over HTTP on port 8485.
 - The server makes its own certificate, for its host name and its addresses in the phone and management networks, and renews it by itself. It is signed by an authority (CA) that exists only on this server and can sign for nothing but this name and these addresses.
-- Your browser does not know this CA and warns. To get rid of the warning, copy `RPBX_DATA_DIR/tls/ca/ca.pem` from the server over SSH and add it to the trusted root certificates of your computer. Never copy `ca.key`.
+- Your browser does not know this CA and warns. To get rid of the warning, open **System → Certificate of the panel** and press **Download the CA certificate**, then add the file to the trusted root certificates of your computer. For the first time do this through the SSH tunnel, or compare the CA's fingerprint on the page with `openssl x509 -in RPBX_DATA_DIR/tls/ca/ca.pem -noout -fingerprint -sha256` on the server.
 - The SSH tunnel to `http://127.0.0.1:8480` keeps working. With `RPBX_PANEL_HTTPS=off` ports 443 and 80 are closed again.
+
+**When the server's address or name changes**
+
+- Before the first admin exists, the server makes a new CA and certificate by itself.
+- Later the CA stays, because your computers already trust it, and the panel keeps working without a warning by the old name and by the addresses that did not change. The new address or name needs a new CA: the dashboard and the System page say so. Press **Make a new CA**, download it and add it to your computers again. The old CA's key is overwritten and the old CA can be removed from your computers.
+
+**Your own certificate**
+
+Under **Use your own certificate** paste a certificate (with its chain) and its key, both in PEM format, the key without a pass phrase. The server never replaces it; it only warns when it expires within 30 days or does not contain the server's address. **Use the server's own certificate again** goes back.

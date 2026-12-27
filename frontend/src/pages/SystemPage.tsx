@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import { apiGet, apiPost, errorKey } from "../api/client";
 import { CallRecordSettings } from "./CallRecordSettings";
+import { CertificateSettings } from "./CertificateSettings";
 import { HostSettings } from "./HostSettings";
 import { NetworkSettings } from "./NetworkSettings";
 import { NetworksSettings } from "./NetworksSettings";
@@ -77,6 +78,7 @@ export function SystemPage() {
         )}
       </div>
       <NetworksSettings />
+      <CertificateSettings />
       <NetworkSettings />
       <CallRecordSettings />
       <HostSettings />
