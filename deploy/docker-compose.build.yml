@@ -1,0 +1,27 @@
+# Development: build the images from this checkout instead of pulling the released ones.
+# Run from repo root:
+#   docker compose -p rpbx -f deploy/docker-compose.yml -f deploy/docker-compose.build.yml \
+#     --env-file .env up -d --build
+services:
+  asterisk:
+    build:
+      context: ../asterisk
+      args:
+        ASTERISK_VERSION: "24.0.0"
+    image: rpbx/asterisk:24.0.0
+
+  trunksim:
+    image: rpbx/asterisk:24.0.0
+
+  api:
+    build:
+      context: ../backend
+    image: rpbx/api:dev
+
+  prov:
+    image: rpbx/api:dev
+
+  web:
+    build:
+      context: ../frontend
+    image: rpbx/web:dev

@@ -72,6 +72,8 @@ jobs:
         run: |
           sed -e 's/^\(RPBX_[A-Z0-9_]*\)=$/\1=ci-dummy/' .env.example > ci.env
           docker compose -f deploy/docker-compose.yml --env-file ci.env config -q
+          docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.build.yml \
+            --env-file ci.env config -q
 
       - uses: actions/setup-python@v7
         with:

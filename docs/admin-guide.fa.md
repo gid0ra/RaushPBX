@@ -22,17 +22,28 @@
 ```bash
 git clone https://github.com/gid0ra/RaushPBX.git raush-pbx
 cd raush-pbx
+git checkout "$(git describe --tags --abbrev=0 origin/main)"   # the latest release
 cp .env.example .env
 nano .env                      # set RPBX_LAN_CIDR (your LAN, e.g. 192.168.1.0/24); check RPBX_DATA_DIR
 ./deploy/gen-secrets.sh        # fills every empty password/key with a random value
 sudo deploy/prepare-host.sh    # creates the data directories
-docker compose -p rpbx -f deploy/docker-compose.yml --env-file .env up -d --build
+docker compose -p rpbx -f deploy/docker-compose.yml --env-file .env up -d
 docker ps --filter name=rpbx   # all rpbx_* containers should be "Up" (healthy)
 ```
 
 <div dir="rtl">
 
 در `.env` دو مقدار را بررسی کنید: `RPBX_DATA_DIR` (محل نگهداری داده‌ها) و `RPBX_LAN_CIDR` (شبکه داخلی شما، مثلاً `192.168.1.0/24`).
+
+ایمیج‌ها آماده از GitHub گرفته می‌شوند (`ghcr.io/gid0ra/raushpbx-*`)، بدون ورود به حساب؛ روی سرور چیزی ساخته نمی‌شود. digest هر ایمیج در فایل `images.txt` هر نسخه هست. برای اجرای تازه‌ترین کد `main` یا تغییرهای خودتان، از کد منبع بسازید:
+
+</div>
+
+```bash
+docker compose -p rpbx -f deploy/docker-compose.yml -f deploy/docker-compose.build.yml --env-file .env up -d --build
+```
+
+<div dir="rtl">
 
 > **از `.env` نسخه پشتیبان بگیرید.** کلید `RPBX_SECRET_KEY` رمزهای SIP را در دیتابیس رمزنگاری می‌کند. اگر گم شود، رمزهای SIP ذخیره‌شده دیگر خوانده نمی‌شوند.
 
@@ -408,10 +419,11 @@ TFTP (درگاه UDP 69) روی نشانی مرکز تلفن در شبکه دا�
 
 ```bash
 cd raush-pbx
-git pull --ff-only
+git fetch --tags origin
+git checkout "$(git describe --tags --abbrev=0 origin/main)"   # the latest release
 ./deploy/gen-secrets.sh        # adds keys that new versions need
 sudo ./deploy/prepare-host.sh  # adds data directories that new versions need
-docker compose -p rpbx -f deploy/docker-compose.yml --env-file .env up -d --build
+docker compose -p rpbx -f deploy/docker-compose.yml --env-file .env up -d
 ```
 
 <div dir="rtl">

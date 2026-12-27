@@ -48,7 +48,7 @@ RaushPBX یک مرکز تلفن تحت شبکه (IP-PBX) متن‌باز بر پ
 cp .env.example .env
 ./deploy/gen-secrets.sh        # fills random passwords into .env
 sudo deploy/prepare-host.sh    # data directories
-docker compose -p rpbx -f deploy/docker-compose.yml --env-file .env up -d --build
+docker compose -p rpbx -f deploy/docker-compose.yml --env-file .env up -d
 docker exec rpbx_api rpbx-admin create-user admin --role admin   # prints the password
 ```
 

@@ -13,4 +13,4 @@ SIP provider for tests: only on `127.0.0.1:5090`, RTP `11000-11099`, no ARI/AMI.
 - Numbers starting with `0559` are held for 15 seconds (concurrent call limit tests).
 - Inbound test call to RaushPBX (caller ID `09123334444`): `docker exec rpbx_trunksim asterisk -rx "channel originate Local/<number>@sim-out application Wait 5"`
 
-Start on the dev server (never in production): `docker compose -p rpbx -f deploy/docker-compose.yml --profile test up -d trunksim`.
+Start on the dev server (never in production): `docker compose -p rpbx -f deploy/docker-compose.yml -f deploy/docker-compose.build.yml --profile test up -d trunksim`.

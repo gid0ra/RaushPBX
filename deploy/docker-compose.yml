@@ -1,15 +1,13 @@
 # RaushPBX
 # Run from repo root:
-#   docker compose -f deploy/docker-compose.yml --env-file .env up -d --build
+#   docker compose -p rpbx -f deploy/docker-compose.yml --env-file .env up -d
+# The images are the released ones from GHCR. To build them from this checkout instead, add
+# deploy/docker-compose.build.yml (see there).
 name: rpbx
 
 services:
   asterisk:
-    build:
-      context: ../asterisk
-      args:
-        ASTERISK_VERSION: "24.0.0"
-    image: rpbx/asterisk:24.0.0
+    image: ghcr.io/gid0ra/raushpbx-asterisk:${RPBX_VERSION:-0.7.3}
     container_name: rpbx_asterisk
     network_mode: host          # SIP 5060/udp, RTP 10000-10999/udp; ARI 127.0.0.1:8482, AMI 127.0.0.1:8483
     restart: unless-stopped
@@ -39,7 +37,7 @@ services:
 
   # Test provider for trunk tests (tests/trunksim). Only with --profile test; loopback only.
   trunksim:
-    image: rpbx/asterisk:24.0.0
+    image: ghcr.io/gid0ra/raushpbx-asterisk:${RPBX_VERSION:-0.7.3}
     container_name: rpbx_trunksim
     network_mode: host          # SIP 127.0.0.1:5090/udp, RTP 11000-11099/udp
     profiles: ["test"]
@@ -60,9 +58,7 @@ services:
       options: { max-size: "10m", max-file: "2" }
 
   api:
-    build:
-      context: ../backend
-    image: rpbx/api:dev
+    image: ghcr.io/gid0ra/raushpbx-api:${RPBX_VERSION:-0.7.3}
     container_name: rpbx_api
     network_mode: host          # listens on 127.0.0.1:8481 only; reach it through an SSH tunnel
     restart: unless-stopped
@@ -111,7 +107,7 @@ services:
   # Provisioning server for desk phones (#102): plain HTTP on the PBX's LAN address only,
   # port 8485. Serves a phone only its own settings, only to the phone networks; audited.
   prov:
-    image: rpbx/api:dev
+    image: ghcr.io/gid0ra/raushpbx-api:${RPBX_VERSION:-0.7.3}
     container_name: rpbx_prov
     network_mode: host          # RPBX_PBX_ADDRESS (or the LAN address found): tcp 8485, udp 69
     restart: unless-stopped
@@ -153,9 +149,7 @@ services:
       options: { max-size: "10m", max-file: "5" }
 
   web:
-    build:
-      context: ../frontend
-    image: rpbx/web:dev
+    image: ghcr.io/gid0ra/raushpbx-web:${RPBX_VERSION:-0.7.3}
     container_name: rpbx_web
     network_mode: host          # nginx on 127.0.0.1:8480 only; /api is proxied to 127.0.0.1:8481
     restart: unless-stopped

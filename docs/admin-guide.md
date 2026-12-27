@@ -18,12 +18,19 @@ All RaushPBX containers, networks and volumes start with `rpbx`, so they can sha
 ```bash
 git clone https://github.com/gid0ra/RaushPBX.git raush-pbx
 cd raush-pbx
+git checkout "$(git describe --tags --abbrev=0 origin/main)"   # the latest release
 cp .env.example .env
 nano .env                      # set RPBX_LAN_CIDR (your LAN, e.g. 192.168.1.0/24); check RPBX_DATA_DIR
 ./deploy/gen-secrets.sh        # fills every empty password/key with a random value
 sudo deploy/prepare-host.sh    # creates the data directories
-docker compose -p rpbx -f deploy/docker-compose.yml --env-file .env up -d --build
+docker compose -p rpbx -f deploy/docker-compose.yml --env-file .env up -d
 docker ps --filter name=rpbx   # all rpbx_* containers should be "Up" (healthy)
+```
+
+The images are pulled ready-made from GitHub (`ghcr.io/gid0ra/raushpbx-*`), without a login; nothing is built on the server. Their digests are in `images.txt` of each release. To run the newest code from `main` instead, or your own changes, build from source:
+
+```bash
+docker compose -p rpbx -f deploy/docker-compose.yml -f deploy/docker-compose.build.yml --env-file .env up -d --build
 ```
 
 > **Back up `.env`.** `RPBX_SECRET_KEY` encrypts the SIP passwords in the database. If it is lost, the stored SIP passwords cannot be read any more.
@@ -382,10 +389,11 @@ TFTP (UDP 69) listens on the PBX's LAN address and answers only the phone networ
 
 ```bash
 cd raush-pbx
-git pull --ff-only
+git fetch --tags origin
+git checkout "$(git describe --tags --abbrev=0 origin/main)"   # the latest release
 ./deploy/gen-secrets.sh        # adds keys that new versions need
 sudo ./deploy/prepare-host.sh  # adds data directories that new versions need
-docker compose -p rpbx -f deploy/docker-compose.yml --env-file .env up -d --build
+docker compose -p rpbx -f deploy/docker-compose.yml --env-file .env up -d
 ```
 
 Version 0.7.1 adds TFTP for Cisco 79xx phones (UDP 69 on the LAN, in `rpbx_prov`) and the folder `RPBX_DATA_DIR/tftp` for their firmware; run `sudo ./deploy/prepare-host.sh` once (or the update creates the folder itself). Version 0.7 adds the container `rpbx_prov` (phone provisioning, port 8485 on the LAN); nothing else to do. Version 0.6 needs `sudo ./deploy/prepare-host.sh` once: it gives the voicemail directory the rights the API needs to play and delete messages. Version 0.5 needs nothing new: the update builds the new Asterisk image with queues and music on hold. Version 0.4 needs two new data directories for sounds (`asterisk/sounds`, `asterisk/recordings`); `prepare-host.sh` makes them. Version 0.3 needs `RPBX_CDR_DB_PASSWORD` (call records); `gen-secrets.sh` adds it. From 0.3 on, the database asks for a password also from programs on the server itself (`deploy/postgres/pg_hba.conf`).
