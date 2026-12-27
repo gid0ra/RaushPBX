@@ -18,7 +18,9 @@ tests/e2e/run.sh calls -k queue   # extra arguments go to pytest
 ```
 
 The result table is in `tests/e2e/out/results.md`, the screenshots are in `tests/e2e/out/screens/`
-and the simulated phones' logs are in `tests/e2e/out/phones/`. `out/` is ignored by Git.
+and the simulated phones' logs are in `tests/e2e/out/phones/`. `out/` is ignored by Git and is
+emptied at the start of each run. Every step runs, also after a failure; the exit code is 0 only when
+all tests passed and every result file was written.
 
 The first run builds the image `rpbx/e2e:dev` (pjsua, Python, Playwright with Chromium). The image
 is about 1.4 GB.
@@ -44,13 +46,24 @@ is about 1.4 GB.
 - The restart test restarts every container of the Compose project `rpbx` (a short outage).
 - Real settings (network, call-record retention) are not changed.
 
+On a production PBX, turn the two test users off again after the test, and back on before the
+next one. They are full panel accounts with passwords in `.env`:
+
+```bash
+docker exec rpbx_api rpbx-admin disable selftest
+docker exec rpbx_api rpbx-admin disable selftest-op
+# before the next test:
+docker exec rpbx_api rpbx-admin enable selftest
+docker exec rpbx_api rpbx-admin enable selftest-op
+```
+
 Do not run `tests/asterisk/smoke.sh` at the same time: it uses the same ports as the live system.
 
 ## What it checks
 
 | # | Area |
 |---|---|
-| 1 | Registration, wrong password, echo test 600, internal call, blind transfer, hold |
+| 1 | Registration, wrong password, echo test 600, internal call (PCMU, G722, PCMA), blind transfer, hold |
 | 2 | Inbound and outbound calls over the trunk simulator, call permissions, international closed |
 | 3 | Voice menu (keys, direct dial), office hours open and closed |
 | 4 | Ring groups, queue, voicemail and `*97` |

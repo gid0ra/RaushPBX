@@ -235,6 +235,10 @@ def _ports(n: int = 40) -> int:
         return p
 
 
+# Codecs pjsua knows; a phone offers exactly one of the first three.
+CODECS = ("PCMU", "PCMA", "G722", "speex", "iLBC", "GSM")
+
+
 @dataclass
 class Phone:
     """A simulated phone: pjsua with null audio, playing a tone and recording all calls.
@@ -248,6 +252,7 @@ class Phone:
     register: bool = True
     auto_answer: int | None = 200  # SIP code to answer incoming calls with; None = let ring
     name: str = ""
+    codec: str = "PCMU"  # the only codec the phone offers: PCMU, PCMA or G722
     proc: subprocess.Popen | None = None
     log: list[str] = field(default_factory=list)
     rec: Path | None = None
@@ -272,11 +277,8 @@ class Phone:
             f"--bound-addr={PBX}",
             f"--local-port={sip_port}",
             f"--rtp-port={sip_port + 2}",
-            "--add-codec=PCMU",
-            "--dis-codec=speex",
-            "--dis-codec=iLBC",
-            "--dis-codec=GSM",
-            "--dis-codec=G722",
+            f"--add-codec={self.codec}",
+            *(f"--dis-codec={c}" for c in CODECS if c != self.codec),
             "--no-vad",
             "--ec-tail=0",
             f"--play-file={tone_file}",

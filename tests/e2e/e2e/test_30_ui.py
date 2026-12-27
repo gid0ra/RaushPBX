@@ -225,9 +225,17 @@ def test_rtl_layout(request, sweep):
 def admin_page(browser):
     ctx, page, errors = new_page(browser, "en", "light", "desktop")
     login(page, ADMIN)
+    errors.clear()  # before sign-in the app asks /auth/me and gets 401 (expected)
     page.e2e_errors = errors
     yield page
     ctx.close()
+
+
+def _no_console_errors(request, page: Page):
+    """Every create/edit/delete test ends here: no console error since sign-in."""
+    errors = page.e2e_errors
+    note(request, f"console errors: {len(errors)}")
+    assert not errors, "; ".join(errors[:5])
 
 
 def _dialog(page: Page):
@@ -281,6 +289,7 @@ def test_crud_extension(request, admin_page, admin, data):
         ).first.click()
     expect(_row(page, "E2E 1919")).to_be_visible()
     data["passwords"]["1919"] = admin.get("/extensions/1919/secret")["password"]
+    _no_console_errors(request, page)
 
 
 @pytest.mark.item(10)
@@ -300,6 +309,7 @@ def test_crud_phone(request, admin_page):
     _save(page)
     expect(_row(page, "E2E edited")).to_be_visible()
     _delete(page, "E2E edited")
+    _no_console_errors(request, page)
 
 
 @pytest.mark.item(10)
@@ -321,6 +331,7 @@ def test_crud_trunk(request, admin_page):
     _save(page)
     expect(_row(page, "E2E UI trunk 2")).to_be_visible()
     _delete(page, "E2E UI trunk 2")
+    _no_console_errors(request, page)
 
 
 @pytest.mark.item(10)
@@ -356,6 +367,7 @@ def test_crud_routes(request, admin_page):
     d.locator("#inbound-label").fill("E2E UI inbound 2")
     _save(page)
     _delete(page, "02155590009")
+    _no_console_errors(request, page)
 
 
 @pytest.mark.item(10)
@@ -373,6 +385,7 @@ def test_crud_menu(request, admin_page):
     d.locator("#menu-name").fill("E2E UI menu 2")
     _save(page)
     _delete(page, "E2E UI menu 2")
+    _no_console_errors(request, page)
 
 
 @pytest.mark.item(10)
@@ -391,6 +404,7 @@ def test_crud_ring_group(request, admin_page):
     d.get_by_label("Name").fill("E2E UI group 2")
     _save(page)
     _delete(page, "E2E UI group 2")
+    _no_console_errors(request, page)
 
 
 def _add_member(d, number: str):
@@ -421,6 +435,7 @@ def test_crud_queue(request, admin_page):
     d.get_by_label("Name").fill("E2E UI queue 2")
     _save(page)
     _delete(page, "E2E UI queue 2")
+    _no_console_errors(request, page)
 
 
 @pytest.mark.item(10)
@@ -437,6 +452,7 @@ def test_crud_hours(request, admin_page):
     d.get_by_label("Name").fill("E2E UI hours 2")
     _save(page)
     _delete(page, "E2E UI hours 2")
+    _no_console_errors(request, page)
 
 
 @pytest.mark.item(10)
@@ -459,6 +475,7 @@ def test_crud_sound(request, admin_page):
     d.get_by_label("Name").fill("E2E UI sound 2")
     _save(page)
     _delete(page, "E2E UI sound 2")
+    _no_console_errors(request, page)
 
 
 @pytest.mark.item(10)
@@ -476,12 +493,7 @@ def test_system_apply(request, admin_page):
         request,
         "settings on this page (network, retention) were not changed: they are real settings",
     )
-
-
-@pytest.mark.item(10)
-def test_admin_no_errors(request, admin_page):
-    """No console errors during the create/edit/delete steps"""
-    assert True
+    _no_console_errors(request, page)
 
 
 @pytest.mark.item(10)
