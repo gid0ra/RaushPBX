@@ -47,7 +47,7 @@ cp .env.example .env
 ./deploy/gen-secrets.sh        # fills random passwords into .env
 sudo deploy/prepare-host.sh    # data directories
 docker compose -p rpbx -f deploy/docker-compose.yml --env-file .env up -d
-docker exec rpbx_api rpbx-admin create-user admin --role admin   # prints the password
+docker exec rpbx_api rpbx-admin setup-code   # then open the panel: the setup wizard asks for this code
 ```
 
 Open the panel through an SSH tunnel: `ssh -L 8480:127.0.0.1:8480 <server>`, then `http://127.0.0.1:8480`. The full walkthrough is in the [admin guide](docs/admin-guide.md).

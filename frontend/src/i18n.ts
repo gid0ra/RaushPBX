@@ -1,4 +1,5 @@
 import i18n from "i18next";
+import { useEffect } from "react";
 import { initReactI18next } from "react-i18next";
 
 import en from "../locales/en.json";
@@ -15,6 +16,13 @@ const DEFAULT_LANGUAGE: Language = "en";
 
 function isLanguage(value: string | null): value is Language {
   return LANGUAGES.some((l) => l.code === value);
+}
+
+/** Start in the device's language, unless one was chosen in this browser. */
+export function useDeviceLanguage(code: string | null | undefined): void {
+  useEffect(() => {
+    if (code && isLanguage(code) && !localStorage.getItem(STORAGE_KEY)) void i18n.changeLanguage(code);
+  }, [code]);
 }
 
 /** Set <html lang dir> so the whole layout (and logical CSS properties) follows the language. */

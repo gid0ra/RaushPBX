@@ -35,13 +35,23 @@ docker compose -p rpbx -f deploy/docker-compose.yml -f deploy/docker-compose.bui
 
 > **Back up `.env`.** `RPBX_SECRET_KEY` encrypts the SIP passwords in the database. If it is lost, the stored SIP passwords cannot be read any more.
 
-## 3. Create the first admin
+## 3. First start
+
+Show the one-time setup code on the server:
+
+```bash
+docker exec rpbx_api rpbx-admin setup-code
+```
+
+Then open the panel (section 4). A new installation shows the setup wizard: language, setup code, admin account, phone networks and management networks (section 23), time zone. Nothing is stored before the last step. The code exists so that nobody else on your network can take over a new server; after 5 wrong codes an address must wait 15 minutes. The wizard is closed for good once any user exists.
+
+Without the wizard, on the server (prints a random password once):
 
 ```bash
 docker exec rpbx_api rpbx-admin create-user admin --role admin
 ```
 
-The command prints a random password once. Other useful commands:
+Other useful commands:
 
 | Task | Command |
 |---|---|

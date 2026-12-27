@@ -11,7 +11,7 @@ any other site.
 rpbx_web notices a new panel.pem by itself.
 
 When the device's address or name changes, the constraints no longer fit. While the device is
-being set up (no admin yet) a new CA is made at once. Later that would break the trust that people
+being set up (no user yet) a new CA is made at once. Later that would break the trust that people
 have already given to the CA, so the CA stays: the certificate keeps the CA's name and those of the
 device's addresses that the CA allows, and the panel offers the admin a new CA.
 An own certificate is never replaced, only warned about.
@@ -34,14 +34,12 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
-from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from rpbx import networks, phone_config
+from rpbx import networks, phone_config, setup
 from rpbx.config import Settings
 from rpbx.errors import AppError
-from rpbx.models import Role, User
 
 log = logging.getLogger(__name__)
 
@@ -76,11 +74,6 @@ async def identity(db: AsyncSession, settings: Settings) -> Identity:
     found = [settings.pbx_address, *(phone_config.lan_address([n]) for n in lists)]
     unique = dict.fromkeys(ipaddress.IPv4Address(a) for a in found if a)
     return Identity(device_name(socket.gethostname()), tuple(unique))
-
-
-async def set_up(db: AsyncSession) -> bool:
-    """Whether the device is in use: an admin exists."""
-    return await db.scalar(select(User.id).where(User.role == Role.admin).limit(1)) is not None
 
 
 # ---------------------------------------------------------------------- certificates
@@ -409,7 +402,7 @@ async def certificate_loop(
     while True:
         try:
             async with sessionmaker() as db:
-                who, keep = await identity(db, settings), await set_up(db)
+                who, keep = await identity(db, settings), not await setup.needed(db)
             await asyncio.to_thread(refresh, folder, who, keep_ca=keep)
             last = ""
         except (SQLAlchemyError, OSError, ValueError) as exc:
