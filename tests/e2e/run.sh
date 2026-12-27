@@ -47,7 +47,13 @@ PRIV="$(mktemp -d /tmp/rpbx-e2e.XXXXXX)"
 SHARED="$PRIV/shared"
 SIMCONF="$PRIV/sim"
 SIM_SECRET="$(head -c 18 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 20)"
+# Results of an earlier run go first (some files may belong to root: remove them in a container).
+if [ -d "$OUT" ]; then
+  docker run --rm --name rpbx_e2e_clean --user 0 --entrypoint sh -v "$OUT:/out" "$ASTERISK_IMAGE" \
+    -c 'rm -rf /out/* /out/.[!.]*' >/dev/null
+fi
 mkdir -p "$OUT" "$SHARED/work" "$SIMCONF"
+FAILED=""  # the steps that failed; every step still runs, the exit code says it at the end
 chmod 0777 "$SHARED" "$SHARED/work"  # written by asterisk (simulator) and root (runner)
 STATS_PID=""
 
@@ -121,7 +127,8 @@ runner() {  # runner <results name> <pytest args...>
     -e E2E_AMI_SECRET -e E2E_SIM_AMI_SECRET \
     -e E2E_KEEP_DATA="${E2E_KEEP_DATA:-0}" -e E2E_REUSE_DATA="${E2E_REUSE_DATA:-0}" \
     -e E2E_PHASE="${E2E_PHASE:-}" \
-    "$IMAGE" python -m pytest -p no:cacheprovider -q -rA "$@" || true
+    "$IMAGE" python -m pytest -p no:cacheprovider -q -rA "$@" || FAILED="$FAILED $name"
+  [ -s "$OUT/$name.json" ] || FAILED="$FAILED $name(no-results)"
 }
 
 restart_all() {
@@ -140,6 +147,7 @@ restart_all() {
     [ $bad = 0 ] && break
     sleep 2
   done
+  [ $bad = 0 ] || FAILED="$FAILED restart(not-healthy)"
   docker ps --filter label=com.docker.compose.project=rpbx --format '{{.Names}} {{.Status}}' | sort \
     > "$OUT/restart-status.txt"
   cat "$OUT/restart-status.txt"
@@ -163,5 +171,11 @@ case "$WHAT" in
 esac
 
 docker run --rm --name rpbx_e2e --network none -v "$REPO/tests/e2e:/e2e:ro" -v "$OUT:/out" \
-  "$IMAGE" python -m e2e.report /out
+  "$IMAGE" python -m e2e.report /out || FAILED="$FAILED report"
+[ -s "$OUT/results.md" ] || FAILED="$FAILED report(no-results.md)"
 echo "results: $OUT/results.md"
+if [ -n "$FAILED" ]; then
+  echo "FAILED:$FAILED" >&2
+  exit 1
+fi
+echo "all passed"

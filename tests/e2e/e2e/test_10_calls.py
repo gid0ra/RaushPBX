@@ -4,6 +4,7 @@ echo test, transfer and hold. Plan items 1-4."""
 from __future__ import annotations
 
 import json
+import re
 import time
 
 import pytest
@@ -113,6 +114,26 @@ def test_internal_call(request, pw):
     with phone(pw, "1900") as a, phone(pw, "1901", tone=TONE_PEER) as b:
         talk(a, b, 5)
     two_way(request, a, b)
+    record_call(src="1900", dst="1901", direction="internal", result="answered")
+
+
+@pytest.mark.item(1)
+@pytest.mark.parametrize("codec", ["G722", "PCMA"])
+def test_codec_call(request, pw, codec):
+    """Internal call 1900 -> 1901 with only G722, then only PCMA: the codec is used, two-way audio"""
+    with (
+        phone(pw, "1900", codec=codec, name=f"1900-{codec}") as a,
+        phone(pw, "1901", tone=TONE_PEER, codec=codec, name=f"1901-{codec}") as b,
+    ):
+        talk(a, b, 5)
+        used = [
+            p.number
+            for p in (a, b)
+            if any(re.search(rf"audio updated, stream #0: {codec}\b", line) for line in p.log)
+        ]
+    assert used == ["1900", "1901"], f"{codec} used by {used or 'neither phone'}"
+    two_way(request, a, b)
+    note(request, f"both phones used {codec}")
     record_call(src="1900", dst="1901", direction="internal", result="answered")
 
 
