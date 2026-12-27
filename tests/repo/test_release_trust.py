@@ -16,6 +16,7 @@ import trust  # noqa: E402
 
 needs_minisign = pytest.mark.skipif(not shutil.which("minisign"), reason="minisign not installed")
 DIGEST = "@sha256:" + "a" * 64
+KEY_A, KEY_B = "RWQ" + "A" * 53, "RWQ" + "B" * 53
 
 
 class Lab:
@@ -53,6 +54,9 @@ class Lab:
         path.write_bytes(manifest_bytes(version))
         return self.sign(path, signer)
 
+    def verify(self, manifest: Path, version: str = "0.8.0", *args: object) -> int:
+        return self.run("verify", "--manifest", manifest, "--version", version, *args)
+
     def run(self, command: str, *args: object) -> int:
         return trust.main([command, "--state", str(self.state), *map(str, args)])
 
@@ -84,11 +88,11 @@ def lab(tmp_path):
 def test_both_keys_are_accepted(lab, signer, capsys):
     manifest = lab.manifest(signer)
     capsys.readouterr()
-    assert lab.run("verify", "--manifest", manifest, "--version", "0.8.0") == 0
+    assert lab.verify(manifest) == 0
     out, err = capsys.readouterr()
     assert json.loads(out)["images"]["redis"] == f"redis:8-alpine{DIGEST}"
     assert f"signed by {signer}" in err
-    assert lab.run("verify", "--manifest", manifest, "--version", "0.8.1") == 1
+    assert lab.verify(manifest, "0.8.1") == 1
 
 
 @needs_minisign
@@ -96,20 +100,29 @@ def test_changed_or_foreign_manifest_is_refused(lab):
     manifest = lab.manifest("primary")
     good = manifest.read_bytes()
     manifest.write_bytes(good.replace(b"a" * 64, b"b" * 64, 1))
-    assert lab.run("verify", "--manifest", manifest) == 1
+    assert lab.verify(manifest) == 1
     lab.manifest("stranger")
-    assert lab.run("verify", "--manifest", manifest) == 1
+    assert lab.verify(manifest) == 1
     manifest.with_name("manifest.json.minisig").write_text("nonsense")
-    assert lab.run("verify", "--manifest", manifest) == 1
+    assert lab.verify(manifest) == 1
     manifest.with_name("manifest.json.minisig").unlink()
-    assert lab.run("verify", "--manifest", manifest) == 1
+    assert lab.verify(manifest) == 1
+
+
+@needs_minisign
+def test_older_release_is_refused(lab):
+    manifest = lab.manifest("primary", "0.9.0")
+    assert lab.verify(manifest, "0.9.0", "--installed", "0.8.3") == 0
+    assert lab.verify(manifest, "0.9.0", "--installed", "0.9.0") == 0
+    assert lab.verify(manifest, "0.9.0", "--installed", "0.10.0") == 1
+    assert lab.verify(manifest, "0.9.0", "--installed", "newest") == 1
 
 
 @needs_minisign
 def test_a_signed_key_list_is_not_a_manifest(lab):
     # Every signature is from a trusted key, but the file is of the other kind.
     path = lab.key_list(2, ["primary", "spare", "third"], "primary")
-    assert lab.run("verify", "--manifest", path) == 1
+    assert lab.verify(path) == 1
     shutil.copy(lab.manifest("primary"), path)
     shutil.copy(lab.folder / "manifest.json.minisig", str(path) + ".minisig")
     assert lab.update_keys() == 1 and lab.number() == 1
@@ -119,9 +132,9 @@ def test_a_signed_key_list_is_not_a_manifest(lab):
 def test_replacement_signed_by_the_spare_revokes_the_primary(lab):
     lab.key_list(2, ["spare", "new"], "spare")
     assert lab.update_keys() == 0 and lab.number() == 2
-    assert lab.run("verify", "--manifest", lab.manifest("primary")) == 1
-    assert lab.run("verify", "--manifest", lab.manifest("spare")) == 0
-    assert lab.run("verify", "--manifest", lab.manifest("new")) == 0
+    assert lab.verify(lab.manifest("primary")) == 1
+    assert lab.verify(lab.manifest("spare")) == 0
+    assert lab.verify(lab.manifest("new")) == 0
     # The revoked key cannot bring itself back.
     lab.key_list(3, ["primary", "new"], "primary")
     assert lab.update_keys() == 1 and lab.number() == 2
@@ -147,8 +160,8 @@ def test_device_several_lists_behind(lab):
     lab.key_list(3, ["second", "third"], "second")
     lab.key_list(4, ["third", "fourth"], "third")
     assert lab.update_keys() == 0 and lab.number() == 4
-    assert lab.run("verify", "--manifest", lab.manifest("fourth")) == 0
-    assert lab.run("verify", "--manifest", lab.manifest("spare")) == 1
+    assert lab.verify(lab.manifest("fourth")) == 0
+    assert lab.verify(lab.manifest("spare")) == 1
 
 
 @needs_minisign
@@ -171,13 +184,15 @@ def test_init_never_replaces_a_list(lab):
         {"format": 2},
         {"number": 0},
         {"number": True},
-        {"keys": {"only": "A" * 56}},
-        {"keys": {"a": "A" * 56, "b": "A" * 56}},
-        {"keys": {"a": "A" * 56, "b": "short"}},
+        {"keys": {"only": KEY_A}},
+        {"keys": {"a": KEY_A, "b": KEY_A}},
+        {"keys": {"a": KEY_A, "b": "short"}},
+        # SLH-DSA, the default of minisign 2: devices could not check its signatures.
+        {"keys": {"a": KEY_A, "b": "U0y" + "A" * 53}},
     ],
 )
 def test_bad_key_lists(change):
-    good = json.loads(maintain.make_keys(1, {"a": "A" * 56, "b": "B" * 56}))
+    good = json.loads(maintain.make_keys(1, {"a": KEY_A, "b": KEY_B}))
     with pytest.raises(trust.TrustError):
         trust.parse_keys(json.dumps(good | change).encode())
 

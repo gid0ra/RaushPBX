@@ -28,7 +28,7 @@ def public_key(path: Path) -> str:
     """The key in a minisign .pub file (its second line)."""
     lines = path.read_text(encoding="utf-8").split("\n")
     if len(lines) < 2 or not trust._KEY.fullmatch(lines[1].strip()):
-        raise trust.TrustError(f"{path} is not a minisign public key")
+        raise trust.TrustError(f"{path} is not a minisign Ed25519 public key (minisign 2: -G -E)")
     return lines[1].strip()
 
 
@@ -69,6 +69,18 @@ def sign(path: Path, secret: Path, comment: str) -> None:
     subprocess.run(
         ["minisign", "-S", "-s", str(secret), "-m", str(path), "-t", comment], check=True
     )
+
+
+def check_origin(image: str, tag: str) -> None:
+    """Only what the Images workflow built from this tag is signed. images.txt alone proves
+    nothing: whoever can write to the release can change it."""
+    subprocess.run(
+        ["gh", "attestation", "verify", f"oci://{image}", "--repo", REPO,
+         "--signer-workflow", f"{REPO}/.github/workflows/images.yml",
+         "--source-ref", f"refs/tags/{tag}", "--deny-self-hosted-runners"],
+        check=True, stdout=subprocess.DEVNULL,
+    )  # fmt: skip
+    print("built by the Images workflow from", tag + ":", image)
 
 
 def newest_keys() -> dict:
@@ -114,6 +126,8 @@ def command_sign(args: argparse.Namespace) -> None:
                        check=True)  # fmt: skip
         images = Path(folder, "images.txt").read_text(encoding="utf-8")
         data = make_manifest(args.version, images, COMPOSE.read_text(encoding="utf-8"))
+        for name in ("api", "asterisk", "web"):
+            check_origin(json.loads(data)["images"][name], tag)
         print(data.decode())
         manifest = Path(folder, "manifest.json")
         manifest.write_bytes(data)

@@ -12,7 +12,8 @@ several releases behind takes them one after the other.
 
     trust.py init   --state FILE --keys DIR      first installation: take the newest list in DIR
     trust.py keys   --state FILE --keys DIR      take the newer lists in DIR
-    trust.py verify --state FILE --manifest FILE [--version X.Y.Z]
+    trust.py verify --state FILE --manifest FILE --version X.Y.Z
+                    [--installed X.Y.Z]      refuses a release older than the installed one
 """
 
 import argparse
@@ -29,7 +30,9 @@ KEYS_TYPE = "raushpbx-keys"
 IMAGES = ("api", "asterisk", "postgres", "redis", "web")
 MAX_BYTES = 64 * 1024
 
-_KEY = re.compile(r"[A-Za-z0-9+/]{56}")
+# Ed25519 only: minisign 2 makes SLH-DSA keys by default, which minisign 0.12 (Debian 13) on the
+# devices cannot check.
+_KEY = re.compile(r"RW[QRST][A-Za-z0-9+/]{53}")
 _NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,31}")
 _VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
 _IMAGE = re.compile(r"[a-z0-9][a-z0-9./_-]*:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}")
@@ -181,13 +184,22 @@ def init(state: Path, folder: Path) -> dict:
     return keys
 
 
-def verify(state: Path, manifest: Path, version: str | None = None) -> dict:
+def _numbers(version: str) -> tuple[int, ...]:
+    if not _VERSION.fullmatch(version):
+        raise TrustError(f"not a version: {version}")
+    return tuple(int(part) for part in version.split("."))
+
+
+def verify(state: Path, manifest: Path, version: str, installed: str | None = None) -> dict:
     data = _read(manifest)
     signer = signed_by(data, _read(manifest.with_name(manifest.name + ".minisig")),
                        load(state)["keys"])  # fmt: skip
     value = parse_manifest(data)
-    if version is not None and value["version"] != version:
+    if value["version"] != version:
         raise TrustError(f"the manifest is for {value['version']}, not for {version}")
+    # An old release is signed too: without this, somebody could bring back its known flaws.
+    if installed is not None and _numbers(version) < _numbers(installed):
+        raise TrustError(f"{version} is older than the installed {installed}")
     print(f"release {value['version']}: signed by {signer}", file=sys.stderr)
     return value
 
@@ -200,7 +212,8 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--state", type=Path, required=True, help="the device's key list")
         if name == "verify":
             p.add_argument("--manifest", type=Path, required=True)
-            p.add_argument("--version", help="the release that is expected")
+            p.add_argument("--version", required=True, help="the release that is expected")
+            p.add_argument("--installed", help="the installed release; an older one is refused")
         else:
             p.add_argument("--keys", type=Path, required=True, help="folder with keys-<n>.json")
     args = parser.parse_args(argv)
@@ -214,7 +227,8 @@ def main(argv: list[str] | None = None) -> int:
                 save(args.state, new)
             print(f"key list {new['number']} in force")
         else:
-            print(json.dumps(verify(args.state, args.manifest, args.version), indent=2))
+            value = verify(args.state, args.manifest, args.version, args.installed)
+            print(json.dumps(value, indent=2))
     except TrustError as exc:
         print(f"refused: {exc}", file=sys.stderr)
         return 1

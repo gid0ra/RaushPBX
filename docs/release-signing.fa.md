@@ -30,11 +30,13 @@ minisign را نصب کنید (ویندوز: `winget install jedisct1.minisign`�
 </div>
 
 ```bash
-minisign -G -p primary.pub -s primary.key
-minisign -G -p spare.pub -s spare.key
+minisign -G -E -p primary.pub -s primary.key
+minisign -G -E -p spare.pub -s spare.key
 ```
 
 <div dir="rtl">
+
+گزینه `-E` کلید Ed25519 می‌سازد و در minisign 2 لازم است: پیش‌فرض آن نوع تازه‌تری از کلید است که minisign 0.12 روی دستگاه‌ها (دبیان ۱۳) نمی‌تواند بررسی کند و `maintain.py` هم چنین کلیدی را رد می‌کند. minisign 0.12 فقط کلید Ed25519 می‌سازد و `-E` را نمی‌شناسد؛ آن‌جا این گزینه را ننویسید.
 
 سپس در مخزن، فهرست ۱ را از دو فایل **عمومی** بسازید و commit کنید:
 
@@ -60,7 +62,7 @@ python deploy/release/maintain.py sign X.Y.Z --sign-with PATH/primary.key --uplo
 
 <div dir="rtl">
 
-manifest نشان داده می‌شود، minisign عبارت عبور را می‌پرسد، امضا به همان روش دستگاه بررسی می‌شود و فایل‌ها به پیش‌نویس اضافه می‌شوند. پیش از وارد کردن عبارت عبور، digestها را با خلاصه اجرای workflow مقایسه کنید. بعد انتشار را منتشر کنید.
+ابزار اول از GitHub می‌پرسد که آیا همه ایمیج‌ها را workflow همین مخزن از همین تگ ساخته است و اگر نه، متوقف می‌شود. بعد manifest نشان داده می‌شود، minisign عبارت عبور را می‌پرسد، امضا به همان روش دستگاه بررسی می‌شود و فایل‌ها به پیش‌نویس اضافه می‌شوند. PostgreSQL و Redis از فایل compose در checkout شما می‌آیند. بعد انتشار را منتشر کنید.
 
 ## تعویض کلید
 
@@ -95,11 +97,11 @@ python deploy/release/maintain.py keys --number 2 --add primary=PATH/new.pub --a
 ```bash
 python3 deploy/release/trust.py init   --state FILE --keys deploy/release/keys   # first installation
 python3 deploy/release/trust.py keys   --state FILE --keys FOLDER                # take newer lists
-python3 deploy/release/trust.py verify --state FILE --manifest manifest.json --version X.Y.Z
+python3 deploy/release/trust.py verify --state FILE --manifest manifest.json --version X.Y.Z --installed X.Y.Z
 ```
 
 <div dir="rtl">
 
-این دستورها را ابزار به‌روزرسانی اجرا خواهد کرد و لازم نیست کسی آن‌ها را بنویسد.
+گزینه `--installed` نسخه‌ای قدیمی‌تر از نسخه نصب‌شده را رد می‌کند. این دستورها را ابزار به‌روزرسانی اجرا خواهد کرد و لازم نیست کسی آن‌ها را بنویسد.
 
 </div>

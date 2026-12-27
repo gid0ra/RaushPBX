@@ -26,9 +26,11 @@ A device takes list *n+1* only when a key of its list *n* signed it. The new lis
 Install minisign (Windows: `winget install jedisct1.minisign`; Debian: `apt install minisign`). In your own terminal, in a folder outside the repository:
 
 ```bash
-minisign -G -p primary.pub -s primary.key
-minisign -G -p spare.pub -s spare.key
+minisign -G -E -p primary.pub -s primary.key
+minisign -G -E -p spare.pub -s spare.key
 ```
+
+`-E` makes Ed25519 keys. minisign 2 needs it: its default is a newer kind of key that minisign 0.12 on the devices (Debian 13) cannot check, and `maintain.py` refuses such a key. minisign 0.12 makes only Ed25519 keys and does not know `-E`; leave it out there.
 
 Then, in the repository, write list 1 from the two **public** files and commit it:
 
@@ -46,7 +48,7 @@ Push the tag `vX.Y.Z` and wait for the **Images** workflow; it makes a draft rel
 python deploy/release/maintain.py sign X.Y.Z --sign-with PATH/primary.key --upload
 ```
 
-It shows the manifest, minisign asks for the pass phrase, the signature is checked the way a device does, and the files are added to the draft. Compare the digests with the summary of the workflow run before you type the pass phrase. Publish the release afterwards.
+It first checks with GitHub that the Images workflow of this repository built every image from this tag, and stops otherwise. Then it shows the manifest, minisign asks for the pass phrase, the signature is checked the way a device does, and the files are added to the draft. PostgreSQL and Redis come from the compose file in your checkout. Publish the release afterwards.
 
 ## Replace a key
 
@@ -75,7 +77,7 @@ Until a device has taken the new list, it still trusts the leaked key. Whoever h
 ```bash
 python3 deploy/release/trust.py init   --state FILE --keys deploy/release/keys   # first installation
 python3 deploy/release/trust.py keys   --state FILE --keys FOLDER                # take newer lists
-python3 deploy/release/trust.py verify --state FILE --manifest manifest.json --version X.Y.Z
+python3 deploy/release/trust.py verify --state FILE --manifest manifest.json --version X.Y.Z --installed X.Y.Z
 ```
 
-The updater will run these; nobody needs to type them.
+`--installed` refuses a release older than the installed one. The updater will run these; nobody needs to type them.

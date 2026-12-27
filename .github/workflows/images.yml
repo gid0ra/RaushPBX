@@ -43,6 +43,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write # the two for the provenance below
+      attestations: write
     strategy:
       matrix:
         include:
@@ -72,6 +74,12 @@ jobs:
             org.opencontainers.image.licenses=GPL-3.0-or-later
           # The same cache as the CI job that builds this image, read only.
           cache-from: type=gha,scope=${{ matrix.name }}
+      # Says who built this digest: this workflow, from this ref. deploy/release/maintain.py checks it
+      # before a release is signed, so an exchanged images.txt or image is noticed.
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.PREFIX }}-${{ matrix.name }}
+          subject-digest: ${{ steps.push.outputs.digest }}
       - name: Record the digest
         env:
           IMAGE: ${{ env.PREFIX }}-${{ matrix.name }}:${{ needs.version.outputs.version }}
