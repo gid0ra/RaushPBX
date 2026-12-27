@@ -1,0 +1,548 @@
+"""Backups: one encrypted file with everything that makes this device this phone system.
+
+The file is a tar.gz inside age encryption (rpbx.age):
+
+    manifest.json     format, version, schema revision, tables, positions of the sequences
+    secret-key        the RPBX_SECRET_KEY that the stored SIP passwords are encrypted with
+    db/<table>        table data (COPY text format); no SQL, so a backup cannot run anything
+    sounds/ voicemail/ tftp/ tls/     files
+
+The device's internal passwords (database, Redis, ARI, AMI) are not in it, and a restore does not
+change those of the new device: stored secrets are encrypted again with the new device's own key.
+
+A restore first unpacks and checks everything next to the running system and fills a second
+database, then switches files and database. Until the switch nothing has changed. The rename of
+the database is the moment that counts: ``recover`` (at every start) finishes or undoes the files
+after a power cut in between.
+"""
+
+import asyncio
+import errno
+import gzip
+import io
+import json
+import logging
+import os
+import re
+import secrets
+import shutil
+import socket
+import tarfile
+import tempfile
+import zlib
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path, PurePosixPath
+from typing import Any
+
+import asyncpg
+from alembic.script import ScriptDirectory
+from alembic.util import CommandError
+from sqlalchemy.engine import make_url
+
+import rpbx.models  # noqa: F401  (registers all tables)
+from rpbx import __version__, age, networks, setup
+from rpbx.config import Settings
+from rpbx.crypto import SecretBox
+from rpbx.db import Base
+from rpbx.db.migrate import alembic_config, upgrade
+from rpbx.errors import AppError
+
+log = logging.getLogger(__name__)
+
+FORMAT = 1
+MIN_PASSPHRASE = 12
+SUFFIX = ".tar.gz.age"
+NAME = re.compile(r"raushpbx-\d{8}-\d{6}\.tar\.gz\.age")
+RESTORED_KEY = "backup.restored"
+WORK = ".restore"  # in every directory that is restored; renames work only within one mount
+_TABLE = re.compile(r"[a-z][a-z0-9_]{0,62}")
+_NOT_RESTORED = (setup.CODE_KEY, networks.PENDING_KEY)
+
+
+def _error(code: str, message: str, status: int = 422) -> AppError:
+    return AppError(status, f"backup.{code}", message)
+
+
+@dataclass(frozen=True)
+class Area:
+    """A directory with files that belong to the backup."""
+
+    path: Path
+    only: tuple[str, ...] = ()  # these files; empty = all
+
+
+def areas(settings: Settings) -> dict[str, Area]:
+    found = {
+        "sounds": (settings.sounds_dir, ()),
+        "voicemail": (settings.voicemail_dir, ()),
+        "tftp": (settings.tftp_dir, ()),
+        # tls/server is made again from these, and it is mounted into rpbx_web.
+        "tls": (settings.tls_dir, ("ca/ca.pem", "ca/ca.key", "own.pem")),
+    }
+    return {name: Area(Path(path), only) for name, (path, only) in found.items() if path}
+
+
+@contextmanager
+def _one_at_a_time(settings: Settings) -> Iterator[Path]:
+    """The backup directory, while no other backup or restore runs."""
+    folder = Path(settings.backup_dir) if settings.backup_dir else None
+    if folder is None or not os.access(folder, os.W_OK):
+        raise _error("no_directory", "No backup directory; run deploy/prepare-host.sh once", 503)
+    import fcntl  # not on Windows, where only the unit tests run
+
+    with open(folder / ".lock", "w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise _error("busy", "Another backup or restore is running", 409) from None
+        yield folder
+
+
+def check_passphrase(value: str) -> str:
+    if len(value) < MIN_PASSPHRASE:
+        raise _error("passphrase_too_short", f"At least {MIN_PASSPHRASE} characters")
+    return value
+
+
+# ---------------------------------------------------------------------- database
+async def _connect(settings: Settings, database: str | None = None) -> asyncpg.Connection:
+    url = make_url(settings.database_url)
+    return await asyncpg.connect(
+        host=url.host,
+        port=url.port,
+        user=url.username,
+        password=url.password,
+        database=database or url.database,
+    )
+
+
+def _quoted(name: str) -> str:
+    return '"' + name.replace('"', '""') + '"'
+
+
+async def _dump(settings: Settings, folder: Path) -> dict[str, Any]:
+    """Every table as it was at one moment."""
+    db = await _connect(settings)
+    try:
+        async with db.transaction(isolation="repeatable_read", readonly=True):
+            revision = await db.fetchval("SELECT version_num FROM alembic_version")
+            rows = await db.fetch(
+                "SELECT table_name, column_name FROM information_schema.columns"
+                " JOIN information_schema.tables USING (table_schema, table_name)"
+                " WHERE table_schema = 'public' AND table_type = 'BASE TABLE'"
+                " AND table_name <> 'alembic_version' AND is_generated = 'NEVER'"
+                " ORDER BY table_name, ordinal_position"
+            )
+            tables: dict[str, list[str]] = {}
+            for table, column in rows:
+                tables.setdefault(table, []).append(column)
+            for table, columns in tables.items():
+                await db.copy_from_table(table, output=folder / table, columns=columns)
+            sequences = await db.fetch(
+                "SELECT sequencename, last_value FROM pg_sequences"
+                " WHERE schemaname = 'public' AND last_value IS NOT NULL"
+            )
+        return {"revision": revision, "tables": tables, "sequences": dict(map(tuple, sequences))}
+    finally:
+        await db.close()
+
+
+def _secret_columns() -> Iterator[tuple[str, str]]:
+    for table in Base.metadata.sorted_tables:
+        for column in table.columns:
+            if column.name.endswith("_enc"):
+                yield table.name, column.name
+
+
+async def _fill(
+    settings: Settings, database: str, manifest: dict[str, Any], folder: Path, old_key: str
+) -> None:
+    """Make the second database: the backup's schema, its data, then today's schema."""
+    db = await _connect(settings)
+    try:
+        await db.execute(f"DROP DATABASE IF EXISTS {_quoted(database)} WITH (FORCE)")
+        await db.execute(f"CREATE DATABASE {_quoted(database)} TEMPLATE template0")
+    finally:
+        await db.close()
+    url = make_url(settings.database_url).set(database=database)
+    url_text = url.render_as_string(hide_password=False)
+    await asyncio.to_thread(upgrade, url_text, manifest["revision"], 0)
+    db = await _connect(settings, database)
+    try:
+        async with db.transaction():
+            names = ", ".join(map(_quoted, manifest["tables"]))
+            await db.execute(f"TRUNCATE {names}")  # rows made by migrations
+            # The tables come in any order; the data was consistent when it was read.
+            await db.execute("SET LOCAL session_replication_role = replica")
+            for table, columns in manifest["tables"].items():
+                await db.copy_to_table(table, source=folder / table, columns=columns)
+            for sequence, value in manifest["sequences"].items():
+                await db.execute("SELECT setval($1::text::regclass, $2)", _quoted(sequence), value)
+    finally:
+        await db.close()
+    await asyncio.to_thread(upgrade, url_text, "head", 0)
+
+    old, new = SecretBox(old_key), SecretBox(settings.secret_key)
+    db = await _connect(settings, database)
+    try:
+        async with db.transaction():
+            for table, column in _secret_columns():
+                t, c = _quoted(table), _quoted(column)
+                for row in await db.fetch(f"SELECT id, {c} FROM {t} WHERE {c} IS NOT NULL"):  # noqa: S608
+                    await db.execute(
+                        f"UPDATE {t} SET {c} = $1 WHERE id = $2",  # noqa: S608
+                        new.encrypt(old.decrypt(row[1])),
+                        row[0],
+                    )
+            await db.execute("DELETE FROM app_settings WHERE key = ANY($1)", list(_NOT_RESTORED))
+    finally:
+        await db.close()
+
+
+async def _switch_database(settings: Settings, new: str, old: str) -> None:
+    """``new`` becomes the database in use, in one transaction."""
+    current = make_url(settings.database_url).database or "rpbx"
+    db = await _connect(settings, "postgres")
+    try:
+        await db.execute(f"DROP DATABASE IF EXISTS {_quoted(old)} WITH (FORCE)")
+        for attempt in range(10):
+            await db.execute(
+                "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = ANY($1)",
+                [current, new],
+            )
+            try:
+                async with db.transaction():
+                    await db.execute(f"ALTER DATABASE {_quoted(current)} RENAME TO {_quoted(old)}")
+                    await db.execute(f"ALTER DATABASE {_quoted(new)} RENAME TO {_quoted(current)}")
+                return
+            except asyncpg.ObjectInUseError:  # somebody was faster and connected again
+                if attempt == 9:
+                    raise
+    finally:
+        await db.close()
+
+
+async def _drop(settings: Settings, database: str) -> None:
+    db = await _connect(settings, "postgres")
+    try:
+        await db.execute(f"DROP DATABASE IF EXISTS {_quoted(database)} WITH (FORCE)")
+    finally:
+        await db.close()
+
+
+# ---------------------------------------------------------------------- create
+def _files(area: Area) -> Iterator[tuple[str, Path]]:
+    if area.only:
+        yield from ((name, area.path / name) for name in area.only)
+        return
+    for folder, folders, names in os.walk(area.path):
+        folders[:] = sorted(f for f in folders if not f.startswith("."))
+        for name in sorted(names):
+            path = Path(folder, name)
+            yield path.relative_to(area.path).as_posix(), path
+
+
+def _pack(
+    settings: Settings, folder: Path, target: Path, passphrase: str, manifest: dict[str, Any]
+) -> None:
+    def add(name: str, data: bytes, mode: int = 0o600) -> None:
+        info = tarfile.TarInfo(name)
+        info.size, info.mode = len(data), mode
+        tar.addfile(info, io.BytesIO(data))
+
+    part = target.with_name(f".{target.name}.part")
+    try:
+        with open(part, "wb", opener=lambda p, f: os.open(p, f, 0o600)) as out:
+            with (
+                age.Writer(out, passphrase) as encrypted,
+                gzip.GzipFile(fileobj=encrypted, mode="wb", compresslevel=6) as packed,
+                tarfile.open(fileobj=packed, mode="w|", format=tarfile.PAX_FORMAT) as tar,
+            ):
+                add("manifest.json", json.dumps(manifest).encode())
+                add("secret-key", settings.secret_key.encode())
+                for table in manifest["tables"]:
+                    with open(folder / table, "rb") as data:
+                        info = tarfile.TarInfo(f"db/{table}")
+                        info.size = os.fstat(data.fileno()).st_size
+                        tar.addfile(info, data)
+                for name, area in areas(settings).items():
+                    for relative, path in _files(area):
+                        if path.is_symlink() or not path.is_file():
+                            continue
+                        try:
+                            mode, content = path.stat().st_mode, path.read_bytes()
+                        except FileNotFoundError:  # a voicemail was just moved or deleted
+                            continue
+                        add(f"{name}/{relative}", content, mode & 0o666)
+            out.flush()
+            os.fsync(out.fileno())
+        os.replace(part, target)
+    finally:
+        part.unlink(missing_ok=True)
+
+
+async def create(settings: Settings, passphrase: str) -> Path:
+    """Write a new backup into the backup directory."""
+    check_passphrase(passphrase)
+    with _one_at_a_time(settings) as backups:
+        now = datetime.now(UTC)
+        target = backups / f"raushpbx-{now:%Y%m%d-%H%M%S}{SUFFIX}"
+        try:
+            with tempfile.TemporaryDirectory(dir=backups, prefix=".work-") as work:
+                manifest = {
+                    "format": FORMAT,
+                    "version": __version__,
+                    "created": now.isoformat(timespec="seconds"),
+                    "device": socket.gethostname(),
+                    **await _dump(settings, Path(work)),
+                }
+                await asyncio.to_thread(_pack, settings, Path(work), target, passphrase, manifest)
+        except OSError as exc:
+            raise _disk_error(exc) from exc
+    log.info("backup: %s written", target.name)
+    return target
+
+
+def _disk_error(exc: OSError) -> AppError:
+    if exc.errno in (errno.ENOSPC, errno.EDQUOT):
+        return _error("no_space", "Not enough free disk space", 507)
+    if exc.errno in (errno.EACCES, errno.EPERM):
+        return _error(
+            "no_permission", f"No access to {exc.filename}; run deploy/prepare-host.sh once", 500
+        )
+    return _error("failed", f"The backup could not be read or written: {exc.strerror}", 500)
+
+
+# ---------------------------------------------------------------------- restore: check
+def _wrong(message: str) -> AppError:
+    return _error("damaged", f"The backup is damaged: {message}")
+
+
+def _check_manifest(manifest: Any) -> None:
+    if not isinstance(manifest, dict) or not isinstance(manifest.get("format"), int):
+        raise _wrong("no manifest")
+    script = ScriptDirectory.from_config(alembic_config(""))
+    try:
+        known = script.get_revision(manifest.get("revision")) is not None
+    except CommandError:
+        known = False
+    if manifest["format"] > FORMAT or not known:
+        version = manifest.get("version")
+        raise _error("newer", f"The backup is from a newer version ({version}); update first")
+    tables, sequences = manifest.get("tables"), manifest.get("sequences")
+    if (
+        not isinstance(tables, dict)
+        or not tables
+        or not isinstance(sequences, dict)
+        or not all(_TABLE.fullmatch(t) and isinstance(c, list) and c for t, c in tables.items())
+        or not all(_TABLE.fullmatch(s) and isinstance(v, int) for s, v in sequences.items())
+    ):
+        raise _wrong("bad manifest")
+
+
+def _write_new(area: Area, relative: PurePosixPath, tar: tarfile.TarFile, info) -> None:
+    root = area.path / WORK / "new"
+    owner = area.path.stat()
+    folder_mode = 0o700 if area.only else owner.st_mode & 0o7777
+    folder = root
+    for part in relative.parts[:-1]:
+        folder = folder / part
+        if not folder.exists():
+            folder.mkdir()
+            os.chown(folder, -1, owner.st_gid)
+            os.chmod(folder, folder_mode)
+    target = folder / relative.name
+    with open(target, "xb") as file:
+        shutil.copyfileobj(tar.extractfile(info), file)
+    os.chown(target, -1, owner.st_gid)
+    os.chmod(target, info.mode & 0o666)
+
+
+def _unpack(settings: Settings, source: Path, passphrase: str, folder: Path) -> tuple[Any, str]:
+    """Read the whole file, check it, and put everything next to its later place."""
+    known = areas(settings)
+    manifest, key, seen = None, None, set()
+    try:
+        with (
+            open(source, "rb") as file,
+            io.BufferedReader(age.Reader(file, passphrase)) as plain,
+            gzip.GzipFile(fileobj=plain) as packed,
+        ):
+            with tarfile.open(fileobj=packed, mode="r|") as tar:
+                for info in tar:
+                    path = PurePosixPath(info.name)
+                    if not info.isreg() or path.is_absolute() or info.name in seen:
+                        raise _wrong("unexpected entry")
+                    if any(p.startswith(".") or "\\" in p or "\0" in p for p in path.parts):
+                        raise _wrong("unexpected name")
+                    seen.add(info.name)
+                    top, rest = path.parts[0], PurePosixPath(*path.parts[1:])
+                    if manifest is None:
+                        if info.name != "manifest.json":
+                            raise _wrong("no manifest")
+                        manifest = json.loads(tar.extractfile(info).read())
+                        _check_manifest(manifest)
+                    elif info.name == "secret-key":
+                        key = tar.extractfile(info).read().decode()
+                    elif top == "db" and rest.name in manifest["tables"] and len(path.parts) == 2:
+                        with open(folder / rest.name, "xb") as table:
+                            shutil.copyfileobj(tar.extractfile(info), table)
+                    elif len(path.parts) > 1 and top in ("sounds", "voicemail", "tftp", "tls"):
+                        area = known.get(top)
+                        if area is None:
+                            continue
+                        if area.only and str(rest) not in area.only:
+                            raise _wrong("unexpected file")
+                        _write_new(area, rest, tar, info)
+                    else:
+                        raise _wrong("unexpected entry")
+            # Read to the very end: only then is the file known to be complete.
+            while packed.read(1 << 20):
+                pass
+            while plain.read(1 << 20):
+                pass
+    except age.WrongPassphrase:
+        raise _error("wrong_passphrase", "Wrong pass phrase") from None
+    except (age.AgeError, tarfile.TarError, gzip.BadGzipFile, EOFError, zlib.error) as exc:
+        raise _wrong(str(exc)) from exc
+    except (ValueError, KeyError, UnicodeError) as exc:
+        raise _wrong("unreadable content") from exc
+    if manifest is None or key is None or len(key) < 32:
+        raise _wrong("not complete")
+    if any(f"db/{t}" not in seen for t in manifest["tables"]):
+        raise _wrong("a table is missing")
+    return manifest, key
+
+
+# ---------------------------------------------------------------------- restore: switch
+def _current(area: Area) -> list[Path]:
+    """What a restore replaces in a directory: hidden entries and tls/server stay."""
+    if area.only:
+        names = dict.fromkeys(PurePosixPath(o).parts[0] for o in area.only)
+        return [p for p in (area.path / n for n in names) if p.exists()]
+    return [p for p in area.path.iterdir() if not p.name.startswith(".")]
+
+
+def _remove(path: Path) -> None:
+    if path.is_dir() and not path.is_symlink():
+        shutil.rmtree(path)
+    else:
+        path.unlink(missing_ok=True)
+
+
+def _prepare(area: Area, restore_id: str) -> None:
+    work = area.path / WORK
+    _remove(work)
+    work.mkdir(mode=0o700)
+    (work / "new").mkdir()
+    (work / "old").mkdir()
+    (work / "id").write_text(restore_id)
+
+
+def _switch_files(area: Area) -> None:
+    work = area.path / WORK
+    for path in _current(area):
+        path.rename(work / "old" / path.name)
+    (work / "moved").touch()  # from here on everything in the directory is new
+    for path in list((work / "new").iterdir()):
+        target = area.path / path.name
+        _remove(target)  # Asterisk may have made a mailbox directory in this moment
+        path.rename(target)
+
+
+def _undo_files(area: Area) -> None:
+    work = area.path / WORK
+    if (work / "moved").exists():
+        for path in _current(area):
+            _remove(path)
+    if (work / "old").is_dir():
+        for path in list((work / "old").iterdir()):
+            path.rename(area.path / path.name)
+    _remove(work)
+
+
+async def _restored_id(settings: Settings) -> str | None:
+    db = await _connect(settings)
+    try:
+        value = await db.fetchval("SELECT value FROM app_settings WHERE key = $1", RESTORED_KEY)
+    finally:
+        await db.close()
+    return json.loads(value).get("id") if value else None
+
+
+async def recover(settings: Settings) -> None:
+    """Finish or undo a restore that was interrupted. The database in use decides."""
+    left = [a for a in areas(settings).values() if (a.path / WORK).exists()]
+    if not left:
+        return
+    restored = await _restored_id(settings)
+    for area in left:
+        mark = area.path / WORK / "id"
+        if restored and mark.exists() and mark.read_text() == restored:
+            _remove(area.path / WORK)
+        else:
+            _undo_files(area)
+            log.warning("restore: %s is as it was before", area.path)
+
+
+async def restore(settings: Settings, source: Path, passphrase: str, actor: str) -> dict[str, Any]:
+    """Replace everything with the content of a backup; returns its manifest. The processes that
+    use the database must start again afterwards, and all sessions must end."""
+    with _one_at_a_time(settings) as backups:
+        await recover(settings)
+        restore_id = secrets.token_hex(8)
+        base = make_url(settings.database_url).database or "rpbx"
+        new, old = f"{base}_restore", f"{base}_previous"
+        try:
+            for area in areas(settings).values():
+                _prepare(area, restore_id)
+            with tempfile.TemporaryDirectory(dir=backups, prefix=".work-") as work:
+                manifest, key = await asyncio.to_thread(
+                    _unpack, settings, source, passphrase, Path(work)
+                )
+                try:
+                    await _fill(settings, new, manifest, Path(work), key)
+                except (asyncpg.PostgresError, ValueError) as exc:
+                    raise _wrong(f"the data does not fit ({type(exc).__name__})") from exc
+            await _note(settings, new, restore_id, manifest, actor)
+            for area in areas(settings).values():
+                await asyncio.to_thread(_switch_files, area)
+            await _switch_database(settings, new, old)
+        except BaseException as exc:
+            await recover(settings)
+            await _drop(settings, new)
+            if isinstance(exc, OSError):
+                raise _disk_error(exc) from exc
+            raise
+        await recover(settings)  # removes the old files
+        await _drop(settings, old)
+    log.info("restore: backup of %s from version %s is in use",
+             manifest.get("created"), manifest.get("version"))  # fmt: skip
+    return manifest
+
+
+async def _note(
+    settings: Settings, database: str, restore_id: str, manifest: dict[str, Any], actor: str
+) -> None:
+    details = {"created": manifest.get("created"), "version": manifest.get("version")}
+    db = await _connect(settings, database)
+    try:
+        async with db.transaction():
+            await db.execute(
+                "INSERT INTO app_settings (key, value) VALUES ($1, $2)"
+                " ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+                RESTORED_KEY,
+                json.dumps({"id": restore_id, **details}),
+            )
+            await db.execute(
+                "INSERT INTO audit_log (actor, action, target, details) VALUES ($1, $2, $3, $4)",
+                actor,
+                "backup.restored",
+                "backup",
+                json.dumps(details),
+            )
+    finally:
+        await db.close()

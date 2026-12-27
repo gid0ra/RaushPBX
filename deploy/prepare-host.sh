@@ -5,7 +5,9 @@
 # by Asterisk (gid 2000): setgid directories owned by 2001:2000, no access for others.
 # Phone recordings are written by Asterisk and taken in (then deleted) by rpbx_api: group-writable.
 # Voicemail is written by Asterisk (2000:2000) and read by rpbx_api as a member of group 2000.
-# Cisco firmware for TFTP is put in tftp/ by the admin and only read by rpbx_prov.
+# Cisco firmware for TFTP is put in tftp/ by the admin and read by rpbx_prov; rpbx_api writes it
+# only when a backup is restored.
+# backups/ holds the encrypted backups, only for rpbx_api.
 # tls/server is read by rpbx_web (member of group 2001); tls/ca stays with rpbx_api.
 # hostd/ holds the socket of the optional host service (deploy/hostd).
 set -euo pipefail
@@ -20,7 +22,8 @@ install -d -o 2001 -g 2000 -m 2750 "$DATA_DIR/asterisk/sounds"
 install -d -o 2001 -g 2000 -m 2770 "$DATA_DIR/asterisk/recordings"
 install -d -o 2000 -g 2000 -m 0775 "$DATA_DIR/asterisk/spool"
 install -d -o 2000 -g 2000 -m 0770 "$DATA_DIR/asterisk/spool/voicemail"
-install -d -m 0755 "$DATA_DIR/tftp"
+install -d -o 2001 -g 2001 -m 0755 "$DATA_DIR/tftp"
+install -d -o 2001 -g 2001 -m 0700 "$DATA_DIR/backups"
 install -d -o root -g 2001 -m 0750 "$DATA_DIR/hostd"
 install -d -o 2001 -g 2001 -m 0750 "$DATA_DIR/tls" "$DATA_DIR/tls/server"
 install -d -o 2001 -g 2001 -m 0700 "$DATA_DIR/tls/ca"

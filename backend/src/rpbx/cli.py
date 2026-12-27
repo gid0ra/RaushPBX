@@ -12,13 +12,18 @@ Examples:
   rpbx-admin create-trunk prov1 --type registration --host sip.example.net \
       --username 2100 --password-stdin < pw.txt          # trunk to a SIP provider
   rpbx-admin list-trunks
+  rpbx-admin backup                  # encrypted backup into the backup directory
+  rpbx-admin restore raushpbx-20270101-030000.tar.gz.age
   rpbx-admin firewall-sources        # provider IPv4 addresses, one per line (deploy/firewall)
 """
 
 import argparse
 import asyncio
+import getpass
 import ipaddress
 import json
+import os
+import signal
 import sys
 from pathlib import Path
 
@@ -26,7 +31,7 @@ import redis.asyncio as aioredis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from rpbx import networks, setup, trunks, voicemail
+from rpbx import backup, networks, setup, trunks, voicemail
 from rpbx.asterisk.apply import Applier, ApplyBusy, ApplyFailed, resolve_ipv4
 from rpbx.asterisk.ari import AriClient
 from rpbx.audit import audit
@@ -54,6 +59,41 @@ def _password(args: argparse.Namespace) -> tuple[str, bool]:
             raise CliError(f"password must be at least {MIN_PANEL_PASSWORD_LENGTH} characters")
         return pw, False
     return generate_password(), True
+
+
+def _passphrase(args: argparse.Namespace, again: bool = False) -> str:
+    if args.passphrase_stdin:
+        return sys.stdin.readline().rstrip("\r\n")
+    value = getpass.getpass("pass phrase: ")
+    if again and getpass.getpass("pass phrase again: ") != value:
+        raise CliError("the two pass phrases are not the same")
+    return value
+
+
+async def _backup(args: argparse.Namespace, redis: aioredis.Redis, settings: Settings) -> str:
+    if args.command == "backup":
+        return str(await backup.create(settings, _passphrase(args, again=True)))
+    source = Path(settings.backup_dir, args.file)  # an absolute path stays as it is
+    if not source.is_file():
+        raise CliError(f"no such file: {source}")
+    if not args.yes:
+        print("This replaces ALL settings, users, call records, sounds and voicemail here.")
+        if input('Type "restore" to go on: ').strip() != "restore":
+            raise CliError("nothing was changed")
+    manifest = await backup.restore(settings, source, _passphrase(args), CLI_ACTOR)
+    await redis.flushdb()  # sessions belong to the users from before
+    return f"restored the backup of {manifest['created']} (version {manifest['version']})"
+
+
+def _restart_api() -> str:
+    """In the container the API is process 1; Docker starts it again."""
+    try:
+        if b"rpbx-api" in Path("/proc/1/cmdline").read_bytes():
+            os.kill(1, signal.SIGTERM)
+            return "the API is starting again"
+    except OSError:
+        pass
+    return "restart rpbx_api now"
 
 
 async def _get_user(db: AsyncSession, username: str) -> User:
@@ -102,6 +142,8 @@ async def run(args: argparse.Namespace, settings: Settings) -> str:
     try:
         if args.command == "apply-asterisk":
             return await _apply_asterisk(settings, redis, sessionmaker)
+        if args.command in ("backup", "restore"):
+            return await _backup(args, redis, settings)
         async with sessionmaker() as db:
             out = await _dispatch(args, db, redis, settings)
         if args.command in ("create-extension", "create-trunk") or (
@@ -346,6 +388,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("kind", choices=("phone", "management"))
     p.add_argument("subnets", nargs="+", metavar="SUBNET", help="e.g. 192.168.1.0/24")
 
+    p = sub.add_parser("backup", help="write an encrypted backup into the backup directory")
+    p.add_argument("--passphrase-stdin", action="store_true")
+    p = sub.add_parser("restore", help="replace everything with the content of a backup")
+    p.add_argument("file", help="name in the backup directory, or a path in the container")
+    p.add_argument("--passphrase-stdin", action="store_true")
+    p.add_argument("--yes", action="store_true", help="do not ask")
+
     sub.add_parser("apply-asterisk", help="write the Asterisk config and reload Asterisk now")
     return parser
 
@@ -353,8 +402,10 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
-        print(asyncio.run(run(args, get_settings())))
-    except CliError as exc:
+        print(asyncio.run(run(args, get_settings())), flush=True)
+        if args.command == "restore":
+            print(_restart_api(), flush=True)
+    except (CliError, AppError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     return 0

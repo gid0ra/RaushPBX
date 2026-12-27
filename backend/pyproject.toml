@@ -32,6 +32,8 @@ dev = [
   "pytest>=9.2",
   "httpx2>=2.18",
   "ruff>=0.17",
+  # A second implementation of the age format, to check ours.
+  "pyrage>=1.4",
 ]
 
 [project.scripts]
