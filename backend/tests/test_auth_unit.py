@@ -5,7 +5,8 @@ from rpbx.auth.passwords import (
     needs_rehash,
     verify_password,
 )
-from rpbx.cli import USERNAME_RE, build_parser
+from rpbx.cli import build_parser
+from rpbx.setup import USERNAME_RE
 
 
 def test_hash_and_verify():

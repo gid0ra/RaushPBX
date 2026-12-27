@@ -1,9 +1,12 @@
+import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Navigate, useNavigate, useSearchParams } from "react-router";
 
 import { errorKey } from "../api/client";
+import { SETUP_KEY, setupApi } from "../api/setup";
 import { useAuth } from "../auth";
+import { useDeviceLanguage } from "../i18n";
 import { safeNext } from "../safeNext";
 
 const LOGIN_ERRORS = ["auth.invalid_credentials", "auth.too_many_attempts"] as const;
@@ -22,7 +25,12 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  // An error here does not matter: signing in shows it.
+  const setup = useQuery({ queryKey: SETUP_KEY, queryFn: setupApi.state, staleTime: Infinity, retry: false });
+  useDeviceLanguage(setup.data?.language);
+
   if (user) return <Navigate to={next} replace />;
+  if (setup.data?.needed) return <Navigate to="/setup" replace />;
 
   const missingUser = touched && !username.trim();
   const missingPassword = touched && !password;

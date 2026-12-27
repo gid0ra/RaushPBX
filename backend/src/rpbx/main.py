@@ -28,6 +28,7 @@ from rpbx.api import (
     queues,
     ring_groups,
     schedules,
+    setup,
     sounds,
     status,
     trunks,
@@ -152,6 +153,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health.router, prefix="/api")
     # Everything else only from the management networks (rpbx.networks).
     gate = [Depends(networks.management_gate)]
+    app.include_router(setup.router, prefix="/api", dependencies=gate)
     app.include_router(auth.router, prefix="/api", dependencies=gate)
     # CSV routes first: their fixed paths must win over /extensions/{number}.
     app.include_router(extensions_csv.router, prefix="/api", dependencies=gate)
