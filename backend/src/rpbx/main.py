@@ -17,6 +17,7 @@ from rpbx.api import (
     extensions,
     extensions_csv,
     health,
+    host,
     inbound_routes,
     menus,
     network,
@@ -165,4 +166,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(queues.router, prefix="/api", dependencies=gate)
     app.include_router(voicemail.router, prefix="/api", dependencies=gate)
     app.include_router(phones.router, prefix="/api", dependencies=gate)
+    app.include_router(host.router, prefix="/api", dependencies=gate)
     return app

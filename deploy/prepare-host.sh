@@ -6,6 +6,7 @@
 # Phone recordings are written by Asterisk and taken in (then deleted) by rpbx_api: group-writable.
 # Voicemail is written by Asterisk (2000:2000) and read by rpbx_api as a member of group 2000.
 # Cisco firmware for TFTP is put in tftp/ by the admin and only read by rpbx_prov.
+# hostd/ holds the socket of the optional host service (deploy/hostd).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -19,5 +20,6 @@ install -d -o 2001 -g 2000 -m 2770 "$DATA_DIR/asterisk/recordings"
 install -d -o 2000 -g 2000 -m 0775 "$DATA_DIR/asterisk/spool"
 install -d -o 2000 -g 2000 -m 0770 "$DATA_DIR/asterisk/spool/voicemail"
 install -d -m 0755 "$DATA_DIR/tftp"
+install -d -o root -g 2001 -m 0750 "$DATA_DIR/hostd"
 ls -ld "$DATA_DIR/asterisk/generated" "$DATA_DIR/asterisk/sounds" "$DATA_DIR/asterisk/recordings" \
   "$DATA_DIR/asterisk/spool/voicemail"

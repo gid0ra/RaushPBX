@@ -1,0 +1,29 @@
+[Unit]
+Description=RaushPBX host service (fixed commands for the panel)
+Documentation=https://github.com/gid0ra/RaushPBX/blob/main/docs/admin-guide.md
+
+[Service]
+ExecStart=/usr/bin/python3 -I /usr/local/lib/rpbx/rpbx_hostd.py @DIR@
+Restart=on-failure
+RestartSec=2
+# Only what the commands need; a new command widens this on purpose.
+ProtectSystem=strict
+ReadWritePaths=@DIR@
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallFilter=@system-service
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target
