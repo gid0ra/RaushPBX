@@ -9,7 +9,7 @@ This guide covers version **v0.2.0**: installing RaushPBX, opening the web panel
 - A Linux server on your LAN with Docker Engine and the Docker Compose plugin, `git` and `openssl`
 - About 3 GB of free disk for the images (Asterisk is compiled during the first build, which takes several minutes)
 - SSH access to the server
-- Free ports on the server: `5060/udp` (SIP), `10000–10999/udp` (voice), and on `127.0.0.1` only: `8480` (panel), `8481` (API), `8482` (ARI), `8483` (AMI), `5482` (PostgreSQL), `6382` (Redis)
+- Free ports on the server: `5060/udp` (SIP), `10000–10999/udp` (voice), and on `127.0.0.1` only: `8480` (panel), `8481` (API), `8482` (ARI), `8483` (AMI), `5482` (PostgreSQL), `6382` (Redis). With the panel over HTTPS (section 25) also `443/tcp` and `80/tcp`
 
 All RaushPBX containers, networks and volumes start with `rpbx`, so they can share a server with other services.
 
@@ -59,7 +59,7 @@ The panel listens only on the server itself (`127.0.0.1:8480`). From your comput
 ssh -L 8480:127.0.0.1:8480 user@server
 ```
 
-This works the same in Windows PowerShell, macOS and Linux. Then open **http://127.0.0.1:8480** in your browser and sign in.
+This works the same in Windows PowerShell, macOS and Linux. Then open **http://127.0.0.1:8480** in your browser and sign in. To open the panel on your network without a tunnel, see section 25.
 
 - Language (English / فارسی) and theme (system / light / dark) are at the top; the browser remembers them.
 - After 5 wrong passwords the account is locked for 15 minutes. An admin can unlock it at once with `set-password`.
@@ -488,3 +488,23 @@ journalctl -u rpbx-hostd                 # what it did, and for which panel user
 ```
 
 Without the service the panel works as before and says that these functions are not available. Only admins can use them, and every command is written to the audit log.
+
+## 25. Panel over HTTPS on your network
+
+By default the panel is reached only through an SSH tunnel. To open it at `https://<server address>` for the management networks (section 23), set this in `.env`:
+
+```bash
+RPBX_PANEL_HTTPS=on
+```
+
+Then prepare the directories once and start again:
+
+```bash
+sudo deploy/prepare-host.sh
+docker compose -p rpbx -f deploy/docker-compose.yml --env-file .env up -d
+```
+
+- Port 443 serves the panel, only to the management networks; other addresses get "403". Port 80 only redirects to 443. Both must be free on the server. Phones still fetch their settings over HTTP on port 8485.
+- The server makes its own certificate, for its host name and its addresses in the phone and management networks, and renews it by itself. It is signed by an authority (CA) that exists only on this server and can sign for nothing but this name and these addresses.
+- Your browser does not know this CA and warns. To get rid of the warning, copy `RPBX_DATA_DIR/tls/ca/ca.pem` from the server over SSH and add it to the trusted root certificates of your computer. Never copy `ca.key`.
+- The SSH tunnel to `http://127.0.0.1:8480` keeps working. With `RPBX_PANEL_HTTPS=off` ports 443 and 80 are closed again.

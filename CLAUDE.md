@@ -53,6 +53,8 @@ Rules for one particular machine or server (dev server, its paths, approvals, de
   `*97` opens only the calling phone's own mailbox. Prompts are English.
 - Ports (all on `127.0.0.1`): web 8480, API 8481, ARI 8482, AMI 8483 (status: contacts,
   registrations, queues; voicemail move/remove), PostgreSQL 5482, Redis 6382.
+- Panel on the LAN only with `RPBX_PANEL_HTTPS=on`: 443 and 80 (redirect) in `rpbx_web`; certificate and
+  CA in `RPBX_DATA_DIR/tls` made by `rpbx_api` (`rpbx.tls`); management networks only.
 - Host service `rpbx-hostd` (optional, systemd, `deploy/hostd`): fixed commands over a Unix socket in
   `RPBX_DATA_DIR/hostd`; the only way from `rpbx_api` to the host. Never mount the Docker socket.
 - Phone provisioning: `rpbx_prov` (same image, `rpbx-prov`) serves plain HTTP on the PBX's LAN

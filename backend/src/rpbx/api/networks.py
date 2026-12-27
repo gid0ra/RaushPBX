@@ -15,6 +15,7 @@ from rpbx.errors import AppError
 from rpbx.models import User
 
 router = APIRouter(prefix="/settings/networks", tags=["settings"])
+access_router = APIRouter(tags=["settings"])
 
 Db = Annotated[AsyncSession, Depends(get_db)]
 Viewer = Annotated[User, Depends(require_viewer)]
@@ -59,6 +60,15 @@ async def management_gate(request: Request, db: Db) -> None:
     allowed = await networks.management_networks(db, request.app.state.settings)
     if not networks.contains(allowed, address):
         raise AppError(403, "network.address_not_allowed", "The panel is not open to your address")
+
+
+@access_router.get(
+    "/access",
+    status_code=204,
+    summary="May this address open the panel? (asked by the panel's web server)",
+)
+async def access() -> None:
+    """The answer is in management_gate, which every router gets."""
 
 
 async def _state(request: Request, db: AsyncSession) -> NetworksOut:

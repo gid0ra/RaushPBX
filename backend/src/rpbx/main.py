@@ -44,6 +44,7 @@ from rpbx.errors import install_error_handlers
 from rpbx.log import configure_logging
 from rpbx.networks import expiry_loop
 from rpbx.sounds import import_loop
+from rpbx.tls import certificate_loop
 from rpbx.voicemail import pin_loop
 
 
@@ -93,6 +94,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             )
         cdr_cleanup = asyncio.create_task(retention_loop(app.state.sessionmaker))
         networks_expiry = asyncio.create_task(expiry_loop(app.state.sessionmaker))
+        certificate = None
+        if settings.panel_https and settings.tls_dir:
+            certificate = asyncio.create_task(certificate_loop(app.state.sessionmaker, settings))
         # Phone recordings (*77) are taken into the sound library.
         recordings = None
         if settings.sounds_dir and settings.recordings_dir:
@@ -123,6 +127,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if recordings:
                 recordings.cancel()
             networks_expiry.cancel()
+            if certificate:
+                certificate.cancel()
             cdr_cleanup.cancel()
             if cdr_refresh:
                 cdr_refresh.cancel()
@@ -157,6 +163,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(inbound_routes.router, prefix="/api", dependencies=gate)
     app.include_router(network.router, prefix="/api", dependencies=gate)
     app.include_router(networks.router, prefix="/api", dependencies=gate)
+    app.include_router(networks.access_router, prefix="/api", dependencies=gate)
     app.include_router(call_records.router, prefix="/api", dependencies=gate)
     app.include_router(call_records.settings_router, prefix="/api", dependencies=gate)
     app.include_router(sounds.router, prefix="/api", dependencies=gate)
