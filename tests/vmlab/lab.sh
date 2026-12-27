@@ -102,7 +102,6 @@ cmd_up() {
     echo "$firmware" > "$LAB/vm/firmware"
     ssh-keygen -q -t ed25519 -N '' -C rpbx-lab -f "$LAB/vm/key"
     echo "instance-id: lab-$(date +%s)" > "$LAB/vm/seed/meta-data"
-    # The screen logs in by itself: it is reachable only through the SSH tunnel.
     cat > "$LAB/vm/seed/user-data" <<YAML
 #cloud-config
 hostname: rpbx-lab
@@ -126,6 +125,16 @@ YAML
     in_lab qemu-img create -q -f qcow2 -b "/lab/cache/$DEBIAN_FILE" -F qcow2 /lab/vm/disk.qcow2 "${disk}G"
   fi
 
+  # The screen logs in by itself, so it needs a password: another web page open in the same browser
+  # could otherwise reach it through the tunnel. VNC uses 8 characters.
+  [ -s "$LAB/vm/screen-password" ] ||
+    (umask 077; openssl rand -hex 32 | tr -dc 'a-f0-9' | head -c 8 > "$LAB/vm/screen-password")
+
+  local host_nets
+  host_nets="$({ ip -4 -o addr show | awk '{print $4}'; ip -4 route show scope link | awk '{print $1}'; } |
+    grep -E '^[0-9.]+(/[0-9]+)?$' | sort -u | paste -sd,)" || true
+  [ -n "$host_nets" ] || die "the host's own networks could not be read"
+
   local network=none; [ "$net" = offline ] || network=bridge
   docker run -d --name "$NAME" --network "$network" --sysctl net.ipv4.ip_forward=1 \
     --cap-drop ALL --cap-add NET_ADMIN --cap-add NET_RAW --cap-add NET_BIND_SERVICE \
@@ -134,7 +143,7 @@ YAML
     --cpus "$CPUS" --memory "${MEMORY_GB}g" --pids-limit 512 --stop-timeout 60 \
     --log-opt max-size=5m --log-opt max-file=2 \
     -e LAB_UID="$(id -u)" -e LAB_GID="$(id -g)" -e LAB_KVM_GID="$(stat -c %g /dev/kvm)" \
-    -e LAB_FIRMWARE="$firmware" -e LAB_NET="$net" \
+    -e LAB_FIRMWARE="$firmware" -e LAB_NET="$net" -e LAB_HOST_NETS="$host_nets" \
     -e LAB_CPUS="$VM_CPUS" -e LAB_MEMORY_MB="$VM_MEMORY_MB" \
     -v "$LAB:/lab" "$IMAGE" >/dev/null
 
@@ -148,13 +157,15 @@ YAML
     fi
     sleep 2
   done
-  tail -n 20 "$LAB/run/console.log" >&2 || true
+  docker logs --tail 20 "$NAME" >&2 || true
   vm_ssh true </dev/null || true        # shows why
   die "no answer from the VM after 2 minutes"
 }
 
 cmd_view() {
-  local host="${1:-$(id -un)@$(hostname)}"
+  local host="${1:-$(id -un)@$(hostname)}" password
+  running || die "not running"
+  password="$(cat "$LAB/vm/screen-password")"
   cat <<TXT
 1. On your own computer, run this and leave the window open:
 
@@ -162,7 +173,7 @@ cmd_view() {
 
 2. Open in your browser:
 
-   Screen of the VM:  http://127.0.0.1:8490/vnc.html?autoconnect=1&resize=scale
+   Screen of the VM:  http://127.0.0.1:8490/vnc.html#autoconnect=1&resize=scale&password=$password
    Panel in the VM:   https://127.0.0.1:8491/   (only once RaushPBX with HTTPS is installed in it)
 TXT
 }

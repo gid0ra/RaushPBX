@@ -4,7 +4,7 @@
 set -euo pipefail
 
 : "${LAB_UID:?}" "${LAB_GID:?}" "${LAB_KVM_GID:?}" "${LAB_FIRMWARE:?}" "${LAB_NET:?}"
-: "${LAB_CPUS:?}" "${LAB_MEMORY_MB:?}"
+: "${LAB_CPUS:?}" "${LAB_MEMORY_MB:?}" "${LAB_HOST_NETS:?}"
 VM_IP=10.77.0.10
 VM_MAC=52:54:00:77:00:10
 
@@ -28,6 +28,12 @@ if [ "$LAB_NET" = online ]; then
 fi
 nft -f - <<NFT
 table ip lab {
+  # Private ranges, and the host's own addresses and networks whatever they are.
+  set closed {
+    type ipv4_addr; flags interval; auto-merge;
+    elements = { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12,
+                 192.168.0.0/16, 224.0.0.0/3, $LAB_HOST_NETS }
+  }
   chain input {
     type filter hook input priority filter; policy accept;
     iifname "br0" ct state established,related accept
@@ -39,7 +45,7 @@ table ip lab {
   chain forward {
     type filter hook forward priority filter; policy drop;
     oifname "br0" ct state established,related accept
-    ip daddr { 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/4 } drop
+    ip daddr @closed drop
     iifname "br0" oifname "eth0" accept
   }
   chain postrouting {
@@ -61,14 +67,17 @@ if [ "$LAB_FIRMWARE" = uefi ]; then
             -drive "if=pflash,format=raw,file=/lab/vm/efivars.fd")
 fi
 as_user rm -f /lab/run/vnc.sock /lab/run/screen.sock /lab/run/panel.sock /lab/run/monitor.sock
+# The serial console goes to the container's log, which Docker keeps small (lab.sh: --log-opt).
 as_user qemu-system-x86_64 -name rpbx-lab -machine q35,accel=kvm -cpu host \
   -smp "$LAB_CPUS" -m "$LAB_MEMORY_MB" "${firmware[@]}" \
   -drive file=/lab/vm/disk.qcow2,if=virtio,format=qcow2,discard=unmap \
   -drive file=/lab/vm/seed.iso,media=cdrom,readonly=on \
   -netdev tap,id=lan,ifname=tap0,script=no,downscript=no \
   -device virtio-net-pci,netdev=lan,mac="$VM_MAC" \
-  -device virtio-rng-pci -vga std -display none -vnc unix:/lab/run/vnc.sock \
-  -serial file:/lab/run/console.log -monitor unix:/lab/run/monitor.sock,server,nowait &
+  -device virtio-rng-pci -vga std -display none \
+  -object secret,id=vnc,file=/lab/vm/screen-password \
+  -vnc unix:/lab/run/vnc.sock,password-secret=vnc \
+  -serial stdio -monitor unix:/lab/run/monitor.sock,server,nowait </dev/null &
 qemu=$!
 
 # --- viewers: Unix sockets for the SSH tunnel, no TCP port outside this container -----------------

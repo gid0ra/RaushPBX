@@ -14,6 +14,16 @@ reach() { vm "timeout 5 bash -c '</dev/tcp/$1/$2'"; }
 same_ports() { [ "$before" = "$(ports)" ]; }
 no_published_port() { [ -z "$(docker port rpbx_isolab)" ]; }
 screen_page() { curl -fsS --unix-socket "$LAB/run/screen.sock" http://lab/vnc.html | grep -i novnc; }
+# RFB: version, then the offered security types: exactly one, 2 = password.
+screen_password() {
+  docker exec rpbx_isolab sh -c '(printf "RFB 003.008\n"; sleep 1) | socat -t2 - UNIX-CONNECT:/lab/run/vnc.sock' |
+    tail -c +13 | od -An -tu1 | grep -E '^ +1 +2$'
+}
+small_log() {
+  docker logs rpbx_isolab 2>&1 | grep 'rpbx-lab login' &&
+    [ "$(docker inspect -f '{{index .HostConfig.LogConfig.Config "max-size"}} {{index .HostConfig.LogConfig.Config "max-file"}}' rpbx_isolab)" = "5m 2" ] &&
+    [ -z "$(find "$LAB/run" -type f)" ]
+}
 host_ip="$(ip -4 route get 1.1.1.1 | sed -n 's/.* src \([0-9.]*\).*/\1/p')"
 docker_ip="$(docker network inspect bridge -f '{{(index .IPAM.Config 0).Gateway}}')"
 
@@ -34,6 +44,8 @@ check "no DNS" refuse vm "getent hosts deb.debian.org"
 check "the host is not reachable" refuse reach "$host_ip" 22
 check "host ports unchanged" same_ports
 check "the container publishes no port" no_published_port
+check "the screen asks for a password" screen_password
+check "the serial console goes to a log of limited size" small_log
 check "screen page through the Unix socket" screen_page
 check "a file is written" vm "echo kept > marker; sync"
 check "clean shutdown" "$LAB_SH" down
