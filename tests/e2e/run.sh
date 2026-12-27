@@ -40,11 +40,15 @@ fi
 [ -n "$PBX" ] || { echo "PBX LAN address not found" >&2; exit 2; }
 
 ASTERISK_IMAGE="$(docker inspect rpbx_asterisk --format '{{.Config.Image}}')"
-SHARED="$(mktemp -d /tmp/rpbx-e2e.XXXXXX)"
-SIMCONF="$(mktemp -d /tmp/rpbx-e2e-sim.XXXXXX)"
+# Everything temporary lives under one private directory (mktemp -d makes it 0700), so other users
+# of the host can neither read the simulator's AMI secret nor plant links in the shared folder. The
+# containers get the folders inside it as bind mounts and do not need the parent.
+PRIV="$(mktemp -d /tmp/rpbx-e2e.XXXXXX)"
+SHARED="$PRIV/shared"
+SIMCONF="$PRIV/sim"
 SIM_SECRET="$(head -c 18 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 20)"
-mkdir -p "$OUT" "$SHARED/work"
-chmod 0777 "$SHARED" "$SHARED/work"
+mkdir -p "$OUT" "$SHARED/work" "$SIMCONF"
+chmod 0777 "$SHARED" "$SHARED/work"  # written by asterisk (simulator) and root (runner)
 STATS_PID=""
 
 cleanup() {
@@ -56,7 +60,7 @@ cleanup() {
   # Recordings were written by other users (asterisk, the runner): remove them as root.
   docker run --rm --name rpbx_e2e_clean --user 0 --entrypoint sh -v "$SHARED:/shared" "$ASTERISK_IMAGE" \
     -c 'rm -rf /shared/* /shared/.[!.]*' >/dev/null 2>&1 || true
-  rm -rf "$SHARED" "$SIMCONF"
+  rm -rf "$PRIV"
 }
 trap cleanup EXIT
 
@@ -75,7 +79,7 @@ port = 5091
 [e2e]
 secret = $SIM_SECRET
 read = all
-write = all
+write = originate
 deny = 0.0.0.0/0.0.0.0
 permit = 127.0.0.1/255.255.255.255
 CONF
@@ -103,14 +107,18 @@ STATS_PID=$!
 runner() {  # runner <results name> <pytest args...>
   local name="$1"; shift
   docker rm -f rpbx_e2e >/dev/null 2>&1 || true
+  # Secrets go to the container through the environment of docker itself, never on its command line.
+  E2E_ADMIN_PASSWORD="$(env_value RPBX_SELFTEST_PASSWORD)" \
+  E2E_OPERATOR_PASSWORD="$(env_value RPBX_SELFTEST_OPERATOR_PASSWORD)" \
+  E2E_AMI_SECRET="$(env_value RPBX_AMI_PASSWORD)" E2E_SIM_AMI_SECRET="$SIM_SECRET" \
   docker run --rm --name rpbx_e2e --network host --init \
     -v "$REPO/tests/e2e:/e2e:ro" -v "$REPO/frontend/locales:/locales:ro" \
     -v "$OUT:/out" -v "$SHARED:/shared" \
     -e E2E_PBX_ADDRESS="$PBX" -e E2E_SHARED=/shared -e E2E_OUT=/out -e E2E_LOCALES=/locales \
     -e E2E_RESULTS="$name" \
-    -e E2E_ADMIN_USER=selftest -e E2E_ADMIN_PASSWORD="$(env_value RPBX_SELFTEST_PASSWORD)" \
-    -e E2E_OPERATOR_USER=selftest-op -e E2E_OPERATOR_PASSWORD="$(env_value RPBX_SELFTEST_OPERATOR_PASSWORD)" \
-    -e E2E_AMI_SECRET="$(env_value RPBX_AMI_PASSWORD)" -e E2E_SIM_AMI_SECRET="$SIM_SECRET" \
+    -e E2E_ADMIN_USER=selftest -e E2E_ADMIN_PASSWORD \
+    -e E2E_OPERATOR_USER=selftest-op -e E2E_OPERATOR_PASSWORD \
+    -e E2E_AMI_SECRET -e E2E_SIM_AMI_SECRET \
     -e E2E_KEEP_DATA="${E2E_KEEP_DATA:-0}" -e E2E_REUSE_DATA="${E2E_REUSE_DATA:-0}" \
     -e E2E_PHASE="${E2E_PHASE:-}" \
     "$IMAGE" python -m pytest -p no:cacheprovider -q -rA "$@" || true

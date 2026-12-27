@@ -67,7 +67,11 @@ def new_page(browser, lang="en", theme="light", viewport="desktop", mobile=False
     errors: list[str] = []
     page.on(
         "console",
-        lambda m: errors.append(f"console.{m.type}: {m.text}") if m.type == "error" else None,
+        lambda m: (
+            errors.append(f"console.{m.type}: {m.text} [{m.location.get('url', '')}]")
+            if m.type == "error"
+            else None
+        ),
     )
     page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
     return ctx, page, errors
@@ -497,6 +501,8 @@ def test_operator_read_only(request, browser, operator):
                 n = page.get_by_role("button", name=label, exact=True).count()
                 if n:
                     found.append(f"{name}: '{label}' x{n}")
+        # Signed out, the app asks /auth/me and gets 401 (expected): count errors before that.
+        errors = errors[:]
         logout(page)
     finally:
         ctx.close()
