@@ -32,7 +32,7 @@ def serve(tmp_path, monkeypatch):
     def start(uid=None):
         uids = frozenset({os.getuid() if uid is None else uid})
         server = hostd.Server(tmp_path / "hostd.sock", uids, None)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
+        threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
         servers.append(server)
 
         def send(data):
@@ -41,9 +41,12 @@ def serve(tmp_path, monkeypatch):
             with socket.socket(socket.AF_UNIX) as s:
                 s.settimeout(5)
                 s.connect(str(tmp_path / "hostd.sock"))
-                s.sendall(data)
-                s.shutdown(socket.SHUT_WR)
-                reply = s.makefile("rb").read()
+                try:
+                    s.sendall(data)
+                    s.shutdown(socket.SHUT_WR)
+                    reply = s.makefile("rb").read()
+                except (BrokenPipeError, ConnectionResetError):
+                    reply = b""  # closed without reading the request
             return json.loads(reply) if reply else None
 
         return send
