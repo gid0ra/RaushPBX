@@ -693,6 +693,8 @@
   "setup.doneText": "The device is ready. Sign in as {{username}}. If the browser warns about the certificate again, that is expected this once.",
   "setup.doneTitle": "Setup finished",
   "setup.finish": "Finish setup",
+  "setup.fixedAddress": "Give this server a fixed address, or reserve its address in your router's DHCP settings. Phones and computers find it by this address.",
+  "setup.lockout": "Your own address {{address}} is not in the management networks. The setup cannot be finished like this, because you could not open the panel any more.",
   "setup.managementHelp": "The panel can be opened from here. Your own address must be in it.",
   "setup.passwordAgain": "Password again",
   "setup.passwordHelp": "At least 12 characters.",

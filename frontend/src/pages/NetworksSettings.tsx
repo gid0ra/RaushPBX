@@ -37,6 +37,17 @@ export function splitSubnets(text: string): string[] {
   return text.split(/[\s,،]+/).filter(Boolean);
 }
 
+const toNumber = (ip: string) => ip.split(".").reduce((n, part) => n * 256 + Number(part), 0);
+
+/** Whether an IPv4 address is in one of the subnets. The API decides; this only warns early. */
+export function contains(subnets: string[], address: string): boolean {
+  return subnets.some((subnet) => {
+    const [network, prefix = "32"] = subnet.split("/");
+    const size = 2 ** (32 - Number(prefix));
+    return Math.floor(toNumber(network) / size) === Math.floor(toNumber(address) / size);
+  });
+}
+
 /** Admin: the subnets phones and the panel may be used from. */
 export function NetworksSettings() {
   const query = useQuery({ queryKey: KEY, queryFn: () => apiGet<Networks>(PATH) });

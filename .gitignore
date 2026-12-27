@@ -51,3 +51,4 @@ CLAUDE.local.md
 
 # End-to-end test output (screenshots, results)
 tests/e2e/out/
+tests/setup/out/

@@ -43,7 +43,7 @@ Show the one-time setup code on the server:
 docker exec rpbx_api rpbx-admin setup-code
 ```
 
-Then open the panel (section 4). A new installation shows the setup wizard: language, setup code, admin account, phone networks and management networks (section 23), time zone. Nothing is stored before the last step. The code exists so that nobody else on your network can take over a new server; after 5 wrong codes an address must wait 15 minutes. The wizard is closed for good once any user exists.
+Then open the panel (section 4). A new installation shows the setup wizard: language, setup code, admin account, phone networks and management networks (section 23), time zone. Nothing is stored before the last step. Give the server a fixed address first, or reserve its address in your router's DHCP settings. The code exists so that nobody else on your network can take over a new server; after 5 wrong codes an address must wait 15 minutes. The wizard is closed for good once any user exists.
 
 Without the wizard, on the server (prints a random password once):
 
