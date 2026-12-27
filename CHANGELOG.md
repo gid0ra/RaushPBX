@@ -2,6 +2,12 @@
 
 **English** · [فارسی](CHANGELOG.fa.md)
 
+## Unreleased
+
+### Fixed
+- Call records: the note "(trunks tried)" shows only for calls that used a trunk; internal calls that rang several phones show just the number of attempts.
+- Dashboard (Persian): the queue line no longer shows its parts in the wrong order.
+
 ## v0.7.2 — 2026-12-26
 
 Cisco 79xx registration fix.

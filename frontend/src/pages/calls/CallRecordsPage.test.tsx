@@ -45,6 +45,23 @@ const CALLS = [
       { number: "2009", keys: ["9", "-"] },
     ],
   },
+  {
+    // A ring group: two phones rung, no trunk.
+    id: 9,
+    start: "2026-12-22T10:00:00Z",
+    answer: "2026-12-22T10:00:04Z",
+    end: "2026-12-22T10:00:30Z",
+    duration: 30,
+    talk: 26,
+    direction: "internal",
+    from_number: "1001",
+    to_number: "2100",
+    extension: "1001",
+    trunk: "",
+    result: "answered",
+    records: 2,
+    menus: [],
+  },
 ];
 
 function backend(user = OPERATOR) {
@@ -125,8 +142,10 @@ describe("Call records page", () => {
     expect(within(row).getByText("Main provider")).toBeInTheDocument();
     expect(within(row).getByText(en["calls.result.answered"])).toBeInTheDocument();
     expect(within(row).getByText("1:05")).toBeInTheDocument();
-    expect(within(row).getByText("2 attempts (e.g. trunks tried)")).toBeInTheDocument();
+    expect(within(row).getByText("2 attempts (trunks tried)")).toBeInTheDocument();
     expect(within(screen.getByTestId("call-8")).getByText(en["calls.result.no-answer"])).toBeInTheDocument();
+    // Two phones rung for an internal call: attempts, but no word about trunks.
+    expect(within(screen.getByTestId("call-9")).getByText("2 attempts")).toBeInTheDocument();
     expect(screen.getByTestId("cdr-summary")).toHaveTextContent("2 calls: 1 answered");
     // The menu path: names where the menu still exists, keys, then the extension reached.
     await waitFor(() =>
