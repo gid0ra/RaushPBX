@@ -33,13 +33,13 @@ const CALLS = [
     end: "2026-12-22T11:00:20Z",
     duration: 20,
     talk: 0,
-    direction: "inbound",
-    from_number: "09123334444",
+    direction: "internal",
+    from_number: "1001",
     to_number: "02155550000",
     extension: "1002",
-    trunk: "main",
+    trunk: "",
     result: "no-answer",
-    records: 1,
+    records: 2,
     menus: [
       { number: "2000", keys: ["1"] },
       { number: "2009", keys: ["9", "-"] },
@@ -125,8 +125,10 @@ describe("Call records page", () => {
     expect(within(row).getByText("Main provider")).toBeInTheDocument();
     expect(within(row).getByText(en["calls.result.answered"])).toBeInTheDocument();
     expect(within(row).getByText("1:05")).toBeInTheDocument();
-    expect(within(row).getByText("2 attempts (e.g. trunks tried)")).toBeInTheDocument();
+    expect(within(row).getByText("2 attempts (trunks tried)")).toBeInTheDocument();
     expect(within(screen.getByTestId("call-8")).getByText(en["calls.result.no-answer"])).toBeInTheDocument();
+    // Two phones rung for an internal call: attempts, but no word about trunks.
+    expect(within(screen.getByTestId("call-8")).getByText("2 attempts")).toBeInTheDocument();
     expect(screen.getByTestId("cdr-summary")).toHaveTextContent("2 calls: 1 answered");
     // The menu path: names where the menu still exists, keys, then the extension reached.
     await waitFor(() =>

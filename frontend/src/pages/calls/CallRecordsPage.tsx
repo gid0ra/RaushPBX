@@ -300,7 +300,9 @@ function CallRow({
     : NONE;
   const trunk = call.trunk ? (trunkLabel ?? call.trunk) : NONE;
   const talk = call.result === "answered" ? formatSeconds(call.talk) : NONE;
-  const attempts = call.records > 1 ? t("calls.attempts", { count: call.records }) : null;
+  // More than one record: several trunks tried, or several phones rung (groups, voicemail).
+  const attempts =
+    call.records > 1 ? t(call.trunk ? "calls.trunkAttempts" : "calls.attempts", { count: call.records }) : null;
   return (
     <tr className={rowClass} data-testid={`call-${call.id}`}>
       <td className="p-3 whitespace-nowrap">{when}</td>
