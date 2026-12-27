@@ -28,7 +28,7 @@ Rules for one particular machine or server (dev server, its paths, approvals, de
 | `frontend/` | Web UI; translations in `frontend/locales/{en,fa}.json` |
 | `asterisk/` | Dockerfile, entrypoint, config templates (`asterisk/config/`) |
 | `templates/trunks/` | SIP trunk templates per provider |
-| `deploy/` | `docker-compose.yml`, `gen-secrets.sh`, `prepare-host.sh`, firewall (`deploy/firewall/`) |
+| `deploy/` | `docker-compose.yml` (released images), `docker-compose.build.yml` (build from source), `gen-secrets.sh`, `prepare-host.sh`, firewall (`deploy/firewall/`) |
 | `docs/` | Documentation (en + fa): `admin-guide`, `architecture`; `CHANGELOG.md` at the root |
 | `tests/` | Tests |
 
