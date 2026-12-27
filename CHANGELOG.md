@@ -2,6 +2,11 @@
 
 **English** · [فارسی](CHANGELOG.fa.md)
 
+## Unreleased
+
+### Added
+- Test lab in `tests/vmlab`: one command starts a throw-away Debian 13 virtual machine (QEMU/KVM) in the container `rpbx_isolab`, with UEFI or BIOS, with or without internet, viewable in a browser through an SSH tunnel. For development only; not part of an installation. See `tests/vmlab/README.md`.
+
 ## v0.7.3 — 2026-12-27
 
 End-to-end test and panel display fixes.
