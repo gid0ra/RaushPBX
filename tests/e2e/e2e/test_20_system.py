@@ -1,0 +1,225 @@
+"""Call records, the Cisco 79xx path (TFTP + registration from a random port), 20 calls at
+once, and the state after the containers restarted. Plan items 5-8."""
+
+from __future__ import annotations
+
+import os
+import random
+import re
+import time
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from e2e import lib
+from e2e.conftest import CALLS, EXTENSIONS, note, record_call
+from e2e.lib import TONE_PHONE, Phone, heard
+
+pytestmark = pytest.mark.usefixtures("data")
+
+
+# ------------------------------------------------------------------------------- item 6
+@pytest.mark.item(6)
+def test_cisco_tftp(request, pw, admin, ami):
+    """Cisco 79xx: TFTP file only while open, registration from a random port, file closes"""
+    number, mac = "1919", f"001EBE{random.getrandbits(24):06X}"
+    admin.post(
+        "/phones", {"mac": mac, "vendor": "cisco-79xx", "model": "7962", "extension": number}
+    )
+    # The PBX turns off force_rport for this extension at the next apply (debounced after a
+    # change; a real phone boots for minutes). Apply now instead of waiting.
+    admin.apply()
+    try:
+        name = f"SEP{mac}.cnf.xml"
+        content, err = lib.tftp_get(name)
+        assert content is None, "file served while closed"
+        common, err2 = lib.tftp_get("XMLDefault.cnf.xml")
+        assert (common and b"<Default>" in common) or common, f"common file: {err2}"
+        admin.post(f"/phones/{mac.lower()}/tftp")
+        content, err = lib.tftp_get(name)
+        assert content, f"open file not served: {err}"
+        assert pw[number].encode() in content, "password not in the phone file"
+        cisco = lib.CiscoSim(number, pw[number], 5070)
+        try:
+            where = cisco.register()
+            assert where == "named", f"answer went to the {where} port"
+            # The prov watcher closes the window within ~5 s of the registration.
+            lib.wait_for(
+                lambda: not admin.get(f"/phones/{mac.lower()}/tftp")["open"], 20, 1, "window closed"
+            )
+            content, err = lib.tftp_get(name)
+            assert content is None, "file served after registration"
+            # A call to the extension reaches the port the phone named.
+            with Phone("1900", pw["1900"]) as a:
+                at = a.call(number)
+                lib.wait_for(lambda: cisco.invites, 15, 0.2, "INVITE at the phone")
+                a.wait_disconnected(at, 20)
+            assert cisco.invites[0].startswith("named:"), cisco.invites[0]
+        finally:
+            cisco.close()
+        note(
+            request,
+            "closed: refused; open: served with password; REGISTER answered on 5070; closed after registering; INVITE reached 5070",
+        )
+        record_call(src="1900", dst=number, direction="internal", result="busy")
+    finally:
+        admin.delete(f"/phones/{mac.lower()}")
+
+
+# ------------------------------------------------------------------------------- item 7
+@pytest.mark.item(7)
+def test_20_calls(request, pw):
+    """20 calls at once (echo test 600) with audio, CPU and memory of Asterisk"""
+    phones = [Phone(n, pw[n], tone=TONE_PHONE, name=f"{n}-load") for n in EXTENSIONS]
+    started = []
+    t_start = time.time()
+    try:
+        for p in phones:
+            p.start()
+            started.append(p)
+        marks = [p.call("600") for p in phones]
+        for p, at in zip(phones, marks, strict=True):
+            p.wait_confirmed(at, 20)
+        t_up = time.time()
+        time.sleep(20)
+        for p in phones:
+            p.hangup()
+        for p, at in zip(phones, marks, strict=True):
+            p.wait_disconnected(at)
+        t_end = time.time()
+    finally:
+        for p in started:
+            p.stop()
+    ok = 0
+    for p in phones:
+        try:
+            heard(p.rec, TONE_PHONE, 2)
+            ok += 1
+        except AssertionError:
+            pass
+    stats = _stats(t_up, t_end)
+    note(
+        request,
+        f"{ok}/20 heard their echo; asterisk during the calls: CPU avg {stats['cpu_avg']:.1f}% "
+        f"max {stats['cpu_max']:.1f}%, memory max {stats['mem_max']}; {stats['n']} samples; "
+        f"all up after {t_up - t_start:.1f}s",
+    )
+    for n in EXTENSIONS:
+        record_call(src=n, dst="600", direction="internal", result="answered")
+    assert ok == 20, f"only {ok}/20 calls had audio"
+
+
+def _stats(t0: float, t1: float) -> dict:
+    """docker stats samples of rpbx_asterisk that run.sh writes to /shared/stats.log."""
+    path = lib.SHARED / "stats.log"
+    cpu, mem = [], []
+    for line in path.read_text().splitlines() if path.exists() else []:
+        parts = line.split()
+        if len(parts) < 4 or parts[1] != "rpbx_asterisk":
+            continue
+        ts = float(parts[0])
+        if t0 <= ts <= t1:
+            cpu.append(float(parts[2].rstrip("%")))
+            mem.append(parts[3])
+    if not cpu:
+        return {"cpu_avg": 0.0, "cpu_max": 0.0, "mem_max": "?", "n": 0}
+    return {
+        "cpu_avg": sum(cpu) / len(cpu),
+        "cpu_max": max(cpu),
+        "mem_max": max(mem, key=_bytes),
+        "n": len(cpu),
+    }
+
+
+def _bytes(text: str) -> float:
+    m = re.match(r"([\d.]+)\s*([KMG]i?B|B)", text)
+    if not m:
+        return 0
+    return (
+        float(m.group(1))
+        * {"B": 1, "KiB": 1024, "KB": 1000, "MiB": 1 << 20, "MB": 1e6, "GiB": 1 << 30, "GB": 1e9}[
+            m.group(2)
+        ]
+    )
+
+
+# ------------------------------------------------------------------------------- item 5
+@pytest.mark.item(5)
+def test_call_records(request, admin):
+    """Call records list the calls the tests made, with the right direction and result"""
+    if not CALLS:
+        pytest.skip("no calls were made in this run")
+    since = datetime.fromtimestamp(min(c["at"] for c in CALLS) - 120, UTC)
+    time.sleep(3)  # the last record is written at hang-up
+    items, page = [], 1
+    while True:
+        r = admin.get("/cdr", params={"from": since.isoformat(), "page": page, "page_size": 200})
+        items += r["items"]
+        if len(items) >= r["total"] or not r["items"]:
+            break
+        page += 1
+    tests = [c for c in items if c["from_number"] in EXTENSIONS or c["to_number"] in EXTENSIONS
+             or c["from_number"] == "09120001234" or c["to_number"].startswith("0215559")
+             or c["extension"] in EXTENSIONS]  # fmt: skip
+    missing = []
+    pool = list(tests)
+    for want in CALLS:
+        if want.get("result") is None:
+            continue
+        match = next(
+            (
+                c
+                for c in pool
+                if c["to_number"].endswith(want["dst"].lstrip("+"))
+                and (want["src"] in (c["from_number"], c["extension"]))
+                and c["direction"] == want["direction"]
+            ),
+            None,
+        )
+        if match is None:
+            missing.append(f"{want['src']}->{want['dst']} ({want['direction']})")
+            continue
+        pool.remove(match)
+        if match["result"] != want["result"]:
+            missing.append(
+                f"{want['src']}->{want['dst']}: result {match['result']}, expected {want['result']}"
+            )
+    note(request, f"{len(CALLS)} calls made, {len(tests)} test records found")
+    assert not missing, "; ".join(missing[:15])
+
+
+# ------------------------------------------------------------------------------- item 8
+@pytest.mark.item(8)
+@pytest.mark.after_restart
+def test_after_restart(request, pw, admin):
+    """After restarting all rpbx_* containers: panel, registration, call with audio, trunk"""
+    if os.environ.get("E2E_PHASE") != "after_restart":
+        pytest.skip("runs in the second phase (run.sh restarts the containers first)")
+    status = admin.get("/status")
+    trunk = lib.wait_for(
+        lambda: next(
+            (
+                t
+                for t in admin.get("/status/trunks")["items"]
+                if t["name"] == lib.TRUNK and t["registration"] and "egist" in t["registration"]
+            ),
+            None,
+        ),
+        60,
+        2,
+        "test trunk registered again",
+    )
+    with Phone("1900", pw["1900"]) as a, Phone("1901", pw["1901"], tone=lib.TONE_PEER) as b:
+        at_b = b.mark()
+        at_a = a.call("1901")
+        a.wait_confirmed(at_a)
+        b.wait_confirmed(at_b)
+        time.sleep(4)
+        a.hangup()
+        a.wait_disconnected(at_a)
+    heard(a.rec, lib.TONE_PEER, 1.5)
+    heard(b.rec, TONE_PHONE, 1.5)
+    asterisk = (status.get("asterisk") or {}).get("state", "?")
+    note(request, f"asterisk {asterisk}; trunk {trunk['registration']}; call with audio both ways")
+    record_call(src="1900", dst="1901", direction="internal", result="answered")
+    _ = timedelta
