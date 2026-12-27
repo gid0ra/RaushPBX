@@ -9,6 +9,7 @@
 - Phone networks and panel management networks are two separate lists (System page → Networks), each with several IPv4 subnets. A management change that leaves out your own address is refused; any other goes back by itself unless you confirm it within 60 seconds. `rpbx-admin list-networks` and `set-networks` do the same on the server.
 - Ready-made images on GHCR (`ghcr.io/gid0ra/raushpbx-api`, `-web`, `-asterisk`), published for every release tag from this version on. An installation no longer builds anything.
 - Signed releases (the tools; the updater will use them): each release gets a manifest with the digest of every image, signed with minisign. Devices know a primary and a spare public key and follow signed key replacements. See `docs/release-signing.md`.
+- Optional host service `rpbx-hostd` (`deploy/hostd/install.sh`) for the few things the panel needs from the server itself, through a fixed list of commands. For now it shows the server's details on the System page.
 
 ### Changed
 - `deploy/docker-compose.yml` uses the released images. To build from source add `-f deploy/docker-compose.build.yml`; the update command in the admin guide changed accordingly.

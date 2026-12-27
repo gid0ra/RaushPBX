@@ -28,7 +28,7 @@ Rules for one particular machine or server (dev server, its paths, approvals, de
 | `frontend/` | Web UI; translations in `frontend/locales/{en,fa}.json` |
 | `asterisk/` | Dockerfile, entrypoint, config templates (`asterisk/config/`) |
 | `templates/trunks/` | SIP trunk templates per provider |
-| `deploy/` | `docker-compose.yml` (released images), `docker-compose.build.yml` (build from source), `gen-secrets.sh`, `prepare-host.sh`, firewall (`deploy/firewall/`), release signing (`deploy/release/`) |
+| `deploy/` | `docker-compose.yml` (released images), `docker-compose.build.yml` (build from source), `gen-secrets.sh`, `prepare-host.sh`, firewall (`deploy/firewall/`), release signing (`deploy/release/`), host service (`deploy/hostd/`) |
 | `docs/` | Documentation (en + fa): `admin-guide`, `architecture`; `CHANGELOG.md` at the root |
 | `tests/` | Tests |
 
@@ -53,6 +53,8 @@ Rules for one particular machine or server (dev server, its paths, approvals, de
   `*97` opens only the calling phone's own mailbox. Prompts are English.
 - Ports (all on `127.0.0.1`): web 8480, API 8481, ARI 8482, AMI 8483 (status: contacts,
   registrations, queues; voicemail move/remove), PostgreSQL 5482, Redis 6382.
+- Host service `rpbx-hostd` (optional, systemd, `deploy/hostd`): fixed commands over a Unix socket in
+  `RPBX_DATA_DIR/hostd`; the only way from `rpbx_api` to the host. Never mount the Docker socket.
 - Phone provisioning: `rpbx_prov` (same image, `rpbx-prov`) serves plain HTTP on the PBX's LAN
   address only (`RPBX_PBX_ADDRESS` or found in the phone networks), port 8485: `/p/<token>/<file>`,
   one random token per phone, only to the phone networks, every fetch audited. Templates in

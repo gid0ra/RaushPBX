@@ -75,6 +75,9 @@ class Settings(BaseSettings):
     # Voicemail messages: Asterisk's spool voicemail directory, mounted read-only. Empty = off.
     voicemail_dir: str = ""
 
+    # Socket of the optional host service (rpbx.hostd). Empty or missing = its functions are off.
+    hostd_socket: str = ""
+
 
 @lru_cache
 def get_settings() -> Settings:

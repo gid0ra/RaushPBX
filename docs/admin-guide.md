@@ -476,3 +476,15 @@ docker exec rpbx_api rpbx-admin set-networks management 192.168.1.0/24 10.20.0.0
 `phone` instead of `management` does the same for the phone networks. Subnets in one list must not overlap, the largest is `/8`, and IPv6 is not supported.
 
 The panel itself still listens only on `127.0.0.1` in this version, so the management list has no effect on access through the tunnel.
+
+## 24. Host service (optional)
+
+The panel runs in a container and cannot reach the server itself. The small service `rpbx-hostd` does the few things that need the server. It knows a fixed list of commands, checks every value, and accepts only the panel. For now it shows the server's details under **System** → **Server**; later versions use it for updates, backups and the firewall.
+
+```bash
+sudo deploy/hostd/install.sh             # install, or update after a new version
+sudo deploy/hostd/install.sh --remove
+journalctl -u rpbx-hostd                 # what it did, and for which panel user
+```
+
+Without the service the panel works as before and says that these functions are not available. Only admins can use them, and every command is written to the audit log.

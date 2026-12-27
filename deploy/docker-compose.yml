@@ -93,6 +93,8 @@ services:
       # First value of the phone and management networks; the panel changes them (#128).
       RPBX_LAN_CIDR: ${RPBX_LAN_CIDR:?set in .env}
       RPBX_PBX_ADDRESS: ${RPBX_PBX_ADDRESS:-}
+      # Optional host service (deploy/hostd); without it some panel functions are not available.
+      RPBX_HOSTD_SOCKET: /run/rpbx-hostd/hostd.sock
     # Group asterisk (2000): voicemail and phone recordings that Asterisk writes (umask 007).
     group_add: ["2000"]
     volumes:
@@ -100,6 +102,7 @@ services:
       - ${RPBX_DATA_DIR}/asterisk/sounds:/var/lib/rpbx/sounds
       - ${RPBX_DATA_DIR}/asterisk/recordings:/var/lib/rpbx/recordings
       - ${RPBX_DATA_DIR}/asterisk/spool/voicemail:/var/lib/rpbx/voicemail
+      - ${RPBX_DATA_DIR}/hostd:/run/rpbx-hostd:ro
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "5" }
