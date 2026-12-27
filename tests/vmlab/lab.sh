@@ -149,6 +149,7 @@ YAML
     sleep 2
   done
   tail -n 20 "$LAB/run/console.log" >&2 || true
+  vm_ssh true </dev/null || true        # shows why
   die "no answer from the VM after 2 minutes"
 }
 

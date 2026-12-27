@@ -8,6 +8,9 @@ set -euo pipefail
 VM_IP=10.77.0.10
 VM_MAC=52:54:00:77:00:10
 
+# ssh (docker exec) needs a name for the user id.
+getent passwd "$LAB_UID" >/dev/null || echo "lab:x:$LAB_UID:$LAB_GID::/tmp:/bin/sh" >> /etc/passwd
+
 as_user() { setpriv --reuid "$LAB_UID" --regid "$LAB_GID" --groups "$LAB_KVM_GID" -- "$@"; }
 
 # --- network: bridge br0 in this container's own network namespace -------------------------------
