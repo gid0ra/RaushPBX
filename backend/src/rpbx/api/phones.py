@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from rpbx import csv_io, phone_config, phones, provisioning, softphone, tftp_window
+from rpbx import csv_io, networks, phone_config, phones, provisioning, softphone, tftp_window
 from rpbx.api.asterisk import request_apply
 from rpbx.asterisk.ami import AmiError
 from rpbx.audit import audit
@@ -384,11 +384,11 @@ class LinkOut(BaseModel):
     fetched_ip: str | None
 
 
-def _link(request: Request, phone: Phone) -> LinkOut:
+async def _link(request: Request, db: AsyncSession, phone: Phone) -> LinkOut:
     token = (
         request.app.state.secret_box.decrypt(phone.prov_token_enc) if phone.prov_token_enc else None
     )
-    url = phones.provision_base_url(request.app.state.settings, token) if token else None
+    url = await phones.provision_base_url(db, request.app.state.settings, token) if token else None
     if token and url is None:
         raise AppError(
             503, "phone.no_server_address", "The PBX address on the phone LAN is not known"
@@ -410,7 +410,7 @@ def _link(request: Request, phone: Phone) -> LinkOut:
 )
 async def get_link(mac: Mac, request: Request, db: Db, user: Admin) -> LinkOut:
     phone = await _get(db, mac)
-    out = _link(request, phone)
+    out = await _link(request, db, phone)
     if out.url:
         audit(db, "phone.view_link", actor=user, target=phone.mac, ip=client_ip(request))
         await db.commit()
@@ -428,7 +428,7 @@ async def renew_link(mac: Mac, request: Request, db: Db, user: Admin) -> LinkOut
     audit(db, "phone.renew_link", actor=user, target=phone.mac, ip=client_ip(request))
     await db.commit()
     await db.refresh(phone)
-    return _link(request, phone)
+    return await _link(request, db, phone)
 
 
 @router.delete(
@@ -466,7 +466,7 @@ async def softphone_link(
     if ext is None:
         raise AppError(404, "extension.not_found", f"Extension {number} not found")
     settings = request.app.state.settings
-    server = phone_config.lan_address(settings.lan_cidr, settings.pbx_address)
+    server = await networks.pbx_address(db, settings)
     if server is None:
         raise AppError(
             503, "phone.no_server_address", "The PBX address on the phone LAN is not known"
@@ -526,7 +526,7 @@ async def _tftp_state(request: Request, db: AsyncSession, phone: Phone) -> TftpO
         else None
     )
     return TftpOut(
-        server=phone_config.lan_address(settings.lan_cidr, settings.pbx_address),
+        server=await networks.pbx_address(db, settings),
         file_name=phone_config.file_name(phone.vendor, phone.mac, phone.model),
         open=window is not None,
         expires_in=ttl,

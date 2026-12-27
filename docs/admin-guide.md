@@ -348,13 +348,13 @@ The settings written to the phone contain the link, so the phone keeps fetching 
 
 **Security of the links**
 
-- The provisioning server (`rpbx_prov`) listens only on the PBX's LAN address, port **8485**, plain HTTP, and answers only addresses in `RPBX_LAN_CIDR`. Anyone on the phone LAN who has a phone's link can read that phone's SIP password: keep phones on their own network or VLAN if you can, and do not share links.
+- The provisioning server (`rpbx_prov`) listens only on the PBX's LAN address, port **8485**, plain HTTP, and answers only the phone networks (section 23). Anyone on the phone LAN who has a phone's link can read that phone's SIP password: keep phones on their own network or VLAN if you can, and do not share links.
 - Each phone has its own random link and gets only its own file. A phone whose identity (User-Agent) shows a different MAC is refused. An address that tries 20 unknown links within 10 minutes is blocked for 10 minutes; every address may ask at most 60 times a minute.
 - Every fetch is written to the audit log; the list shows when and from which address each phone last fetched its settings.
 - **New link** makes a new link at once (the old one stops working: enter the new one on the phone). **Remove link** stops provisioning for the phone; it keeps the settings it has.
 - **Show settings file** shows the file with the SIP password (every view is written to the audit log).
 
-**PBX address**: RaushPBX finds its own address on `RPBX_LAN_CIDR`. If the server has more than one address there, set `RPBX_PBX_ADDRESS` in `.env` and restart.
+**PBX address**: RaushPBX uses its own address in the first phone network it is in (section 23). If that is the wrong one, or it has none there, set `RPBX_PBX_ADDRESS` in `.env` and restart.
 
 **Softphone (Linphone)**: **Softphone** on the Phones page → choose the extension → **Make link and QR code**. In Linphone (on a mobile or computer on the phone LAN) choose *Fetch remote configuration* / *Scan QR code* and scan the code. The QR code holds a link, not the password; the link works **once**, for **15 minutes**, and stops when a newer link is made or the extension gets a new password. Other apps (Zoiper, MicroSIP and so on): enter the server, port 5060 UDP, the extension number as user name, and the SIP password from **Extensions** → **Password**.
 
@@ -374,9 +374,9 @@ The file with the SIP password is available **only while it is open**: it closes
 
 **SIP password length**: some older Cisco firmware refuses long SIP passwords. If the phone fetches its file but does not register, use **Set a 12-character password** in the Set up dialog (it gives the extension a new password; every other device on the extension needs it too).
 
-**SIP port**: Cisco 79xx phones send from a random port but want answers on the port in their messages (5060). So for an extension whose phone is a Cisco 79xx, RaushPBX turns off `force_rport` and `rewrite_contact` (all other extensions keep them), and accepts their registration only with a Contact address on the LAN (`RPBX_LAN_CIDR`); adding, removing or changing such a phone updates Asterisk by itself. Because of this, a **softphone on the same extension** (for example Linphone on a mobile) may not work properly, especially over Wi-Fi or behind a router: give the softphone its own extension.
+**SIP port**: Cisco 79xx phones send from a random port but want answers on the port in their messages (5060). So for an extension whose phone is a Cisco 79xx, RaushPBX turns off `force_rport` and `rewrite_contact` (all other extensions keep them), and accepts their registration only with a Contact address in the phone networks; adding, removing or changing such a phone updates Asterisk by itself. Because of this, a **softphone on the same extension** (for example Linphone on a mobile) may not work properly, especially over Wi-Fi or behind a router: give the softphone its own extension.
 
-TFTP (UDP 69) listens on the PBX's LAN address and answers only `RPBX_LAN_CIDR`; it only reads, never writes.
+TFTP (UDP 69) listens on the PBX's LAN address and answers only the phone networks; it only reads, never writes.
 
 ## 19. Update
 
@@ -406,7 +406,7 @@ Keep both files together and in a safe place: the database without the matching 
 | Panel does not open | Is the SSH tunnel window still open? `docker ps --filter name=rpbx_web` shows "Up"? Port 8480 on your computer already in use: use `-L 18480:127.0.0.1:8480` and open `http://127.0.0.1:18480`. |
 | "Wrong username or password" | Check the user with `rpbx-admin list-users`; set a new password with `set-password`. |
 | "Too many failed attempts" | Wait 15 minutes or run `set-password`. |
-| Phone does not register | Is the phone on the LAN given in `RPBX_LAN_CIDR`? Is the extension enabled? Number and password exactly as in the panel? Run `docker exec rpbx_asterisk asterisk -rx "pjsip show endpoints"`. |
+| Phone does not register | Is the phone in one of the phone networks (section 23)? Is the extension enabled? Number and password exactly as in the panel? Run `docker exec rpbx_asterisk asterisk -rx "pjsip show endpoints"`. |
 | Dashboard says Asterisk is not reachable | `docker ps --filter name=rpbx_asterisk`; `docker logs --tail 50 rpbx_asterisk`. |
 | A change in the panel does not reach the phones | **System** page → **Apply configuration now**, or `docker exec rpbx_api rpbx-admin apply-asterisk`; then `docker logs --tail 50 rpbx_api`. |
 | Trunk stays "Rejected by the provider" | Username and password exactly as the provider gave them? Some providers need the *Authentication username* or *From user* under Advanced settings. `docker exec rpbx_asterisk asterisk -rx "pjsip show registrations"` |
@@ -424,15 +424,15 @@ Keep both files together and in a safe place: the database without the matching 
 | `*97` only beeps | This phone's extension has no voicemail. |
 | The voicemail page says storage cannot be reached | Run `sudo ./deploy/prepare-host.sh` once and restart: `docker compose -p rpbx -f deploy/docker-compose.yml --env-file .env up -d`. |
 | An inbound call goes to the wrong place at some hours | Check the **Time zone** and the ranges on the **Office hours** page; the list shows whether they are open now. |
-| A phone does not fetch its settings | Is the phone on `RPBX_LAN_CIDR` and is the link typed exactly? `docker ps --filter name=rpbx_prov` shows "Up"? The audit log shows `phone.provision_refused` when the phone's MAC differs from the list. A blocked address (429) is free again after 10 minutes. |
+| A phone does not fetch its settings | Is the phone in one of the phone networks and is the link typed exactly? `docker ps --filter name=rpbx_prov` shows "Up"? The audit log shows `phone.provision_refused` when the phone's MAC differs from the list. A blocked address (429) is free again after 10 minutes. |
 | A Cisco 79xx phone does not get its file | Is the file open (**Set up**)? Does the phone use the PBX as TFTP server (option 150 or Alternate TFTP)? The audit log shows `phone.provision_refused` with `closed` when it asked while the file was closed. `docker logs rpbx_prov` shows each TFTP transfer. If it says "TFTP not started", another program on the server uses UDP 69. |
-| `rpbx_prov` stops at start | It found no address of its own in `RPBX_LAN_CIDR`: set `RPBX_PBX_ADDRESS` in `.env`. |
+| `rpbx_prov` stops at start | It found no address of its own in the phone networks: set `RPBX_PBX_ADDRESS` in `.env`. |
 | Logs | `docker logs -f rpbx_api`, `docker logs -f rpbx_asterisk`, `docker logs -f rpbx_web`, `docker logs -f rpbx_prov` |
 | Asterisk console | `docker exec -it rpbx_asterisk asterisk -rvvv` |
 
 ## 22. Host firewall (optional)
 
-Asterisk accepts SIP only from `RPBX_LAN_CIDR` and the trunk providers, but the ports are still open on the host. `deploy/firewall/` adds its own nftables table (`inet rpbx`) that allows SIP and RTP from the LAN and the providers only, and phone provisioning (8485, TFTP 69) from the LAN only, and leaves all other rules alone. The providers' addresses are taken from the trunks every 5 minutes (`rpbx-firewall-providers.timer`):
+Asterisk accepts SIP only from the phone networks (section 23) and the trunk providers, but the ports are still open on the host. `deploy/firewall/` adds its own nftables table (`inet rpbx`) that allows SIP and RTP from the phone networks and the providers only, and phone provisioning (8485, TFTP 69) from the phone networks only, and leaves all other rules alone. The phone networks and the providers' addresses are taken from the panel every 5 minutes (`rpbx-firewall-providers.timer`):
 
 ```bash
 sudo ufw status verbose                      # note what is active today
@@ -442,3 +442,29 @@ sudo deploy/firewall/install.sh 192.168.1.0/24 --rtp-from-anywhere
 ```
 
 Before installing, make sure your SSH access (port 22) stays allowed, and afterwards test that SSH and other services on the server still work.
+
+## 23. Networks: phones and panel
+
+**System** → **Networks** has two lists, one IPv4 subnet per line:
+
+- **Phone networks**: phones register, talk and fetch their settings only from here (SIP access list, provisioning and TFTP). A phone in any other network is refused.
+- **Panel management networks**: the panel answers only to addresses from here.
+
+Until you save a list, both are `RPBX_LAN_CIDR` from `.env`. After that the saved list counts and `RPBX_LAN_CIDR` no longer does.
+
+So that you do not lock yourself out:
+
+- A list can never be empty, and a management list without your own current address is refused.
+- Any other management change is tried for 60 seconds. Press **Keep the change** in that time; otherwise it goes back by itself, even if the server restarts meanwhile.
+- The server itself and an SSH tunnel to `127.0.0.1` always get in.
+
+If you are locked out anyway, set the networks on the server; this counts at once:
+
+```bash
+docker exec rpbx_api rpbx-admin list-networks management
+docker exec rpbx_api rpbx-admin set-networks management 192.168.1.0/24 10.20.0.0/16
+```
+
+`phone` instead of `management` does the same for the phone networks. Subnets in one list must not overlap, the largest is `/8`, and IPv6 is not supported.
+
+The panel itself still listens only on `127.0.0.1` in this version, so the management list has no effect on access through the tunnel.

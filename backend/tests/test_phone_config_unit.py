@@ -1,5 +1,6 @@
 """Rendering of phone settings files (no database)."""
 
+import ipaddress
 import xml.etree.ElementTree as ET  # our own output, not untrusted input
 
 import pytest
@@ -119,11 +120,14 @@ def test_values_never_span_lines():
 
 
 def test_lan_address():
-    assert phone_config.lan_address("192.0.2.0/24", "192.0.2.7") == "192.0.2.7"
-    assert phone_config.lan_address("not a network") is None
-    assert phone_config.lan_address("192.0.2.0/31") is None
+    net = ipaddress.IPv4Network
+    assert phone_config.lan_address([net("192.0.2.0/24")], "192.0.2.7") == "192.0.2.7"
+    assert phone_config.lan_address([]) is None
+    assert phone_config.lan_address([net("192.0.2.0/31")]) is None
+    # The first network the PBX is itself in counts, not simply the first one.
+    assert phone_config.lan_address([net("192.0.2.0/31"), net("127.0.0.0/8")]) == "127.0.0.1"
     # On a test machine the route to a documentation network is not on that network.
-    assert phone_config.lan_address("198.51.100.0/24") in (None, "198.51.100.1")
+    assert phone_config.lan_address([net("198.51.100.0/24")]) in (None, "198.51.100.1")
 
 
 def test_cisco_79xx_files():

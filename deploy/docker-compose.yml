@@ -17,7 +17,6 @@ services:
     depends_on:
       db: { condition: service_healthy }
     environment:
-      RPBX_LAN_CIDR: ${RPBX_LAN_CIDR:?set in .env}
       RPBX_ARI_PASSWORD: ${RPBX_ARI_PASSWORD:?set in .env}
       RPBX_AMI_PASSWORD: ${RPBX_AMI_PASSWORD:?set in .env}
       # Call records: PostgreSQL role rpbx_cdr (insert only) on 127.0.0.1:5482
@@ -95,6 +94,7 @@ services:
       # Voicemail messages (#89): Asterisk's spool. Messages change through AMI; the API only
       # deletes the mailbox directory of a deleted extension.
       RPBX_VOICEMAIL_DIR: /var/lib/rpbx/voicemail
+      # First value of the phone and management networks; the panel changes them (#128).
       RPBX_LAN_CIDR: ${RPBX_LAN_CIDR:?set in .env}
       RPBX_PBX_ADDRESS: ${RPBX_PBX_ADDRESS:-}
     # Group asterisk (2000): voicemail and phone recordings that Asterisk writes (umask 007).
@@ -109,7 +109,7 @@ services:
       options: { max-size: "10m", max-file: "5" }
 
   # Provisioning server for desk phones (#102): plain HTTP on the PBX's LAN address only,
-  # port 8485. Serves a phone only its own settings, only to RPBX_LAN_CIDR; audited.
+  # port 8485. Serves a phone only its own settings, only to the phone networks; audited.
   prov:
     image: rpbx/api:dev
     container_name: rpbx_prov
@@ -143,7 +143,7 @@ services:
     volumes:
       - ${RPBX_DATA_DIR:?set in .env}/tftp:/var/lib/rpbx/tftp:ro
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; from rpbx.config import get_settings as g; from rpbx.phone_config import lan_address as a; s = g(); urllib.request.urlopen(f'http://{a(s.lan_cidr, s.pbx_address)}:{s.prov_port}/health', timeout=3)"]
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://' + open('/run/rpbx-prov.address').read() + '/health', timeout=3)"]
       interval: 30s
       timeout: 5s
       start_period: 10s

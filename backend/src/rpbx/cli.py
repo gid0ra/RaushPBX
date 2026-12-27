@@ -26,7 +26,7 @@ import redis.asyncio as aioredis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from rpbx import trunks, voicemail
+from rpbx import networks, trunks, voicemail
 from rpbx.asterisk.apply import Applier, ApplyBusy, ApplyFailed, resolve_ipv4
 from rpbx.asterisk.ari import AriClient
 from rpbx.audit import audit
@@ -73,6 +73,7 @@ async def _apply_asterisk(settings: Settings, redis: aioredis.Redis, sessionmake
         redis=redis,
         sessionmaker=sessionmaker,
         secret_box=SecretBox(settings.secret_key),
+        settings=settings,
     )
     try:
         result = await applier.apply(actor=CLI_ACTOR)
@@ -104,7 +105,9 @@ async def run(args: argparse.Namespace, settings: Settings) -> str:
             return await _apply_asterisk(settings, redis, sessionmaker)
         async with sessionmaker() as db:
             out = await _dispatch(args, db, redis, settings)
-        if args.command in ("create-extension", "create-trunk"):
+        if args.command in ("create-extension", "create-trunk") or (
+            args.command == "set-networks" and args.kind == "phone"
+        ):
             out += "\n" + await _apply_asterisk(settings, redis, sessionmaker)
         return out
     finally:
@@ -188,6 +191,34 @@ async def _dispatch(
                 await redis.set(key, json.dumps(found), ex=FIREWALL_CACHE_SECONDS)
             addresses.update(a for a in found if _is_ipv4(a))
         return "\n".join(sorted(addresses, key=lambda a: tuple(int(x) for x in a.split("."))))
+
+    if args.command == "list-networks":
+        read = networks.phone_networks if args.kind == "phone" else networks.management_networks
+        return "\n".join(networks.as_strings(await read(db, settings)))
+
+    if args.command == "set-networks":
+        # On the server itself nobody can be locked out: no confirmation, in force at once.
+        try:
+            new = networks.as_strings(networks.parse_networks(args.subnets))
+        except AppError as exc:
+            raise CliError(exc.message) from exc
+        await networks.lock(db)
+        if args.kind == "phone":
+            old = await networks.phone_networks(db, settings)
+            await networks.store(db, networks.PHONE_KEY, new)
+        else:
+            old = await networks.confirmed_management_networks(db, settings)
+            await networks.store(db, networks.MANAGEMENT_KEY, new)
+            await networks.store(db, networks.PENDING_KEY, None)
+        audit(
+            db,
+            "settings.update",
+            actor=CLI_ACTOR,
+            target="network",
+            details={args.kind: {"from": networks.as_strings(old), "to": new}},
+        )
+        await db.commit()
+        return f"{args.kind} networks: {', '.join(new)}"
 
     if args.command == "list-trunks":
         rows = (await db.scalars(select(Trunk).order_by(Trunk.name))).all()
@@ -298,6 +329,14 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser(
         "firewall-sources", help="print the providers' IPv4 addresses for the host firewall"
     )
+
+    p = sub.add_parser("list-networks", help="print the phone or management networks in force")
+    p.add_argument("kind", choices=("phone", "management"))
+    p = sub.add_parser(
+        "set-networks", help="set the phone or management networks (also when locked out)"
+    )
+    p.add_argument("kind", choices=("phone", "management"))
+    p.add_argument("subnets", nargs="+", metavar="SUBNET", help="e.g. 192.168.1.0/24")
 
     sub.add_parser("apply-asterisk", help="write the Asterisk config and reload Asterisk now")
     return parser

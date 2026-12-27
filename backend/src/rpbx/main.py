@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import redis.asyncio as aioredis
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 
 from rpbx import __version__
 from rpbx.api import (
@@ -20,6 +20,7 @@ from rpbx.api import (
     inbound_routes,
     menus,
     network,
+    networks,
     outbound_routes,
     phones,
     queues,
@@ -40,6 +41,7 @@ from rpbx.crypto import SecretBox
 from rpbx.db import make_engine, make_sessionmaker
 from rpbx.errors import install_error_handlers
 from rpbx.log import configure_logging
+from rpbx.networks import expiry_loop
 from rpbx.sounds import import_loop
 from rpbx.voicemail import pin_loop
 
@@ -76,6 +78,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 redis=app.state.redis,
                 sessionmaker=app.state.sessionmaker,
                 secret_box=app.state.secret_box,
+                settings=settings,
                 debounce=settings.asterisk_apply_debounce_seconds,
             )
             app.state.applier.start()
@@ -88,6 +91,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 )
             )
         cdr_cleanup = asyncio.create_task(retention_loop(app.state.sessionmaker))
+        networks_expiry = asyncio.create_task(expiry_loop(app.state.sessionmaker))
         # Phone recordings (*77) are taken into the sound library.
         recordings = None
         if settings.sounds_dir and settings.recordings_dir:
@@ -117,6 +121,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 vm_pins.cancel()
             if recordings:
                 recordings.cancel()
+            networks_expiry.cancel()
             cdr_cleanup.cancel()
             if cdr_refresh:
                 cdr_refresh.cancel()
@@ -137,24 +142,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.secret_box = SecretBox(settings.secret_key)
     install_error_handlers(app)
     app.include_router(health.router, prefix="/api")
-    app.include_router(auth.router, prefix="/api")
+    # Everything else only from the management networks (rpbx.networks).
+    gate = [Depends(networks.management_gate)]
+    app.include_router(auth.router, prefix="/api", dependencies=gate)
     # CSV routes first: their fixed paths must win over /extensions/{number}.
-    app.include_router(extensions_csv.router, prefix="/api")
-    app.include_router(extensions.router, prefix="/api")
-    app.include_router(asterisk.router, prefix="/api")
-    app.include_router(status.router, prefix="/api")
-    app.include_router(trunks.router, prefix="/api")
-    app.include_router(outbound_routes.router, prefix="/api")
-    app.include_router(call_settings.router, prefix="/api")
-    app.include_router(inbound_routes.router, prefix="/api")
-    app.include_router(network.router, prefix="/api")
-    app.include_router(call_records.router, prefix="/api")
-    app.include_router(call_records.settings_router, prefix="/api")
-    app.include_router(sounds.router, prefix="/api")
-    app.include_router(menus.router, prefix="/api")
-    app.include_router(schedules.router, prefix="/api")
-    app.include_router(ring_groups.router, prefix="/api")
-    app.include_router(queues.router, prefix="/api")
-    app.include_router(voicemail.router, prefix="/api")
-    app.include_router(phones.router, prefix="/api")
+    app.include_router(extensions_csv.router, prefix="/api", dependencies=gate)
+    app.include_router(extensions.router, prefix="/api", dependencies=gate)
+    app.include_router(asterisk.router, prefix="/api", dependencies=gate)
+    app.include_router(status.router, prefix="/api", dependencies=gate)
+    app.include_router(trunks.router, prefix="/api", dependencies=gate)
+    app.include_router(outbound_routes.router, prefix="/api", dependencies=gate)
+    app.include_router(call_settings.router, prefix="/api", dependencies=gate)
+    app.include_router(inbound_routes.router, prefix="/api", dependencies=gate)
+    app.include_router(network.router, prefix="/api", dependencies=gate)
+    app.include_router(networks.router, prefix="/api", dependencies=gate)
+    app.include_router(call_records.router, prefix="/api", dependencies=gate)
+    app.include_router(call_records.settings_router, prefix="/api", dependencies=gate)
+    app.include_router(sounds.router, prefix="/api", dependencies=gate)
+    app.include_router(menus.router, prefix="/api", dependencies=gate)
+    app.include_router(schedules.router, prefix="/api", dependencies=gate)
+    app.include_router(ring_groups.router, prefix="/api", dependencies=gate)
+    app.include_router(queues.router, prefix="/api", dependencies=gate)
+    app.include_router(voicemail.router, prefix="/api", dependencies=gate)
+    app.include_router(phones.router, prefix="/api", dependencies=gate)
     return app

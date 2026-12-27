@@ -2,7 +2,6 @@
 # RaushPBX entrypoint: render config templates from environment, fix ownership, start Asterisk.
 set -eu
 
-: "${RPBX_LAN_CIDR:?RPBX_LAN_CIDR is required}"
 : "${RPBX_ARI_PASSWORD:?RPBX_ARI_PASSWORD is required}"
 : "${RPBX_AMI_PASSWORD:?RPBX_AMI_PASSWORD is required}"
 # Optional: without it no call records are written (cdr_pgsql.conf is left out).
@@ -15,7 +14,7 @@ DST=/etc/asterisk
 GEN="$DST/rpbx"
 # Only these variables are substituted; dialplan variables like ${EXTEN} are left untouched.
 # shellcheck disable=SC2016
-VARS='$RPBX_LAN_CIDR $RPBX_ARI_PASSWORD $RPBX_AMI_PASSWORD $RPBX_CDR_DB_PASSWORD'
+VARS='$RPBX_ARI_PASSWORD $RPBX_AMI_PASSWORD $RPBX_CDR_DB_PASSWORD'
 
 mkdir -p "$DST" "$GEN"
 for f in "$SRC"/*.conf; do

@@ -1,5 +1,6 @@
 """Authentication and role dependencies for routes."""
 
+import ipaddress
 from collections.abc import Awaitable, Callable
 
 from fastapi import Depends, Request
@@ -14,7 +15,16 @@ NOT_AUTHENTICATED = AppError(401, "auth.not_authenticated", "Login required")
 
 
 def client_ip(request: Request) -> str:
-    return request.client.host if request.client else "unknown"
+    """The address the request comes from. The panel's web server (nginx) is on the same host
+    and names the real client in X-Real-IP; the header counts only from there."""
+    peer = request.client.host if request.client else "unknown"
+    try:
+        if ipaddress.ip_address(peer).is_loopback:
+            named = ipaddress.ip_address(request.headers.get("x-real-ip", peer))
+            return str(getattr(named, "ipv4_mapped", None) or named)
+    except ValueError:
+        pass
+    return peer
 
 
 async def current_session(request: Request) -> Session:

@@ -8,6 +8,11 @@ auth = {{ e.number }}
 aors = {{ e.number }}
 callerid = "{{ e.display_name }}" <{{ e.number }}>
 set_var = RPBX_PERM={{ e.call_permission }}
+{% if e.fixed_port %}
+{% for net in phone_networks %}
+contact_permit = {{ net }}
+{% endfor %}
+{% endif %}
 {% if e.voicemail %}
 mailboxes = {{ e.number }}@rpbx
 mwi_subscribe_replaces_unsolicited = yes
@@ -85,10 +90,24 @@ forbidden_retry_interval = 300
 max_retries = 1000000
 {% endif %}
 {% endfor %}
+{% if phone_networks %}
+
+;---------------------------------------------------------------- phone networks
+; Set in the panel. SIP is accepted from these subnets; they are local, not behind NAT.
+[transport-udp](+)
+{% for net in phone_networks %}
+local_net = {{ net }}
+{% endfor %}
+
+[lan-only](+)
+{% for net in phone_networks %}
+permit = {{ net }}
+{% endfor %}
+{% endif %}
 {% if acl_permits %}
 
 ;---------------------------------------------------------------- provider addresses
-; The base ACL only accepts the LAN; let the trunk providers in as well.
+; The ACL only accepts the phone networks; let the trunk providers in as well.
 [lan-only](+)
 {% for ip in acl_permits %}
 permit = {{ ip }}/32

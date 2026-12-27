@@ -14,14 +14,14 @@ bind = 0.0.0.0:5060
 ; The public address for NAT (set in the panel) is appended by rpbx/pjsip_rpbx.conf.
 ; allow_reload lets a module reload apply it without restarting Asterisk.
 allow_reload = yes
-local_net = ${RPBX_LAN_CIDR}
+; The phone networks are appended by rpbx/pjsip_rpbx.conf.
 local_net = 127.0.0.0/8
 
-; Accept SIP only from the LAN (defense in depth; the host firewall does the same)
+; Accept SIP only from the phone networks and the trunk providers, both appended by
+; rpbx/pjsip_rpbx.conf (defense in depth; the host firewall does the same)
 [lan-only]
 type = acl
 deny = 0.0.0.0/0.0.0.0
-permit = ${RPBX_LAN_CIDR}
 permit = 127.0.0.1/32
 
 ;---------------------------------------------------------------- templates
@@ -40,12 +40,12 @@ rewrite_contact = yes
 dtmf_mode = rfc4733
 
 ; Extensions whose phone is a Cisco 79xx: these phones send from a random port but want answers
-; on the port in Via and Contact, so the address they name is used as is. It must be on the LAN.
+; on the port in Via and Contact, so the address they name is used as is. It must be
+; in a phone network: contact_permit is written with each such extension.
 [endpoint-fixed-port](!,endpoint-internal)
 force_rport = no
 rewrite_contact = no
 contact_deny = 0.0.0.0/0.0.0.0
-contact_permit = ${RPBX_LAN_CIDR}
 
 [aor-single](!)
 type = aor

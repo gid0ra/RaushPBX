@@ -1,11 +1,13 @@
 """TFTP server (rpbx.tftp) and the window rules (rpbx.tftp_window), on loopback UDP."""
 
 import asyncio
+import ipaddress
 import struct
 
 import pytest
 
 from rpbx import tftp, tftp_window
+from rpbx.networks import PhoneNetworks
 
 
 def _rrq(name: str, mode: str = "octet", **options: str) -> bytes:
@@ -79,9 +81,11 @@ async def _server(files: dict[str, bytes], lan: str = "127.0.0.0/8"):
     async def resolver(name: str, ip: str) -> bytes | None:
         return files.get(name)
 
+    allowed = PhoneNetworks(None, None)
+    allowed.networks = [ipaddress.IPv4Network(lan)]
     loop = asyncio.get_running_loop()
     transport, server = await loop.create_datagram_endpoint(
-        lambda: tftp.TftpServer(resolver, "127.0.0.1", lan), local_addr=("127.0.0.1", 0)
+        lambda: tftp.TftpServer(resolver, "127.0.0.1", allowed.allows), local_addr=("127.0.0.1", 0)
     )
     return server, transport.get_extra_info("sockname")[1]
 

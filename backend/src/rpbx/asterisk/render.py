@@ -413,6 +413,7 @@ def render(
     schedules: Iterable[RenderedSchedule] = (),
     groups: Iterable[RenderedGroup] = (),
     queues: Iterable[RenderedQueue] = (),
+    phone_networks: Iterable[ipaddress.IPv4Network | str] = (),
 ) -> dict[str, str]:
     """Return {file name: content} for all generated files, sorted for stable output.
 
@@ -423,7 +424,7 @@ def render(
     limits outside calls at the same time over all trunks (None = no limit). ``recording``
     lets one extension record a sound with *77. ``menus`` are voice menus, ``schedules`` office
     hours (an inbound route may only use one of them), ``groups`` ring groups, ``queues`` call
-    queues.
+    queues. ``phone_networks`` are the IPv4 subnets SIP is accepted from (besides the providers).
     """
     if max_outbound is not None and not (
         type(max_outbound) is int and 1 <= max_outbound <= route_rules.MAX_OUTBOUND_CALLS
@@ -447,11 +448,13 @@ def render(
     trunk_rows = sorted(trunks, key=lambda t: t.name)
     addresses = {ipaddress.IPv4Address(ip) for ip in acl_permits}
     permits = [str(ip) for ip in sorted(addresses)]
+    phone_nets = [str(ipaddress.IPv4Network(n)) for n in phone_networks]
     return {
         PJSIP_FILE: _template(PJSIP_FILE).render(
             extensions=rows,
             trunks=trunk_rows,
             acl_permits=permits,
+            phone_networks=phone_nets,
             public_address=public_address,
         ),
         DIALPLAN_FILE: _template(DIALPLAN_FILE).render(

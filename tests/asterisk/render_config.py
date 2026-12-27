@@ -16,6 +16,7 @@ Scenarios (the test provider is tests/trunksim on 127.0.0.1:5090, account 9000):
           (1098, 1099; then menu 2001)
   voicemail        as trunk, extension 1098 with voicemail (PIN 1234), 1099 without;
                    02155550009 -> voicemail of 1098
+  networks         as cisco, phone networks 127.0.1.0/24 and 127.0.2.0/24 only
   cisco   as trunk, extension 1096 used by a Cisco 79xx phone (no force_rport), 1097 not
 """
 
@@ -157,7 +158,7 @@ def main() -> None:
             RenderedExtension("1099", "Smoke 1099", "Smoke1099Password-123"),
         ]
         inbound = [RenderedInbound("02155550009", RenderedDest("voicemail", "1098"))]
-    elif scenario == "cisco":
+    elif scenario in ("cisco", "networks"):
         exts = [
             RenderedExtension("1096", "Smoke Cisco", "Smoke1096Password", fixed_port=True),
             RenderedExtension("1097", "Smoke 1097", "Smoke1097Password"),
@@ -178,6 +179,9 @@ def main() -> None:
         schedules=schedules,
         groups=groups,
         queues=queues,
+        phone_networks=(
+            ["127.0.1.0/24", "127.0.2.0/24"] if scenario == "networks" else ["127.0.0.0/8"]
+        ),
     )
     for name, content in files.items():
         (out / name).write_text(content, encoding="utf-8")

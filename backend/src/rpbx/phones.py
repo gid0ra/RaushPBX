@@ -5,7 +5,7 @@ import re
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from rpbx import call_settings, phone_config
+from rpbx import call_settings, networks, phone_config
 from rpbx.config import Settings
 from rpbx.crypto import SecretBox
 from rpbx.errors import AppError
@@ -99,8 +99,8 @@ async def phone_of_extension(db: AsyncSession, number: str) -> str | None:
     return await db.scalar(select(Phone.mac).where(Phone.extension == number))
 
 
-def provision_base_url(settings: Settings, token: str) -> str | None:
-    server = phone_config.lan_address(settings.lan_cidr, settings.pbx_address)
+async def provision_base_url(db: AsyncSession, settings: Settings, token: str) -> str | None:
+    server = await networks.pbx_address(db, settings)
     return f"http://{server}:{settings.prov_port}/p/{token}/" if server else None
 
 
@@ -115,7 +115,7 @@ async def phone_settings(
     )
     if ext is None:
         raise AppError(409, "phone.no_extension", "This phone has no extension")
-    server = phone_config.lan_address(settings.lan_cidr, settings.pbx_address)
+    server = await networks.pbx_address(db, settings)
     if server is None:
         raise AppError(
             503, "phone.no_server_address", "The PBX address on the phone LAN is not known"
