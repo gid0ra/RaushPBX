@@ -45,6 +45,7 @@ RaushPBX یک مرکز تلفن تحت شبکه (IP-PBX) متن‌باز بر پ
 </div>
 
 ```bash
+git checkout "$(git describe --tags --abbrev=0 origin/main)"   # the latest release
 cp .env.example .env
 ./deploy/gen-secrets.sh        # fills random passwords into .env
 sudo deploy/prepare-host.sh    # data directories
