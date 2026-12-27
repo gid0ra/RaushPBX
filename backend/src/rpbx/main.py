@@ -14,6 +14,7 @@ from rpbx.api import (
     auth,
     call_records,
     call_settings,
+    certificate,
     extensions,
     extensions_csv,
     health,
@@ -164,6 +165,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(network.router, prefix="/api", dependencies=gate)
     app.include_router(networks.router, prefix="/api", dependencies=gate)
     app.include_router(networks.access_router, prefix="/api", dependencies=gate)
+    app.include_router(certificate.router, prefix="/api", dependencies=gate)
     app.include_router(call_records.router, prefix="/api", dependencies=gate)
     app.include_router(call_records.settings_router, prefix="/api", dependencies=gate)
     app.include_router(sounds.router, prefix="/api", dependencies=gate)
