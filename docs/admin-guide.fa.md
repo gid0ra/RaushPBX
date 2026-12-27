@@ -23,7 +23,7 @@
 git clone https://github.com/gid0ra/RaushPBX.git raush-pbx
 cd raush-pbx
 cp .env.example .env
-nano .env                      # check RPBX_DATA_DIR and RPBX_LAN_CIDR (your LAN, e.g. 192.168.1.0/24)
+nano .env                      # set RPBX_LAN_CIDR (your LAN, e.g. 192.168.1.0/24); check RPBX_DATA_DIR
 ./deploy/gen-secrets.sh        # fills every empty password/key with a random value
 sudo deploy/prepare-host.sh    # creates the data directories
 docker compose -p rpbx -f deploy/docker-compose.yml --env-file .env up -d --build
@@ -185,7 +185,7 @@ number,display_name,password,enabled
 
 ### پشت مودم یا روتر (NAT)
 
-وقتی سرور آدرس خصوصی دارد (مثلاً `172.30.20.205`) و از طریق مودم یا روتر به اینترنت وصل است، هر دو مرحله را انجام دهید:
+وقتی سرور آدرس خصوصی دارد (مثلاً `192.168.1.10`) و از طریق مودم یا روتر به اینترنت وصل است، هر دو مرحله را انجام دهید:
 
 1. **روی مودم یا روتر**، این پورت‌ها را به آدرس داخلی سرور هدایت کنید. اسم منو معمولاً *Port forwarding*، *Virtual server* یا *NAT* است.
 
@@ -394,7 +394,7 @@ number,display_name,password,enabled
 
 فایلی که رمز SIP دارد **فقط وقتی باز است** در دسترس است: به محض اینکه داخلی روی Asterisk ثبت‌نام کند، یا بعد از ۱۵ دقیقه (هر کدام زودتر)، بسته می‌شود (**همین حالا ببند** آن را فوراً می‌بندد). وقتی گوشی‌ای فایل را گرفت، تا بسته شدن فقط همان نشانی می‌تواند دوباره آن را بگیرد (اگر نشانی گوشی عوض شد، فایل را دوباره باز کنید). هر باز کردن، دریافت و بستن در گزارش رویدادها ثبت می‌شود. TFTP پیوند مخفی ندارد، پس تا وقتی فایل باز است هر کس در شبکهٔ گوشی‌ها که MAC را بداند می‌تواند آن را بخواند؛ برای همین فقط با درخواست شما باز می‌شود. فایل‌های بدون رمز همیشه در دسترس‌اند: `XMLDefault.cnf.xml`، `SIPDefault.cnf` (برای 7940/7960)، `dialplan.xml` و فایل‌های فریمور.
 
-**فریمور** (مثلاً برای بردن گوشی از SCCP به SIP): فایل‌ها را از سیسکو بگیرید، در `RPBX_DATA_DIR/tftp` روی سرور بگذارید (برای همه خواندنی، مثلاً `sudo cp *.loads *.sb2 *.sbn *.bin /mnt/ai-data/raush-pbx/tftp/ && sudo chmod 644 /mnt/ai-data/raush-pbx/tftp/*` با پوشهٔ دادهٔ خودتان) و نام نسخه (مثلاً `SIP42.9-4-2SR3-1S`) را در فیلد **نسخهٔ فریمور** گوشی وارد کنید. گوشی آن را در ری‌استارت بعدی، وقتی فایلش باز است، بار می‌کند.
+**فریمور** (مثلاً برای بردن گوشی از SCCP به SIP): فایل‌ها را از سیسکو بگیرید، در `RPBX_DATA_DIR/tftp` روی سرور بگذارید (برای همه خواندنی، مثلاً `sudo cp *.loads *.sb2 *.sbn *.bin /var/lib/raushpbx/tftp/ && sudo chmod 644 /var/lib/raushpbx/tftp/*` با پوشهٔ دادهٔ خودتان) و نام نسخه (مثلاً `SIP42.9-4-2SR3-1S`) را در فیلد **نسخهٔ فریمور** گوشی وارد کنید. گوشی آن را در ری‌استارت بعدی، وقتی فایلش باز است، بار می‌کند.
 
 **طول رمز SIP**: بعضی فریمورهای قدیمی سیسکو رمز SIP بلند را نمی‌پذیرند. اگر گوشی فایلش را گرفت ولی ثبت‌نام نکرد، در پنجرهٔ راه‌اندازی **رمز ۱۲ نویسه‌ای بساز** را بزنید (به داخلی رمز تازه می‌دهد و هر دستگاه دیگری روی این داخلی هم باید آن را بگیرد).
 
@@ -429,7 +429,7 @@ cp .env rpbx-env-$(date +%F).backup
 
 <div dir="rtl">
 
-هر دو فایل را با هم و در جای امن نگه دارید: دیتابیس بدون `RPBX_SECRET_KEY` همان نصب نمی‌تواند رمزهای SIP را باز کند. صداها و پیغام‌ها فایل هستند: پوشه‌های `RPBX_DATA_DIR/asterisk/sounds` و `RPBX_DATA_DIR/asterisk/spool/voicemail` را هم کپی کنید (مثلاً `sudo tar czf rpbx-files-$(date +%F).tgz -C /mnt/ai-data/raush-pbx/asterisk sounds spool/voicemail`، با پوشه داده خودتان).
+هر دو فایل را با هم و در جای امن نگه دارید: دیتابیس بدون `RPBX_SECRET_KEY` همان نصب نمی‌تواند رمزهای SIP را باز کند. صداها و پیغام‌ها فایل هستند: پوشه‌های `RPBX_DATA_DIR/asterisk/sounds` و `RPBX_DATA_DIR/asterisk/spool/voicemail` را هم کپی کنید (مثلاً `sudo tar czf rpbx-files-$(date +%F).tgz -C /var/lib/raushpbx/asterisk sounds spool/voicemail`، با پوشه داده خودتان).
 
 ## ۲۱. رفع اشکال
 

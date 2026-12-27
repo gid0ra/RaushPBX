@@ -63,7 +63,7 @@ function backend(me: object, initial: Ext[] = [ext("1001", "Reception"), ext("10
           state: e.number === "1001" ? "online" : "offline",
           contacts:
             e.number === "1001"
-              ? [{ ip: "172.30.20.50", port: 5060, user_agent: "Yealink", status: "Reachable", rtt_ms: 3, expires_at: null }]
+              ? [{ ip: "192.168.1.50", port: 5060, user_agent: "Yealink", status: "Reachable", rtt_ms: 3, expires_at: null }]
               : [],
         })),
       },

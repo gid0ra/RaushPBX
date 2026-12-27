@@ -17,7 +17,7 @@ QUEUES_KEY = "rpbx:status:queues"
 
 AsteriskState = Literal["up", "down", "unconfigured"]
 
-# sip:1001@172.30.20.101:5060;ob or sip:127.0.0.1:5090 (trunk)  ->  host, port
+# sip:1001@192.168.1.101:5060;ob or sip:127.0.0.1:5090 (trunk)  ->  host, port
 _URI_HOST = re.compile(r"sips?:(?:[^@;>]*@)?\[?([0-9A-Za-z.:-]+?)\]?(?::(\d+))?(?:[;>?]|$)")
 
 

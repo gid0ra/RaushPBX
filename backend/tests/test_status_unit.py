@@ -17,7 +17,7 @@ CONTACT = {
     "Event": "ContactList",
     "ObjectName": "1001;@4c5a8f1e",
     "ViaAddr": "10.0.0.9",
-    "Uri": "sip:1001@172.30.20.101:52144;ob",
+    "Uri": "sip:1001@192.168.1.101:52144;ob",
     "UserAgent": "Linphone/5.2",
     "Status": "Reachable",
     "RoundtripUsec": "12345",
@@ -36,7 +36,7 @@ def test_parse_message():
 def test_contact_from_ami():
     c = contact_from_ami(CONTACT)
     assert c["aor"] == "1001"
-    assert (c["ip"], c["port"]) == ("172.30.20.101", 52144)
+    assert (c["ip"], c["port"]) == ("192.168.1.101", 52144)
     assert c["user_agent"] == "Linphone/5.2"
     assert c["rtt_ms"] == 12.3
     assert c["expires_at"].startswith("2026-")

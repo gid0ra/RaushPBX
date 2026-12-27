@@ -90,7 +90,7 @@ def test_status_up(client):
 
     items = {i["number"]: i for i in oper.get("/api/status/extensions").json()["items"]}
     assert items["1001"]["state"] == "online"
-    assert items["1001"]["contacts"][0]["ip"] == "172.30.20.101"
+    assert items["1001"]["contacts"][0]["ip"] == "192.168.1.101"
     assert items["1001"]["contacts"][0]["user_agent"] == "Linphone/5.2"
     assert items["1002"]["state"] == "offline"
     assert items["1003"]["state"] == "disabled"

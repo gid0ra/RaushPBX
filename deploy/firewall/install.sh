@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Install the RaushPBX nftables rules as systemd units. Run with sudo on the server.
-#   sudo deploy/firewall/install.sh 172.30.20.0/24
-#   sudo deploy/firewall/install.sh 172.30.20.0/24 --rtp-from-anywhere
+#   sudo deploy/firewall/install.sh 192.168.1.0/24
+#   sudo deploy/firewall/install.sh 192.168.1.0/24 --rtp-from-anywhere
 # --rtp-from-anywhere: accept voice (RTP) from any address, for providers that send audio
 # from other servers than their SIP address. SIP stays limited to the LAN and the providers.
 set -euo pipefail

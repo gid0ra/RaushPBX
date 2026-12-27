@@ -8,7 +8,7 @@ import i18n, { initI18n } from "../i18n";
 import { fakeApi, HEALTH, OPERATOR } from "../test/fakeApi";
 import { splitUptime } from "./HomePage";
 
-const contact = { ip: "172.30.20.50", port: 5060, user_agent: "Zoiper 5", status: "Reachable", rtt_ms: 3.42, expires_at: null };
+const contact = { ip: "192.168.1.50", port: 5060, user_agent: "Zoiper 5", status: "Reachable", rtt_ms: 3.42, expires_at: null };
 
 const QUEUE = {
   number: "2200",
@@ -95,7 +95,7 @@ describe("Dashboard", () => {
     expect(card).toHaveTextContent("Up for 1 d 1 h 1 min");
     expect(screen.getByTestId("card-extensions")).toHaveTextContent("1 of 2");
     const row = await screen.findByTestId("reg-1001");
-    expect(row).toHaveTextContent("172.30.20.50:5060");
+    expect(row).toHaveTextContent("192.168.1.50:5060");
     expect(row).toHaveTextContent("Zoiper 5");
     expect(row).toHaveTextContent("3.4 ms");
     expect(within(screen.getByTestId("registered")).queryByText("Sales")).not.toBeInTheDocument();
