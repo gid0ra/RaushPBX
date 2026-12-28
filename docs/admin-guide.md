@@ -6,8 +6,8 @@ This guide covers version **v0.2.0**: installing RaushPBX, opening the web panel
 
 ## 1. What you need
 
-- A Linux server on your LAN with Docker Engine and the Docker Compose plugin, `git` and `openssl`
-- About 3 GB of free disk for the images (Asterisk is compiled during the first build, which takes several minutes)
+- A Linux server on your LAN with Docker Engine and the Docker Compose plugin, `git`, `openssl` and `nftables` (for the firewall)
+- About 3 GB of free disk for the images
 - SSH access to the server
 - Free ports on the server: `5060/udp` (SIP), `10000–10999/udp` (voice), and on `127.0.0.1` only: `8480` (panel), `8481` (API), `8482` (ARI), `8483` (AMI), `5482` (PostgreSQL), `6382` (Redis). With the panel over HTTPS (section 25) also `443/tcp` and `80/tcp`
 
@@ -406,9 +406,18 @@ sudo ./deploy/prepare-host.sh  # adds data directories that new versions need
 docker compose -p rpbx -f deploy/docker-compose.yml --env-file .env up -d
 ```
 
-Version 0.7.1 adds TFTP for Cisco 79xx phones (UDP 69 on the LAN, in `rpbx_prov`) and the folder `RPBX_DATA_DIR/tftp` for their firmware; run `sudo ./deploy/prepare-host.sh` once (or the update creates the folder itself). Version 0.7 adds the container `rpbx_prov` (phone provisioning, port 8485 on the LAN); nothing else to do. Version 0.6 needs `sudo ./deploy/prepare-host.sh` once: it gives the voicemail directory the rights the API needs to play and delete messages. Version 0.5 needs nothing new: the update builds the new Asterisk image with queues and music on hold. Version 0.4 needs two new data directories for sounds (`asterisk/sounds`, `asterisk/recordings`); `prepare-host.sh` makes them. Version 0.3 needs `RPBX_CDR_DB_PASSWORD` (call records); `gen-secrets.sh` adds it. From 0.3 on, the database asks for a password also from programs on the server itself (`deploy/postgres/pg_hba.conf`).
+Version 0.8.0 needs `sudo ./deploy/prepare-host.sh` once, for the directories of backups and certificates. All data and settings stay. HTTPS (section 25), the host service (section 24) and the firewall (section 22) stay off until you turn them on. Version 0.7.1 adds TFTP for Cisco 79xx phones (UDP 69 on the LAN, in `rpbx_prov`) and the folder `RPBX_DATA_DIR/tftp` for their firmware; run `sudo ./deploy/prepare-host.sh` once (or the update creates the folder itself). Version 0.7 adds the container `rpbx_prov` (phone provisioning, port 8485 on the LAN); nothing else to do. Version 0.6 needs `sudo ./deploy/prepare-host.sh` once: it gives the voicemail directory the rights the API needs to play and delete messages. Version 0.5 needs nothing new: the update builds the new Asterisk image with queues and music on hold. Version 0.4 needs two new data directories for sounds (`asterisk/sounds`, `asterisk/recordings`); `prepare-host.sh` makes them. Version 0.3 needs `RPBX_CDR_DB_PASSWORD` (call records); `gen-secrets.sh` adds it. From 0.3 on, the database asks for a password also from programs on the server itself (`deploy/postgres/pg_hba.conf`).
 
 **Signed updates with automatic rollback.** With the host service (section 24) an installation without a Git checkout can update itself. The folder with `.env` and `deploy/` must be in a place that only root can change, for example `/opt/raushpbx`, and `docker` and `minisign` must be installed.
+
+A new installation of this kind takes the files from the release instead of Git; then go on with `cp .env.example .env` in section 2 (all commands with `sudo`), and install the host service at the end:
+
+```bash
+sudo mkdir -p /opt/raushpbx && cd /opt/raushpbx
+curl -fL https://github.com/gid0ra/RaushPBX/releases/latest/download/deploy.tar.gz | sudo tar xz
+# ... section 2 from "cp .env.example .env" on, then:
+sudo deploy/hostd/install.sh
+```
 
 **System** → **Update** then shows a new release and its notes, and the dashboard says so. The server looks for one once a day; nothing installs by itself. **Install** warns when calls are active. The page follows the update while the panel restarts, and shows the reason if the version before came back.
 
