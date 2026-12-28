@@ -25,6 +25,11 @@ table inet rpbx {
     elements = { @MANAGEMENT_NETWORKS@ }
   }
 
+  set tried {                          # a new management list, until it is confirmed
+    type ipv4_addr
+    flags interval, timeout
+  }
+
   set providers {
     type ipv4_addr
   }
@@ -41,6 +46,7 @@ table inet rpbx {
     meta nfproto ipv4 udp sport 67 udp dport 68 accept
 
     ip saddr @managers tcp dport { @SSH_PORTS@, 80, 443 } accept
+    ip saddr @tried tcp dport { @SSH_PORTS@, 80, 443 } accept
 
     ip saddr @phones udp dport { 69, 5060, 10000-10999 } accept
     ip saddr @phones tcp dport { 5060, 8485 } accept

@@ -24,6 +24,8 @@ async def _lists(db: AsyncSession, settings: Settings) -> tuple:
     return (
         networks.as_strings(await networks.phone_networks(db, settings)),
         networks.as_strings(await networks.management_networks(db, settings)),
+        # A confirmation changes only this one.
+        networks.as_strings(await networks.confirmed_management_networks(db, settings)),
         sorted(trunks),
     )
 

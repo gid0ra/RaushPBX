@@ -31,25 +31,26 @@ while IFS= read -r ip; do
   elements+=("$ip")
 done <<< "$sources"
 
-read_networks() {  # phone|management: the networks, separated by commas
-  local networks net out=()
-  networks="$(docker exec rpbx_api rpbx-admin list-networks "$1")" || return 1
-  while IFS= read -r net; do
-    [ -z "$net" ] && continue
-    if [[ ! "$net" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2}$ ]]; then
-      echo "ignoring unexpected line: $net" >&2
-      continue
-    fi
-    out+=("$net")
-  done <<< "$networks"
-  (IFS=,; echo "${out[*]}")
+# The networks, separated by commas. The same limits as in the panel, once more here: whatever
+# the container says, it cannot open the server to everybody.
+read_networks() {
+  local networks
+  networks="$(docker exec rpbx_api rpbx-admin list-networks "$@")" || return 1
+  { grep -xE '([0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2}' |
+      awk -F'[./]' '$5 >= 8 && $5 <= 32 && $1 > 0 && $1 != 127 && $1 < 224' | head -n 16 | paste -sd, || true; } <<< "$networks"
 }
-if ! phones="$(read_networks phone)" || ! managers="$(read_networks management)"; then
+if ! phones="$(read_networks phone)" || ! managers="$(read_networks management --confirmed)" ||
+   ! in_force="$(read_networks management)"; then
   echo "could not read the networks from rpbx_api; sets left unchanged" >&2
   exit 1
 fi
-# Only the rules of install.sh --default-drop have this set.
-nft list set inet rpbx managers >/dev/null 2>&1 || managers=""
+# Only the rules of install.sh --default-drop have these sets.
+tried=""
+if nft list set inet rpbx managers >/dev/null 2>&1; then
+  [ "$in_force" = "$managers" ] || tried="$in_force"
+else
+  managers=""
+fi
 
 rules="$(mktemp /etc/rpbx/.sets.XXXXXX)"
 trap 'rm -f "$rules"' EXIT
@@ -70,8 +71,16 @@ trap 'rm -f "$rules"' EXIT
   fi
 } > "$rules"
 nft -f "$rules"
+if [ -n "$managers" ]; then
+  # A list that waits for its confirmation in the panel ends in the kernel, whatever happens to
+  # the panel meanwhile. It is not in the file for the next start.
+  {
+    echo "flush set inet rpbx tried"
+    [ -z "$tried" ] || echo "add element inet rpbx tried { ${tried//,/ timeout 70s,} timeout 70s }"
+  } | nft -f -
+fi
 # For the next start, before the panel runs. Not while install.sh still waits for a confirmation.
 [ -f /etc/rpbx/rpbx.nft.new ] || mv "$rules" /etc/rpbx/sets.nft
 echo "providers: ${elements[*]:-none}"
 echo "phone networks: ${phones:-unchanged}"
-echo "management networks: ${managers:-not limited here}"
+echo "management networks: ${managers:-not limited here}${tried:+ (tried: $tried)}"

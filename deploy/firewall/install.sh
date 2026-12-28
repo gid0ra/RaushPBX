@@ -36,12 +36,13 @@ UNITS=/etc/systemd/system LIB=/usr/local/lib/rpbx FILE=/etc/rpbx/rpbx.nft
 install -d -m 0755 /etc/rpbx "$LIB"
 
 # The panel's lists when it runs already, so that nobody is cut off in between.
-# Only what looks like a subnet is taken from the container.
+# Only sensible subnets are taken from the container (as in update-providers.sh).
 listed() {
-  docker exec rpbx_api rpbx-admin list-networks "$1" 2>/dev/null </dev/null |
-    grep -xE '([0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2}' | paste -sd, || true
+  docker exec rpbx_api rpbx-admin list-networks "$@" 2>/dev/null </dev/null |
+    grep -xE '([0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2}' |
+    awk -F'[./]' '$5 >= 8 && $5 <= 32 && $1 > 0 && $1 != 127 && $1 < 224' | head -n 16 | paste -sd, || true
 }
-PHONES="$(listed phone)" MANAGERS="$(listed management)"
+PHONES="$(listed phone)" MANAGERS="$(listed management --confirmed)"
 SSH_PORTS="$(sshd -T 2>/dev/null | awk '$1 == "port" && $2 ~ /^[0-9]+$/ {print $2}' | paste -sd, || true)"
 sed -e "s|@PHONE_NETWORKS@|${PHONES:-$NETWORKS}|" -e "s|@MANAGEMENT_NETWORKS@|${MANAGERS:-$NETWORKS}|" \
   -e "s|@SSH_PORTS@|${SSH_PORTS:-22}|" -e "s|@RTP_ANY@|${RTP_RULE}|" "$here/$RULES" > "$FILE.new"

@@ -252,7 +252,12 @@ async def _dispatch(
         return "\n".join(sorted(addresses, key=lambda a: tuple(int(x) for x in a.split("."))))
 
     if args.command == "list-networks":
-        read = networks.phone_networks if args.kind == "phone" else networks.management_networks
+        if args.kind == "phone":
+            read = networks.phone_networks
+        elif args.confirmed:
+            read = networks.confirmed_management_networks
+        else:
+            read = networks.management_networks
         return "\n".join(networks.as_strings(await read(db, settings)))
 
     if args.command == "set-networks":
@@ -403,6 +408,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("list-networks", help="print the phone or management networks in force")
     p.add_argument("kind", choices=("phone", "management"))
+    p.add_argument(
+        "--confirmed", action="store_true", help="without a management list that is only tried"
+    )
     p = sub.add_parser(
         "set-networks", help="set the phone or management networks (also when locked out)"
     )

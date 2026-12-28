@@ -12,7 +12,7 @@ admin() { docker exec rpbx_api rpbx-admin "$@" </dev/null; }
 elements() { nft -j list set inet rpbx "$1" | python3 -c '
 import json, sys
 s = next(x["set"] for x in json.load(sys.stdin)["nftables"] if "set" in x)
-print(",".join(sorted("%s/%s" % (e["prefix"]["addr"], e["prefix"]["len"]) for e in s.get("elem", []))))'; }
+print(",".join(sorted("%s/%s" % (e["prefix"]["addr"], e["prefix"]["len"]) for e in [x.get("elem", {}).get("val", x) if "elem" in x else x for x in s.get("elem", [])])))'; }
 
 command -v nmap >/dev/null || apt-get install -y -qq nmap >/dev/null 2>&1
 cleanup() { for n in 1 2 3; do ip netns del "net$n" 2>/dev/null || true; done; }
@@ -58,11 +58,30 @@ curl -sf -c "$jar" -H 'Content-Type: application/json' -o /dev/null http://127.0
   -d "{\"username\": \"admin\", \"password\": \"$password\"}"
 curl -sf -b "$jar" -X PUT -H 'Content-Type: application/json' -o /dev/null http://127.0.0.1:8480/api/settings/networks \
   -d "{\"phone\": [\"10.90.1.0/24\"], \"management\": [\"10.90.2.0/24\", \"$lab\", \"10.90.3.0/24\"]}"
-rm -f "$jar"
 sleep 10
-check "a tried network is open" "10.77.0.0/24,10.90.2.0/24,10.90.3.0/24" "$(elements managers)"
-sleep 62
-check "and closed after 60 seconds" "10.77.0.0/24,10.90.2.0/24" "$(elements managers)"
+check "a tried network is open" "10.77.0.0/24,10.90.2.0/24,10.90.3.0/24" "$(elements tried)"
+check "but not saved for the next start" "" "$(grep 10.90.3 /etc/rpbx/sets.nft || true)"
+docker stop -t 5 rpbx_api >/dev/null  # it closes even if the panel is gone
+sleep 72
+check "and closed after its time" "- 10.77.0.0/24,10.90.2.0/24" "-$(elements tried) $(elements managers)"
+docker start rpbx_api >/dev/null
+
+# A confirmed one stays.
+for _ in $(seq 60); do curl -sf -o /dev/null http://127.0.0.1:8480/api/health && break; sleep 1; done
+put() {
+  curl -sf -b "$jar" -X PUT -H 'Content-Type: application/json' http://127.0.0.1:8480/api/settings/networks \
+    -d "{\"phone\": [\"10.90.1.0/24\"], \"management\": [\"10.90.2.0/24\", \"$lab\"$1]}"
+}
+confirm() {
+  python3 -c 'import json, sys; print(json.dumps({"id": json.load(sys.stdin)["pending"]["id"]}))' |
+    curl -sf -b "$jar" -H 'Content-Type: application/json' -o /dev/null http://127.0.0.1:8480/api/settings/networks/confirm -d @-
+}
+put ', "10.90.3.0/24"' | confirm
+sleep 10
+check "a confirmed network stays" "- 10.77.0.0/24,10.90.2.0/24,10.90.3.0/24" "-$(elements tried) $(elements managers)"
+put "" | confirm
+sleep 10
+rm -f "$jar"
 
 # With the PBX stopped every port that is let through answers "closed"; a dropped one is silent.
 docker ps -q --filter name=rpbx_ | xargs docker stop -t 20 >/dev/null
