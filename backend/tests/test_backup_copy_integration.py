@@ -153,6 +153,7 @@ def test_wrong_settings_are_refused(client, server):  # noqa: F811
     # The stored password is used again for the same server, never for another one.
     assert client.put("/api/backups/target", json=body(server, password=None)).status_code == 200
     assert put(password=None, host="localhost") == "backup.password_needed"
+    assert put(password=None, host_key=other) == "backup.password_needed"
 
 
 def test_warning_until_a_good_copy(client, server, monkeypatch):  # noqa: F811
@@ -264,3 +265,30 @@ def test_smb(tmp_path):
     assert attempt(file) is None  # again, over the first one
     file.write_bytes(bytes(40_000_000))  # the share has 20 MB
     assert attempt(file) == "target_full"
+
+
+def test_a_copy_that_never_ends_is_given_up():
+    """The answers of the server come in time, but they do not stop."""
+
+    class Endless:
+        reads = 0
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_):
+            pass
+
+        async def read(self, count):
+            self.reads += 1
+            assert self.reads < 5
+            return b"x" * count
+
+    file = Endless()
+
+    class Server:
+        def open(self, *_args):
+            return file
+
+    size, _ = asyncio.run(backup_copy._Sftp(Server(), "").digest("x", 1000))
+    assert size > 1000 and file.reads == 1

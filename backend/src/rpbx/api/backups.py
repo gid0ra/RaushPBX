@@ -230,7 +230,9 @@ async def put_target(body: TargetIn, request: Request, db: Db, user: Admin) -> B
         same = old and all(
             getattr(old, k) == getattr(body, k) for k in ("kind", "host", "port", "username")
         )
-        if not same or not old.password_enc:
+        # Another key may be another server that took the address.
+        same_key = body.kind != "sftp" or (old and old.host_key == body.host_key)
+        if not same or not same_key or not old.password_enc:
             raise AppError(422, "backup.password_needed", "Enter the password of the target")
         password = box.decrypt(old.password_enc)
     fields = body.model_dump(exclude={"password"})

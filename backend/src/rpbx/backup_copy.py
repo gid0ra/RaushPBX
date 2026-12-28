@@ -28,6 +28,7 @@ log = logging.getLogger(__name__)
 BLOCK = 1 << 20
 CONNECT_TIMEOUT = 15
 STALLED = 90  # seconds without progress
+SLOWEST = 50_000  # bytes per second; below this a transfer is given up
 _HOST = re.compile(r"(?=.{1,253}$)[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?|[0-9a-fA-F:]{2,39}")
 _SHARE = re.compile(r"[^\\/:*?\"<>|\x00-\x1f]{1,80}")
 PORTS = {"sftp": 22, "smb": 445}
@@ -94,11 +95,13 @@ class _Sftp:
                 await file.write(block)
                 _alive()
 
-    async def digest(self, name: str) -> tuple[int, str]:
+    async def digest(self, name: str, limit: int) -> tuple[int, str]:
         size, digest = 0, hashlib.sha256()
         async with self._sftp.open(self._path(name), "rb") as file:
             while block := await file.read(BLOCK):
                 size += len(block)
+                if size > limit:  # a server could go on for ever
+                    break
                 digest.update(block)
                 _alive()
         return size, digest.hexdigest()
@@ -149,13 +152,15 @@ class _Smb:
                 file.write(block)
                 _alive()
 
-    async def digest(self, name: str) -> tuple[int, str]:
+    async def digest(self, name: str, limit: int) -> tuple[int, str]:
         import smbclient
 
         size, digest = 0, hashlib.sha256()
         with smbclient.open_file(self._path(name), mode="rb", **self._options) as file:
             while block := file.read(BLOCK):
                 size += len(block)
+                if size > limit:  # a server could go on for ever
+                    break
                 digest.update(block)
                 _alive()
         return size, digest.hexdigest()
@@ -214,7 +219,7 @@ async def _transfer(remote: _Sftp | _Smb, source: BinaryIO, name: str) -> None:
         except Exception:
             await remote.check_room(size)  # says "full" when that was the reason
             raise
-        if await remote.digest(part) != (size, digest):
+        if await remote.digest(part, size) != (size, digest):
             raise CopyError("copy_damaged")
         await remote.rename(part, name)
     except BaseException:
@@ -306,7 +311,7 @@ def main() -> None:
 
 
 # ---------------------------------------------------------------------- in the API
-async def _run(target: Target, action: str, **more: Any) -> dict[str, Any]:
+async def _run(target: Target, action: str, size: int = 0, **more: Any) -> dict[str, Any]:
     process = await asyncio.create_subprocess_exec(
         sys.executable,
         "-m",
@@ -317,14 +322,17 @@ async def _run(target: Target, action: str, **more: Any) -> dict[str, Any]:
         env={k: v for k, v in os.environ.items() if not k.startswith("RPBX_")},
     )
     last = b""
+    # Written and read back; the rest is for connecting.
+    limit = 300 + 2 * size / SLOWEST
     try:
         task = {"action": action, "target": asdict(target), **more}
         process.stdin.write(json.dumps(task).encode())
         process.stdin.close()
-        while line := await asyncio.wait_for(process.stdout.readline(), STALLED):
-            last = line
+        async with asyncio.timeout(limit):
+            while line := await asyncio.wait_for(process.stdout.readline(), STALLED):
+                last = line
     except TimeoutError:
-        raise CopyError("target_unreachable", "no progress") from None
+        raise CopyError("target_unreachable", "too slow or no progress") from None
     finally:
         if process.returncode is None:
             with suppress(ProcessLookupError):
@@ -351,7 +359,7 @@ async def test(target: Target) -> None:
 
 async def copy(target: Target, file: Path, remove: list[str]) -> None:
     """Copy a backup and check it, then remove older copies."""
-    await _run(target, "copy", file=str(file), remove=remove)
+    await _run(target, "copy", file.stat().st_size, file=str(file), remove=remove)
 
 
 if __name__ == "__main__":
