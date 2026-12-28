@@ -118,7 +118,8 @@ check "third network" "tcp none udp none" "$(cat /tmp/scan4.3)"
 for n in 1 2 3; do check "IPv6 from network $n" "tcp none udp none" "$(cat "/tmp/scan6.$n")"; done
 # The same scan without the firewall, so that "none" above means something.
 nft delete table inet rpbx
-check "scan without the firewall" "tcp 1-65535 udp 1-65535" "$(scan 3 10.90.3.1)"
+# (UDP 5355 is the resolver of this machine; it listens and does not answer.)
+check "scan without the firewall" "tcp 1-65535 udp 1-5354,5356-65535" "$(scan 3 10.90.3.1)"
 systemctl restart rpbx-firewall.service
 check "after a restart, before the panel runs" "10.77.0.0/24,10.90.2.0/24 10.90.1.0/24" "$(elements managers) $(elements phones)"
 docker ps -aq --filter name=rpbx_ | xargs docker start >/dev/null
