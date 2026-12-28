@@ -199,13 +199,13 @@ def host(tmp_path, monkeypatch):
     home = tmp_path / "home"
     (home / "deploy").mkdir(parents=True)
     (tmp_path / "data/hostd").mkdir(parents=True)
-    (tmp_path / "data/update").mkdir()
+    (tmp_path / "state").mkdir()
     (home / "deploy/docker-compose.yml").write_text(compose(OLD))
     (home / ".env").write_text("SECRET=old\n")
     (home / ".env.example").write_text(f"# {OLD}\n")
     keys = {"type": trust.KEYS_TYPE, "format": 1, "number": 1,
             "keys": {"primary": "RWQ" + "A" * 53, "spare": "RWQ" + "B" * 53}}  # fmt: skip
-    (tmp_path / "data/update/trusted-keys.json").write_text(json.dumps(keys))
+    (tmp_path / "state/trusted-keys.json").write_text(json.dumps(keys))
     fake = FakeHost(tmp_path)
 
     def signed_by(data, signature, keys):
@@ -235,7 +235,8 @@ def host(tmp_path, monkeypatch):
 
 def updater(host):
     folder = host.home.parent
-    return update.Updater({"home": str(host.home), "data": str(folder / "data")}, host)
+    config = {"home": str(host.home), "data": str(folder / "data")}
+    return update.Updater(config, host, folder / "state")
 
 
 def status(host):
@@ -251,7 +252,7 @@ def system(host):
     assert host.databases == {"rpbx": version, "postgres": ""}
     assert (host.home / ".env").read_text() == "SECRET=old\n"
     assert (host.home / ".env.example").read_text() == f"# {version}\n"
-    data = host.home.parent / "data/update"
+    data = host.home.parent / "state"
     assert not (data / "job.json").exists() and not (data / "stage").exists()
     assert sorted(p.name for p in host.home.iterdir()) == [".env", ".env.example", "deploy"]
     return version
@@ -340,7 +341,7 @@ def test_power_cut_at_every_moment(host, broken, tmp_path):
         host.cut_at = None
         updater(host).run()
         for name in (".job.json.part", ".trusted-keys.json.part"):
-            (folder / "data/update" / name).unlink(missing_ok=True)
+            (folder / "state" / name).unlink(missing_ok=True)
         seen.add(system(host))
     assert cut > 60
     assert seen == ({OLD, NEW} if broken is None else {OLD})
@@ -361,7 +362,7 @@ def test_a_revocation_cannot_be_held_back(host, tmp_path):
         url.rpartition("/")[2]
     )
     updater(host).check()
-    keys = tmp_path / "data/update/trusted-keys.json"
+    keys = tmp_path / "state/trusted-keys.json"
     assert json.loads(keys.read_text())["number"] == 2
     del branch["keys-2.json.minisig"]
     branch["keys-3.json"] = json.dumps(new | {"number": 3}).encode()

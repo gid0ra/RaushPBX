@@ -43,7 +43,7 @@ systemctl restart rpbx-hostd.service
 # The updater. Its key list is taken once; later lists must be signed (deploy/release/trust.py).
 if command -v docker >/dev/null && command -v minisign >/dev/null; then
   install -d -m 0755 /etc/rpbx
-  install -d -m 0700 "$DATA_DIR/update"
+  install -d -m 0700 /var/lib/rpbx-update
   if [ ! -f /etc/rpbx/update.json ]; then
     HOME_DIR="$(pwd -P)" DATA_DIR="$DATA_DIR" python3 -I -c \
       'import json, os; print(json.dumps({"home": os.environ["HOME_DIR"], "data": os.environ["DATA_DIR"]}))' \
@@ -52,8 +52,8 @@ if command -v docker >/dev/null && command -v minisign >/dev/null; then
   install -m 0644 deploy/update/rpbx_update.py deploy/release/trust.py "$LIB/"
   install -m 0644 deploy/update/rpbx-update.service "$UNITS/"
   sed "s|@DIR@|$DATA_DIR/hostd|" deploy/update/rpbx-update.path > "$UNITS/rpbx-update.path"
-  if [ ! -f "$DATA_DIR/update/trusted-keys.json" ]; then
-    python3 -I "$LIB/trust.py" init --state "$DATA_DIR/update/trusted-keys.json" \
+  if [ ! -f /var/lib/rpbx-update/trusted-keys.json ]; then
+    python3 -I "$LIB/trust.py" init --state /var/lib/rpbx-update/trusted-keys.json \
       --keys deploy/release/keys || echo "no updates from the panel: no release keys" >&2
   fi
   systemctl daemon-reload

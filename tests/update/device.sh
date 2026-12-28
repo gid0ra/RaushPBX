@@ -71,7 +71,7 @@ PY
 prepare() {
   apt-get install -y -qq minisign git >/dev/null 2>&1
   docker ps -aq --filter name=rpbx_ --filter name=lab_registry | xargs -r docker rm -f >/dev/null
-  rm -rf "$site" "$home" "$data" /etc/rpbx
+  rm -rf "$site" "$home" "$data" /etc/rpbx /var/lib/rpbx-update
   mkdir -p "$site/certs" "$home" "$data" /etc/docker/certs.d/ghcr.io
   # ghcr.io is a registry in this machine; GitHub is a small web server.
   openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 30 -subj /CN=ghcr.io \
@@ -149,7 +149,7 @@ print(json.dumps({
     "schema": run(*sql, "SELECT version_num FROM alembic_version"),
     "databases": run(*sql, "SELECT datname FROM pg_database WHERE datname LIKE 'rpbx%'").split(),
     "containers": run("docker", "ps", "--filter", "name=rpbx_", "--format", "{{.Image}} {{.Status}}").count("(healthy)"),
-    "left": sorted(p.name for p in (data / "update").iterdir() if p.name != ".lock") + sorted(p.name for p in home.iterdir() if p.name not in (".env", ".env.example", "deploy")),
+    "left": sorted(p.name for p in pathlib.Path("/var/lib/rpbx-update").iterdir() if p.name != ".lock") + sorted(p.name for p in home.iterdir() if p.name not in (".env", ".env.example", "deploy")),
 }))
 PY
 }
@@ -158,7 +158,7 @@ cut() {  # the kernel resets the machine at once, without writing anything out
   echo "{\"action\": \"install\", \"version\": \"$2\", \"user\": \"lab\"}" > "$data/hostd/.wish"
   mv "$data/hostd/.wish" "$data/hostd/update-request.json"
   for _ in $(seq 6000); do
-    if grep -q "\"step\": \"$1\"" "$data/update/job.json" 2>/dev/null; then
+    if grep -q "\"step\": \"$1\"" /var/lib/rpbx-update/job.json 2>/dev/null; then
       sleep "${3:-0}"
       echo 1 > /proc/sys/kernel/sysrq
       echo b > /proc/sysrq-trigger

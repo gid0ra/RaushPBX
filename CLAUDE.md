@@ -58,7 +58,7 @@ Rules for one particular machine or server (dev server, its paths, approvals, de
 - Host service `rpbx-hostd` (optional, systemd, `deploy/hostd`): fixed commands over a Unix socket in
   `RPBX_DATA_DIR/hostd`; the only way from `rpbx_api` to the host. Never mount the Docker socket.
 - Updater `rpbx-update` (`deploy/update`, systemd, root): signed releases only, state in
-  `RPBX_DATA_DIR/update`; every step can be repeated after a power cut. A change of it needs
+  `/var/lib/rpbx-update`; every step can be repeated after a power cut. A change of it needs
   `tests/repo/test_update.py` and `tests/update/device.sh` in the test lab.
 - Backups (`rpbx.backup`, `rpbx-admin backup|restore`): age-encrypted tar in `RPBX_DATA_DIR/backups`.
   Columns (and keys in `app_settings` values) that end in `_enc` are encrypted again on restore: name new

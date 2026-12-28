@@ -119,6 +119,7 @@ def test_update_requests(serve, tmp_path, monkeypatch):
     send = serve()
     config = tmp_path / "update.json"
     monkeypatch.setattr(hostd, "UPDATE_CONFIG", config)
+    monkeypatch.setattr(hostd, "UPDATE_KEYS", tmp_path / "update/trusted-keys.json")
     install = request("update.install", {"version": "0.9.0", "user": "nima"})
     assert send(request("update.status"))["result"]["unavailable"] == "not_installed"
     assert send(install)["error"]["code"] == "update_unavailable"

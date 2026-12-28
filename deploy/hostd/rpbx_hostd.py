@@ -76,6 +76,7 @@ def host_info() -> dict[str, Any]:
 # Updates are the work of another service (deploy/update). This one only passes the wish on in a
 # file, and shows what that service writes. rpbx_api cannot write to the directory.
 UPDATE_CONFIG = Path("/etc/rpbx/update.json")
+UPDATE_KEYS = Path("/var/lib/rpbx-update/trusted-keys.json")
 _VERSION = re.compile(r"[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}")
 
 
@@ -85,7 +86,7 @@ def _update_missing() -> str | None:
         config = json.loads(UPDATE_CONFIG.read_text(encoding="utf-8"))
         if Path(config["home"], ".git").exists():
             return "managed_by_git"
-        if not Path(config["data"], "update/trusted-keys.json").exists():
+        if not UPDATE_KEYS.exists():
             return "no_keys"
     except (OSError, ValueError, KeyError, TypeError):
         return "not_installed"

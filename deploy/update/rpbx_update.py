@@ -43,6 +43,9 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import trust
 
+# Keys, the step of a running update and what it downloaded: decides what runs as root, so it is
+# not in the data directory, which may belong to somebody else.
+STATE = Path("/var/lib/rpbx-update")
 CONFIG = Path("/etc/rpbx/update.json")
 REPO = "gid0ra/RaushPBX"
 SOURCE = {
@@ -145,12 +148,12 @@ class Host:
 
 
 class Updater:
-    def __init__(self, config: dict[str, Any], host: Host) -> None:
+    def __init__(self, config: dict[str, Any], host: Host, state: Path = STATE) -> None:
         self.host = host
         self.home = Path(config["home"])  # has .env and deploy/
         self.data = Path(config["data"])
         self.source = SOURCE | config.get("source", {})
-        self.state = self.data / "update"  # only for root
+        self.state = state
         self.stage = self.state / "stage"
         self.keys = self.state / "trusted-keys.json"
         self.panel = self.data / "hostd"  # read by rpbx-hostd
@@ -327,7 +330,7 @@ class Updater:
                 shutil.copy2(self.home / name, old / name)
 
         size = int(self._sql(f"SELECT pg_database_size('{DATABASE}')"))
-        if shutil.disk_usage(self.data).free < ROOM + 2 * size:
+        if min(shutil.disk_usage(p).free for p in (self.data, self.state)) < ROOM + 2 * size:
             raise Problem("no_space", "not enough free disk space")
         for name, image in manifest["images"].items():
             log(f"pull {image}")
@@ -567,6 +570,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     updater = Updater(json.loads(CONFIG.read_text(encoding="utf-8")), Host())
     updater.state.mkdir(mode=0o700, exist_ok=True)
+    if not only_root(updater.state):
+        print(f"{updater.state} can be changed by others than root", file=sys.stderr)
+        return 1
     with open(updater.state / ".lock", "w") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
