@@ -18,6 +18,7 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 
 VERSION = b"age-encryption.org/v1"
+MAGIC = VERSION + b"\n-> scrypt "  # the beginning of every file made here
 WORK_FACTOR = 17  # 2^17 * 1 KiB = 128 MiB of memory for every guess
 MAX_WORK_FACTOR = 20  # a file must not be able to use up the memory
 CHUNK = 64 * 1024

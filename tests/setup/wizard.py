@@ -54,6 +54,10 @@ def run(page):
     page.locator("#setup-code").fill(os.environ["SETUP_CODE"])
     following.click()
 
+    page.get_by_role("button", name=T["setup.restore.title"]).click()
+    page.locator("#setup-file").wait_for()
+    check_page(page, "2-restore")
+    page.get_by_role("button", name=T["setup.back"], exact=True).click()
     page.locator("#setup-password").fill(PASSWORD)
     page.locator("#setup-again").fill(PASSWORD)
     check_page(page, "2-admin")
@@ -83,7 +87,7 @@ def run(page):
     expect(page.get_by_test_id("current-user")).to_have_text("admin")
 
 
-def main() -> int:
+def main(run=run, name="wizard") -> int:
     with sync_playwright() as p:
         browser = p.chromium.launch()
         context = browser.new_context(
@@ -100,15 +104,18 @@ def main() -> int:
             run(page)
             assert not errors, errors
             # Closed now: another browser is sent to the sign-in page, in the chosen language.
-            other = browser.new_context(ignore_https_errors=True).new_page()
-            other.goto(f"{URL}/setup")
-            expect(other.get_by_role("heading", level=1)).to_have_text(T["login.title"])
+            # After a restore that is the language of the backup.
+            if name == "wizard":
+                other = browser.new_context(ignore_https_errors=True).new_page()
+                other.goto(f"{URL}/setup")
+                expect(other.get_by_role("heading", level=1)).to_have_text(T["login.title"])
         except Exception as exc:
-            page.screenshot(path=f"/out/{LANGUAGE}-{SCREEN}-failed.png", full_page=True)
-            print(f"{LANGUAGE} {SCREEN}: FAILED\n{exc}")
+            page.screenshot(path=f"/out/{LANGUAGE}-{SCREEN}-{name}-failed.png", full_page=True)
+            print(f"{name} {LANGUAGE} {SCREEN}: FAILED\n{exc}")
             return 1
-    print(f"{LANGUAGE} {SCREEN}: ok")
+    print(f"{name} {LANGUAGE} {SCREEN}: ok")
     return 0
 
 
-sys.exit(main())
+if __name__ == "__main__":
+    sys.exit(main())

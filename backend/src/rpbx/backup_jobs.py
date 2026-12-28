@@ -8,6 +8,8 @@ backup that was missed while the server was off is made at the next start.
 import asyncio
 import contextlib
 import logging
+import os
+import signal
 from collections.abc import AsyncIterator
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime, time, timedelta
@@ -18,7 +20,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from rpbx import backup, backup_copy
+from rpbx import backup, backup_copy, networks, setup
 from rpbx.call_settings import pbx_timezone
 from rpbx.config import Settings
 from rpbx.crypto import SecretBox
@@ -74,6 +76,8 @@ class Status:
     copy_at: str | None = None
     copy_error: str | None = None
     copy_good: str | None = None
+    restore_at: str | None = None  # one that failed; a good one starts with a new status
+    restore_error: str | None = None
     copied: list[str] = field(default_factory=list)  # files on the target that are ours
 
 
@@ -143,6 +147,11 @@ def problems(plan: Schedule, state: Status, now: datetime, zone: ZoneInfo) -> li
     return found
 
 
+def restart() -> None:
+    """End this process in good order; Docker starts it again with the restored database."""
+    os.kill(os.getpid(), signal.SIGTERM)
+
+
 class BackupJobs:
     def __init__(
         self, settings: Settings, sessionmaker: async_sessionmaker[AsyncSession], box: SecretBox
@@ -150,6 +159,7 @@ class BackupJobs:
         self._settings, self._sessionmaker, self._box = settings, sessionmaker, box
         self._loop: asyncio.Task | None = None
         self._job: asyncio.Task | None = None
+        self.restoring = False
 
     def start(self) -> None:
         if self._settings.backup_dir:
@@ -199,6 +209,49 @@ class BackupJobs:
             state.slot = slot.isoformat() if slot else state.slot
         if path is not None:
             await self._copy(path)
+
+    async def begin_restore(
+        self, path: Path, passphrase: str, actor: str, new_device: bool
+    ) -> None:
+        """Replace everything with a backup, in the background. The API starts again afterwards."""
+        await asyncio.to_thread(backup.try_passphrase, path, passphrase)
+        async with self._sessionmaker() as db:
+            # The setup takes the same lock to make the first user: either it is done and this is
+            # refused, or it finds ``restoring``.
+            await networks.lock(db)
+            if new_device and not await setup.needed(db):
+                raise AppError(409, "setup.done", "This device is set up already")
+            own = None  # a new device has nothing to save
+            if not new_device:
+                stored = (await schedule(db)).passphrase_enc
+                own = self._box.decrypt(stored) if stored else passphrase
+            if self.running:
+                raise AppError(409, "backup.busy", "Another backup or restore is running")
+            self.restoring = True
+            self._job = asyncio.create_task(
+                self._restore(path, passphrase, own, actor), name="restore"
+            )
+
+    async def _restore(self, path: Path, passphrase: str, own: str | None, actor: str) -> None:
+        error = None
+        try:
+            if own is not None:
+                safety = await backup.create(self._settings, own)
+                log.info("restore: %s has the state from before", safety.name)
+            await backup.restore(self._settings, path, passphrase, actor)
+        except AppError as exc:
+            error = exc.code
+        except Exception:
+            log.exception("restore failed")
+            error = "backup.restore_failed"
+        finally:
+            self.restoring = False
+        if error is None:
+            restart()
+            return
+        log.error("restore: nothing was changed (%s)", error)
+        async with self._status() as state:
+            state.restore_at, state.restore_error = _now(), error
 
     @contextlib.asynccontextmanager
     async def _status(self) -> AsyncIterator[Status]:

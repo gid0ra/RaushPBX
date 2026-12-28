@@ -125,6 +125,12 @@ def _stored(value: Any) -> list[Network]:
         return []
 
 
+def joined(stored: Any, lan_cidr: str) -> list[str]:
+    """A stored list together with the default of this device."""
+    both = ipaddress.collapse_addresses(_stored(stored) + _from_env(lan_cidr))
+    return [str(n) for n in both]
+
+
 async def _value(db: AsyncSession, key: str) -> Any:
     return await db.scalar(select(AppSetting.value).where(AppSetting.key == key))
 
