@@ -6,13 +6,14 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from rpbx import networks
+from rpbx import firewall, networks
 from rpbx.cli import build_parser, run
 from rpbx.db import make_engine, make_sessionmaker
 from rpbx.main import create_app
 from rpbx.models import AppSetting, AuditLog
 from rpbx.provisioning import create_prov_app
 
+from .conftest import TEST_DATABASE_URL
 from .test_trunks_integration import _clean, _query, _schema, login  # noqa: F401
 
 pytestmark = pytest.mark.integration
@@ -162,6 +163,23 @@ def test_go_back_now(client):
     assert _put(admin, [LAN], [LAN]).json()["pending"] is None
 
 
+def test_firewall_sees_trial_and_confirmation(client, lan):
+    admin = login(client, "admin")
+
+    async def lists():
+        engine = make_engine(TEST_DATABASE_URL)
+        async with make_sessionmaker(engine)() as db:
+            result = await firewall._lists(db, lan)
+        await engine.dispose()
+        return result
+
+    before = asyncio.run(lists())
+    pending = _put(admin, [LAN], [OTHER]).json()["pending"]
+    tried = asyncio.run(lists())
+    assert admin.post(URL + "/confirm", json={"id": pending["id"]}).status_code == 200
+    assert len({repr(x) for x in (before, tried, asyncio.run(lists()))}) == 3
+
+
 def test_console_command(client, lan):
     admin = login(client, "admin")
     _put(admin, [LAN], [OTHER])
@@ -170,6 +188,7 @@ def test_console_command(client, lan):
         return asyncio.run(run(build_parser().parse_args(args), lan))
 
     assert cli("list-networks", "management") == OTHER
+    assert cli("list-networks", "management", "--confirmed") == LAN
     assert cli("list-networks", "phone") == LAN
     # From the console the change counts at once and ends the one being tried.
     cli("set-networks", "management", "203.0.113.0/24", LAN)

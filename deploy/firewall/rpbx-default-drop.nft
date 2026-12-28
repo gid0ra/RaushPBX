@@ -1,0 +1,59 @@
+#!/usr/sbin/nft -f
+# RaushPBX firewall for a server that only runs RaushPBX (default of new installations):
+# everything that comes in is dropped, except
+#   management networks: panel (80, 443) and SSH
+#   phone networks:      SIP, voice, phone provisioning (tcp 8485) and TFTP
+#   trunk providers:     SIP and voice
+# IPv6 is not used by RaushPBX: nothing comes in over it.
+# Self-contained table "inet rpbx"; install.sh replaces the @...@ and update-providers.sh keeps
+# the sets as in the panel. Ports that Docker publishes for other containers are forwarded, not
+# "input", so they are not covered; the rpbx containers publish none.
+
+table inet rpbx
+delete table inet rpbx
+
+table inet rpbx {
+  set phones {
+    type ipv4_addr
+    flags interval
+    elements = { @PHONE_NETWORKS@ }
+  }
+
+  set managers {
+    type ipv4_addr
+    flags interval
+    elements = { @MANAGEMENT_NETWORKS@ }
+  }
+
+  set tried {                          # a new management list, until it is confirmed
+    type ipv4_addr
+    flags interval, timeout
+  }
+
+  set providers {
+    type ipv4_addr
+  }
+
+  chain input {
+    type filter hook input priority filter - 5; policy drop;
+
+    iifname "lo" accept
+    ct state established,related accept
+    ct state invalid counter drop
+
+    # ping and the errors that connections need; answers of the DHCP server
+    icmp type { echo-request, destination-unreachable, time-exceeded, parameter-problem } accept
+    meta nfproto ipv4 udp sport 67 udp dport 68 accept
+
+    ip saddr @managers tcp dport { @SSH_PORTS@, 80, 443 } accept
+    ip saddr @tried tcp dport { @SSH_PORTS@, 80, 443 } accept
+
+    ip saddr @phones udp dport { 69, 5060, 10000-10999 } accept
+    ip saddr @phones tcp dport { 5060, 8485 } accept
+    ip saddr @providers udp dport { 5060, 10000-10999 } accept
+    ip saddr @providers tcp dport 5060 accept
+    @RTP_ANY@
+
+    counter
+  }
+}

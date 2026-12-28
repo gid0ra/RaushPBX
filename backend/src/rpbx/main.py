@@ -46,6 +46,7 @@ from rpbx.config import Settings, get_settings
 from rpbx.crypto import SecretBox
 from rpbx.db import make_engine, make_sessionmaker
 from rpbx.errors import install_error_handlers
+from rpbx.firewall import refresh_loop
 from rpbx.log import configure_logging
 from rpbx.networks import expiry_loop
 from rpbx.sounds import import_loop
@@ -101,6 +102,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.backups = BackupJobs(settings, app.state.sessionmaker, app.state.secret_box)
         app.state.backups.start()
         networks_expiry = asyncio.create_task(expiry_loop(app.state.sessionmaker))
+        firewall = None
+        if settings.hostd_socket:
+            firewall = asyncio.create_task(refresh_loop(app.state.sessionmaker, settings))
         certificate = None
         if settings.panel_https and settings.tls_dir:
             certificate = asyncio.create_task(certificate_loop(app.state.sessionmaker, settings))
@@ -134,6 +138,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if recordings:
                 recordings.cancel()
             networks_expiry.cancel()
+            if firewall:
+                firewall.cancel()
             await app.state.backups.stop()
             if certificate:
                 certificate.cancel()

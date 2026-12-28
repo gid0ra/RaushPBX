@@ -1,12 +1,18 @@
 [Unit]
-Description=RaushPBX firewall (SIP/RTP from the LAN and trunk providers only)
-After=network-pre.target docker.service
+Description=RaushPBX firewall
+# Closed before the network is up; after nftables.service, which starts with "flush ruleset".
+DefaultDependencies=no
 Wants=network-pre.target
+Before=network-pre.target shutdown.target
+After=nftables.service local-fs.target
+Conflicts=shutdown.target
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/sbin/nft -f /etc/rpbx/rpbx.nft
+# The networks and providers as last read from the panel.
+ExecStart=-/bin/sh -c '[ ! -f /etc/rpbx/sets.nft ] || /usr/sbin/nft -f /etc/rpbx/sets.nft'
 ExecStop=/usr/sbin/nft delete table inet rpbx
 
 [Install]

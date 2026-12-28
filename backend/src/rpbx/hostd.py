@@ -63,6 +63,14 @@ async def update_status(settings: Settings) -> dict[str, Any]:
         return {"unavailable": "no_service"}
 
 
+async def refresh_firewall(settings: Settings) -> bool:
+    try:
+        await _ask(settings, "firewall.refresh", {}, "panel", timeout=5.0)
+    except AppError:
+        return False
+    return True
+
+
 async def run(
     db: AsyncSession,
     settings: Settings,

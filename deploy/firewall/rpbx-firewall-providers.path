@@ -1,0 +1,8 @@
+[Unit]
+Description=RaushPBX firewall: networks or trunks were changed in the panel
+
+[Path]
+PathExists=@DIR@/firewall-request
+
+[Install]
+WantedBy=multi-user.target
