@@ -3,6 +3,8 @@
 # (container or CI runner) only. Then: RPBX_TEST_SMB=127.0.0.1:1445/backups/pbx
 set -eu
 DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends samba >/dev/null
+# With systemd the package starts its own server, and a second one does not start next to it.
+systemctl stop smbd nmbd >/dev/null 2>&1 || true
 root=/srv/rpbx-smb
 mkdir -p "$root" /run/samba
 mount -t tmpfs -o size=20m tmpfs "$root" 2>/dev/null || echo "samba.sh: no small disk" >&2
@@ -24,3 +26,10 @@ cat > /tmp/rpbx-smb.conf <<CONF
   valid users = nas
 CONF
 smbd -D -s /tmp/rpbx-smb.conf
+for _ in 1 2 3 4 5 6 7 8 9 10; do  # listening on 1445 (hex 05A5)?
+  grep -qs ':05A5 [0-9A-F:]* 0A' /proc/net/tcp && exit 0
+  sleep 1
+done
+echo "samba.sh: Samba does not listen" >&2
+cat /var/log/samba/log.smbd >&2 || true
+exit 1
