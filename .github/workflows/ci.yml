@@ -127,7 +127,11 @@ jobs:
       - name: ffmpeg (sound conversion tests)
         run: command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg)
       - run: ruff check . && ruff format --check .
+      - name: Samba (copies of backups)
+        run: sudo apt-get update -qq && sudo sh tests/samba.sh
       - run: pytest -q
+        env:
+          RPBX_TEST_SMB: 127.0.0.1:1445/backups/pbx
       - name: Docker image smoke test
         run: |
           docker build -t rpbx/api:ci .

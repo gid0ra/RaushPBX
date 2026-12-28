@@ -7,18 +7,9 @@ import { type Backups, BACKUPS_KEY, backupsApi, backupUrl } from "../api/backups
 import { ConfirmDelete } from "../components/ConfirmDelete";
 import { btn, inputClass } from "../components/Dialog";
 import { ErrorAlert, Field, Ltr, rowClass, tableWrap, theadClass } from "../components/Form";
+import { BACKUP_ERRORS } from "./backupErrors";
+import { BackupTargetForm } from "./BackupTargetForm";
 
-const ERRORS = [
-  "auth.forbidden",
-  "backup.busy",
-  "backup.failed",
-  "backup.no_directory",
-  "backup.no_permission",
-  "backup.no_space",
-  "backup.not_found",
-  "backup.passphrase_needed",
-  "backup.passphrase_too_short",
-] as const;
 const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 const MIN_PASSPHRASE = 12;
 const TIME_ID = "backup-time";
@@ -47,6 +38,7 @@ export function BackupSettings() {
         <>
           <Files data={data} />
           <SettingsForm data={data} />
+          <BackupTargetForm key={JSON.stringify(data.target)} data={data} />
         </>
       ) : (
         <p className="text-amber-800 dark:text-amber-200">{t("errors.backup.no_directory")}</p>
@@ -74,10 +66,21 @@ function Files({ data }: { data: Backups }) {
       {!data.running && data.last_error && data.last_at && (
         <div>
           <p className="font-medium">{t("system.backup.lastFailed", { when: when(data.last_at) })}</p>
-          <ErrorAlert error={new ApiError(500, data.last_error, "")} known={ERRORS} />
+          <ErrorAlert error={new ApiError(500, data.last_error, "")} known={BACKUP_ERRORS} />
         </div>
       )}
-      {create.isError && <ErrorAlert error={create.error} known={ERRORS} />}
+      {!data.running && data.copy_error && data.copy_at && (
+        <div>
+          <p className="font-medium">{t("system.backup.copyFailed", { when: when(data.copy_at) })}</p>
+          <ErrorAlert error={new ApiError(500, data.copy_error, "")} known={BACKUP_ERRORS} />
+        </div>
+      )}
+      {data.problems.includes("overdue") && (
+        <p role="alert" className="rounded-md bg-amber-100 p-3 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100">
+          {t("system.backup.overdue")}
+        </p>
+      )}
+      {create.isError && <ErrorAlert error={create.error} known={BACKUP_ERRORS} />}
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="button"
@@ -129,7 +132,7 @@ function Files({ data }: { data: Backups }) {
           remove={() => backupsApi.remove(deleting)}
           onDone={() => void queryClient.invalidateQueries({ queryKey: BACKUPS_KEY })}
           onClose={() => setDeleting(null)}
-          known={ERRORS}
+          known={BACKUP_ERRORS}
         />
       )}
     </>
@@ -171,7 +174,7 @@ function SettingsForm({ data }: { data: Backups }) {
   return (
     <form onSubmit={onSubmit} noValidate className="space-y-3 border-t border-slate-200 pt-4 dark:border-slate-700">
       <h3 className="font-semibold">{t("system.backup.settings")}</h3>
-      {save.isError && <ErrorAlert error={save.error} known={ERRORS} />}
+      {save.isError && <ErrorAlert error={save.error} known={BACKUP_ERRORS} />}
       {save.isSuccess && (
         <p role="status" className="text-emerald-700 dark:text-emerald-400">
           {t("system.backup.saved")}

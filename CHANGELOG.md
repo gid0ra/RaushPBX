@@ -14,6 +14,7 @@
 - Certificate card on the System page: download the CA, make a new one after the server's address or name changed (the panel says when), or use your own certificate.
 - Setup wizard on the first start: language, admin account, phone and management networks, time zone. It asks for a one-time code shown only on the server (`rpbx-admin setup-code`) and is closed for good once a user exists. Existing installations never see it.
 - Backups in the panel: make, download, delete, and a daily or weekly schedule; the last seven are kept.
+- Every backup is copied to an SFTP server or SMB share and checked there; the panel warns when a backup or copy failed or is overdue.
 - Encrypted backup and restore on the command line (`rpbx-admin backup`, `rpbx-admin restore`): one file with everything, also for moving to another server. Run `sudo deploy/prepare-host.sh` once after the update. See section 20 of the admin guide.
 
 ### Changed
