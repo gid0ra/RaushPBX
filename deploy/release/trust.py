@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Which releases a device trusts (runs on the device; needs only Python and minisign).
 
-A release has ``manifest.json`` (the digest of every image) and ``manifest.json.minisig``. The
-device accepts it when the signature is from a key in its key list: at least two public keys,
-normally "primary" and "spare".
+A release has ``manifest.json`` (the digests of every image and of the deploy files) and
+``manifest.json.minisig``. The device accepts it when the signature is from a key in its key list:
+at least two public keys, normally "primary" and "spare".
 
 Keys are replaced with numbered lists, ``keys-<number>.json``. A list counts only when it is the
 next number after the device's own and is signed by a key of the device's own list. It replaces
@@ -82,6 +82,9 @@ def parse_manifest(data: bytes) -> dict:
         raise TrustError("manifest: bad version")
     if not isinstance(images, dict) or sorted(images) != sorted(IMAGES):
         raise TrustError("manifest: images missing or unknown")
+    deploy = value.get("deploy")  # SHA-256 of deploy.tar.gz: compose file, scripts, services
+    if not isinstance(deploy, str) or not re.fullmatch(r"[0-9a-f]{64}", deploy):
+        raise TrustError("manifest: bad digest of the deploy files")
     for image in images.values():
         if not isinstance(image, str) or not _IMAGE.fullmatch(image):
             raise TrustError("manifest: every image needs a name, a tag and a sha256 digest")

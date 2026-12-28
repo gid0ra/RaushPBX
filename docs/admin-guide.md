@@ -408,6 +408,21 @@ docker compose -p rpbx -f deploy/docker-compose.yml --env-file .env up -d
 
 Version 0.7.1 adds TFTP for Cisco 79xx phones (UDP 69 on the LAN, in `rpbx_prov`) and the folder `RPBX_DATA_DIR/tftp` for their firmware; run `sudo ./deploy/prepare-host.sh` once (or the update creates the folder itself). Version 0.7 adds the container `rpbx_prov` (phone provisioning, port 8485 on the LAN); nothing else to do. Version 0.6 needs `sudo ./deploy/prepare-host.sh` once: it gives the voicemail directory the rights the API needs to play and delete messages. Version 0.5 needs nothing new: the update builds the new Asterisk image with queues and music on hold. Version 0.4 needs two new data directories for sounds (`asterisk/sounds`, `asterisk/recordings`); `prepare-host.sh` makes them. Version 0.3 needs `RPBX_CDR_DB_PASSWORD` (call records); `gen-secrets.sh` adds it. From 0.3 on, the database asks for a password also from programs on the server itself (`deploy/postgres/pg_hba.conf`).
 
+**Signed updates with automatic rollback.** With the host service (section 24) an installation without a Git checkout can update itself. The folder with `.env` and `deploy/` must be in a place that only root can change, for example `/opt/raushpbx`, and `docker` and `minisign` must be installed.
+
+```bash
+sudo python3 -I /usr/local/lib/rpbx/rpbx_update.py check           # is there a new release?
+sudo python3 -I /usr/local/lib/rpbx/rpbx_update.py install 0.8.1
+journalctl -u rpbx-update                                          # what it did
+```
+
+1. The release is downloaded and checked completely first: its signature, the deploy files and every image. Until then nothing stops.
+2. The panel stops, the database is copied and the new containers start. Asterisk restarts too, so calls in progress end.
+3. For up to five minutes the updater checks that all containers are healthy, the API answers, Asterisk knows every extension, and the trunks that were registered are registered again.
+4. If something is wrong, the files, the database and the containers from before come back by themselves. Call records of these few minutes can be lost.
+
+After a power cut during an update, the next start finishes it or goes back. At least 3 GB plus twice the size of the database must be free on the disk. An installation with Git is updated as above.
+
 ## 20. Backup and restore
 
 A backup is one encrypted file: all settings, users, extensions with their SIP passwords, call records, sounds, voicemail, Cisco firmware and the panel's certificates. After an update from v0.7 run `sudo deploy/prepare-host.sh` once; it makes the backup directory.
@@ -528,7 +543,7 @@ The panel itself still listens only on `127.0.0.1` in this version, so the manag
 
 ## 24. Host service (optional)
 
-The panel runs in a container and cannot reach the server itself. The small service `rpbx-hostd` does the few things that need the server. It knows a fixed list of commands, checks every value, and accepts only the panel. For now it shows the server's details under **System** → **Server**; later versions use it for updates, backups and the firewall.
+The panel runs in a container and cannot reach the server itself. The small service `rpbx-hostd` does the few things that need the server. It knows a fixed list of commands, checks every value, and accepts only the panel. For now it shows the server's details under **System** → **Server**; it also passes on the wish for an update. The update itself is done by a second service, `rpbx-update` (section 19), which the same script installs when `docker` and `minisign` are there.
 
 ```bash
 sudo deploy/hostd/install.sh             # install, or update after a new version

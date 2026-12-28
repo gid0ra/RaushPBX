@@ -6,7 +6,7 @@ For the maintainer. A device installs a release only when its manifest is signed
 
 ## What is signed
 
-- `manifest.json` of each release: the version and the digest of every image, PostgreSQL and Redis included. Its signature is `manifest.json.minisig`.
+- `manifest.json` of each release: the version and the digest of every image, PostgreSQL and Redis included, and the SHA-256 of `deploy.tar.gz` (compose file, scripts and services, exactly as in the commit). Its signature is `manifest.json.minisig`.
 - `keys-<number>.json`: the public keys that devices trust, at least two: `primary` and `spare`. List 1 comes with the installation. Every later list is signed by a key of the list before it.
 
 A device takes list *n+1* only when a key of its list *n* signed it. The new list replaces the old one, so a key that is left out is revoked. All lists ship with every release and are never changed or removed: a device several releases behind takes them one after the other.

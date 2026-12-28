@@ -1,9 +1,11 @@
 """Release signatures and key replacement, with real minisign and throw-away keys."""
 
+import io
 import json
 import shutil
 import subprocess
 import sys
+import tarfile
 from pathlib import Path
 
 import pytest
@@ -72,7 +74,7 @@ def manifest_bytes(version: str = "0.8.0") -> bytes:
         f"ghcr.io/gid0ra/raushpbx-{n}:{version}{DIGEST}" for n in ("api", "asterisk", "web")
     )
     compose = f"    image: postgres:17-alpine{DIGEST}\n    image: redis:8-alpine{DIGEST}\n"
-    return maintain.make_manifest(version, images, compose)
+    return maintain.make_manifest(version, images, compose, b"bundle")
 
 
 @pytest.fixture
@@ -207,7 +209,7 @@ def test_manifest_needs_every_image_with_a_digest():
         with pytest.raises(trust.TrustError):
             trust.parse_manifest(json.dumps(good | {"images": images}).encode())
     with pytest.raises(trust.TrustError):
-        maintain.make_manifest("0.8.1", f"ghcr.io/gid0ra/raushpbx-api:0.8.0{DIGEST}", "")
+        maintain.make_manifest("0.8.1", f"ghcr.io/gid0ra/raushpbx-api:0.8.0{DIGEST}", "", b"")
 
 
 def test_compose_pins_the_database_images():
@@ -215,7 +217,26 @@ def test_compose_pins_the_database_images():
     images = "\n".join(
         f"ghcr.io/gid0ra/raushpbx-{n}:1.2.3{DIGEST}" for n in ("api", "asterisk", "web")
     )
-    maintain.make_manifest("1.2.3", images, compose)
+    maintain.make_manifest("1.2.3", images, compose, b"bundle")
+
+
+def test_bundle_is_what_was_committed(tmp_path):
+    def git(*args):
+        subprocess.run(["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@t",
+                        *args], check=True, capture_output=True)  # fmt: skip
+
+    git("init")
+    (tmp_path / "deploy").mkdir()
+    for name in ("deploy/a.sh", ".env.example", "other"):
+        (tmp_path / name).write_text(name)
+    git("add", "-A")
+    git("commit", "-m", "one")
+    (tmp_path / "deploy/a.sh").write_text("changed")
+    data = maintain.make_bundle(tmp_path, "HEAD")
+    assert data == maintain.make_bundle(tmp_path, "HEAD")
+    with tarfile.open(fileobj=io.BytesIO(data)) as tar:
+        assert {m.name for m in tar if m.isfile()} == {"deploy/a.sh", ".env.example"}
+        assert tar.extractfile("deploy/a.sh").read() == b"deploy/a.sh"
 
 
 def test_signing_needs_a_clean_checkout(tmp_path):
