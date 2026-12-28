@@ -412,6 +412,17 @@ Version 0.7.1 adds TFTP for Cisco 79xx phones (UDP 69 on the LAN, in `rpbx_prov`
 
 A backup is one encrypted file: all settings, users, extensions with their SIP passwords, call records, sounds, voicemail, Cisco firmware and the panel's certificates. After an update from v0.7 run `sudo deploy/prepare-host.sh` once; it makes the backup directory.
 
+**In the panel** (page **System**, card **Backups**, admins only):
+
+1. Under **Pass phrase and schedule** enter a pass phrase (at least 12 characters) twice. If you want, turn on **Make backups automatically** and choose the day and time. The time is in the time zone of the phone system. Press **Save**.
+2. **Make a backup now** makes one at once. **Download** it and keep it in another place.
+
+The last seven backups are kept; an older one is removed only after a new one was made and read back successfully. A backup that was missed because the server was off is made at the next start. A backup stops before less than 1 GB is free on the disk, so that calls and voicemail go on. If the last backup failed, the card says why.
+
+The pass phrase is stored encrypted on the server, because the schedule needs it. The panel never shows it. After a change, older backups still need the old pass phrase.
+
+**On the command line:**
+
 ```bash
 docker exec -it rpbx_api rpbx-admin backup
 ```

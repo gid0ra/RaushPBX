@@ -13,6 +13,7 @@
 - Panel over HTTPS on the LAN with `RPBX_PANEL_HTTPS=on` (off by default): port 443 for the management networks only, port 80 redirects, a certificate made on the server, `Secure` session cookie. The SSH tunnel keeps working. See section 25 of the admin guide.
 - Certificate card on the System page: download the CA, make a new one after the server's address or name changed (the panel says when), or use your own certificate.
 - Setup wizard on the first start: language, admin account, phone and management networks, time zone. It asks for a one-time code shown only on the server (`rpbx-admin setup-code`) and is closed for good once a user exists. Existing installations never see it.
+- Backups in the panel: make, download, delete, and a daily or weekly schedule; the last seven are kept.
 - Encrypted backup and restore on the command line (`rpbx-admin backup`, `rpbx-admin restore`): one file with everything, also for moving to another server. Run `sudo deploy/prepare-host.sh` once after the update. See section 20 of the admin guide.
 
 ### Changed
