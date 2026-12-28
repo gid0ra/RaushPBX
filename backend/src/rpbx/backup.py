@@ -34,7 +34,7 @@ import zlib
 from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path, PurePosixPath
 from typing import Any, BinaryIO
 
@@ -59,6 +59,7 @@ log = logging.getLogger(__name__)
 FORMAT = 1
 MIN_PASSPHRASE = 12
 SUFFIX = ".tar.gz.age"
+STEM = "raushpbx-%Y%m%d-%H%M%S"
 NAME = re.compile(r"raushpbx-\d{8}-\d{6}\.tar\.gz\.age")
 RESTORED_KEY = "backup.restored"
 STATUS_KEY = "backup.status"  # rpbx.backup_jobs
@@ -355,13 +356,13 @@ def _contents(area: Area) -> Iterator[tuple[str, int, bytes]]:
 
 
 @contextmanager
-def _archive(target: Path, passphrase: str) -> Iterator[Callable[..., None]]:
-    """A new backup file; it gets its name only when it is complete."""
-    part = target.with_name(f".{target.name}.part")
+def _archive(folder: Path, passphrase: str) -> Iterator[tuple[Path, Callable[..., None]]]:
+    """A new backup file under a hidden name."""
+    part = folder / f".{secrets.token_hex(8)}{SUFFIX}.part"
     try:
-        with open(part, "wb", opener=lambda p, f: os.open(p, f, 0o600)) as out:
+        with open(part, "xb", opener=lambda p, f: os.open(p, f, 0o600)) as out:
             with (
-                age.Writer(_Roomy(out, target.parent), passphrase) as encrypted,
+                age.Writer(_Roomy(out, folder), passphrase) as encrypted,
                 gzip.GzipFile(fileobj=encrypted, mode="wb", compresslevel=6) as packed,
                 tarfile.open(fileobj=packed, mode="w|", format=tarfile.PAX_FORMAT) as tar,
             ):
@@ -371,12 +372,35 @@ def _archive(target: Path, passphrase: str) -> Iterator[Callable[..., None]]:
                     info.size, info.mode = len(data), mode
                     tar.addfile(info, io.BytesIO(data))
 
-                yield add
+                yield part, add
             out.flush()
             os.fsync(out.fileno())
-        os.replace(part, target)
-    finally:
+    except BaseException:
         part.unlink(missing_ok=True)
+        raise
+
+
+def created(name: str) -> datetime | None:
+    """The moment in the name of a backup; None when it is not the name of one."""
+    if not NAME.fullmatch(name):
+        return None
+    try:
+        return datetime.strptime(name[: -len(SUFFIX)], STEM).replace(tzinfo=UTC)
+    except ValueError:  # such as month 13
+        return None
+
+
+def _publish(part: Path, moment: datetime) -> Path:
+    """Give a complete file its name. A backup that is there already is never replaced."""
+    while True:
+        target = part.with_name(f"{moment:{STEM}}{SUFFIX}")
+        try:
+            os.link(part, target)
+        except FileExistsError:
+            moment += timedelta(seconds=1)
+            continue
+        part.unlink()
+        return target
 
 
 async def create(settings: Settings, passphrase: str) -> Path:
@@ -384,10 +408,9 @@ async def create(settings: Settings, passphrase: str) -> Path:
     check_passphrase(passphrase)
     with _one_at_a_time(settings) as backups:
         now = datetime.now(UTC)
-        target = backups / f"raushpbx-{now:%Y%m%d-%H%M%S}{SUFFIX}"
         db = await _connect(settings)
         try:
-            with _archive(target, passphrase) as add:
+            with _archive(backups, passphrase) as (part, add):
                 async with db.transaction(isolation="repeatable_read", readonly=True):
                     manifest = {
                         "format": FORMAT,
@@ -407,10 +430,14 @@ async def create(settings: Settings, passphrase: str) -> Path:
             await db.close()
         # Read it back like a restore would; only then it counts.
         try:
-            await asyncio.to_thread(_entries, settings, target, passphrase)
+            await asyncio.to_thread(_entries, settings, part, passphrase)
+            target = _publish(part, now)
         except AppError as exc:
-            target.unlink(missing_ok=True)
             raise _error("failed", f"The new backup is not usable: {exc.message}", 500) from exc
+        except OSError as exc:
+            raise _disk_error(exc) from exc
+        finally:
+            part.unlink(missing_ok=True)
     log.info("backup: %s written", target.name)
     return target
 
@@ -426,7 +453,7 @@ def files(settings: Settings) -> list[Path]:
     folder = Path(settings.backup_dir) if settings.backup_dir else None
     if folder is None or not os.access(folder, os.R_OK | os.X_OK):
         return []
-    return sorted((p for p in folder.iterdir() if NAME.fullmatch(p.name)), reverse=True)
+    return sorted((p for p in folder.iterdir() if created(p.name)), reverse=True)
 
 
 def find(settings: Settings, name: str) -> Path:
@@ -454,7 +481,9 @@ async def receive(settings: Settings, name: str, stream: AsyncIterator[bytes]) -
         raise _error("no_directory", "No backup directory; run deploy/prepare-host.sh once", 503)
     found = NAME.search(name)  # browsers add " (1)" and the like
     now = datetime.now(UTC)
-    target = folder / (found[0] if found else f"raushpbx-{now:%Y%m%d-%H%M%S}{SUFFIX}")
+    moment = created(found[0]) if found else None
+    if moment is None or moment > now:
+        moment = now
     part = folder / f"{UPLOAD}{secrets.token_hex(8)}"
     try:
         with open(part, "xb", opener=lambda p, f: os.open(p, f, 0o600)) as out:
@@ -468,12 +497,11 @@ async def receive(settings: Settings, name: str, stream: AsyncIterator[bytes]) -
             if len(start) < len(age.MAGIC):
                 raise _wrong("not a backup")
             await asyncio.to_thread(os.fsync, out.fileno())
-        os.replace(part, target)
+        return _publish(part, moment)
     except OSError as exc:
         raise _disk_error(exc) from exc
     finally:
         part.unlink(missing_ok=True)
-    return target
 
 
 def _disk_error(exc: OSError) -> AppError:

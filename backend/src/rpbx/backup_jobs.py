@@ -20,7 +20,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from rpbx import backup, backup_copy
+from rpbx import backup, backup_copy, networks, setup
 from rpbx.call_settings import pbx_timezone
 from rpbx.config import Settings
 from rpbx.crypto import SecretBox
@@ -210,18 +210,27 @@ class BackupJobs:
         if path is not None:
             await self._copy(path)
 
-    async def begin_restore(self, path: Path, passphrase: str, actor: str, safety: bool) -> None:
+    async def begin_restore(
+        self, path: Path, passphrase: str, actor: str, new_device: bool
+    ) -> None:
         """Replace everything with a backup, in the background. The API starts again afterwards."""
         await asyncio.to_thread(backup.try_passphrase, path, passphrase)
         async with self._sessionmaker() as db:
-            stored = (await schedule(db)).passphrase_enc
-        own = self._box.decrypt(stored) if stored else passphrase
-        if self.running:
-            raise AppError(409, "backup.busy", "Another backup or restore is running")
-        self.restoring = True
-        self._job = asyncio.create_task(
-            self._restore(path, passphrase, own if safety else None, actor), name="restore"
-        )
+            # The setup takes the same lock to make the first user: either it is done and this is
+            # refused, or it finds ``restoring``.
+            await networks.lock(db)
+            if new_device and not await setup.needed(db):
+                raise AppError(409, "setup.done", "This device is set up already")
+            own = None  # a new device has nothing to save
+            if not new_device:
+                stored = (await schedule(db)).passphrase_enc
+                own = self._box.decrypt(stored) if stored else passphrase
+            if self.running:
+                raise AppError(409, "backup.busy", "Another backup or restore is running")
+            self.restoring = True
+            self._job = asyncio.create_task(
+                self._restore(path, passphrase, own, actor), name="restore"
+            )
 
     async def _restore(self, path: Path, passphrase: str, own: str | None, actor: str) -> None:
         error = None

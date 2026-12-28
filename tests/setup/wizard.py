@@ -87,7 +87,7 @@ def run(page):
     expect(page.get_by_test_id("current-user")).to_have_text("admin")
 
 
-def main() -> int:
+def main(run=run, name="wizard") -> int:
     with sync_playwright() as p:
         browser = p.chromium.launch()
         context = browser.new_context(
@@ -108,11 +108,12 @@ def main() -> int:
             other.goto(f"{URL}/setup")
             expect(other.get_by_role("heading", level=1)).to_have_text(T["login.title"])
         except Exception as exc:
-            page.screenshot(path=f"/out/{LANGUAGE}-{SCREEN}-failed.png", full_page=True)
-            print(f"{LANGUAGE} {SCREEN}: FAILED\n{exc}")
+            page.screenshot(path=f"/out/{LANGUAGE}-{SCREEN}-{name}-failed.png", full_page=True)
+            print(f"{name} {LANGUAGE} {SCREEN}: FAILED\n{exc}")
             return 1
-    print(f"{LANGUAGE} {SCREEN}: ok")
+    print(f"{name} {LANGUAGE} {SCREEN}: ok")
     return 0
 
 
-sys.exit(main())
+if __name__ == "__main__":
+    sys.exit(main())

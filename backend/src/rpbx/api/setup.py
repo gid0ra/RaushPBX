@@ -122,8 +122,7 @@ async def upload(
 async def restore(body: RestoreIn, request: Request, db: Db) -> None:
     await _check_code(request, db, body.code)
     path = backup.find(request.app.state.settings, body.name)
-    # Nothing to save: the device is new.
-    await request.app.state.backups.begin_restore(path, body.passphrase, "setup", safety=False)
+    await request.app.state.backups.begin_restore(path, body.passphrase, "setup", new_device=True)
 
 
 @router.post("/check", response_model=Suggestions, summary="Check the code, get suggestions")

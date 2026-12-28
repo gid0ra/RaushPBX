@@ -43,7 +43,7 @@ Show the one-time setup code on the server:
 docker exec rpbx_api rpbx-admin setup-code
 ```
 
-Then open the panel (section 4). A new installation shows the setup wizard: language, setup code, admin account, phone networks and management networks (section 23), time zone. Nothing is stored before the last step. Give the server a fixed address first, or reserve its address in your router's DHCP settings. The code exists so that nobody else on your network can take over a new server; after 5 wrong codes an address must wait 15 minutes. The wizard is closed for good once any user exists.
+Then open the panel (section 4). A new installation shows the setup wizard: language, setup code, admin account, phone networks and management networks (section 23), time zone. Nothing is stored before the last step. To take over another server, choose **Restore from a backup** after the code (section 20). Give the server a fixed address first, or reserve its address in your router's DHCP settings. The code exists so that nobody else on your network can take over a new server; after 5 wrong codes an address must wait 15 minutes. The wizard is closed for good once any user exists.
 
 Without the wizard, on the server (prints a random password once):
 
@@ -438,7 +438,11 @@ The command asks for a pass phrase (at least 12 characters) and writes `raushpbx
 
 > **Without the pass phrase nobody can open a backup, you neither.** Keep it somewhere other than on this server.
 
-To restore, on the same server or on a newly installed one, put the file into `RPBX_DATA_DIR/backups` and run:
+**Restore in the panel.** In the card **Backups** press **Restore** next to a backup and enter the pass phrase of that backup. A file from another place comes in with **Bring in a backup file** first. Before anything changes, the panel makes a backup of the present state; without it there is no restore. At the end everybody is signed out: sign in with a user from the backup.
+
+**On a new server** choose **Restore from a backup** in the setup wizard, after the setup code. Users and passwords then come from the backup.
+
+**Restore on the command line**, on the same server or on a newly installed one: put the file into `RPBX_DATA_DIR/backups` and run:
 
 ```bash
 sudo chown 2001:2001 /var/lib/raushpbx/backups/raushpbx-20270101-030000.tar.gz.age   # with your data directory
@@ -448,7 +452,8 @@ docker exec -it rpbx_api rpbx-admin restore raushpbx-20270101-030000.tar.gz.age
 - A restore **replaces everything** on this server and signs everybody out. Outside calls and phones work again after a few seconds, when the API has started again.
 - The file is checked completely before anything changes. A wrong pass phrase, a damaged file or a backup from a newer version changes nothing. A backup from an older version is brought up to date.
 - `.env` is not in the backup and is not changed: every server keeps its own internal passwords.
-- The networks in the backup are restored too. If the panel does not let you in afterwards, use `set-networks` (section 23).
+- The phone networks, the panel management networks (section 23) and the public address stay the ones of this server, so that a restore does not lock you out. Only a new server takes the public address and also the phone networks from the backup.
+- A backup without an active admin is refused. If a restore fails or the power goes off, the state from before comes back, at the latest at the next start.
 - The file has the open [age](https://age-encryption.org) format: `age -d file.tar.gz.age | tar xz` opens it without RaushPBX.
 
 ## 21. Troubleshooting

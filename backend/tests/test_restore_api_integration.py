@@ -9,6 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from rpbx import backup, backup_jobs, cli, networks
+from rpbx.errors import AppError
 from rpbx.main import create_app
 from rpbx.network import PUBLIC_ADDRESS_KEY
 from tests.test_auth_integration import PW, _clean, _schema, login  # noqa: F401
@@ -58,7 +59,6 @@ def test_restore_in_the_panel(client, restarts):  # noqa: F811
     put(s, networks.MANAGEMENT_KEY, [LAN])
     sql(s, "DELETE FROM app_settings WHERE key = $1", PUBLIC_ADDRESS_KEY)
     sql(s, "UPDATE extensions SET number = '1009'")
-    time.sleep(1)  # the safety backup gets another name
 
     url = f"/api/backups/{name}/restore"
     assert code(client.post(url, json={"passphrase": "wrong"})) == "backup.wrong_passphrase"
@@ -118,6 +118,23 @@ def test_upload(client, monkeypatch):  # noqa: F811
     sent = client.post("/api/backups/upload", params={"name": f"x ({path.name})"}, content=data)
     assert [f["name"] for f in sent.json()["files"]] == [path.name]
     assert path.read_bytes() == data
+
+    # A backup that is there is never replaced, and a date that is none cannot break the list.
+    for name in (
+        path.name,
+        "raushpbx-20269999-999999.tar.gz.age",
+        "raushpbx-29990101-000000.tar.gz.age",
+    ):
+        path.write_bytes(b"the first one")
+        others = {p.name for p in backup.files(s)}
+        sent = client.post("/api/backups/upload", params={"name": name}, content=data)
+        assert sent.status_code == 200 and path.read_bytes() == b"the first one"
+        (new,) = {f["name"] for f in sent.json()["files"]} - others
+        assert new != name and backup.created(new)
+        Path(s.backup_dir, new).unlink()
+    Path(s.backup_dir, "raushpbx-20261301-000000.tar.gz.age").write_bytes(b"x")
+    assert len(client.get("/api/backups").json()["files"]) == 1
+    Path(s.backup_dir, "raushpbx-20261301-000000.tar.gz.age").unlink()
     path.unlink()
 
     for bad in (b"", b"age", b"PK\3\4" * 100):
@@ -157,6 +174,9 @@ def test_new_device_from_a_backup(first, second, restarts):  # noqa: F811
         body = {"code": right["X-Setup-Code"], "name": name, "passphrase": "wrong"}
         assert code(c.post("/api/setup/restore", json=body)) == "backup.wrong_passphrase"
         assert c.post("/api/setup/restore", json=body | {"passphrase": PASS}).status_code == 202
+        done = {"code": body["code"], "language": "en", "username": "eve", "password": PW,
+                "phone": [LAN], "management": [LAN], "timezone": "UTC"}  # fmt: skip
+        assert code(c.post("/api/setup", json=done)) in ("backup.busy", "setup.done")
         wait(app.state.backups)
         assert restarts == [1]
     # Whoever set it up can still reach it, and the phones of the backup may register.
@@ -167,3 +187,17 @@ def test_new_device_from_a_backup(first, second, restarts):  # noqa: F811
         assert not c.get("/api/setup").json()["needed"]
         assert login(c, "admin", PW).status_code == 200
         assert code(send(right)) == "setup.done"
+
+
+def test_no_restore_when_somebody_finished_the_setup_first(first, second, restarts):  # noqa: F811
+    path = asyncio.run(backup.create(first, PASS))
+    app = create_app(first)  # it has users
+    with TestClient(app, client=("127.0.0.1", 5000)) as c:
+
+        async def begin():
+            await app.state.backups.begin_restore(path, PASS, "setup", new_device=True)
+
+        with pytest.raises(AppError) as error:
+            c.portal.call(begin)
+        assert error.value.code == "setup.done" and not app.state.backups.restoring
+    assert not restarts

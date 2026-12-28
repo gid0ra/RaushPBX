@@ -109,10 +109,6 @@ class RestoreIn(BaseModel):
     passphrase: str = Field(min_length=1, max_length=200)
 
 
-def _created(name: str) -> datetime:
-    return datetime.strptime(name[9:24], "%Y%m%d-%H%M%S").replace(tzinfo=UTC)
-
-
 def _list(settings: Settings) -> tuple[bool, int | None, list[BackupFile]]:
     folder = settings.backup_dir
     if not folder or not os.access(folder, os.W_OK):
@@ -123,7 +119,7 @@ def _list(settings: Settings) -> tuple[bool, int | None, list[BackupFile]]:
             size = path.stat().st_size
         except FileNotFoundError:
             continue
-        found.append(BackupFile(name=path.name, size=size, created=_created(path.name)))
+        found.append(BackupFile(name=path.name, size=size, created=backup.created(path.name)))
     return True, shutil.disk_usage(folder).free, found
 
 
@@ -307,7 +303,7 @@ async def restore(name: Name, body: RestoreIn, request: Request, db: Db, user: A
     audit(db, "backup.restore_started", actor=user, target=name, ip=client_ip(request))
     await db.commit()
     jobs = request.app.state.backups
-    await jobs.begin_restore(path, body.passphrase, user.username, safety=True)
+    await jobs.begin_restore(path, body.passphrase, user.username, new_device=False)
     return await _state(request, db)
 
 
