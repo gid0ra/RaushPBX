@@ -31,9 +31,10 @@ import redis.asyncio as aioredis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from rpbx import backup, networks, setup, trunks, voicemail
+from rpbx import __version__, backup, networks, setup, trunks, voicemail
+from rpbx.asterisk.ami import AmiClient, AmiError
 from rpbx.asterisk.apply import Applier, ApplyBusy, ApplyFailed, resolve_ipv4
-from rpbx.asterisk.ari import AriClient
+from rpbx.asterisk.ari import AriClient, AriError
 from rpbx.audit import audit
 from rpbx.auth.passwords import MIN_PANEL_PASSWORD_LENGTH, generate_password, hash_password
 from rpbx.auth.sessions import delete_user_sessions
@@ -93,6 +94,24 @@ def _restart_api() -> str:
     except OSError:
         pass
     return "restart rpbx_api now"
+
+
+async def _health(db: AsyncSession, settings: Settings) -> str:
+    """For the updater (deploy/update): is this installation working, and which trunks are up?"""
+    ari = AriClient(settings.ari_url, settings.ari_user, settings.ari_password)
+    ami = AmiClient(settings.ami_host, settings.ami_port, settings.ami_user, settings.ami_password)
+    out = {"version": __version__, "error": None, "missing": [], "registered": []}
+    try:
+        numbers = await db.scalars(select(Extension.number).where(Extension.enabled.is_(True)))
+        for number in sorted(numbers):
+            if not await ari.endpoint_configured(number):
+                out["missing"].append(number)
+        for event in await ami.pjsip_registrations():
+            if event.get("Status") == "Registered":
+                out["registered"].append(event.get("ObjectName", ""))
+    except (AriError, AmiError, OSError, TimeoutError) as exc:
+        out["error"] = f"Asterisk does not answer: {exc!r}"[:200]
+    return json.dumps(out)
 
 
 async def _get_user(db: AsyncSession, username: str) -> User:
@@ -260,6 +279,9 @@ async def _dispatch(
         await db.commit()
         return f"{args.kind} networks: {', '.join(new)}"
 
+    if args.command == "health":
+        return await _health(db, settings)
+
     if args.command == "list-trunks":
         rows = (await db.scalars(select(Trunk).order_by(Trunk.name))).all()
         lines = [f"{'NAME':<20}{'TYPE':<14}{'HOST':<32}{'ENABLED':<8}LABEL"]
@@ -394,6 +416,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--passphrase-stdin", action="store_true")
     p.add_argument("--yes", action="store_true", help="do not ask")
 
+    sub.add_parser("health", help="version, extensions and trunks as Asterisk knows them (JSON)")
     sub.add_parser("apply-asterisk", help="write the Asterisk config and reload Asterisk now")
     return parser
 

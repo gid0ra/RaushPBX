@@ -9,6 +9,8 @@ no option, variable or file for it.
 """
 
 import argparse
+import gzip
+import hashlib
 import json
 import re
 import subprocess
@@ -39,7 +41,17 @@ def make_keys(number: int, keys: dict[str, str]) -> bytes:
     return data
 
 
-def make_manifest(version: str, images_txt: str, compose: str) -> bytes:
+def make_bundle(root: Path, commit: str) -> bytes:
+    """deploy.tar.gz: what a device needs besides the images, as it is in the commit."""
+    tar = subprocess.run(
+        ["git", "-C", str(root), "-c", "core.autocrlf=false", "-c", "core.eol=lf",
+         "archive", "--format=tar", commit, "deploy", ".env.example"],
+        check=True, capture_output=True,
+    ).stdout  # fmt: skip
+    return gzip.compress(tar, mtime=0)
+
+
+def make_manifest(version: str, images_txt: str, compose: str, bundle: bytes) -> bytes:
     """``images_txt`` lists our images (the Images workflow writes it); the digests of
     PostgreSQL and Redis are the ones pinned in the compose file."""
     images: dict[str, str] = {}
@@ -58,6 +70,7 @@ def make_manifest(version: str, images_txt: str, compose: str) -> bytes:
         "format": 1,
         "version": version,
         "images": dict(sorted(images.items())),
+        "deploy": hashlib.sha256(bundle).hexdigest(),
     }
     data = (json.dumps(value, indent=2) + "\n").encode()
     trust.parse_manifest(data)
@@ -141,7 +154,8 @@ def command_sign(args: argparse.Namespace) -> None:
         subprocess.run([*gh, "download", tag, "--pattern", "images.txt", "--dir", folder],
                        check=True)  # fmt: skip
         images = Path(folder, "images.txt").read_text(encoding="utf-8")
-        data = make_manifest(args.version, images, COMPOSE.read_text(encoding="utf-8"))
+        bundle = make_bundle(HERE.parents[1], commit)
+        data = make_manifest(args.version, images, COMPOSE.read_text(encoding="utf-8"), bundle)
         for name in ("api", "asterisk", "web"):
             check_origin(json.loads(data)["images"][name], tag, commit)
         print(data.decode())
@@ -151,7 +165,9 @@ def command_sign(args: argparse.Namespace) -> None:
         signature = Path(folder, "manifest.json.minisig")
         print("signed by", trust.signed_by(data, signature.read_bytes(), keys["keys"]))
         if args.upload:
-            files = [manifest, signature]
+            deploy = Path(folder, "deploy.tar.gz")
+            deploy.write_bytes(bundle)
+            files = [manifest, signature, deploy]
             for _, path in trust.list_files(KEYS):
                 files += [p for p in (path, path.with_name(path.name + ".minisig")) if p.exists()]
             subprocess.run([*gh, "upload", tag, *map(str, files), "--clobber"], check=True)

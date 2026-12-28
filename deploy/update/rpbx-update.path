@@ -1,0 +1,8 @@
+[Unit]
+Description=RaushPBX update requests from the panel
+
+[Path]
+PathExists=@DIR@/update-request.json
+
+[Install]
+WantedBy=multi-user.target

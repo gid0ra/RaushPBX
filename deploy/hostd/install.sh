@@ -2,19 +2,25 @@
 # Install rpbx-hostd, the host service behind some panel functions. Run with sudo on the server.
 #   sudo deploy/hostd/install.sh            install or update
 #   sudo deploy/hostd/install.sh --remove
+# It also installs the updater (deploy/update) when Docker and minisign are there.
 # Without it the panel works as before and shows that these functions are not available.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 UNIT=/etc/systemd/system/rpbx-hostd.service
 PROGRAM=/usr/local/lib/rpbx/rpbx_hostd.py
+UNITS=/etc/systemd/system
+LIB=/usr/local/lib/rpbx
 
 if [ "${1:-}" = "--remove" ]; then
   systemctl disable --now rpbx-hostd.service 2>/dev/null || true
-  rm -f "$UNIT" "$PROGRAM"
+  systemctl disable --now rpbx-update.path 2>/dev/null || true
+  systemctl disable rpbx-update.service 2>/dev/null || true
+  rm -f "$UNIT" "$PROGRAM" "$UNITS"/rpbx-update.{path,service} "$LIB"/{rpbx_update,trust}.py
+  rm -f /etc/rpbx/update.json
   systemctl daemon-reload
   echo "rpbx-hostd removed"
   exit 0
-elif [ -n "${1:-}" ]; then
+elif [ -n "${1:-}" ] && [ "$1" != "--updated" ]; then  # --updated: called by the updater
   echo "unknown option: $1" >&2
   exit 2
 fi
@@ -33,4 +39,27 @@ chmod 0644 "$UNIT"
 systemctl daemon-reload
 systemctl enable rpbx-hostd.service
 systemctl restart rpbx-hostd.service
+
+# The updater. Its key list is taken once; later lists must be signed (deploy/release/trust.py).
+if command -v docker >/dev/null && command -v minisign >/dev/null; then
+  install -d -m 0755 /etc/rpbx
+  install -d -m 0700 "$DATA_DIR/update"
+  if [ ! -f /etc/rpbx/update.json ]; then
+    HOME_DIR="$(pwd -P)" DATA_DIR="$DATA_DIR" python3 -I -c \
+      'import json, os; print(json.dumps({"home": os.environ["HOME_DIR"], "data": os.environ["DATA_DIR"]}))' \
+      > /etc/rpbx/update.json
+  fi
+  install -m 0644 deploy/update/rpbx_update.py deploy/release/trust.py "$LIB/"
+  install -m 0644 deploy/update/rpbx-update.service "$UNITS/"
+  sed "s|@DIR@|$DATA_DIR/hostd|" deploy/update/rpbx-update.path > "$UNITS/rpbx-update.path"
+  if [ ! -f "$DATA_DIR/update/trusted-keys.json" ]; then
+    python3 -I "$LIB/trust.py" init --state "$DATA_DIR/update/trusted-keys.json" \
+      --keys deploy/release/keys || echo "no updates from the panel: no release keys" >&2
+  fi
+  systemctl daemon-reload
+  systemctl enable rpbx-update.service rpbx-update.path
+  systemctl restart rpbx-update.path
+else
+  echo "no updates from the panel: docker and minisign are needed (apt install minisign)" >&2
+fi
 systemctl --no-pager --lines=0 status rpbx-hostd.service

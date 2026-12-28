@@ -73,8 +73,67 @@ def host_info() -> dict[str, Any]:
     }
 
 
+# Updates are the work of another service (deploy/update). This one only passes the wish on in a
+# file, and shows what that service writes. rpbx_api cannot write to the directory.
+UPDATE_CONFIG = Path("/etc/rpbx/update.json")
+_VERSION = re.compile(r"[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}")
+
+
+def _update_missing() -> str | None:
+    """Why this installation cannot update itself."""
+    try:
+        config = json.loads(UPDATE_CONFIG.read_text(encoding="utf-8"))
+        if Path(config["home"], ".git").exists():
+            return "managed_by_git"
+        if not Path(config["data"], "update/trusted-keys.json").exists():
+            return "no_keys"
+    except (OSError, ValueError, KeyError, TypeError):
+        return "not_installed"
+    return None
+
+
+def update_status() -> dict[str, Any]:
+    try:
+        status = json.loads((SOCKET_DIR / "update-status.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        status = {}
+    waiting = (SOCKET_DIR / "update-request.json").exists()
+    return {"unavailable": _update_missing(), "requested": waiting, "status": status}
+
+
+def _request_update(wish: dict[str, Any]) -> dict[str, Any]:
+    if reason := _update_missing():
+        raise Refused("update_unavailable", reason)
+    part = SOCKET_DIR / f".update-request.{threading.get_ident()}"
+    part.write_text(json.dumps(wish), encoding="utf-8")
+    try:
+        os.link(part, SOCKET_DIR / "update-request.json")
+    except FileExistsError:
+        raise Refused("busy", "another request is waiting") from None
+    finally:
+        part.unlink()
+    return {}
+
+
+def update_check() -> dict[str, Any]:
+    return _request_update({"action": "check"})
+
+
+def update_install(version: str, user: str) -> dict[str, Any]:
+    return _request_update({"action": "install", "version": version, "user": user})
+
+
 COMMANDS: dict[str, Command] = {
     "host.info": Command(host_info),
+    "update.status": Command(update_status),
+    "update.check": Command(update_check),
+    "update.install": Command(
+        update_install,
+        {
+            "version": lambda v: isinstance(v, str) and bool(_VERSION.fullmatch(v)),
+            "user": lambda v: isinstance(v, str) and bool(_USER.fullmatch(v)),
+        },
+    ),
 }
 SOCKET_DIR = Path("/")
 

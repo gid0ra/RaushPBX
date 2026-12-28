@@ -1,0 +1,19 @@
+[Unit]
+Description=RaushPBX updates (finishes or undoes an interrupted one at boot)
+Documentation=https://github.com/gid0ra/RaushPBX/blob/main/docs/admin-guide.md
+After=docker.service network-online.target
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /usr/local/lib/rpbx/rpbx_update.py run
+# No time limit: big images on a slow line. A stop leaves the step on the disk for the next start.
+TimeoutStartSec=infinity
+PrivateTmp=yes
+# Something was in the way of finishing: try again.
+Restart=on-failure
+RestartSec=60
+
+[Install]
+WantedBy=multi-user.target
