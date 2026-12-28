@@ -134,4 +134,45 @@ describe("Setup wizard", () => {
     expect(calls).toContain("GET /setup");
     expect(i18n.language).toBe("en");
   });
+
+  it("takes everything from a backup and says why it did not work", async () => {
+    const name = "raushpbx-20270101-030000.tar.gz.age";
+    const free = { needed: true, language: null, restoring: false, restore_error: null as string | null };
+    let state: Record<string, unknown> = free;
+    let tries = 0;
+    const codes: unknown[] = [];
+    fakeApi({
+      "GET /auth/me": ANON,
+      "GET /setup": () => {
+        const body = state;
+        if (state.restoring) state = tries === 1 ? { ...free, restore_error: "backup.newer" } : { ...free, needed: false };
+        return { status: 200, body };
+      },
+      "POST /setup/check": { status: 200, body: { phone: [], management: [], your_address: null } },
+      "POST /setup/backup": (init, url) => {
+        codes.push((init?.headers as Record<string, string>)["X-Setup-Code"], url.searchParams.get("name"));
+        return { status: 200, body: { name } };
+      },
+      "POST /setup/restore": (init) => {
+        expect(JSON.parse(String(init?.body))).toEqual({ code: "ABCD-EFGH", name, passphrase: "secret words" });
+        tries += 1;
+        state = { ...free, restoring: true };
+        return { status: 202 };
+      },
+    });
+    window.history.pushState({}, "", "/setup");
+    render(<App queryClient={new QueryClient({ defaultOptions: { queries: { retry: false } } })} />);
+    await userEvent.type(await screen.findByLabelText(en["setup.code"]), "ABCD-EFGH");
+    await next();
+    await userEvent.click(await screen.findByRole("button", { name: en["setup.restore.title"] }));
+    const start = screen.getByRole("button", { name: en["system.backup.restore.button"] });
+    expect(start).toBeDisabled();
+    await userEvent.upload(screen.getByLabelText(en["setup.restore.file"]), new File(["x"], name));
+    await userEvent.type(screen.getByLabelText(en["system.backup.restore.passphrase"]), "secret words");
+    await userEvent.click(start);
+    expect(codes).toEqual(["ABCD-EFGH", name]);
+    expect(await screen.findByText(en["errors.backup.newer"], {}, { timeout: 4000 })).toBeInTheDocument();
+    await userEvent.click(start);
+    expect(await screen.findByText(en["setup.restore.done"], {}, { timeout: 4000 })).toBeInTheDocument();
+  }, 15000);
 });

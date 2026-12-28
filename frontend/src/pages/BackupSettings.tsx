@@ -3,9 +3,9 @@ import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ApiError } from "../api/client";
-import { type Backups, BACKUPS_KEY, backupsApi, backupUrl } from "../api/backups";
+import { type BackupFile, type Backups, BACKUPS_KEY, backupsApi, backupUrl } from "../api/backups";
 import { ConfirmDelete } from "../components/ConfirmDelete";
-import { btn, inputClass } from "../components/Dialog";
+import { btn, Dialog, inputClass } from "../components/Dialog";
 import { ErrorAlert, Field, Ltr, rowClass, tableWrap, theadClass } from "../components/Form";
 import { BACKUP_ERRORS } from "./backupErrors";
 import { BackupTargetForm } from "./BackupTargetForm";
@@ -15,6 +15,7 @@ const MIN_PASSPHRASE = 12;
 const TIME_ID = "backup-time";
 const DAY_ID = "backup-day";
 const PASS_ID = "backup-passphrase";
+const RESTORE_ID = "restore-passphrase";
 const AGAIN_ID = "backup-passphrase-again";
 const POLL_MS = 2000;
 
@@ -55,6 +56,11 @@ function Files({ data }: { data: Backups }) {
     mutationFn: backupsApi.create,
     onSuccess: (next) => queryClient.setQueryData(BACKUPS_KEY, next),
   });
+  const [restoring, setRestoring] = useState<BackupFile | null>(null);
+  const upload = useMutation({
+    mutationFn: backupsApi.upload,
+    onSuccess: (next) => queryClient.setQueryData(BACKUPS_KEY, next),
+  });
   const when = (iso: string) => new Date(iso).toLocaleString(i18n.language);
   const size = (bytes: number) =>
     t("system.backup.megabytes", {
@@ -63,6 +69,18 @@ function Files({ data }: { data: Backups }) {
 
   return (
     <>
+      {data.restoring && (
+        <p role="status" className="rounded-md bg-sky-100 p-3 text-sky-900 dark:bg-sky-900/40 dark:text-sky-100">
+          {t("system.backup.restore.running")}
+        </p>
+      )}
+      {!data.running && data.restore_error && data.restore_at && (
+        <div>
+          <p className="font-medium">{t("system.backup.restore.failed", { when: when(data.restore_at) })}</p>
+          <ErrorAlert error={new ApiError(500, data.restore_error, "")} known={BACKUP_ERRORS} />
+        </div>
+      )}
+      {upload.isError && <ErrorAlert error={upload.error} known={BACKUP_ERRORS} />}
       {!data.running && data.last_error && data.last_at && (
         <div>
           <p className="font-medium">{t("system.backup.lastFailed", { when: when(data.last_at) })}</p>
@@ -90,6 +108,19 @@ function Files({ data }: { data: Backups }) {
         >
           {data.running ? t("system.backup.running") : t("system.backup.create")}
         </button>
+        <label className={`${btn.secondary} cursor-pointer`}>
+          {upload.isPending ? t("system.backup.restore.uploading") : t("system.backup.restore.upload")}
+          <input
+            type="file"
+            className="sr-only"
+            disabled={data.running || upload.isPending}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (file) upload.mutate(file);
+            }}
+          />
+        </label>
         {!data.passphrase_set && <span className="text-sm">{t("system.backup.passphraseFirst")}</span>}
       </div>
       {data.files.length > 0 && (
@@ -111,6 +142,14 @@ function Files({ data }: { data: Backups }) {
                     <a href={backupUrl(file.name)} download className={btn.secondary}>
                       {t("system.backup.download")}
                     </a>
+                    <button
+                      type="button"
+                      className={btn.secondary}
+                      disabled={data.running}
+                      onClick={() => setRestoring(file)}
+                    >
+                      {t("system.backup.restore.button")}
+                    </button>
                     <button type="button" className={btn.secondary} onClick={() => setDeleting(file.name)}>
                       {t("common.delete")}
                     </button>
@@ -125,6 +164,9 @@ function Files({ data }: { data: Backups }) {
         {t("system.backup.kept", { count: data.keep })}{" "}
         {data.free !== null && t("system.backup.free", { size: size(data.free) })}
       </p>
+      {restoring && (
+        <RestoreDialog name={restoring.name} when={when(restoring.created)} onClose={() => setRestoring(null)} />
+      )}
       {deleting && (
         <ConfirmDelete
           title={t("system.backup.delete")}
@@ -136,6 +178,57 @@ function Files({ data }: { data: Backups }) {
         />
       )}
     </>
+  );
+}
+
+function RestoreDialog({ name, when, onClose }: { name: string; when: string; onClose: () => void }) {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const [passphrase, setPassphrase] = useState("");
+  const restore = useMutation({
+    mutationFn: () => backupsApi.restore(name, passphrase),
+    onSuccess: (next) => {
+      queryClient.setQueryData(BACKUPS_KEY, next);
+      onClose();
+    },
+  });
+  return (
+    <Dialog
+      title={t("system.backup.restore.title", { when })}
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className={btn.secondary} onClick={onClose}>
+            {t("common.cancel")}
+          </button>
+          <button
+            type="button"
+            className={btn.danger}
+            disabled={restore.isPending || !passphrase}
+            onClick={() => restore.mutate()}
+          >
+            {t("system.backup.restore.confirm")}
+          </button>
+        </>
+      }
+    >
+      <div className="space-y-3">
+        <p>{t("system.backup.restore.warning")}</p>
+        <p>{t("system.backup.restore.kept")}</p>
+        {restore.isError && <ErrorAlert error={restore.error} known={BACKUP_ERRORS} />}
+        <Field id={RESTORE_ID} label={t("system.backup.restore.passphrase")}>
+          <input
+            id={RESTORE_ID}
+            type="password"
+            dir="ltr"
+            autoComplete="off"
+            className={inputClass}
+            value={passphrase}
+            onChange={(e) => setPassphrase(e.target.value)}
+          />
+        </Field>
+      </div>
+    </Dialog>
   );
 }
 

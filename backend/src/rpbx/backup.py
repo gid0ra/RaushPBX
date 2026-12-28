@@ -31,7 +31,7 @@ import stat
 import tarfile
 import tempfile
 import zlib
-from collections.abc import Callable, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -52,6 +52,7 @@ from rpbx.crypto import SecretBox
 from rpbx.db import Base
 from rpbx.db.migrate import alembic_config, upgrade
 from rpbx.errors import AppError
+from rpbx.network import PUBLIC_ADDRESS_KEY
 
 log = logging.getLogger(__name__)
 
@@ -63,6 +64,7 @@ RESTORED_KEY = "backup.restored"
 STATUS_KEY = "backup.status"  # rpbx.backup_jobs
 RESERVE = 1 << 30  # a backup stops before the disk is full: database and voicemail need room
 PIECE = 4 << 20
+UPLOAD = ".upload-"
 WORK = ".restore"  # in every directory that is restored; renames work only within one mount
 _TABLE = re.compile(r"[a-z][a-z0-9_]{0,62}")
 _NOT_RESTORED = (setup.CODE_KEY, networks.PENDING_KEY, STATUS_KEY)
@@ -250,6 +252,49 @@ async def _fill(
         await db.close()
 
 
+async def _keep_own(settings: Settings, database: str) -> None:
+    """A restore must not lock the admin out: this device keeps its own networks and address, and
+    there must be somebody who can sign in."""
+    keys = [networks.PHONE_KEY, networks.MANAGEMENT_KEY, PUBLIC_ADDRESS_KEY]
+    db = await _connect(settings)
+    try:
+        new_device = not await db.fetchval("SELECT EXISTS (SELECT FROM users)")
+        own = dict(
+            map(
+                tuple,
+                await db.fetch("SELECT key, value FROM app_settings WHERE key = ANY($1)", keys),
+            )
+        )
+    finally:
+        await db.close()
+    db = await _connect(settings, database)
+    try:
+        async with db.transaction():
+            admins = "SELECT EXISTS (SELECT FROM users WHERE role = 'admin' AND is_active)"
+            if not await db.fetchval(admins):
+                raise _error("no_admin", "Nobody could sign in as an admin with this backup")
+            if new_device:
+                # It knows only its default so far. The phones of the backup are welcome too, and
+                # its public address; who may open the panel stays as it is.
+                own.pop(networks.PHONE_KEY, None)
+                stored = await db.fetchval(
+                    "SELECT value FROM app_settings WHERE key = $1", networks.PHONE_KEY
+                )
+                if stored:
+                    own[networks.PHONE_KEY] = json.dumps(
+                        networks.joined(json.loads(stored), settings.lan_cidr)
+                    )
+                keys.remove(PUBLIC_ADDRESS_KEY)
+                own.pop(PUBLIC_ADDRESS_KEY, None)
+            await db.execute("DELETE FROM app_settings WHERE key = ANY($1)", keys)
+            for key, value in own.items():
+                await db.execute(
+                    "INSERT INTO app_settings (key, value) VALUES ($1, $2)", key, value
+                )
+    finally:
+        await db.close()
+
+
 async def _switch_database(settings: Settings, new: str, old: str) -> None:
     """``new`` becomes the database in use, in one transaction."""
     current = make_url(settings.database_url).database or "rpbx"
@@ -382,6 +427,53 @@ def files(settings: Settings) -> list[Path]:
     if folder is None or not os.access(folder, os.R_OK | os.X_OK):
         return []
     return sorted((p for p in folder.iterdir() if NAME.fullmatch(p.name)), reverse=True)
+
+
+def find(settings: Settings, name: str) -> Path:
+    for path in files(settings):
+        if path.name == name:
+            return path
+    raise _error("not_found", "No such backup", 404)
+
+
+def try_passphrase(path: Path, passphrase: str) -> None:
+    """Fails at once when the pass phrase is wrong; the rest of the file is checked later."""
+    try:
+        with open(path, "rb") as file:
+            age.Reader(file, passphrase)
+    except age.WrongPassphrase:
+        raise _error("wrong_passphrase", "Wrong pass phrase") from None
+    except age.AgeError as exc:
+        raise _wrong(str(exc)) from exc
+
+
+async def receive(settings: Settings, name: str, stream: AsyncIterator[bytes]) -> Path:
+    """Store an uploaded backup next to the others."""
+    folder = Path(settings.backup_dir) if settings.backup_dir else None
+    if folder is None or not os.access(folder, os.W_OK):
+        raise _error("no_directory", "No backup directory; run deploy/prepare-host.sh once", 503)
+    found = NAME.search(name)  # browsers add " (1)" and the like
+    now = datetime.now(UTC)
+    target = folder / (found[0] if found else f"raushpbx-{now:%Y%m%d-%H%M%S}{SUFFIX}")
+    part = folder / f"{UPLOAD}{secrets.token_hex(8)}"
+    try:
+        with open(part, "xb", opener=lambda p, f: os.open(p, f, 0o600)) as out:
+            file, start = _Roomy(out, folder), b""
+            async for data in stream:
+                if len(start) < len(age.MAGIC):
+                    start += data[: len(age.MAGIC)]
+                    if not age.MAGIC.startswith(start[: len(age.MAGIC)]):
+                        raise _wrong("not a backup")
+                await asyncio.to_thread(file.write, data)
+            if len(start) < len(age.MAGIC):
+                raise _wrong("not a backup")
+            await asyncio.to_thread(os.fsync, out.fileno())
+        os.replace(part, target)
+    except OSError as exc:
+        raise _disk_error(exc) from exc
+    finally:
+        part.unlink(missing_ok=True)
+    return target
 
 
 def _disk_error(exc: OSError) -> AppError:
@@ -643,6 +735,8 @@ async def recover(settings: Settings) -> None:
     try:
         with _one_at_a_time(settings) as backups:
             await _settle(settings, backups / WORK)
+            for path in backups.glob(f"{UPLOAD}*"):
+                _remove(path)
             base = make_url(settings.database_url).database or "rpbx"
             for name in (f"{base}_restore", f"{base}_previous"):
                 await _drop(settings, name)
@@ -674,6 +768,7 @@ async def restore(settings: Settings, source: Path, passphrase: str, actor: str)
                     await _fill(settings, new, manifest, Path(work), key)
                 except (asyncpg.PostgresError, ValueError) as exc:
                     raise _wrong(f"the data does not fit ({type(exc).__name__})") from exc
+            await _keep_own(settings, new)
             await _note(settings, new, restore_id, manifest, actor)
             for name, area in areas(settings).items():
                 await asyncio.to_thread(_switch_files, area, works[name], state / name)

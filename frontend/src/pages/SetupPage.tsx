@@ -9,6 +9,7 @@ import { describedBy, ErrorAlert, Field } from "../components/Form";
 import { Spinner } from "../components/Spinner";
 import { LANGUAGES } from "../i18n";
 import { contains, NETWORKS_ERRORS, splitSubnets } from "./NetworksSettings";
+import { SetupRestore } from "./SetupRestore";
 
 const ERRORS = [
   ...NETWORKS_ERRORS,
@@ -34,6 +35,7 @@ export function SetupPage() {
 function Wizard() {
   const { t, i18n } = useTranslation();
   const [step, setStep] = useState(0);
+  const [restore, setRestore] = useState(false);
   const [touched, setTouched] = useState(false);
   const [code, setCode] = useState("");
   const [username, setUsername] = useState("admin");
@@ -117,6 +119,14 @@ function Wizard() {
       </section>
     );
 
+  if (restore)
+    return (
+      <section className="mx-auto max-w-lg space-y-4">
+        <h1 className="text-2xl font-bold">{t("setup.restore.title")}</h1>
+        <SetupRestore code={code} onBack={() => setRestore(false)} />
+      </section>
+    );
+
   const busy = check.isPending || finish.isPending;
   return (
     <section className="mx-auto max-w-lg space-y-4">
@@ -165,6 +175,12 @@ function Wizard() {
         )}
         {name === "admin" && (
           <>
+            <p className="text-sm">
+              {t("setup.restore.offer")}{" "}
+              <button type="button" className="font-semibold underline" onClick={() => setRestore(true)}>
+                {t("setup.restore.title")}
+              </button>
+            </p>
             <Field id="setup-username" label={t("login.username")} error={errorOf("username")}>
               <input
                 id="setup-username"

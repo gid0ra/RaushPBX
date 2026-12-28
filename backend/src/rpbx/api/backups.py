@@ -8,11 +8,10 @@ import re
 import shutil
 from dataclasses import asdict
 from datetime import UTC, datetime
-from pathlib import Path as FilePath
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, Path, Request, Response
+from fastapi import APIRouter, Depends, Path, Query, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -66,6 +65,9 @@ class BackupsOut(BaseModel):
     files: list[BackupFile]
     problems: list[Literal["backup_failed", "copy_failed", "overdue"]]
     target: TargetOut | None = Field(description="Where copies go")
+    restoring: bool
+    restore_at: datetime | None
+    restore_error: str | None = Field(description="Why the last restore changed nothing")
     copy_at: datetime | None
     copy_error: str | None
     copy_good: datetime | None
@@ -101,6 +103,10 @@ class TargetIn(HostIn):
     host_key: str = Field(
         default="", max_length=4000, description="SFTP: as confirmed by the admin"
     )
+
+
+class RestoreIn(BaseModel):
+    passphrase: str = Field(min_length=1, max_length=200)
 
 
 def _created(name: str) -> datetime:
@@ -140,6 +146,9 @@ async def _state(request: Request, db: AsyncSession) -> BackupsOut:
         files=files,
         problems=backup_jobs.problems(plan, last, datetime.now(UTC), ZoneInfo(zone)),
         target=_target_out(await backup_jobs.target(db)),
+        restoring=request.app.state.backups.restoring,
+        restore_at=last.restore_at,
+        restore_error=last.restore_error,
         copy_at=last.copy_at,
         copy_error=last.copy_error,
         copy_good=last.copy_good,
@@ -159,13 +168,6 @@ def _target_out(stored: backup_jobs.StoredTarget | None) -> TargetOut | None:
 
 def _copy_error(exc: backup_copy.CopyError) -> AppError:
     return AppError(422, f"backup.{exc.code}", "The target did not accept it")
-
-
-def _file(request: Request, name: str) -> FilePath:
-    for path in backup.files(request.app.state.settings):
-        if path.name == name:
-            return path
-    raise AppError(404, "backup.not_found", "No such backup")
 
 
 @router.get("", response_model=BackupsOut, summary="Backups, schedule and the last result (admin)")
@@ -282,9 +284,36 @@ async def delete_target(request: Request, db: Db, user: Admin) -> BackupsOut:
     return await _state(request, db)
 
 
+@router.post("/upload", response_model=BackupsOut, summary="Bring in a backup file (admin)")
+async def upload(
+    request: Request, db: Db, user: Admin, name: Annotated[str, Query(max_length=255)] = ""
+) -> BackupsOut:
+    """The body is the file itself."""
+    path = await backup.receive(request.app.state.settings, name, request.stream())
+    audit(db, "backup.uploaded", actor=user, target=path.name, ip=client_ip(request))
+    await db.commit()
+    return await _state(request, db)
+
+
+@router.post(
+    "/{name}/restore",
+    response_model=BackupsOut,
+    status_code=202,
+    summary="Replace everything with this backup (admin)",
+)
+async def restore(name: Name, body: RestoreIn, request: Request, db: Db, user: Admin) -> BackupsOut:
+    """Makes a backup of the present state first. Everybody is signed out when it is done."""
+    path = backup.find(request.app.state.settings, name)
+    audit(db, "backup.restore_started", actor=user, target=name, ip=client_ip(request))
+    await db.commit()
+    jobs = request.app.state.backups
+    await jobs.begin_restore(path, body.passphrase, user.username, safety=True)
+    return await _state(request, db)
+
+
 @router.get("/{name}", response_class=FileResponse, summary="Download a backup (admin)")
 async def download(name: Name, request: Request, db: Db, user: Admin) -> FileResponse:
-    path = _file(request, name)
+    path = backup.find(request.app.state.settings, name)
     audit(db, "backup.downloaded", actor=user, target=name, ip=client_ip(request))
     await db.commit()
     return FileResponse(
@@ -297,7 +326,7 @@ async def download(name: Name, request: Request, db: Db, user: Admin) -> FileRes
 
 @router.delete("/{name}", status_code=204, summary="Delete a backup (admin)")
 async def delete(name: Name, request: Request, db: Db, user: Admin) -> Response:
-    path = _file(request, name)
+    path = backup.find(request.app.state.settings, name)
     audit(db, "backup.deleted", actor=user, target=name, ip=client_ip(request))
     await db.commit()
     await asyncio.to_thread(path.unlink, missing_ok=True)

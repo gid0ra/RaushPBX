@@ -39,6 +39,9 @@ export type Backups = BackupSettings & {
   files: BackupFile[];
   problems: BackupProblem[];
   target: BackupTarget | null;
+  restoring: boolean;
+  restore_at: string | null;
+  restore_error: string | null;
   copy_at: string | null;
   copy_error: string | null;
   copy_good: string | null;
@@ -57,5 +60,7 @@ export const backupsApi = {
     apiPost<HostKey>(`${PATH}/target/host-key`, { host, port }),
   saveTarget: (body: BackupTargetInput) => apiPut<Backups>(`${PATH}/target`, body),
   removeTarget: () => apiDelete(`${PATH}/target`),
+  upload: (file: File) => apiPost<Backups>(`${PATH}/upload?name=${encodeURIComponent(file.name)}`, file),
+  restore: (name: string, passphrase: string) => apiPost<Backups>(`${PATH}/${name}/restore`, { passphrase }),
   remove: (name: string) => apiDelete(`${PATH}/${name}`),
 };

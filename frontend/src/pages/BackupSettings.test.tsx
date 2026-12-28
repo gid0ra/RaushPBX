@@ -26,6 +26,9 @@ const EMPTY: Backups = {
   files: [],
   problems: [],
   target: null,
+  restoring: false,
+  restore_at: null,
+  restore_error: null,
   copy_at: null,
   copy_error: null,
   copy_good: null,
@@ -52,6 +55,17 @@ function open(state: Partial<Backups>, path = "/system", key = "SHA256:first") {
       status: 200,
       body: { host_key: `ssh-ed25519 ${key}`, fingerprint: key },
     }),
+    "POST /backups/upload": (_init, url) => {
+      bodies.push(url.searchParams.get("name"));
+      current = { ...current, files: [FILE] };
+      return { status: 200, body: current };
+    },
+    [`POST /backups/${NAME}/restore`]: (init) => {
+      const body = JSON.parse(String(init?.body));
+      if (body.passphrase !== "right") return { status: 422, body: { error: { code: "backup.wrong_passphrase" } } };
+      current = { ...current, running: true, restoring: true };
+      return { status: 202, body: current };
+    },
     "PUT /backups/target": (init) => {
       const body = JSON.parse(String(init?.body));
       bodies.push(body);
@@ -130,6 +144,26 @@ describe("Backups", () => {
     await waitFor(() => expect(calls).toContain(`DELETE /backups/${NAME}`));
     await waitFor(() => expect(c.queryByText("2.5 MB")).not.toBeInTheDocument());
   }, 15_000);
+
+  it("brings in a file and restores it only with the right pass phrase", async () => {
+    const user = userEvent.setup();
+    const { bodies } = open({});
+    const c = await card();
+    await user.upload(c.getByLabelText(en["system.backup.restore.upload"]), new File(["x"], NAME));
+    await user.click(await c.findByRole("button", { name: en["system.backup.restore.button"] }));
+    expect(bodies).toEqual([NAME]);
+    const dialog = within(screen.getByRole("dialog"));
+    const confirm = dialog.getByRole("button", { name: en["system.backup.restore.confirm"] });
+    expect(confirm).toBeDisabled();
+    const pass = dialog.getByLabelText(en["system.backup.restore.passphrase"]);
+    await user.type(pass, "wrong");
+    await user.click(confirm);
+    expect(await dialog.findByText(en["errors.backup.wrong_passphrase"])).toBeInTheDocument();
+    await user.clear(pass);
+    await user.type(pass, "right");
+    await user.click(confirm);
+    expect(await c.findByText(en["system.backup.restore.running"])).toBeInTheDocument();
+  });
 
   it("says why the last backup failed", async () => {
     open({ last_at: "2027-01-01T03:00:00Z", last_error: "backup.no_space", passphrase_set: true });

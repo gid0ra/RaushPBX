@@ -5,12 +5,12 @@ import logging
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from rpbx import networks, setup, tls
+from rpbx import backup, backup_jobs, networks, setup, tls
 from rpbx.api.asterisk import request_apply
 from rpbx.api.networks import Subnets
 from rpbx.audit import audit
@@ -34,10 +34,22 @@ _ATTEMPTS = ":setup"  # where a user name stands for logins; no user can be call
 class SetupState(BaseModel):
     needed: bool = Field(description="The device has no user yet: show the wizard")
     language: str | None = Field(description="Language chosen in the wizard, for new browsers")
+    restoring: bool = Field(description="A backup is being restored")
+    restore_error: str | None = Field(description="Why the last restore changed nothing")
 
 
 class CodeIn(BaseModel):
     code: Code
+
+
+class UploadedOut(BaseModel):
+    name: str
+
+
+class RestoreIn(BaseModel):
+    code: Code
+    name: str = Field(max_length=100, description="From the upload")
+    passphrase: str = Field(min_length=1, max_length=200)
 
 
 class Suggestions(BaseModel):
@@ -82,11 +94,36 @@ async def _check_code(request: Request, db: AsyncSession, code: str) -> None:
 
 
 @router.get("", response_model=SetupState, summary="Does this device still need its setup?")
-async def state(db: Db) -> SetupState:
+async def state(request: Request, db: Db) -> SetupState:
     language = await db.scalar(select(AppSetting.value).where(AppSetting.key == setup.LANGUAGE_KEY))
+    needed = await setup.needed(db)
     return SetupState(
-        needed=await setup.needed(db), language=language if isinstance(language, str) else None
+        needed=needed,
+        language=language if isinstance(language, str) else None,
+        restoring=needed and request.app.state.backups.restoring,
+        restore_error=(await backup_jobs.status(db)).restore_error if needed else None,
     )
+
+
+@router.post("/backup", summary="Bring in a backup file; the code is in a header")
+async def upload(
+    request: Request,
+    db: Db,
+    x_setup_code: Annotated[str, Header(min_length=1, max_length=32)],
+    name: Annotated[str, Query(max_length=255)] = "",
+) -> UploadedOut:
+    """The body is the file itself. Nothing of it is read before the code is checked."""
+    await _check_code(request, db, x_setup_code)
+    path = await backup.receive(request.app.state.settings, name, request.stream())
+    return UploadedOut(name=path.name)
+
+
+@router.post("/restore", status_code=202, summary="Set the device up from a backup")
+async def restore(body: RestoreIn, request: Request, db: Db) -> None:
+    await _check_code(request, db, body.code)
+    path = backup.find(request.app.state.settings, body.name)
+    # Nothing to save: the device is new.
+    await request.app.state.backups.begin_restore(path, body.passphrase, "setup", safety=False)
 
 
 @router.post("/check", response_model=Suggestions, summary="Check the code, get suggestions")
@@ -104,6 +141,8 @@ async def check(body: CodeIn, request: Request, db: Db) -> Suggestions:
 async def finish(body: SetupIn, request: Request, db: Db, tasks: BackgroundTasks) -> None:
     await networks.lock(db)  # two people finishing at the same time: only one wins
     await _check_code(request, db, body.code)
+    if request.app.state.backups.restoring:
+        raise AppError(409, "backup.busy", "A backup is being restored")
     username = body.username.strip().lower()
     if not setup.USERNAME_RE.match(username):
         raise AppError(422, "setup.invalid_username", "3-64 characters: a-z 0-9 . _ -")

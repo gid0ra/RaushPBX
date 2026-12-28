@@ -66,7 +66,9 @@ def error(response):
 
 
 def test_whole_setup(client, settings):
-    assert client.get("/api/setup").json() == {"needed": True, "language": None}
+    assert client.get("/api/setup").json() == {
+        "needed": True, "language": None, "restoring": False, "restore_error": None
+    }  # fmt: skip
     code = admin_cli(settings, "setup-code")
     assert admin_cli(settings, "setup-code") == code  # shown again, not changed
     stored = sql("SELECT value FROM app_settings WHERE key = 'setup.code'")[0][0]
@@ -75,7 +77,9 @@ def test_whole_setup(client, settings):
     assert found == {"phone": [LAN], "management": [LAN], "your_address": "192.0.2.7"}
     r = client.post("/api/setup", json=body(code))
     assert r.status_code == 204, r.text
-    assert client.get("/api/setup").json() == {"needed": False, "language": "fa"}
+    assert client.get("/api/setup").json() == {
+        "needed": False, "language": "fa", "restoring": False, "restore_error": None
+    }  # fmt: skip
     me = login(client, "nora")
     assert me.status_code == 200 and me.json()["role"] == "admin"
     nets = client.get("/api/settings/networks").json()

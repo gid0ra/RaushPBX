@@ -17,18 +17,25 @@ export function setUnauthorizedHandler(handler: (() => void) | null): void {
   onUnauthorized = handler;
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function request<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  headers: Record<string, string> = {},
+): Promise<T> {
   let resp: Response;
-  const isForm = body instanceof FormData;
+  // A form or a file goes as it is.
+  const raw = body instanceof FormData || body instanceof Blob;
   try {
     resp = await fetch(`/api${path}`, {
       method,
       credentials: "same-origin",
       headers: {
         Accept: "application/json",
-        ...(body === undefined || isForm ? {} : { "Content-Type": "application/json" }),
+        ...(body === undefined || raw ? {} : { "Content-Type": "application/json" }),
+        ...headers,
       },
-      body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
+      body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
     });
   } catch {
     throw new ApiError(0, "network", "network error");
@@ -45,7 +52,8 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 }
 
 export const apiGet = <T>(path: string) => request<T>("GET", path);
-export const apiPost = <T>(path: string, body?: unknown) => request<T>("POST", path, body);
+export const apiPost = <T>(path: string, body?: unknown, headers?: Record<string, string>) =>
+  request<T>("POST", path, body, headers);
 export const apiPatch = <T>(path: string, body: unknown) => request<T>("PATCH", path, body);
 export const apiPut = <T>(path: string, body: unknown) => request<T>("PUT", path, body);
 export const apiDelete = (path: string) => request<void>("DELETE", path);

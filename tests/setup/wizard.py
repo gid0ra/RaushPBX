@@ -54,6 +54,10 @@ def run(page):
     page.locator("#setup-code").fill(os.environ["SETUP_CODE"])
     following.click()
 
+    page.get_by_role("button", name=T["setup.restore.title"]).click()
+    page.locator("#setup-file").wait_for()
+    check_page(page, "2-restore")
+    page.get_by_role("button", name=T["setup.back"]).click()
     page.locator("#setup-password").fill(PASSWORD)
     page.locator("#setup-again").fill(PASSWORD)
     check_page(page, "2-admin")
