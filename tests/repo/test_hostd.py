@@ -144,6 +144,16 @@ def test_update_requests(serve, tmp_path, monkeypatch):
     assert result == {"unavailable": None, "requested": True, "status": {"state": "done"}}
 
 
+def test_firewall_refresh_only_with_a_firewall(serve, tmp_path, monkeypatch):
+    send = serve()
+    monkeypatch.setattr(hostd, "FIREWALL_RULES", tmp_path / "rpbx.nft")
+    assert send(request("firewall.refresh"))["result"] == {"installed": False}
+    assert not (tmp_path / "firewall-request").exists()
+    (tmp_path / "rpbx.nft").touch()
+    assert send(request("firewall.refresh"))["result"] == {"installed": True}
+    assert (tmp_path / "firewall-request").exists()
+
+
 def test_no_docker_socket_in_containers():
     for file in (REPO / "deploy").glob("docker-compose*.yml"):
         assert "docker.sock" not in file.read_text(encoding="utf-8")

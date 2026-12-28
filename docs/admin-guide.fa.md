@@ -554,21 +554,31 @@ docker exec -it rpbx_api rpbx-admin restore raushpbx-20270101-030000.tar.gz.age
 | گزارش‌ها (لاگ) | `docker logs -f rpbx_api`، `docker logs -f rpbx_asterisk`، `docker logs -f rpbx_web`، `docker logs -f rpbx_prov` |
 | کنسول Asterisk | `docker exec -it rpbx_asterisk asterisk -rvvv` |
 
-## ۲۲. فایروال میزبان (اختیاری)
+## ۲۲. فایروال میزبان
 
-Asterisk فقط از شبکه‌های تلفن (بخش ۲۳) و سرویس‌دهنده‌های ترانک درخواست SIP می‌پذیرد، ولی درگاه‌ها روی سرور هنوز باز هستند. `deploy/firewall/` یک جدول nftables جداگانه (`inet rpbx`) اضافه می‌کند که SIP و RTP را فقط از شبکه‌های تلفن و سرویس‌دهنده‌ها، و تنظیم خودکار گوشی‌ها (8485 و TFTP روی 69) را فقط از شبکه‌های تلفن اجازه می‌دهد و به قوانین دیگر دست نمی‌زند. شبکه‌های تلفن و آدرس سرویس‌دهنده‌ها هر ۵ دقیقه از پنل به‌روز می‌شوند (`rpbx-firewall-providers.timer`). بعضی سرویس‌دهنده‌ها صدا را از سرورهایی غیر از آدرس SIP خود می‌فرستند؛ در آن صورت با `--rtp-from-anywhere` صدا را از هر آدرسی اجازه دهید:
+در نصب تازه، `prepare-host.sh` فایروال را روشن می‌کند (بدون فایروال: `prepare-host.sh --no-firewall`). به‌روزرسانی هیچ‌وقت نصب موجود را تغییر نمی‌دهد. دو نوع قانون هست، هر دو در جدول جداگانه nftables (`inet rpbx`):
+
+| | برای | چه چیزی باز می‌ماند |
+|---|---|---|
+| `--default-drop` | سروری که فقط RaushPBX دارد | شبکه‌های تلفن: SIP، صدا، تنظیم خودکار گوشی و TFTP. سرویس‌دهنده‌های ترانک: SIP و صدا. شبکه‌های مدیریت: پنل (80 و 443) و SSH. بقیه بسته است، از جمله کل IPv6. به ping پاسخ داده می‌شود. |
+| بدون آن | سروری که سرویس‌های دیگر هم دارد | همان محدودیت‌ها برای درگاه‌های خود مرکز تلفن؛ به درگاه‌های دیگر دست نمی‌زند |
 
 </div>
 
 ```bash
-sudo ufw status verbose                      # note what is active today
-sudo deploy/firewall/install.sh 192.168.1.0/24
-sudo deploy/firewall/install.sh 192.168.1.0/24 --rtp-from-anywhere
+sudo deploy/firewall/install.sh --default-drop
+sudo deploy/firewall/install.sh 192.168.1.0/24              # a server with other services
+# Some providers send audio from other servers than their SIP address; then add:
+#   --rtp-from-anywhere
 ```
 
 <div dir="rtl">
 
-پیش از نصب مطمئن شوید دسترسی SSH (درگاه 22) باز می‌ماند، و بعد از نصب بررسی کنید SSH و سرویس‌های دیگر سرور هنوز کار می‌کنند.
+`--default-drop` اول درگاه‌هایی را که الان باز هستند نشان می‌دهد و ۶۰ ثانیه روشن می‌ماند. در این مدت پنل و یک اتصال SSH **تازه** باز کنید و `yes` بنویسید؛ وگرنه قوانین قبلی خودشان برمی‌گردند، حتی اگر سرور دوباره راه بیفتد. باز کردن خود پنل روی شبکه کار جدایی است (بخش ۲۵).
+
+شبکه‌ها (بخش ۲۳) و آدرس سرویس‌دهنده‌ها از پنل می‌آیند: با سرویس میزبان (بخش ۲۴) در چند ثانیه، بدون آن هر ۵ دقیقه. فهرست تازه شبکه‌های مدیریت هم اگر در پنل تأییدش نکنید بعد از ۶۰ ثانیه بسته می‌شود. درگاه‌هایی که Docker برای کانتینرهای دیگر باز می‌کند زیر پوشش نیستند.
+
+دسترسی‌تان بسته شد؟ پشت خود سرور: `sudo systemctl stop rpbx-firewall`. برای حذف همیشگی: `sudo systemctl disable --now rpbx-firewall rpbx-firewall-providers.timer rpbx-firewall-providers.path`.
 
 ## ۲۳. شبکه‌ها: تلفن و پنل
 

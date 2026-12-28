@@ -178,7 +178,7 @@ The provider's address is added to the SIP access list automatically, so calls f
 - RaushPBX must reach the provider on its SIP port, and the provider must be able to send audio to the RTP ports `10000–10999/udp` of this server.
 - Nothing else is needed when the server has a public IP itself, or the provider is on the same network or over a VPN.
 - Behind a home or office router (NAT), follow the next section.
-- The optional host firewall in `deploy/firewall/` (section 22) allows the LAN and the trunk providers.
+- The host firewall in `deploy/firewall/` (section 22) allows the LAN and the trunk providers.
 
 ### Behind a router (NAT)
 
@@ -506,18 +506,27 @@ docker exec -it rpbx_api rpbx-admin restore raushpbx-20270101-030000.tar.gz.age
 | Logs | `docker logs -f rpbx_api`, `docker logs -f rpbx_asterisk`, `docker logs -f rpbx_web`, `docker logs -f rpbx_prov` |
 | Asterisk console | `docker exec -it rpbx_asterisk asterisk -rvvv` |
 
-## 22. Host firewall (optional)
+## 22. Host firewall
 
-Asterisk accepts SIP only from the phone networks (section 23) and the trunk providers, but the ports are still open on the host. `deploy/firewall/` adds its own nftables table (`inet rpbx`) that allows SIP and RTP from the phone networks and the providers only, and phone provisioning (8485, TFTP 69) from the phone networks only, and leaves all other rules alone. The phone networks and the providers' addresses are taken from the panel every 5 minutes (`rpbx-firewall-providers.timer`):
+On a new installation `prepare-host.sh` turns the firewall on (without it: `prepare-host.sh --no-firewall`). An installation that is there already is never changed by an update. There are two kinds of rules, both in an nftables table of their own (`inet rpbx`):
+
+| | For | What stays open |
+|---|---|---|
+| `--default-drop` | a server that only runs RaushPBX | phone networks: SIP, voice, phone provisioning, TFTP. Trunk providers: SIP and voice. Management networks: panel (80, 443) and SSH. Everything else is closed, also all of IPv6. Ping is answered. |
+| without it | a server with other services | the same limits for the PBX's own ports; all other ports are left alone |
 
 ```bash
-sudo ufw status verbose                      # note what is active today
-sudo deploy/firewall/install.sh 192.168.1.0/24
-# Some providers send audio from other servers than their SIP address; then allow voice from anywhere:
-sudo deploy/firewall/install.sh 192.168.1.0/24 --rtp-from-anywhere
+sudo deploy/firewall/install.sh --default-drop
+sudo deploy/firewall/install.sh 192.168.1.0/24              # a server with other services
+# Some providers send audio from other servers than their SIP address; then add:
+#   --rtp-from-anywhere
 ```
 
-Before installing, make sure your SSH access (port 22) stays allowed, and afterwards test that SSH and other services on the server still work.
+`--default-drop` first lists the ports that are open now, and is on for 60 seconds. Open the panel and a **new** SSH connection in this time and type `yes`; otherwise the rules from before come back by themselves, also after a restart. The panel itself must be opened to the network separately (section 25).
+
+The networks (section 23) and the providers' addresses come from the panel: within seconds with the host service (section 24), otherwise every 5 minutes. A new list of management networks that you do not confirm in the panel is closed again after 60 seconds, too. Ports that Docker publishes for other containers are not covered.
+
+Locked out? At the console: `sudo systemctl stop rpbx-firewall`. To remove it for good: `sudo systemctl disable --now rpbx-firewall rpbx-firewall-providers.timer rpbx-firewall-providers.path`.
 
 ## 23. Networks: phones and panel
 

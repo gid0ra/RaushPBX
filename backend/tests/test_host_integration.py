@@ -7,8 +7,11 @@ import threading
 import pytest
 from sqlalchemy import select
 
+from rpbx import firewall
+from rpbx.db import make_engine, make_sessionmaker
 from rpbx.models import AuditLog
 
+from .conftest import TEST_DATABASE_URL
 from .test_trunks_integration import _clean, _query, _schema, login  # noqa: F401
 
 pytestmark = pytest.mark.integration
@@ -36,8 +39,10 @@ def host(settings, tmp_path):
 
     async def on_connect(reader, writer):
         request = json.loads(await reader.readline())
-        seen.append(request)
-        reply = replies[request["command"]]
+        # The API says this by itself in the background; only its own test looks at it.
+        if request["command"] in replies:
+            seen.append(request)
+        reply = replies.get(request["command"], {"ok": True, "result": {}})
         writer.write(reply if isinstance(reply, bytes) else json.dumps(reply).encode() + b"\n")
         await writer.drain()
         writer.close()
@@ -156,3 +161,36 @@ def test_operator_may_not_update(host, client):
     assert client.post("/api/update/install", json={"version": "99.0.1"}).status_code == 403
     assert client.post("/api/update/check").status_code == 403
     assert host[1] == []
+
+
+def test_firewall_hears_of_every_change(host, settings, monkeypatch):
+    """Phone networks, a tried management list and its end, trunks; and again when nobody heard."""
+    replies, seen = host
+    replies["firewall.refresh"] = {"ok": False, "error": {"code": "failed"}}
+    lists = [["a"], ["b"], []]
+
+    async def current(_db, _settings):
+        return tuple(tuple(x) for x in lists)
+
+    monkeypatch.setattr(firewall, "_lists", current)
+
+    async def scenario():
+        engine = make_engine(TEST_DATABASE_URL)
+        task = asyncio.create_task(
+            firewall.refresh_loop(make_sessionmaker(engine), settings, interval=0.02)
+        )
+        await asyncio.sleep(0.3)
+        assert len(seen) > 1  # it keeps trying
+        replies["firewall.refresh"] = {"ok": True, "result": {"installed": True}}
+        await asyncio.sleep(0.3)
+        for change in (0, 1, 2):
+            before = len(seen)
+            await asyncio.sleep(0.2)
+            assert len(seen) == before  # nothing new, nothing said
+            lists[change] = ["x"]
+            await asyncio.sleep(0.3)
+            assert len(seen) == before + 1
+        task.cancel()
+        await engine.dispose()
+
+    asyncio.run(scenario())

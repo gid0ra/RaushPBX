@@ -37,7 +37,9 @@ Rules for one particular machine or server (dev server, its paths, approvals, de
 - Asterisk 24.0.0 built from source (tarball pinned by SHA-256) — `asterisk/Dockerfile`.
 - Compose project `rpbx`, container `rpbx_asterisk`, `network_mode: host`.
 - SIP: PJSIP UDP `5060`. RTP: `10000-10999`. PJSIP ACL accepts SIP only from the phone
-  networks (panel; `RPBX_LAN_CIDR` until saved, `rpbx.networks`) and the trunk providers. The host firewall in `deploy/firewall/` is optional and not installed by default.
+  networks (panel; `RPBX_LAN_CIDR` until saved, `rpbx.networks`) and the trunk providers. The host firewall (`deploy/firewall/`) is on in
+  new installations (`prepare-host.sh`, asks for a confirmation); an update never turns it on. A change of
+  it needs `tests/firewall/scan.sh` in the test lab.
 - Config files with secrets (`pjsip.conf`, `ari.conf`, `manager.conf`) are rendered from templates at
   container start (`envsubst` with an explicit variable list, so dialplan `${...}` stays intact).
 - Persistent data under `RPBX_DATA_DIR/asterisk/{log,spool,db,sounds,recordings}`.

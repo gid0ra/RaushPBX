@@ -75,6 +75,7 @@ def host_info() -> dict[str, Any]:
 
 # Updates are the work of another service (deploy/update). This one only passes the wish on in a
 # file, and shows what that service writes. rpbx_api cannot write to the directory.
+FIREWALL_RULES = Path("/etc/rpbx/rpbx.nft")
 UPDATE_CONFIG = Path("/etc/rpbx/update.json")
 UPDATE_KEYS = Path("/var/lib/rpbx-update/trusted-keys.json")
 _VERSION = re.compile(r"[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}")
@@ -124,7 +125,16 @@ def update_install(version: str, user: str) -> dict[str, Any]:
     return _request_update({"action": "install", "version": version, "user": user})
 
 
+def firewall_refresh() -> dict[str, Any]:
+    """The lists of the firewall (deploy/firewall) changed: its own service reads them again."""
+    installed = FIREWALL_RULES.exists()
+    if installed:
+        (SOCKET_DIR / "firewall-request").touch()
+    return {"installed": installed}
+
+
 COMMANDS: dict[str, Command] = {
+    "firewall.refresh": Command(firewall_refresh),
     "host.info": Command(host_info),
     "update.status": Command(update_status),
     "update.check": Command(update_check),
