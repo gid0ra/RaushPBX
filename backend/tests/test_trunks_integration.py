@@ -2,6 +2,7 @@
 
 import asyncio
 import io
+import json
 
 import pytest
 import redis.asyncio as aioredis
@@ -277,3 +278,41 @@ async def _delete_trunk(name):
     async with engine.begin() as conn:
         await conn.execute(text("DELETE FROM trunks WHERE name = :n"), {"n": name})
     await engine.dispose()
+
+
+def test_cli_health(settings, monkeypatch):
+    """What the updater (deploy/update) compares before and after an update."""
+
+    class Ari:
+        def __init__(self, *_args):
+            pass
+
+        async def endpoint_configured(self, number):
+            return number != "1002"
+
+    class Ami(Ari):
+        async def pjsip_registrations(self):
+            return [
+                {"ObjectName": "trunk-ta", "Status": "Registered"},
+                {"ObjectName": "trunk-tb", "Status": "Rejected"},
+            ]
+
+    def health():
+        args = cli.build_parser().parse_args(["health"])
+        return json.loads(asyncio.run(cli.run(args, settings)))
+
+    monkeypatch.setattr(cli, "_apply_asterisk", _no_apply)
+    for number in ("1001", "1002"):
+        args = ["create-extension", number, "--name", "Lab"]
+        asyncio.run(cli.run(cli.build_parser().parse_args(args), settings))
+    monkeypatch.setattr(cli, "AriClient", Ari)
+    monkeypatch.setattr(cli, "AmiClient", Ami)
+    report = health()
+    assert report["error"] is None
+    assert (report["missing"], report["registered"]) == (["1002"], ["trunk-ta"])
+
+    async def down(self):
+        raise cli.AmiError("no connection")
+
+    monkeypatch.setattr(Ami, "pjsip_registrations", down)
+    assert "no connection" in health()["error"]

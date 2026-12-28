@@ -115,6 +115,34 @@ def test_other_users_get_no_answer(serve):
     assert serve(os.getuid() + 1)(request("hello")) is None
 
 
+def test_update_requests(serve, tmp_path, monkeypatch):
+    send = serve()
+    config = tmp_path / "update.json"
+    monkeypatch.setattr(hostd, "UPDATE_CONFIG", config)
+    install = request("update.install", {"version": "0.9.0", "user": "nima"})
+    assert send(request("update.status"))["result"]["unavailable"] == "not_installed"
+    assert send(install)["error"]["code"] == "update_unavailable"
+
+    config.write_text(json.dumps({"home": str(tmp_path / "home"), "data": str(tmp_path)}))
+    assert send(request("update.status"))["result"]["unavailable"] == "no_keys"
+    (tmp_path / "update").mkdir()
+    (tmp_path / "update/trusted-keys.json").write_text("{}")
+    (tmp_path / "home/.git").mkdir(parents=True)
+    assert send(request("update.status"))["result"]["unavailable"] == "managed_by_git"
+    (tmp_path / "home/.git").rmdir()
+
+    for version in ("0.9", "0.9.0; id", "../0.9.0", 9, "0.9.0\n"):
+        bad = request("update.install", {"version": version, "user": "nima"})
+        assert send(bad)["error"]["code"] == "bad_arguments"
+    assert send(install)["ok"]
+    wish = json.loads((tmp_path / "update-request.json").read_text())
+    assert wish == {"action": "install", "version": "0.9.0", "user": "nima"}
+    assert send(request("update.check"))["error"]["code"] == "busy"  # the first one stays
+    (tmp_path / "update-status.json").write_text('{"state": "done"}')
+    result = send(request("update.status"))["result"]
+    assert result == {"unavailable": None, "requested": True, "status": {"state": "done"}}
+
+
 def test_no_docker_socket_in_containers():
     for file in (REPO / "deploy").glob("docker-compose*.yml"):
         assert "docker.sock" not in file.read_text(encoding="utf-8")

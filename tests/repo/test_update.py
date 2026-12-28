@@ -218,6 +218,7 @@ def host(tmp_path, monkeypatch):
     monkeypatch.setattr(os, "sync", lambda: None)
     monkeypatch.setattr(os, "fsync", lambda fd: None)
     monkeypatch.setattr(update, "ROOM", 0)
+    monkeypatch.setattr(update, "only_root", lambda path: True)
     # The power can also go off before and after each change of a file.
     for module, name in ((os, "rename"), (os, "replace"), (shutil, "copytree"), (shutil, "rmtree")):
         real = getattr(module, name)
@@ -343,6 +344,29 @@ def test_power_cut_at_every_moment(host, broken, tmp_path):
         seen.add(system(host))
     assert cut > 60
     assert seen == ({OLD, NEW} if broken is None else {OLD})
+
+
+def test_only_root_may_change_the_files(tmp_path):
+    assert update.only_root(Path("/usr/bin")) is True
+    assert update.only_root(tmp_path) is False  # /tmp is open to everybody
+
+
+def test_a_revocation_cannot_be_held_back(host, tmp_path):
+    """The release does not have list 2, but the main branch does."""
+    new = {"type": trust.KEYS_TYPE, "format": 1, "number": 2,
+           "keys": {"spare": "RWQ" + "B" * 53, "new": "RWQ" + "C" * 53}}  # fmt: skip
+    branch = {"keys-2.json": json.dumps(new).encode(), "keys-2.json.minisig": b"good"}
+    release = host.files
+    host.fetch = lambda url, limit: (branch if "/main/" in url else release).get(
+        url.rpartition("/")[2]
+    )
+    updater(host).check()
+    keys = tmp_path / "data/update/trusted-keys.json"
+    assert json.loads(keys.read_text())["number"] == 2
+    del branch["keys-2.json.minisig"]
+    branch["keys-3.json"] = json.dumps(new | {"number": 3}).encode()
+    refused(host, "not_trusted")
+    assert json.loads(keys.read_text())["number"] == 2
 
 
 def test_check_for_a_release(host):

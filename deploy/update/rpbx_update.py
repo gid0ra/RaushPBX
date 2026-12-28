@@ -29,12 +29,14 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
 import time
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -46,6 +48,8 @@ REPO = "gid0ra/RaushPBX"
 SOURCE = {
     "latest": f"https://api.github.com/repos/{REPO}/releases/latest",
     "files": f"https://github.com/{REPO}/releases/download/v{{version}}/{{name}}",
+    # The key lists in the protected branch: who can only write releases cannot hold one back.
+    "keys": f"https://raw.githubusercontent.com/{REPO}/main/deploy/release/keys/{{name}}",
 }
 CONTAINERS = ("rpbx_db", "rpbx_redis", "rpbx_asterisk", "rpbx_api", "rpbx_prov", "rpbx_web")
 # They use the database; Asterisk goes on during the copy, so calls are not cut there.
@@ -75,7 +79,8 @@ def log(message: str) -> None:
 def write(path: Path, text: str, mode: int = 0o600, group: int | None = None) -> None:
     """All or nothing, also after a power cut."""
     part = path.with_name(f".{path.name}.part")
-    with open(part, "w", encoding="utf-8", opener=lambda p, f: os.open(p, f, 0o600)) as file:
+    part.unlink(missing_ok=True)
+    with open(part, "x", encoding="utf-8", opener=lambda p, f: os.open(p, f, 0o600)) as file:
         file.write(text)
         file.flush()
         os.fsync(file.fileno())
@@ -88,6 +93,17 @@ def write(path: Path, text: str, mode: int = 0o600, group: int | None = None) ->
         os.fsync(folder)
     finally:
         os.close(folder)
+
+
+def only_root(path: Path) -> bool:
+    """Scripts from there run as root, so nobody else may be able to change it."""
+    path = path.absolute()
+    for folder in (path, *path.parents):
+        info = folder.lstat()
+        others = info.st_mode & (0o002 if info.st_gid == 0 else 0o022)
+        if info.st_uid != 0 or others or not stat.S_ISDIR(info.st_mode):
+            return False
+    return True
 
 
 def numbers(version: str) -> tuple[int, ...]:
@@ -205,6 +221,7 @@ class Updater:
     # ------------------------------------------------------------------ looking for a release
     def check(self) -> None:
         try:
+            self._new_keys(self._published_keys)  # a revoked key ends here
             data = self.host.fetch(self.source["latest"], 1 << 20)
             latest, error = None, None
             if data is not None:  # None: no release yet
@@ -284,6 +301,8 @@ class Updater:
         installed = self.installed()
         if (self.home / ".git").exists():
             raise Problem("managed_by_git", "this installation is updated with git")
+        if not only_root(self.home) or not only_root(self.home / "deploy"):
+            raise Problem("not_only_root", f"{self.home} can be changed by others than root")
         if installed is None:
             raise Problem("not_supported", "the installed version is not known")
         if numbers(version) <= numbers(installed):
@@ -332,24 +351,28 @@ class Updater:
             raise Problem("not_signed", f"release {version} has no {name}")
         return data
 
+    def _published_keys(self, name: str) -> bytes | None:
+        return self.host.fetch(self.source["keys"].format(name=name), trust.MAX_BYTES)
+
+    def _new_keys(self, get: Callable[[str], bytes | None]) -> None:
+        """Take every newer key list there is, one after the other."""
+        try:
+            current = trust.load(self.keys)
+            while (data := get(name := f"keys-{current['number'] + 1}.json")) is not None:
+                if (signature := get(f"{name}.minisig")) is None:
+                    raise Problem("not_trusted", f"{name} is not signed")
+                current = trust.next_keys(current, data, signature)
+                trust.save(self.keys, current)
+        except trust.TrustError as exc:
+            raise Problem("not_trusted", str(exc)) from exc
+
     def _trusted(self, version: str) -> dict[str, Any]:
         """The manifest, after its signature was checked with the device's own keys."""
+        self._new_keys(self._published_keys)
+        self._new_keys(lambda name: self._asset(version, name, trust.MAX_BYTES))
         folder = self.stage / "signed"
         folder.mkdir()
         try:
-            current = trust.load(self.keys)
-            number = current["number"] + 1
-            while True:
-                name = f"keys-{number}.json"
-                if (data := self._asset(version, name, trust.MAX_BYTES)) is None:
-                    break
-                (folder / name).write_bytes(data)
-                signature = self._needed(version, f"{name}.minisig", trust.MAX_BYTES)
-                (folder / f"{name}.minisig").write_bytes(signature)
-                number += 1
-            new = trust.follow(current, folder)
-            if new["number"] != current["number"]:
-                trust.save(self.keys, new)
             for name in ("manifest.json", "manifest.json.minisig"):
                 (folder / name).write_bytes(self._needed(version, name, trust.MAX_BYTES))
             return trust.verify(self.keys, folder / "manifest.json", version, self.installed())

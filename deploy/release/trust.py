@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Which releases a device trusts (runs on the device; needs only Python and minisign).
 
-A release has ``manifest.json`` (the digests of every image and of the deploy files) and ``manifest.json.minisig``. The
-device accepts it when the signature is from a key in its key list: at least two public keys,
-normally "primary" and "spare".
+A release has ``manifest.json`` (the digests of every image and of the deploy files) and
+``manifest.json.minisig``. The device accepts it when the signature is from a key in its key list:
+at least two public keys, normally "primary" and "spare".
 
 Keys are replaced with numbered lists, ``keys-<number>.json``. A list counts only when it is the
 next number after the device's own and is signed by a key of the device's own list. It replaces
