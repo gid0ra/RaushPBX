@@ -1,18 +1,23 @@
 """Backups in the panel (admin only: a backup holds every secret, though encrypted)."""
 
 import asyncio
+import base64
+import hashlib
 import os
+import re
 import shutil
+from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path as FilePath
 from typing import Annotated, Literal
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Path, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from rpbx import backup, backup_jobs
+from rpbx import backup, backup_copy, backup_jobs
 from rpbx.audit import audit
 from rpbx.auth.deps import client_ip, require_admin
 from rpbx.call_settings import pbx_timezone
@@ -25,6 +30,7 @@ router = APIRouter(prefix="/backups", tags=["backups"])
 
 Db = Annotated[AsyncSession, Depends(get_db)]
 Admin = Annotated[User, Depends(require_admin)]
+_HOST_KEY = re.compile(r"[a-z0-9@.-]{1,64} (?:[A-Za-z0-9+/]{4})+[A-Za-z0-9+/=]{0,4}")
 Name = Annotated[str, Path(pattern=f"^{backup.NAME.pattern}$")]
 
 
@@ -32,6 +38,16 @@ class BackupFile(BaseModel):
     name: str
     size: int
     created: datetime
+
+
+class TargetOut(BaseModel):
+    kind: Literal["sftp", "smb"]
+    host: str
+    port: int | None
+    share: str
+    folder: str
+    username: str
+    fingerprint: str | None = Field(description="Of the confirmed SFTP host key, SHA-256")
 
 
 class BackupsOut(BaseModel):
@@ -48,6 +64,11 @@ class BackupsOut(BaseModel):
     last_good: datetime | None
     free: int | None = Field(description="Free bytes on the disk with the backups")
     files: list[BackupFile]
+    problems: list[Literal["backup_failed", "copy_failed", "overdue"]]
+    target: TargetOut | None = Field(description="Where copies go")
+    copy_at: datetime | None
+    copy_error: str | None
+    copy_good: datetime | None
 
 
 class SettingsIn(BaseModel):
@@ -56,6 +77,29 @@ class SettingsIn(BaseModel):
     weekday: Literal[0, 1, 2, 3, 4, 5, 6] | None = None
     passphrase: str | None = Field(
         default=None, max_length=200, description="For new backups; empty = keep the present one"
+    )
+
+
+class HostIn(BaseModel):
+    host: str = Field(max_length=253)
+    port: int | None = Field(default=None, ge=1, le=65535)
+
+
+class HostKeyOut(BaseModel):
+    host_key: str
+    fingerprint: str
+
+
+class TargetIn(HostIn):
+    kind: Literal["sftp", "smb"]
+    share: str = Field(default="", max_length=80, description="SMB only")
+    folder: str = Field(default="", max_length=1000, description="It must exist")
+    username: str = Field(max_length=256)
+    password: str | None = Field(
+        default=None, max_length=256, description="Empty = keep it, for the same host and user"
+    )
+    host_key: str = Field(
+        default="", max_length=4000, description="SFTP: as confirmed by the admin"
     )
 
 
@@ -80,6 +124,7 @@ def _list(settings: Settings) -> tuple[bool, int | None, list[BackupFile]]:
 async def _state(request: Request, db: AsyncSession) -> BackupsOut:
     available, free, files = await asyncio.to_thread(_list, request.app.state.settings)
     plan, last = await backup_jobs.schedule(db), await backup_jobs.status(db)
+    zone = await pbx_timezone(db)
     return BackupsOut(
         available=available,
         running=request.app.state.backups.running,
@@ -87,13 +132,33 @@ async def _state(request: Request, db: AsyncSession) -> BackupsOut:
         enabled=plan.enabled,
         time=plan.time,
         weekday=plan.weekday,
-        timezone=await pbx_timezone(db),
+        timezone=zone,
         last_at=last.at,
         last_error=last.error,
         last_good=last.last_good,
         free=free,
         files=files,
+        problems=backup_jobs.problems(plan, last, datetime.now(UTC), ZoneInfo(zone)),
+        target=_target_out(await backup_jobs.target(db)),
+        copy_at=last.copy_at,
+        copy_error=last.copy_error,
+        copy_good=last.copy_good,
     )
+
+
+def _target_out(stored: backup_jobs.StoredTarget | None) -> TargetOut | None:
+    if stored is None:
+        return None
+    data = base64.b64decode(stored.host_key.split()[1]) if stored.host_key else None
+    digest = data and base64.b64encode(hashlib.sha256(data).digest()).rstrip(b"=").decode()
+    return TargetOut(
+        **{k: v for k, v in asdict(stored).items() if k in TargetOut.model_fields},
+        fingerprint=f"SHA256:{digest}" if digest else None,
+    )
+
+
+def _copy_error(exc: backup_copy.CopyError) -> AppError:
+    return AppError(422, f"backup.{exc.code}", "The target did not accept it")
 
 
 def _file(request: Request, name: str) -> FilePath:
@@ -141,6 +206,78 @@ async def create_backup(request: Request, db: Db, user: Admin) -> BackupsOut:
         raise AppError(503, "backup.no_directory", "Run deploy/prepare-host.sh once")
     await request.app.state.backups.begin()
     audit(db, "backup.started", actor=user, target="backup", ip=client_ip(request))
+    await db.commit()
+    return await _state(request, db)
+
+
+@router.post("/target/host-key", response_model=HostKeyOut, summary="Key of an SFTP server (admin)")
+async def get_host_key(body: HostIn, _user: Admin) -> HostKeyOut:
+    target = backup_copy.Target(kind="sftp", host=body.host, port=body.port, username="x")
+    if field := target.problem():
+        raise AppError(422, "backup.target_invalid", f"Not valid: {field}")
+    try:
+        return HostKeyOut(**await backup_copy.host_key(target))
+    except backup_copy.CopyError as exc:
+        raise _copy_error(exc) from exc
+
+
+@router.put("/target", response_model=BackupsOut, summary="Where copies go; tested first (admin)")
+async def put_target(body: TargetIn, request: Request, db: Db, user: Admin) -> BackupsOut:
+    old, box = await backup_jobs.target(db), request.app.state.secret_box
+    password = body.password
+    if not password:
+        # The stored password is not sent to another server than the one it was entered for.
+        same = old and all(
+            getattr(old, k) == getattr(body, k) for k in ("kind", "host", "port", "username")
+        )
+        # Another key may be another server that took the address.
+        same_key = body.kind != "sftp" or (old and old.host_key == body.host_key)
+        if not same or not same_key or not old.password_enc:
+            raise AppError(422, "backup.password_needed", "Enter the password of the target")
+        password = box.decrypt(old.password_enc)
+    fields = body.model_dump(exclude={"password"})
+    if body.kind == "sftp":
+        fields["share"] = ""
+        if not _HOST_KEY.fullmatch(body.host_key):
+            raise AppError(422, "backup.host_key_needed", "Confirm the server's key first")
+    else:
+        fields["host_key"] = ""
+    target = backup_copy.Target(**fields, password=password)
+    if field := target.problem():
+        raise AppError(422, "backup.target_invalid", f"Not valid: {field}")
+    try:
+        await backup_copy.test(target)
+    except backup_copy.CopyError as exc:
+        raise _copy_error(exc) from exc
+    stored = backup_jobs.StoredTarget(**fields, password_enc=box.encrypt(password))
+    await backup_jobs.store(db, backup_jobs.TARGET_KEY, stored)
+    state = await backup_jobs.status(db)
+    if old is None or (old.kind, old.host, old.share, old.folder) != (
+        stored.kind, stored.host, stored.share, stored.folder
+    ):  # fmt: skip
+        state.copied, state.copy_good = [], None
+        state.copy_at = state.copy_error = None
+        await backup_jobs.store(db, backup.STATUS_KEY, state)
+    audit(
+        db,
+        "backup.target_changed",
+        actor=user,
+        target="backup",
+        ip=client_ip(request),
+        details=body.model_dump(include={"kind", "host", "port", "share", "folder", "username"}),
+    )
+    await db.commit()
+    return await _state(request, db)
+
+
+@router.delete("/target", response_model=BackupsOut, summary="Make no more copies (admin)")
+async def delete_target(request: Request, db: Db, user: Admin) -> BackupsOut:
+    await backup_jobs.store(db, backup_jobs.TARGET_KEY, backup_jobs.StoredTarget())
+    state = await backup_jobs.status(db)
+    state.copied = []
+    state.copy_at = state.copy_error = state.copy_good = None
+    await backup_jobs.store(db, backup.STATUS_KEY, state)
+    audit(db, "backup.target_removed", actor=user, target="backup", ip=client_ip(request))
     await db.commit()
     return await _state(request, db)
 

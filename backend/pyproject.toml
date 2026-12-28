@@ -23,6 +23,9 @@ dependencies = [
   "httpx2>=2.18,<3",
   # QR codes for softphone setup links.
   "segno>=1.6,<2",
+  # Copies of backups on another machine (rpbx.backup_copy).
+  "asyncssh>=2.25,<3",
+  "smbprotocol>=1.18,<2",
   # Time zones for office hours, also where the system has no zoneinfo.
   "tzdata>=2026.1",
 ]

@@ -24,10 +24,15 @@ const EMPTY: Backups = {
   last_good: null,
   free: 5e9,
   files: [],
+  problems: [],
+  target: null,
+  copy_at: null,
+  copy_error: null,
+  copy_good: null,
 };
 const FILE = { name: NAME, size: 2_500_000, created: "2027-01-01T03:00:00Z" };
 
-function open(state: Partial<Backups>) {
+function open(state: Partial<Backups>, path = "/system", key = "SHA256:first") {
   let current: Backups = { ...EMPTY, ...state };
   const bodies: unknown[] = [];
   const calls = fakeApi({
@@ -43,6 +48,21 @@ function open(state: Partial<Backups>) {
       current = { ...current, ...rest, passphrase_set: current.passphrase_set || !!passphrase };
       return { status: 200, body: current };
     },
+    "POST /backups/target/host-key": () => ({
+      status: 200,
+      body: { host_key: `ssh-ed25519 ${key}`, fingerprint: key },
+    }),
+    "PUT /backups/target": (init) => {
+      const body = JSON.parse(String(init?.body));
+      bodies.push(body);
+      if (body.password === "wrong") return { status: 422, body: { error: { code: "backup.target_login" } } };
+      const { kind, host, port, share, folder, username } = body;
+      current = {
+        ...current,
+        target: { kind, host, port, share, folder, username, fingerprint: body.host_key ? key : null },
+      };
+      return { status: 200, body: current };
+    },
     "POST /backups": () => {
       current = { ...current, running: true };
       return { status: 202, body: current };
@@ -52,7 +72,7 @@ function open(state: Partial<Backups>) {
       return { status: 204 };
     },
   });
-  window.history.pushState({}, "", "/system");
+  window.history.pushState({}, "", path);
   render(<App queryClient={new QueryClient({ defaultOptions: { queries: { retry: false } } })} />);
   return { calls, bodies };
 }
@@ -119,5 +139,68 @@ describe("Backups", () => {
   it("explains a missing directory", async () => {
     open({ available: false });
     expect(await (await card()).findByText(en["errors.backup.no_directory"])).toBeInTheDocument();
+  });
+
+  const target = async () => within(await screen.findByTestId("backup-target"));
+  const SAVED = {
+    kind: "sftp",
+    host: "nas",
+    port: null,
+    share: "",
+    folder: "/b",
+    username: "pbx",
+    fingerprint: "SHA256:old",
+  } as const;
+
+  it("saves an SFTP target only with a confirmed key", async () => {
+    const user = userEvent.setup();
+    const { bodies } = open({});
+    const c = await target();
+    await user.type(c.getByLabelText(en["system.backup.target.host"]), "nas");
+    await user.type(c.getByLabelText(en["system.backup.target.username"]), "pbx");
+    await user.type(c.getByLabelText(en["system.backup.target.password"]), "pw");
+    await user.click(c.getByRole("button", { name: en["system.backup.target.save"] }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByText("SHA256:first")).toBeInTheDocument();
+    expect(bodies).toEqual([]);
+    await user.click(dialog.getByRole("button", { name: en["system.backup.target.keyAccept"] }));
+    expect(await screen.findByRole("button", { name: en["system.backup.target.remove"] })).toBeInTheDocument();
+    expect(bodies).toEqual([
+      {
+        kind: "sftp",
+        host: "nas",
+        port: null,
+        share: "",
+        folder: "",
+        username: "pbx",
+        password: "pw",
+        host_key: "ssh-ed25519 SHA256:first",
+      },
+    ]);
+  });
+
+  it("warns about a changed key", async () => {
+    const user = userEvent.setup();
+    open({ target: SAVED });
+    await user.click((await target()).getByRole("button", { name: en["system.backup.target.save"] }));
+    expect(await screen.findByText(en["system.backup.target.keyChanged"])).toBeInTheDocument();
+  });
+
+  it("saves an SMB target and shows why it was refused", async () => {
+    const user = userEvent.setup();
+    open({});
+    const c = await target();
+    await user.selectOptions(c.getByLabelText(en["system.backup.target.kind"]), "smb");
+    await user.type(c.getByLabelText(en["system.backup.target.host"]), "nas");
+    await user.type(c.getByLabelText(en["system.backup.target.share"]), "backups");
+    await user.type(c.getByLabelText(en["system.backup.target.username"]), "pbx");
+    await user.type(c.getByLabelText(en["system.backup.target.password"]), "wrong");
+    await user.click(c.getByRole("button", { name: en["system.backup.target.save"] }));
+    expect(await c.findByText(en["errors.backup.target_login"])).toBeInTheDocument();
+  });
+
+  it("warns on the dashboard until it is solved", async () => {
+    open({ problems: ["copy_failed"] }, "/");
+    expect(await screen.findByText(en["dashboard.backupOpen"])).toHaveAttribute("href", "/system");
   });
 });

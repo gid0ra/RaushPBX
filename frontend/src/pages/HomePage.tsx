@@ -7,6 +7,7 @@ import { callRecordsApi, emptyFilters } from "../api/callRecords";
 import { type ExtensionState, extensionsApi } from "../api/extensions";
 import { formatWait, type MemberState, queuesApi } from "../api/queues";
 import { trunksApi } from "../api/trunks";
+import { BackupNotice } from "./BackupNotice";
 import { CertificateNotice } from "./CertificateNotice";
 import { TrunkStateLabel } from "./trunks/TrunksPage";
 
@@ -142,6 +143,7 @@ export function HomePage() {
     <section className="space-y-6">
       <h1 className="text-2xl font-bold">{t("dashboard.title")}</h1>
       <CertificateNotice />
+      <BackupNotice />
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <Card title={t("dashboard.asterisk")} testId="card-asterisk">

@@ -1,0 +1,23 @@
+/** Error codes of the backup API that have a translation. */
+export const BACKUP_ERRORS = [
+  "auth.forbidden",
+  "backup.busy",
+  "backup.copy_damaged",
+  "backup.copy_failed",
+  "backup.failed",
+  "backup.host_key_changed",
+  "backup.host_key_needed",
+  "backup.no_directory",
+  "backup.no_permission",
+  "backup.no_space",
+  "backup.not_found",
+  "backup.passphrase_needed",
+  "backup.passphrase_too_short",
+  "backup.password_needed",
+  "backup.target_denied",
+  "backup.target_full",
+  "backup.target_invalid",
+  "backup.target_login",
+  "backup.target_not_found",
+  "backup.target_unreachable",
+] as const;

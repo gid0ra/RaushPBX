@@ -8,15 +8,17 @@ backup that was missed while the server was off is made at the next start.
 import asyncio
 import contextlib
 import logging
-from dataclasses import asdict, dataclass
+from collections.abc import AsyncIterator
+from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime, time, timedelta
+from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from rpbx import backup
+from rpbx import backup, backup_copy
 from rpbx.call_settings import pbx_timezone
 from rpbx.config import Settings
 from rpbx.crypto import SecretBox
@@ -26,7 +28,10 @@ from rpbx.models import AppSetting
 log = logging.getLogger(__name__)
 
 SETTINGS_KEY = "backup.settings"
+TARGET_KEY = "backup.target"
 KEEP = 7
+RETRY = timedelta(hours=1)  # a copy that failed
+LATE = timedelta(hours=2)  # after this a scheduled backup is overdue
 
 
 @dataclass
@@ -39,6 +44,25 @@ class Schedule:
 
 
 @dataclass
+class StoredTarget:
+    """Where copies go; the fields of backup_copy.Target, with the password encrypted."""
+
+    kind: str = ""
+    host: str = ""
+    username: str = ""
+    port: int | None = None
+    share: str = ""
+    folder: str = ""
+    host_key: str = ""
+    password_enc: str | None = None
+
+    def open(self, box: SecretBox) -> backup_copy.Target:
+        fields = asdict(self)
+        password = box.decrypt(fields.pop("password_enc") or "")
+        return backup_copy.Target(**fields, password=password)
+
+
+@dataclass
 class Status:
     """The last run, and the last one that succeeded."""
 
@@ -47,6 +71,14 @@ class Status:
     error: str | None = None
     last_good: str | None = None
     slot: str | None = None  # the last scheduled moment that was dealt with
+    copy_at: str | None = None
+    copy_error: str | None = None
+    copy_good: str | None = None
+    copied: list[str] = field(default_factory=list)  # files on the target that are ours
+
+
+def _now() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 async def _load(db: AsyncSession, key: str, kind: type) -> Any:
@@ -65,6 +97,11 @@ async def store(db: AsyncSession, key: str, value: Any) -> None:
 
 async def schedule(db: AsyncSession) -> Schedule:
     return await _load(db, SETTINGS_KEY, Schedule)
+
+
+async def target(db: AsyncSession) -> StoredTarget | None:
+    found = await _load(db, TARGET_KEY, StoredTarget)
+    return found if found.kind else None
 
 
 async def status(db: AsyncSession) -> Status:
@@ -88,6 +125,22 @@ def due(plan: Schedule, state: Status, now: datetime, zone: ZoneInfo) -> datetim
     slot = last_slot(plan, now, zone)
     done = [datetime.fromisoformat(v) for v in (plan.since, state.slot) if v]
     return slot if all(slot > d for d in done) else None
+
+
+def problems(plan: Schedule, state: Status, now: datetime, zone: ZoneInfo) -> list[str]:
+    """What the panel warns about until it is solved."""
+    found = []
+    if state.error:
+        found.append("backup_failed")
+    if state.copy_error:
+        found.append("copy_failed")
+    if plan.enabled and not state.error:
+        slot = last_slot(plan, now - LATE, zone)
+        began = plan.since is None or slot > datetime.fromisoformat(plan.since)
+        good = state.last_good and datetime.fromisoformat(state.last_good) >= slot
+        if began and not good:
+            found.append("overdue")
+    return found
 
 
 class BackupJobs:
@@ -126,9 +179,9 @@ class BackupJobs:
         self._job = asyncio.create_task(self._run(passphrase, slot), name="backup")
 
     async def _run(self, passphrase: str, slot: datetime | None) -> None:
-        error = None
+        error = path = None
         try:
-            await backup.create(self._settings, passphrase)
+            path = await backup.create(self._settings, passphrase)
             # Only now that a new good one is there (create reads it back).
             for old in backup.files(self._settings)[KEEP:]:
                 old.unlink(missing_ok=True)
@@ -139,15 +192,56 @@ class BackupJobs:
             error = "backup.failed"
         if error:
             log.error("backup: not made (%s)", error)
-        now = datetime.now(UTC).isoformat(timespec="seconds")
-        with contextlib.suppress(SQLAlchemyError):
+        now = _now()
+        async with self._status() as state:
+            state.at, state.ok, state.error = now, error is None, error
+            state.last_good = state.last_good if error else now
+            state.slot = slot.isoformat() if slot else state.slot
+        if path is not None:
+            await self._copy(path)
+
+    @contextlib.asynccontextmanager
+    async def _status(self) -> AsyncIterator[Status]:
+        """Change the stored status."""
+        try:
             async with self._sessionmaker() as db:
                 state = await status(db)
-                state.at, state.ok, state.error = now, error is None, error
-                state.last_good = state.last_good if error else now
-                state.slot = slot.isoformat() if slot else state.slot
+                yield state
                 await store(db, backup.STATUS_KEY, state)
                 await db.commit()
+        except SQLAlchemyError:
+            log.exception("backup: the result could not be stored")
+
+    async def _copy(self, path: Path) -> None:
+        async with self._sessionmaker() as db:
+            stored, state = await target(db), await status(db)
+        if stored is None:
+            return
+        # Only what this device copied there; other files are not ours.
+        names = [n for n in state.copied if n != path.name] + [path.name]
+        error = None
+        try:
+            await backup_copy.copy(stored.open(self._box), path, names[:-KEEP])
+            log.info("backup: %s copied to %s", path.name, stored.host)
+        except backup_copy.CopyError as exc:
+            error = f"backup.{exc.code}"
+            log.error("backup: not copied to %s (%s)", stored.host, exc)
+        except Exception:
+            log.exception("backup: copy failed")
+            error = "backup.copy_failed"
+        now = _now()
+        async with self._status() as state:
+            state.copy_at, state.copy_error = now, error
+            if error is None:
+                state.copy_good, state.copied = now, names[-KEEP:]
+
+    async def _retry_copy(self, state: Status) -> None:
+        """A target that was off for a while gets the newest backup when it is back."""
+        newest = next(iter(backup.files(self._settings)), None)
+        if newest is None or not state.copy_error or not state.copy_at:
+            return
+        if datetime.now(UTC) - datetime.fromisoformat(state.copy_at) >= RETRY:
+            self._job = asyncio.create_task(self._copy(newest), name="backup-copy")
 
     async def _watch(self, interval: float = 20.0) -> None:
         while True:
@@ -158,6 +252,8 @@ class BackupJobs:
                 slot = due(plan, state, datetime.now(UTC), zone)
                 if slot and not self.running:
                     await self.begin(slot)
+                elif not self.running:
+                    await self._retry_copy(state)
             except (SQLAlchemyError, OSError, ValueError, AppError) as exc:
                 log.error("backup schedule: %s", exc)
             await asyncio.sleep(interval)

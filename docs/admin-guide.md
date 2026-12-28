@@ -421,6 +421,13 @@ The last seven backups are kept; an older one is removed only after a new one wa
 
 The pass phrase is stored encrypted on the server, because the schedule needs it. The panel never shows it. After a change, older backups still need the old pass phrase.
 
+**Copy to another machine.** Under **Copy to another machine** choose SFTP (any SSH server) or SMB (a Windows share or a NAS), enter host, folder, user name and password, and press **Test and save**. The folder must exist; give every phone system its own one, and a user that can write only there.
+
+- With SFTP the panel shows the server's key at the first connection. Compare it with the key on the server itself before you accept it. If the server shows another key later, nothing is copied until you have confirmed it.
+- Every backup made by the panel is copied, read back and compared (size and SHA-256). The last seven copies are kept there; other files are never touched.
+- The copy is the same encrypted file. The password of the target is stored encrypted and is never shown.
+- If a backup or a copy failed, or the last good backup is older than the schedule says, the dashboard and the card warn until it is solved. A failed copy is tried again every hour.
+
 **On the command line:**
 
 ```bash

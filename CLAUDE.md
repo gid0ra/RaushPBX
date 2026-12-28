@@ -58,7 +58,8 @@ Rules for one particular machine or server (dev server, its paths, approvals, de
 - Host service `rpbx-hostd` (optional, systemd, `deploy/hostd`): fixed commands over a Unix socket in
   `RPBX_DATA_DIR/hostd`; the only way from `rpbx_api` to the host. Never mount the Docker socket.
 - Backups (`rpbx.backup`, `rpbx-admin backup|restore`): age-encrypted tar in `RPBX_DATA_DIR/backups`.
-  Columns that end in `_enc` are encrypted again on restore: name new secret columns like that.
+  Columns (and keys in `app_settings` values) that end in `_enc` are encrypted again on restore: name new
+  secrets like that. Copies to SFTP/SMB run in a process of their own (`rpbx.backup_copy`).
 - Phone provisioning: `rpbx_prov` (same image, `rpbx-prov`) serves plain HTTP on the PBX's LAN
   address only (`RPBX_PBX_ADDRESS` or found in the phone networks), port 8485: `/p/<token>/<file>`,
   one random token per phone, only to the phone networks, every fetch audited. Templates in
