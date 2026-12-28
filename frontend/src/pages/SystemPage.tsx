@@ -2,6 +2,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
 import { apiGet, apiPost, errorKey } from "../api/client";
+import { BackupSettings } from "./BackupSettings";
 import { CallRecordSettings } from "./CallRecordSettings";
 import { CertificateSettings } from "./CertificateSettings";
 import { HostSettings } from "./HostSettings";
@@ -79,6 +80,7 @@ export function SystemPage() {
       </div>
       <NetworksSettings />
       <CertificateSettings />
+      <BackupSettings />
       <NetworkSettings />
       <CallRecordSettings />
       <HostSettings />

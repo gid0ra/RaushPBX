@@ -1,0 +1,255 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type FormEvent, useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { ApiError } from "../api/client";
+import { type Backups, BACKUPS_KEY, backupsApi, backupUrl } from "../api/backups";
+import { ConfirmDelete } from "../components/ConfirmDelete";
+import { btn, inputClass } from "../components/Dialog";
+import { ErrorAlert, Field, Ltr, rowClass, tableWrap, theadClass } from "../components/Form";
+
+const ERRORS = [
+  "auth.forbidden",
+  "backup.busy",
+  "backup.failed",
+  "backup.no_directory",
+  "backup.no_permission",
+  "backup.no_space",
+  "backup.not_found",
+  "backup.passphrase_needed",
+  "backup.passphrase_too_short",
+] as const;
+const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
+const MIN_PASSPHRASE = 12;
+const TIME_ID = "backup-time";
+const DAY_ID = "backup-day";
+const PASS_ID = "backup-passphrase";
+const AGAIN_ID = "backup-passphrase-again";
+const POLL_MS = 2000;
+
+/** Admin: make and download backups, and the schedule. */
+export function BackupSettings() {
+  const { t } = useTranslation();
+  const { data } = useQuery({
+    queryKey: BACKUPS_KEY,
+    queryFn: backupsApi.get,
+    refetchInterval: (query) => (query.state.data?.running ? POLL_MS : false),
+  });
+  if (!data) return null;
+  return (
+    <div
+      data-testid="backups"
+      className="space-y-4 rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800"
+    >
+      <h2 className="text-lg font-semibold">{t("system.backup.title")}</h2>
+      <p className="text-sm text-slate-600 dark:text-slate-300">{t("system.backup.help")}</p>
+      {data.available ? (
+        <>
+          <Files data={data} />
+          <SettingsForm data={data} />
+        </>
+      ) : (
+        <p className="text-amber-800 dark:text-amber-200">{t("errors.backup.no_directory")}</p>
+      )}
+    </div>
+  );
+}
+
+function Files({ data }: { data: Backups }) {
+  const { t, i18n } = useTranslation();
+  const queryClient = useQueryClient();
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const create = useMutation({
+    mutationFn: backupsApi.create,
+    onSuccess: (next) => queryClient.setQueryData(BACKUPS_KEY, next),
+  });
+  const when = (iso: string) => new Date(iso).toLocaleString(i18n.language);
+  const size = (bytes: number) =>
+    t("system.backup.megabytes", {
+      size: (bytes / 1e6).toLocaleString(i18n.language, { maximumFractionDigits: 1 }),
+    });
+
+  return (
+    <>
+      {!data.running && data.last_error && data.last_at && (
+        <div>
+          <p className="font-medium">{t("system.backup.lastFailed", { when: when(data.last_at) })}</p>
+          <ErrorAlert error={new ApiError(500, data.last_error, "")} known={ERRORS} />
+        </div>
+      )}
+      {create.isError && <ErrorAlert error={create.error} known={ERRORS} />}
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          className={btn.primary}
+          disabled={data.running || create.isPending || !data.passphrase_set}
+          onClick={() => create.mutate()}
+        >
+          {data.running ? t("system.backup.running") : t("system.backup.create")}
+        </button>
+        {!data.passphrase_set && <span className="text-sm">{t("system.backup.passphraseFirst")}</span>}
+      </div>
+      {data.files.length > 0 && (
+        <div className={tableWrap}>
+          <table className="w-full text-sm">
+            <thead className={theadClass}>
+              <tr>
+                <th className="p-2 text-start">{t("system.backup.created")}</th>
+                <th className="p-2 text-start">{t("system.backup.size")}</th>
+                <th className="p-2" />
+              </tr>
+            </thead>
+            <tbody>
+              {data.files.map((file) => (
+                <tr key={file.name} className={rowClass}>
+                  <td className="p-2">{when(file.created)}</td>
+                  <td className="p-2">{size(file.size)}</td>
+                  <td className="space-x-2 p-2 text-end rtl:space-x-reverse">
+                    <a href={backupUrl(file.name)} download className={btn.secondary}>
+                      {t("system.backup.download")}
+                    </a>
+                    <button type="button" className={btn.secondary} onClick={() => setDeleting(file.name)}>
+                      {t("common.delete")}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="text-sm text-slate-600 dark:text-slate-300">
+        {t("system.backup.kept", { count: data.keep })}{" "}
+        {data.free !== null && t("system.backup.free", { size: size(data.free) })}
+      </p>
+      {deleting && (
+        <ConfirmDelete
+          title={t("system.backup.delete")}
+          message={t("system.backup.deleteConfirm", { name: deleting })}
+          remove={() => backupsApi.remove(deleting)}
+          onDone={() => void queryClient.invalidateQueries({ queryKey: BACKUPS_KEY })}
+          onClose={() => setDeleting(null)}
+          known={ERRORS}
+        />
+      )}
+    </>
+  );
+}
+
+function SettingsForm({ data }: { data: Backups }) {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const [enabled, setEnabled] = useState(data.enabled);
+  const [time, setTime] = useState(data.time);
+  const [weekday, setWeekday] = useState(data.weekday === null ? "" : String(data.weekday));
+  const [passphrase, setPassphrase] = useState("");
+  const [again, setAgain] = useState("");
+  const [problem, setProblem] = useState<"short" | "different" | null>(null);
+  const save = useMutation({
+    mutationFn: () =>
+      backupsApi.save({
+        enabled,
+        time,
+        weekday: weekday === "" ? null : Number(weekday),
+        ...(passphrase ? { passphrase } : {}),
+      }),
+    onSuccess: (next) => {
+      setPassphrase("");
+      setAgain("");
+      queryClient.setQueryData(BACKUPS_KEY, next);
+    },
+  });
+
+  function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    const short = passphrase !== "" && passphrase.length < MIN_PASSPHRASE;
+    const found = short ? "short" : passphrase !== again ? "different" : null;
+    setProblem(found);
+    if (!found) save.mutate();
+  }
+
+  return (
+    <form onSubmit={onSubmit} noValidate className="space-y-3 border-t border-slate-200 pt-4 dark:border-slate-700">
+      <h3 className="font-semibold">{t("system.backup.settings")}</h3>
+      {save.isError && <ErrorAlert error={save.error} known={ERRORS} />}
+      {save.isSuccess && (
+        <p role="status" className="text-emerald-700 dark:text-emerald-400">
+          {t("system.backup.saved")}
+        </p>
+      )}
+      <p className="rounded-md bg-amber-100 p-3 text-sm text-amber-900 dark:bg-amber-900/40 dark:text-amber-100">
+        {t("system.backup.passphraseWarning")}
+      </p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field
+          id={PASS_ID}
+          label={t(data.passphrase_set ? "system.backup.passphraseNew" : "system.backup.passphrase")}
+          error={problem === "short" ? "errors.backup.passphrase_too_short" : undefined}
+        >
+          <input
+            id={PASS_ID}
+            type="password"
+            dir="ltr"
+            autoComplete="new-password"
+            className={inputClass}
+            value={passphrase}
+            onChange={(e) => setPassphrase(e.target.value)}
+          />
+        </Field>
+        <Field
+          id={AGAIN_ID}
+          label={t("system.backup.passphraseAgain")}
+          error={problem === "different" ? "system.backup.passphraseDifferent" : undefined}
+        >
+          <input
+            id={AGAIN_ID}
+            type="password"
+            dir="ltr"
+            autoComplete="new-password"
+            className={inputClass}
+            value={again}
+            onChange={(e) => setAgain(e.target.value)}
+          />
+        </Field>
+      </div>
+      <label className="flex items-center gap-2">
+        <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
+        {t("system.backup.enabled")}
+      </label>
+      {enabled && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field id={DAY_ID} label={t("system.backup.day")}>
+            <select
+              id={DAY_ID}
+              className={inputClass}
+              value={weekday}
+              onChange={(e) => setWeekday(e.target.value)}
+            >
+              <option value="">{t("system.backup.everyDay")}</option>
+              {DAYS.map((day, i) => (
+                <option key={day} value={i}>
+                  {t(`hours.day.${day}`)}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field id={TIME_ID} label={t("system.backup.time")}>
+            <input
+              id={TIME_ID}
+              type="time"
+              dir="ltr"
+              required
+              className={inputClass}
+              value={time}
+              onChange={(e) => setTime(e.target.value)}
+            />
+            <Ltr className="text-xs text-slate-500">{data.timezone}</Ltr>
+          </Field>
+        </div>
+      )}
+      <button type="submit" className={btn.primary} disabled={save.isPending || !time}>
+        {save.isPending ? t("common.saving") : t("system.backup.save")}
+      </button>
+    </form>
+  );
+}

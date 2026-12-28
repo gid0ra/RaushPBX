@@ -12,6 +12,7 @@ from rpbx import __version__
 from rpbx.api import (
     asterisk,
     auth,
+    backups,
     call_records,
     call_settings,
     certificate,
@@ -37,6 +38,7 @@ from rpbx.api import (
 from rpbx.asterisk.ami import AmiClient
 from rpbx.asterisk.apply import Applier
 from rpbx.asterisk.ari import AriClient
+from rpbx.backup_jobs import BackupJobs
 from rpbx.call_records import retention_loop
 from rpbx.cdr import refresh_asterisk_writer
 from rpbx.config import Settings, get_settings
@@ -95,6 +97,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 )
             )
         cdr_cleanup = asyncio.create_task(retention_loop(app.state.sessionmaker))
+        app.state.backups = BackupJobs(settings, app.state.sessionmaker, app.state.secret_box)
+        app.state.backups.start()
         networks_expiry = asyncio.create_task(expiry_loop(app.state.sessionmaker))
         certificate = None
         if settings.panel_https and settings.tls_dir:
@@ -129,6 +133,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if recordings:
                 recordings.cancel()
             networks_expiry.cancel()
+            await app.state.backups.stop()
             if certificate:
                 certificate.cancel()
             cdr_cleanup.cancel()
@@ -168,6 +173,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(networks.router, prefix="/api", dependencies=gate)
     app.include_router(networks.access_router, prefix="/api", dependencies=gate)
     app.include_router(certificate.router, prefix="/api", dependencies=gate)
+    app.include_router(backups.router, prefix="/api", dependencies=gate)
     app.include_router(call_records.router, prefix="/api", dependencies=gate)
     app.include_router(call_records.settings_router, prefix="/api", dependencies=gate)
     app.include_router(sounds.router, prefix="/api", dependencies=gate)
