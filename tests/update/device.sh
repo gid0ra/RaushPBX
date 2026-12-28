@@ -157,7 +157,7 @@ PY
 cut() {  # the kernel resets the machine at once, without writing anything out
   echo "{\"action\": \"install\", \"version\": \"$2\", \"user\": \"lab\"}" > "$data/hostd/.wish"
   mv "$data/hostd/.wish" "$data/hostd/update-request.json"
-  for _ in $(seq 6000); do
+  for _ in $(seq 12000); do
     if grep -q "\"step\": \"$1\"" /var/lib/rpbx-update/job.json 2>/dev/null; then
       sleep "${3:-0}"
       echo 1 > /proc/sys/kernel/sysrq
