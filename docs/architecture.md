@@ -2,7 +2,7 @@
 
 **English** · [فارسی](architecture.fa.md)
 
-State of version **v0.7.3**.
+State of version **v0.8.0**.
 
 ## Containers
 
@@ -140,6 +140,7 @@ The public address set in the panel is appended to the UDP transport as `externa
 - PostgreSQL asks every TCP connection for a password, also from programs on the server itself: with host networking, loopback is shared with everything on the server. Asterisk's database role can only add call records.
 - `rpbx_api` has no access to Docker or to the host. The optional host service `rpbx-hostd` (`deploy/hostd/`, systemd, not a container) listens on a Unix socket in `RPBX_DATA_DIR/hostd`, accepts only root and the API's user, and knows a fixed list of commands with checked arguments. The API writes an audit entry before each command.
 - Updater (`deploy/update`, systemd service `rpbx-update`, root): `rpbx-hostd` only writes a request file; the updater trusts nothing in it but a version number. It takes new key lists from the `main` branch and from the release, checks the manifest's signature, the deploy files' hash and pulls every image by digest before anything stops. Each step (prepare, switch, check, commit or rollback) is written to `/var/lib/rpbx-update/job.json` first and can be repeated, so a power cut ends in the old or the new version, never between them. The database from before is kept under another name until the checks have passed.
+- Host firewall (`deploy/firewall/`, nftables table `inet rpbx`): in new installations everything that comes in is dropped except what the phone networks, the management networks and the providers need. The host reads these lists from `rpbx_api` itself and checks them again; `rpbx-hostd` only says that they changed. A management list that is tried is in a set of its own whose entries expire in the kernel.
 - Panel over HTTPS (`rpbx.tls`, off by default): `rpbx_api` makes a CA with critical name constraints (host name and own addresses) and the panel's certificate in `RPBX_DATA_DIR/tls`; `rpbx_web` sees only `tls/server`, never the CA's key, and loads a renewed certificate within seconds. nginx asks `GET /api/access` for every request on 443, so pages, too, are only for the management networks. The session cookie is `Secure` when the browser came over HTTPS. No HSTS, because the certificate is a local one.
 - Backups (`rpbx.backup`): a tar inside [age](https://age-encryption.org) encryption with a pass phrase, in `RPBX_DATA_DIR/backups`. The database is stored as table data with its schema revision, not as SQL. A restore checks the whole file, fills a second database and then renames it into place together with the files; at every start `rpbx_api` finishes or undoes a switch that was interrupted and ends all sessions after a restore. Table data is never written to the disk unencrypted while a backup is made, and links in the voicemail directory (writable by Asterisk) are not followed. Stored secrets are encrypted again with the device's own `RPBX_SECRET_KEY`.
 
@@ -151,6 +152,6 @@ React, Vite, TypeScript, Tailwind CSS, TanStack Query, React Router, i18next. Tr
 
 GitHub Actions on every pull request: shell and Compose checks, translation key parity, Ruff and pytest with real PostgreSQL and Redis, an Asterisk build with a smoke test (boot, dialplan, ARI and AMI on loopback, config reload), and frontend lint, tests and image build.
 
-## Not in v0.7.3
+## Not in v0.8.0
 
-Call recording, voicemail by email, voice prompts in Persian, provisioning over HTTPS, Cisco firmware (the admin supplies it). The host firewall rules in `deploy/firewall/` are ready but not installed by default. They allow the LAN and the trunk providers, and the providers' addresses are refreshed every 5 minutes.
+Call recording, voicemail by email, voice prompts in Persian, provisioning over HTTPS, Cisco firmware (the admin supplies it).

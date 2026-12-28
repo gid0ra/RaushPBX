@@ -7,7 +7,7 @@ name: rpbx
 
 services:
   asterisk:
-    image: ghcr.io/gid0ra/raushpbx-asterisk:${RPBX_VERSION:-0.7.3}
+    image: ghcr.io/gid0ra/raushpbx-asterisk:${RPBX_VERSION:-0.8.0}
     container_name: rpbx_asterisk
     network_mode: host          # SIP 5060/udp, RTP 10000-10999/udp; ARI 127.0.0.1:8482, AMI 127.0.0.1:8483
     restart: unless-stopped
@@ -37,7 +37,7 @@ services:
 
   # Test provider for trunk tests (tests/trunksim). Only with --profile test; loopback only.
   trunksim:
-    image: ghcr.io/gid0ra/raushpbx-asterisk:${RPBX_VERSION:-0.7.3}
+    image: ghcr.io/gid0ra/raushpbx-asterisk:${RPBX_VERSION:-0.8.0}
     container_name: rpbx_trunksim
     network_mode: host          # SIP 127.0.0.1:5090/udp, RTP 11000-11099/udp
     profiles: ["test"]
@@ -58,7 +58,7 @@ services:
       options: { max-size: "10m", max-file: "2" }
 
   api:
-    image: ghcr.io/gid0ra/raushpbx-api:${RPBX_VERSION:-0.7.3}
+    image: ghcr.io/gid0ra/raushpbx-api:${RPBX_VERSION:-0.8.0}
     container_name: rpbx_api
     network_mode: host          # listens on 127.0.0.1:8481 only; reach it through an SSH tunnel
     restart: unless-stopped
@@ -119,7 +119,7 @@ services:
   # Provisioning server for desk phones (#102): plain HTTP on the PBX's LAN address only,
   # port 8485. Serves a phone only its own settings, only to the phone networks; audited.
   prov:
-    image: ghcr.io/gid0ra/raushpbx-api:${RPBX_VERSION:-0.7.3}
+    image: ghcr.io/gid0ra/raushpbx-api:${RPBX_VERSION:-0.8.0}
     container_name: rpbx_prov
     network_mode: host          # RPBX_PBX_ADDRESS (or the LAN address found): tcp 8485, udp 69
     restart: unless-stopped
@@ -161,7 +161,7 @@ services:
       options: { max-size: "10m", max-file: "5" }
 
   web:
-    image: ghcr.io/gid0ra/raushpbx-web:${RPBX_VERSION:-0.7.3}
+    image: ghcr.io/gid0ra/raushpbx-web:${RPBX_VERSION:-0.8.0}
     container_name: rpbx_web
     network_mode: host          # nginx on 127.0.0.1:8480; with RPBX_PANEL_HTTPS=on also 443 and 80
     restart: unless-stopped
