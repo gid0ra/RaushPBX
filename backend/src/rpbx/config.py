@@ -79,6 +79,9 @@ class Settings(BaseSettings):
     # Voicemail messages: Asterisk's spool voicemail directory, mounted read-only. Empty = off.
     voicemail_dir: str = ""
 
+    # Encrypted backups (rpbx.backup). Empty or not writable = no backups.
+    backup_dir: str = ""
+
     # Socket of the optional host service (rpbx.hostd). Empty or missing = its functions are off.
     hostd_socket: str = ""
 

@@ -408,14 +408,30 @@ docker compose -p rpbx -f deploy/docker-compose.yml --env-file .env up -d
 
 Version 0.7.1 adds TFTP for Cisco 79xx phones (UDP 69 on the LAN, in `rpbx_prov`) and the folder `RPBX_DATA_DIR/tftp` for their firmware; run `sudo ./deploy/prepare-host.sh` once (or the update creates the folder itself). Version 0.7 adds the container `rpbx_prov` (phone provisioning, port 8485 on the LAN); nothing else to do. Version 0.6 needs `sudo ./deploy/prepare-host.sh` once: it gives the voicemail directory the rights the API needs to play and delete messages. Version 0.5 needs nothing new: the update builds the new Asterisk image with queues and music on hold. Version 0.4 needs two new data directories for sounds (`asterisk/sounds`, `asterisk/recordings`); `prepare-host.sh` makes them. Version 0.3 needs `RPBX_CDR_DB_PASSWORD` (call records); `gen-secrets.sh` adds it. From 0.3 on, the database asks for a password also from programs on the server itself (`deploy/postgres/pg_hba.conf`).
 
-## 20. Backup
+## 20. Backup and restore
+
+A backup is one encrypted file: all settings, users, extensions with their SIP passwords, call records, sounds, voicemail, Cisco firmware and the panel's certificates. After an update from v0.7 run `sudo deploy/prepare-host.sh` once; it makes the backup directory.
 
 ```bash
-docker exec rpbx_db pg_dump -p 5482 -U rpbx rpbx > rpbx-$(date +%F).sql
-cp .env rpbx-env-$(date +%F).backup
+docker exec -it rpbx_api rpbx-admin backup
 ```
 
-Keep both files together and in a safe place: the database without the matching `RPBX_SECRET_KEY` cannot decrypt SIP passwords. The sounds and voicemail messages are files: also copy `RPBX_DATA_DIR/asterisk/sounds` and `RPBX_DATA_DIR/asterisk/spool/voicemail` (for example `sudo tar czf rpbx-files-$(date +%F).tgz -C /var/lib/raushpbx/asterisk sounds spool/voicemail`, with your data directory).
+The command asks for a pass phrase (at least 12 characters) and writes `raushpbx-<date>-<time>.tar.gz.age` into `RPBX_DATA_DIR/backups`. Copy the file to another place.
+
+> **Without the pass phrase nobody can open a backup, you neither.** Keep it somewhere other than on this server.
+
+To restore, on the same server or on a newly installed one, put the file into `RPBX_DATA_DIR/backups` and run:
+
+```bash
+sudo chown 2001:2001 /var/lib/raushpbx/backups/raushpbx-20270101-030000.tar.gz.age   # with your data directory
+docker exec -it rpbx_api rpbx-admin restore raushpbx-20270101-030000.tar.gz.age
+```
+
+- A restore **replaces everything** on this server and signs everybody out. Outside calls and phones work again after a few seconds, when the API has started again.
+- The file is checked completely before anything changes. A wrong pass phrase, a damaged file or a backup from a newer version changes nothing. A backup from an older version is brought up to date.
+- `.env` is not in the backup and is not changed: every server keeps its own internal passwords.
+- The networks in the backup are restored too. If the panel does not let you in afterwards, use `set-networks` (section 23).
+- The file has the open [age](https://age-encryption.org) format: `age -d file.tar.gz.age | tar xz` opens it without RaushPBX.
 
 ## 21. Troubleshooting
 

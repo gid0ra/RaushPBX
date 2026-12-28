@@ -98,6 +98,9 @@ services:
       # Panel over HTTPS on the LAN: "on" makes the certificate here and opens 443 in rpbx_web.
       RPBX_PANEL_HTTPS: ${RPBX_PANEL_HTTPS:-off}
       RPBX_TLS_DIR: /var/lib/rpbx/tls
+      # Encrypted backups (rpbx.backup); the firmware files are part of them.
+      RPBX_BACKUP_DIR: /var/lib/rpbx/backups
+      RPBX_TFTP_DIR: /var/lib/rpbx/tftp
     # Group asterisk (2000): voicemail and phone recordings that Asterisk writes (umask 007).
     group_add: ["2000"]
     volumes:
@@ -107,6 +110,8 @@ services:
       - ${RPBX_DATA_DIR}/asterisk/spool/voicemail:/var/lib/rpbx/voicemail
       - ${RPBX_DATA_DIR}/hostd:/run/rpbx-hostd:ro
       - ${RPBX_DATA_DIR}/tls:/var/lib/rpbx/tls
+      - ${RPBX_DATA_DIR}/backups:/var/lib/rpbx/backups
+      - ${RPBX_DATA_DIR}/tftp:/var/lib/rpbx/tftp
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "5" }
