@@ -410,6 +410,10 @@ Version 0.7.1 adds TFTP for Cisco 79xx phones (UDP 69 on the LAN, in `rpbx_prov`
 
 **Signed updates with automatic rollback.** With the host service (section 24) an installation without a Git checkout can update itself. The folder with `.env` and `deploy/` must be in a place that only root can change, for example `/opt/raushpbx`, and `docker` and `minisign` must be installed.
 
+**System** → **Update** then shows a new release and its notes, and the dashboard says so. The server looks for one once a day; nothing installs by itself. **Install** warns when calls are active. The page follows the update while the panel restarts, and shows the reason if the version before came back.
+
+The same on the server:
+
 ```bash
 sudo python3 -I /usr/local/lib/rpbx/rpbx_update.py check           # is there a new release?
 sudo python3 -I /usr/local/lib/rpbx/rpbx_update.py install 0.8.1

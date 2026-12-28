@@ -1,0 +1,10 @@
+[Unit]
+Description=RaushPBX: look for a new release (installs nothing)
+Documentation=https://github.com/gid0ra/RaushPBX/blob/main/docs/admin-guide.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /usr/local/lib/rpbx/rpbx_update.py check
+PrivateTmp=yes

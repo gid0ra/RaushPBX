@@ -13,9 +13,9 @@ LIB=/usr/local/lib/rpbx
 
 if [ "${1:-}" = "--remove" ]; then
   systemctl disable --now rpbx-hostd.service 2>/dev/null || true
-  systemctl disable --now rpbx-update.path 2>/dev/null || true
+  systemctl disable --now rpbx-update.path rpbx-update-check.timer 2>/dev/null || true
   systemctl disable rpbx-update.service 2>/dev/null || true
-  rm -f "$UNIT" "$PROGRAM" "$UNITS"/rpbx-update.{path,service} "$LIB"/{rpbx_update,trust}.py
+  rm -f "$UNIT" "$PROGRAM" "$UNITS"/rpbx-update.{path,service} "$UNITS"/rpbx-update-check.{timer,service} "$LIB"/{rpbx_update,trust}.py
   rm -f /etc/rpbx/update.json
   systemctl daemon-reload
   echo "rpbx-hostd removed"
@@ -50,15 +50,15 @@ if command -v docker >/dev/null && command -v minisign >/dev/null; then
       > /etc/rpbx/update.json
   fi
   install -m 0644 deploy/update/rpbx_update.py deploy/release/trust.py "$LIB/"
-  install -m 0644 deploy/update/rpbx-update.service "$UNITS/"
+  install -m 0644 deploy/update/rpbx-update.service deploy/update/rpbx-update-check.{service,timer} "$UNITS/"
   sed "s|@DIR@|$DATA_DIR/hostd|" deploy/update/rpbx-update.path > "$UNITS/rpbx-update.path"
   if [ ! -f /var/lib/rpbx-update/trusted-keys.json ]; then
     python3 -I "$LIB/trust.py" init --state /var/lib/rpbx-update/trusted-keys.json \
       --keys deploy/release/keys || echo "no updates from the panel: no release keys" >&2
   fi
   systemctl daemon-reload
-  systemctl enable rpbx-update.service rpbx-update.path
-  systemctl restart rpbx-update.path
+  systemctl enable rpbx-update.service rpbx-update.path rpbx-update-check.timer
+  systemctl restart rpbx-update.path rpbx-update-check.timer
 else
   echo "no updates from the panel: docker and minisign are needed (apt install minisign)" >&2
 fi

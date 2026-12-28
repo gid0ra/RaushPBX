@@ -113,6 +113,13 @@ class AmiClient:
             raise AmiError(f"QueueStatus: {first.get('Message', 'error')}")
         return [m for m in messages if m.get("Event") in QUEUE_EVENTS]
 
+    async def active_calls(self) -> int:
+        messages = await self.action({"Action": "CoreStatus"})
+        count = (messages[0] if messages else {}).get("CoreCurrentCalls", "")
+        if not count.isdigit():
+            raise AmiError("CoreStatus: unexpected answer")
+        return int(count)
+
     async def _voicemail(self, action: Message) -> None:
         messages = await self.action(action)
         first = messages[0] if messages else {}
