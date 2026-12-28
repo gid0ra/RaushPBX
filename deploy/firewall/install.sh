@@ -68,7 +68,8 @@ REVERT
   nft -f "$FILE.new"
   echo
   echo "The firewall is on for 60 seconds. This connection says nothing, because it was open"
-  echo "before: open the panel and, if you use it, a NEW SSH connection now."
+  if [ -n "$MANAGERS" ]; then echo "before: open the panel and, if you use it, a NEW SSH connection now."
+  else echo "before: if you use SSH, open a NEW connection now."; fi
   answer=""
   read -r -t 55 -p "Does everything work? Type yes to keep it: " answer || true
   if [ "$answer" != yes ] || ! systemctl stop rpbx-firewall-revert.timer 2>/dev/null; then

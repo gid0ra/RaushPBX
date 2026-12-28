@@ -4,7 +4,7 @@
 
 RaushPBX is an open-source IP-PBX built on **Asterisk 24 LTS**, packaged with Docker, with a web panel in English and Persian.
 
-> Status: **v0.7.3 — phone provisioning, Cisco 79xx over TFTP, end-to-end test**. Extensions, telephone providers (trunks), outbound and inbound call routes, call permissions, NAT, call records, sounds, voice menus (IVR), office hours, ring groups and call queues, voicemail, phone provisioning, web panel, live dashboard.
+> Status: **v0.8.0 — setup wizard, HTTPS on the LAN, encrypted backups, signed updates with rollback, firewall**. Extensions, telephone providers (trunks), outbound and inbound call routes, call permissions, NAT, call records, sounds, voice menus (IVR), office hours, ring groups and call queues, voicemail, phone provisioning, web panel, live dashboard.
 
 ## Features
 
@@ -66,7 +66,7 @@ Open the panel through an SSH tunnel: `ssh -L 8480:127.0.0.1:8480 <server>`, the
 
 ## Security
 
-The panel, API and Asterisk management ports listen on `127.0.0.1` only. SIP and RTP should only be reachable from the LAN; host firewall rules are in `deploy/firewall/`.
+The panel, API and Asterisk management ports listen on `127.0.0.1` only. On the LAN the panel is served over HTTPS, only when turned on and only to the management networks. New installations start with a host firewall that closes everything the PBX does not need (`deploy/firewall/`).
 
 To report a vulnerability, see [SECURITY.md](SECURITY.md) (please do not open a public issue).
 
