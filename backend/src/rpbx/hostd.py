@@ -55,6 +55,14 @@ async def commands(settings: Settings) -> list[str] | None:
         return None
 
 
+async def update_status(settings: Settings) -> dict[str, Any]:
+    """Asked every few seconds during an update and changes nothing, so it is not audited."""
+    try:
+        return await _ask(settings, "update.status", {}, "panel", timeout=5.0)
+    except AppError:
+        return {"unavailable": "no_service"}
+
+
 async def run(
     db: AsyncSession,
     settings: Settings,

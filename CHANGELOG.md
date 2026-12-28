@@ -18,7 +18,7 @@
 - Restore from the panel, also from an uploaded file, and from the setup wizard on a new server. A backup of the present state is made first; the networks and address of the server stay.
 - Encrypted backup and restore on the command line (`rpbx-admin backup`, `rpbx-admin restore`): one file with everything, also for moving to another server. Run `sudo deploy/prepare-host.sh` once after the update. See section 20 of the admin guide.
 
-- Updater for signed releases (`deploy/update`, installed with the host service): checks everything before anything stops, and goes back to the previous version by itself when the new one does not work or the power fails. See section 19 of the admin guide.
+- Updater for signed releases (`deploy/update`, installed with the host service): checks everything before anything stops, and goes back to the previous version by itself when the new one does not work or the power fails. The System page shows a new release and its notes, warns when calls are active and follows the update. See section 19 of the admin guide.
 
 ### Changed
 - `deploy/docker-compose.yml` uses the released images. To build from source add `-f deploy/docker-compose.build.yml`; the update command in the admin guide changed accordingly.

@@ -8,6 +8,7 @@ import { CertificateSettings } from "./CertificateSettings";
 import { HostSettings } from "./HostSettings";
 import { NetworkSettings } from "./NetworkSettings";
 import { NetworksSettings } from "./NetworksSettings";
+import { UpdateSettings } from "./UpdateSettings";
 
 type Status = {
   asterisk: {
@@ -78,6 +79,7 @@ export function SystemPage() {
           </p>
         )}
       </div>
+      <UpdateSettings />
       <NetworksSettings />
       <CertificateSettings />
       <BackupSettings />
