@@ -22,7 +22,7 @@ git checkout "$(git describe --tags --abbrev=0 origin/main)"   # the latest rele
 cp .env.example .env
 nano .env                      # set RPBX_LAN_CIDR (your LAN, e.g. 192.168.1.0/24); check RPBX_DATA_DIR
 ./deploy/gen-secrets.sh        # fills every empty password/key with a random value
-sudo deploy/prepare-host.sh    # creates the data directories
+sudo deploy/prepare-host.sh    # creates the data directories, turns on the firewall (section 22)
 docker compose -p rpbx -f deploy/docker-compose.yml --env-file .env up -d
 docker ps --filter name=rpbx   # all rpbx_* containers should be "Up" (healthy)
 ```
