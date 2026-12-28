@@ -36,9 +36,13 @@ UNITS=/etc/systemd/system LIB=/usr/local/lib/rpbx FILE=/etc/rpbx/rpbx.nft
 install -d -m 0755 /etc/rpbx "$LIB"
 
 # The panel's lists when it runs already, so that nobody is cut off in between.
-listed() { docker exec rpbx_api rpbx-admin list-networks "$1" 2>/dev/null </dev/null | paste -sd, || true; }
+# Only what looks like a subnet is taken from the container.
+listed() {
+  docker exec rpbx_api rpbx-admin list-networks "$1" 2>/dev/null </dev/null |
+    grep -xE '([0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2}' | paste -sd, || true
+}
 PHONES="$(listed phone)" MANAGERS="$(listed management)"
-SSH_PORTS="$(sshd -T 2>/dev/null | awk '$1 == "port" {print $2}' | paste -sd, || true)"
+SSH_PORTS="$(sshd -T 2>/dev/null | awk '$1 == "port" && $2 ~ /^[0-9]+$/ {print $2}' | paste -sd, || true)"
 sed -e "s|@PHONE_NETWORKS@|${PHONES:-$NETWORKS}|" -e "s|@MANAGEMENT_NETWORKS@|${MANAGERS:-$NETWORKS}|" \
   -e "s|@SSH_PORTS@|${SSH_PORTS:-22}|" -e "s|@RTP_ANY@|${RTP_RULE}|" "$here/$RULES" > "$FILE.new"
 nft -c -f "$FILE.new"                  # syntax check before applying
