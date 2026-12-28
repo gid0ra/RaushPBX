@@ -123,4 +123,7 @@ check "scan without the firewall" "tcp 1-65535 udp 1-5354,5356-65535" "$(scan 3 
 systemctl restart rpbx-firewall.service
 check "after a restart, before the panel runs" "10.77.0.0/24,10.90.2.0/24 10.90.1.0/24" "$(elements managers) $(elements phones)"
 docker ps -aq --filter name=rpbx_ | xargs docker start >/dev/null
+for _ in $(seq 60); do admin list-networks phone >/dev/null 2>&1 && break; sleep 1; done
+admin set-networks phone "$lab" >/dev/null
+admin set-networks management "$lab" >/dev/null
 exit $fail
