@@ -1,0 +1,11 @@
+; RaushPBX — database connection for queue_log (extconfig.conf). Same role as the call records:
+; it may only insert. Left out when RPBX_CDR_DB_PASSWORD is empty.
+[general]
+dbhost = 127.0.0.1
+dbport = 5482
+dbname = rpbx
+dbuser = rpbx_cdr
+dbpass = ${RPBX_CDR_DB_PASSWORD}
+dbappname = rpbx-asterisk-queues
+; Never change the table.
+requirements = warn

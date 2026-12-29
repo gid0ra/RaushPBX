@@ -9,6 +9,7 @@ from rpbx.models.inbound_route import InboundRoute
 from rpbx.models.menu import Menu
 from rpbx.models.outbound_route import OutboundRoute, OutboundRouteTrunk
 from rpbx.models.phone import Phone
+from rpbx.models.queue_event import QueueEvent
 from rpbx.models.ring_group import RingGroup
 from rpbx.models.schedule import Schedule
 from rpbx.models.sound import Sound
@@ -26,6 +27,7 @@ __all__ = [
     "OutboundRoute",
     "OutboundRouteTrunk",
     "Phone",
+    "QueueEvent",
     "RingGroup",
     "Role",
     "Schedule",

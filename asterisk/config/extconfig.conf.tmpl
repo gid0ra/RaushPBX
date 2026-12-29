@@ -1,0 +1,4 @@
+; RaushPBX — the only thing Asterisk puts into the database besides call records: what happens in
+; the queues (table queue_log, see backend migration 0020). No configuration is read from there.
+[settings]
+queue_log => pgsql,rpbx,queue_log

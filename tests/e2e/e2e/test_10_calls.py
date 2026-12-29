@@ -411,6 +411,65 @@ def test_queue(request, pw):
 
 
 @pytest.mark.item(4)
+def test_queue_waits(request, pw):
+    """Queue: the member lets it ring, then answers: the call is answered, the wait is known"""
+    with phone(pw, "1914") as a, phone(pw, "1906", auto_answer=None, tone=TONE_PEER) as m:
+        at_m = m.mark()
+        at_a = a.call(QUEUE)
+        a.wait_confirmed(at_a)
+        m.wait_log(RINGING, 10, at_m)
+        time.sleep(4)
+        m.answer()
+        m.wait_confirmed(at_m)
+        time.sleep(3)
+        a.hangup()
+        a.wait_disconnected(at_a)
+    record_call(src="1914", dst=QUEUE, direction="internal", result="answered")
+
+
+@pytest.mark.item(4)
+def test_queue_hangup(request, pw):
+    """Queue: the caller hangs up while waiting: not answered, although the queue took the call"""
+    with phone(pw, "1912") as a, phone(pw, "1906", auto_answer=None) as m:
+        at_m = m.mark()
+        at_a = a.call(QUEUE)
+        a.wait_confirmed(at_a)
+        m.wait_log(RINGING, 10, at_m)
+        time.sleep(3)
+        a.hangup()
+        a.wait_disconnected(at_a)
+    record_call(src="1912", dst=QUEUE, direction="internal", result="no-answer")
+
+
+@pytest.mark.item(4)
+def test_menu_hangup(request, pw):
+    """Voice menu: the caller hangs up in the menu: not answered, although the menu took the call"""
+    with phone(pw, "1916") as a:
+        at_a = a.call(MENU)
+        a.wait_confirmed(at_a)
+        time.sleep(2)
+        a.hangup()
+        a.wait_disconnected(at_a)
+    record_call(src="1916", dst=MENU, direction="internal", result="no-answer")
+
+
+@pytest.mark.item(4)
+def test_menu_then_no_answer(request, pw):
+    """Voice menu, key 1, but 1901 does not pick up before the caller hangs up: not answered"""
+    with phone(pw, "1900") as a, phone(pw, "1901", auto_answer=None) as b:
+        at_b = b.mark()
+        at_a = a.call(MENU)
+        a.wait_confirmed(at_a)
+        time.sleep(1)
+        a.dtmf("1")
+        b.wait_log(RINGING, 15, at_b)
+        time.sleep(3)
+        a.hangup()
+        a.wait_disconnected(at_a)
+    record_call(src="1900", dst=MENU, direction="internal", result="no-answer")
+
+
+@pytest.mark.item(4)
 def test_voicemail_and_star97(request, pw, admin):
     """Voicemail: an unanswered call leaves a message; *97 plays it to the box's own phone"""
     before = len(admin.get(f"/voicemail/{VOICEMAIL_EXT}/messages"))

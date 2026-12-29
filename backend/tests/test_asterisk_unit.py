@@ -72,11 +72,11 @@ DIALPLAN_SNAPSHOT = """\
 [rpbx-extensions](+)
 exten => 1010,1,NoOp(RaushPBX call ${CALLERID(num)} -> 1010)
  same => n,Gosub(rpbx-cdr-extension,s,1(1010))
- same => n,Dial(PJSIP/1010,30)
+ same => n,Dial(PJSIP/1010,30,U(rpbx-picked-up))
  same => n,Hangup()
 exten => 1200,1,NoOp(RaushPBX call ${CALLERID(num)} -> 1200)
  same => n,Gosub(rpbx-cdr-extension,s,1(1200))
- same => n,Dial(PJSIP/1200,30)
+ same => n,Dial(PJSIP/1200,30,U(rpbx-picked-up))
  same => n,Hangup()
 
 ; Leave a message: from an unanswered call above, or a destination "voicemail".
@@ -983,7 +983,7 @@ exten => s,1,Set(RPBX_IVR_STEPS=$[0${RPBX_IVR_STEPS} + 1])
  same => n,GotoIf($[${RPBX_IVR_STEPS} > 20]?loop)
  same => n,NoOp(RaushPBX ring group 2100 for ${CALLERID(num)})
  same => n,Gosub(rpbx-cdr-menu,s,1(2100))
- same => n,Dial(PJSIP/1010&PJSIP/1011,25)
+ same => n,Dial(PJSIP/1010&PJSIP/1011,25,U(rpbx-picked-up))
  same => n,GotoIf($["${DIALSTATUS}" = "ANSWER"]?done)
  same => n,Goto(rpbx-ivr-2000,s,1)
  same => n(done),Hangup()
@@ -997,9 +997,9 @@ exten => s,1,Set(RPBX_IVR_STEPS=$[0${RPBX_IVR_STEPS} + 1])
  same => n,GotoIf($[${RPBX_IVR_STEPS} > 20]?loop)
  same => n,NoOp(RaushPBX ring group 2101 for ${CALLERID(num)})
  same => n,Gosub(rpbx-cdr-menu,s,1(2101))
- same => n,Dial(PJSIP/1011,10)
+ same => n,Dial(PJSIP/1011,10,U(rpbx-picked-up))
  same => n,GotoIf($["${DIALSTATUS}" = "ANSWER"]?done)
- same => n,Dial(PJSIP/1010,10)
+ same => n,Dial(PJSIP/1010,10,U(rpbx-picked-up))
  same => n,GotoIf($["${DIALSTATUS}" = "ANSWER"]?done)
  same => n,Goto(rpbx-group-2100,s,1)
  same => n(done),Hangup()
@@ -1071,7 +1071,7 @@ exten => s,1,Set(RPBX_IVR_STEPS=$[0${RPBX_IVR_STEPS} + 1])
  same => n,NoOp(RaushPBX queue 2200 for ${CALLERID(num)})
  same => n,Gosub(rpbx-cdr-menu,s,1(2200))
  same => n,Answer()
- same => n,Queue(rpbx-2200,r,,,300)
+ same => n,Queue(rpbx-2200,r,,,300,,rpbx-picked-up)
  same => n,NoOp(RaushPBX queue 2200: ${QUEUESTATUS})
  same => n,GotoIf($["${QUEUESTATUS}" =~ "^TIMEOUT$|^FULL$|^JOINEMPTY$|^LEAVEEMPTY$|^JOINUNAVAIL$|^LEAVEUNAVAIL$"]?fallback)
  same => n,Hangup()
@@ -1143,7 +1143,7 @@ def test_render_queue_snapshot():
     ]
     assert block.startswith(QUEUE_DIALPLAN)
     # Music on hold (no "r" option) for queue 2201.
-    assert " same => n,Queue(rpbx-2201,,,,300)\n" in out
+    assert " same => n,Queue(rpbx-2201,,,,300,,rpbx-picked-up)\n" in out
 
 
 def test_render_without_queues_has_empty_queue_file():

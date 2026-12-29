@@ -347,6 +347,10 @@ class Phone:
         self.send("m", f"sip:{target}@{PBX}")
         return at
 
+    def answer(self):
+        """Answer a ringing call (for a phone with ``auto_answer=None``)."""
+        self.send("a", "200")
+
     def wait_confirmed(self, since: int = 0, timeout: float = 15):
         return self.wait_log(r"state changed to CONFIRMED|CONFIRMED", timeout, since)
 

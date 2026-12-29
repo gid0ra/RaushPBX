@@ -83,7 +83,7 @@ function backend(user = OPERATOR) {
     },
     "GET /cdr/summary": {
       status: 200,
-      body: { total: 2, answered: 1, inbound: 1, outbound: 1, internal: 0, inbound_missed: 1 },
+      body: { total: 2, answered: 1, inbound: 1, outbound: 1, internal: 0, inbound_missed: 1, unknown: 0 },
     },
     "GET /status": {
       status: 200,

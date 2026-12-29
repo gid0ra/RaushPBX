@@ -53,3 +53,5 @@ class CallRecord(Base):
     # Voice menu path: menus separated by "/", each with the keys pressed there after ":"
     # ("-" = no valid key, fallback used), e.g. "2000:1/2001:-". See [rpbx-cdr-menu].
     rpbx_ivr: Mapped[str | None] = mapped_column(Text)
+    # When a person picked up an extension (seconds since 1970). Missing before v0.9.
+    rpbx_picked_up: Mapped[int | None] = mapped_column(BigInteger)

@@ -28,7 +28,17 @@ Admin = Annotated[User, Depends(require("system.manage"))]
 EXPORT_LIMIT = 100_000
 Direction = Literal["internal", "outbound", "inbound"]
 Result = Literal[
-    "answered", "no-answer", "busy", "failed", "voicemail", "denied", "limit", "no-route", "invalid"
+    "answered",
+    "no-answer",
+    "busy",
+    "failed",
+    "voicemail",
+    "service",
+    "unknown",
+    "denied",
+    "limit",
+    "no-route",
+    "invalid",
 ]
 
 
@@ -67,7 +77,7 @@ class CallOut(BaseModel):
     answer: datetime | None
     end: datetime | None
     duration: int = Field(description="Seconds from start to end")
-    talk: int = Field(description="Seconds from answer to end")
+    talk: int = Field(description="Seconds from pick-up to end; 0 when nobody took the call")
     direction: Direction
     from_number: str
     to_number: str
@@ -91,7 +101,8 @@ class CallSummary(BaseModel):
     inbound: int
     outbound: int
     internal: int
-    inbound_missed: int
+    inbound_missed: int = Field(description="Incoming calls no person took (without unknown)")
+    unknown: int = Field(description="Taken by the PBX; not known whether a person answered")
 
 
 class CallRecordSettings(BaseModel):
