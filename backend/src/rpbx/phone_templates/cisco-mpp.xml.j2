@@ -12,6 +12,9 @@
   <Voice_Mail_Number>{{ voicemail_number if voicemail else "" }}</Voice_Mail_Number>
   <Primary_NTP_Server>{{ ntp_server }}</Primary_NTP_Server>
   <Time_Zone>{{ tz.cisco }}</Time_Zone>
+{% if web_password %}
+  <Admin_Password ua="na">{{ web_password }}</Admin_Password>
+{% endif %}
 {% if provision_url %}
   <Profile_Rule>{{ provision_url }}$MA.xml</Profile_Rule>
 {% endif %}

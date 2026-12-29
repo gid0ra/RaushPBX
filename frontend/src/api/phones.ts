@@ -16,9 +16,24 @@ export type Phone = {
   has_link: boolean;
   fetched_at: string | null;
   fetched_ip: string | null;
+  /** null = the web password of this brand cannot be set. */
+  web_password: WebPasswordState | null;
   created_at: string;
   updated_at: string;
 };
+
+/** The password of the phone's own web page: the phone's own one or the default for all phones. */
+export type WebPasswordState = {
+  source: "phone" | "default" | null;
+  set_at: string | null;
+  /** The phone fetched its file after the last change; whether it took the password is unknown. */
+  fetched: boolean;
+  /** The phone once fetched a password, and keeps it. */
+  earlier: boolean;
+};
+
+export type RevealedWebPassword = { username: string; password: string; source: string };
+export type DefaultWebPassword = { enabled: boolean; set_at: string | null };
 
 export type PhoneLink = {
   url: string | null;
@@ -56,7 +71,38 @@ export type PhoneInput = {
   extension: string | null;
   label: string;
   firmware: string;
+  /** Not sent = no change; "" = remove. */
+  web_password?: string;
 };
+
+/** What each brand accepts; the same rules as the API (rpbx.web_password). */
+const WEB_PASSWORD_RULES: Partial<
+  Record<Vendor, { min: number; max: number; kinds: number; repeats?: number; refused?: RegExp }>
+> = {
+  yealink: { min: 8, max: 32, kinds: 3, repeats: 3, refused: /[:#"']/ },
+  grandstream: { min: 6, max: 25, kinds: 1 },
+  "cisco-mpp": { min: 8, max: 127, kinds: 3 },
+};
+export const WEB_PASSWORD_VENDORS = Object.keys(WEB_PASSWORD_RULES) as Vendor[];
+
+export function validWebPassword(password: string, vendors: Vendor[]): boolean {
+  const kinds = [/[a-z]/, /[A-Z]/, /[0-9]/, /[^A-Za-z0-9]/].filter((k) => k.test(password)).length;
+  const longest = Math.max(0, ...(password.match(/(.)\1*/g) ?? []).map((run) => run.length));
+  return (
+    /^[!-~]+$/.test(password) &&
+    vendors.every((vendor) => {
+      const rule = WEB_PASSWORD_RULES[vendor];
+      return (
+        !!rule &&
+        password.length >= rule.min &&
+        password.length <= rule.max &&
+        kinds >= rule.kinds &&
+        longest <= (rule.repeats ?? Infinity) &&
+        !rule.refused?.test(password)
+      );
+    })
+  );
+}
 
 /** Error codes the phone screens translate (errors.<code>). */
 export const PHONE_ERRORS = [
@@ -66,6 +112,9 @@ export const PHONE_ERRORS = [
   "phone.invalid_label",
   "phone.invalid_firmware",
   "phone.not_tftp",
+  "phone.invalid_web_password",
+  "phone.no_web_password",
+  "phone.web_password_not_set",
   "phone.exists",
   "phone.not_found",
   "phone.unknown_extension",
@@ -96,7 +145,12 @@ export const phonesApi = {
   tftp: (mac: string) => apiGet<TftpState>(`/phones/${mac}/tftp`),
   openTftp: (mac: string) => apiPost<TftpState>(`/phones/${mac}/tftp`),
   closeTftp: (mac: string) => apiDelete(`/phones/${mac}/tftp`),
-  config: (mac: string) => apiGet<{ file_name: string; content: string }>(`/phones/${mac}/config`),
+  config: (mac: string) => apiGet<{ file_name: string; content: string; web_password_hidden: boolean }>(`/phones/${mac}/config`),
+  webPassword: (mac: string) => apiGet<RevealedWebPassword>(`/phones/${mac}/web-password`),
+  generateWebPassword: () => apiPost<RevealedWebPassword>("/settings/phones/web-password/generate"),
+  defaultWebPassword: () => apiGet<DefaultWebPassword>("/settings/phones"),
+  revealDefaultWebPassword: () => apiGet<RevealedWebPassword>("/settings/phones/web-password"),
+  setDefaultWebPassword: (password: string | null) => apiPut<DefaultWebPassword>("/settings/phones", { password }),
   import: (file: File, dryRun: boolean) => {
     const form = new FormData();
     form.append("file", file);

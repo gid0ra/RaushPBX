@@ -1,8 +1,10 @@
 """Provisioning server for desk phones: ``rpbx-prov`` on the phone LAN (port 8485).
 
-A phone fetches ``http://<pbx>:8485/p/<token>/<file>``. The token is random and belongs to
-one phone; only that phone's own file is served, only to the phone networks (rpbx.networks), and
-every answer with settings is written to the audit log. Plain HTTP on the LAN was the
+A phone fetches ``http://<pbx>:8485/p/<token>/<file>`` (one more ``/`` before the file is
+accepted: Grandstream phones add it to a link that ends with one). The token is random and belongs
+to one phone; only that phone's own file is served, only to the phone networks (rpbx.networks), and
+every answer with settings is written to the audit log, refused requests too (without the token
+and limited in number, rpbx.refusals). Plain HTTP on the LAN was the
 owner's decision for v0.7 (most desk phones cannot check a certificate of a local server).
 
 Cisco 79xx phones fetch their files over TFTP instead (UDP 69, rpbx.tftp): a phone's own file
@@ -40,6 +42,7 @@ from rpbx.db import make_engine, make_sessionmaker
 from rpbx.errors import AppError
 from rpbx.log import configure_logging
 from rpbx.models import Extension, Phone
+from rpbx.refusals import RefusalLimit, hidden_path
 
 log = logging.getLogger(__name__)
 
@@ -57,10 +60,6 @@ def new_token() -> str:
 
 def token_hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
-
-
-def base_url(address: str, port: int, token: str) -> str:
-    return f"http://{address}:{port}/p/{token}/"
 
 
 def accepted_files(vendor: str, mac: str) -> set[str]:
@@ -103,12 +102,41 @@ def create_prov_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.settings = settings
     app.state.secret_box = SecretBox(settings.secret_key)
+    app.state.refusals = RefusalLimit("provisioning")
+
+    async def refuse(
+        request: Request,
+        ip: str,
+        reason: str,
+        response: Response | None = None,
+        target: str = "provisioning",
+        **details: str,
+    ) -> Response:
+        """The answer to a refused request, after it was logged with the reason."""
+        path = hidden_path(request.url.path)
+        if app.state.refusals.allows(path, ip, reason):
+            log.warning("provisioning: %r for %s refused: %s", path, ip, reason)
+            try:
+                async with app.state.sessionmaker() as db:
+                    audit(
+                        db,
+                        "phone.provision_refused",
+                        actor="provisioning",
+                        target=target,
+                        ip=ip or None,
+                        details={"reason": reason, "file": path, "via": "http", **details},
+                    )
+                    await db.commit()
+            except (SQLAlchemyError, OSError):
+                log.exception("provisioning: a refused request was not written to the audit log")
+        return response or _not_found()
 
     async def gate(request: Request) -> tuple[str, Response | None]:
         """Phone network check and per-address limits; returns the client address and a refusal."""
         ip = request.client.host if request.client else None
         if ip is None or not request.app.state.phone_networks.allows(ip):
-            return "", PlainTextResponse("Forbidden\n", status_code=403)
+            answer = PlainTextResponse("Forbidden\n", status_code=403)
+            return "", await refuse(request, ip or "", "outside_networks", answer)
         redis = request.app.state.redis
         minute = int(datetime.now(UTC).timestamp() // 60)
         rate_key = f"rpbx:prov:rate:{ip}:{minute}"
@@ -117,7 +145,8 @@ def create_prov_app(settings: Settings | None = None) -> FastAPI:
             await redis.expire(rate_key, 120)
         bad_count = int(await redis.get(f"rpbx:prov:bad:{ip}") or 0)
         if count > settings.prov_requests_per_minute or bad_count >= BAD_TOKEN_LIMIT:
-            return ip, PlainTextResponse("Too many requests\n", status_code=429)
+            answer = PlainTextResponse("Too many requests\n", status_code=429)
+            return ip, await refuse(request, ip, "too_many_requests", answer)
         return ip, None
 
     async def bad(request: Request, ip: str) -> Response:
@@ -125,8 +154,11 @@ def create_prov_app(settings: Settings | None = None) -> FastAPI:
         redis = request.app.state.redis
         if await redis.incr(f"rpbx:prov:bad:{ip}") == 1:
             await redis.expire(f"rpbx:prov:bad:{ip}", BAD_TOKEN_WINDOW)
-        return _not_found()
+        return await refuse(request, ip, "unknown_link")
 
+    # Phones that were set up with a link ending in "/" keep it (Grandstream P237) and ask with
+    # "//". Only this one more "/" is accepted.
+    @app.get("/p/{token}//{file_name}", include_in_schema=False)
     @app.get("/p/{token}/{file_name}", include_in_schema=False)
     async def provision(token: str, file_name: str, request: Request) -> Response:
         ip, refused = await gate(request)
@@ -139,33 +171,28 @@ def create_prov_app(settings: Settings | None = None) -> FastAPI:
             if phone is None:
                 return await bad(request, ip)
             if file_name not in accepted_files(phone.vendor, phone.mac):
-                return _not_found()  # common files such as y000000000000.cfg: not used
+                # Also common files such as y000000000000.cfg: not used.
+                return await refuse(request, ip, "other_file", target=phone.mac)
             agent = request.headers.get("user-agent", "")[:200]
             macs = user_agent_macs(agent)
             if macs and phone.mac not in macs:
-                audit(
-                    db,
-                    "phone.provision_refused",
-                    actor="provisioning",
-                    target=phone.mac,
-                    ip=ip,
-                    details={"reason": "other_mac", "user_agent": agent},
-                )
-                await db.commit()
-                return _not_found()
+                return await refuse(request, ip, "other_mac", target=phone.mac, user_agent=agent)
             try:
                 values = await phones.phone_settings(
                     db, settings, request.app.state.secret_box, phone
                 )
-            except AppError:
-                return _not_found()
+            except AppError as exc:
+                return await refuse(request, ip, exc.code, target=phone.mac)
             try:
                 content = phone_config.render(phone.vendor, values)
             except AppError:
                 log.warning("phone %s: settings could not be rendered", phone.mac)
-                return PlainTextResponse("Error\n", status_code=500)
+                answer = PlainTextResponse("Error\n", status_code=500)
+                return await refuse(request, ip, "not_rendered", answer, target=phone.mac)
             phone.prov_fetched_at = datetime.now(UTC)
             phone.prov_fetched_ip = ip
+            if values.web_password_set_at is not None:
+                phone.web_password_fetched = values.web_password_set_at
             audit(
                 db,
                 "phone.provision",
@@ -202,7 +229,7 @@ def create_prov_app(settings: Settings | None = None) -> FastAPI:
                 or server is None
                 or softphone.binding(ext.id, ext.number, ext.secret_enc) != bound
             ):
-                return _not_found()
+                return await refuse(request, ip, "link_ended", target=number)
             content = softphone.linphone_xml(
                 server,
                 ext.number,
@@ -226,9 +253,14 @@ def create_prov_app(settings: Settings | None = None) -> FastAPI:
     async def health() -> Response:
         return PlainTextResponse("ok\n")
 
-    @app.api_route("/{path:path}", methods=["GET", "HEAD", "POST", "PUT"], include_in_schema=False)
-    async def anything_else(path: str) -> Response:
-        return _not_found()
+    @app.api_route(
+        "/{path:path}",
+        methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        include_in_schema=False,
+    )
+    async def anything_else(path: str, request: Request) -> Response:
+        ip, refused = await gate(request)
+        return refused or await refuse(request, ip, "other_path")
 
     return app
 

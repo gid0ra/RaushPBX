@@ -355,12 +355,21 @@ Menu **Phones**. RaushPBX writes each desk phone's settings (extension, name, SI
 
 The older Cisco 79xx phones are described under *Cisco 79xx over TFTP* below.
 
+**Phones tested with a real device**
+
+| Brand | Model | Firmware | Date | Tested |
+|---|---|---|---|---|
+| Grandstream | GXP1625 | 1.0.7.81 | 2026-12-29 | Automatic setup, registration, echo test (600), two-way call with another extension, registration again after a restart |
+| Cisco | 7940 | P0S3-8-12-00 (SIP) | 2026-12-29 | Settings over TFTP, registration |
+
+Other models follow the makers' documents and are tested with simulated phones only.
+
 **Add a phone**: **New phone**, then the MAC address (on the label under the phone or in its menu), the brand, the model (optional), the extension and a note. Each extension can have one phone; an extension with a phone cannot be deleted. **Import CSV** takes many phones at once: columns `mac,vendor,model,extension,label,firmware` (`vendor` is `yealink`, `grandstream`, `cisco-mpp`, `cisco-79xx` or `generic`; `firmware` is optional); the file is checked first and nothing is saved while it has errors. **Export CSV** saves the list.
 
 **Set up the phone**: **Set up** on the phone's row shows its **provisioning link** (`http://<pbx>:8485/p/<code>/`) and where to enter it:
 
 - Yealink: web page → Settings → Auto Provision → **Server URL**: the link. Save, then **Auto Provision Now**.
-- Grandstream: web page → Maintenance → Upgrade and Provisioning → **Config Via** HTTP, **Config Server Path** the link without `http://`. Save, then **Provision**.
+- Grandstream: web page → Maintenance → Upgrade and Provisioning → **Config Via** HTTP, **Config Server Path** the link without `http://` and without a `/` at the end (the panel shows it that way). Save, then **Provision**.
 - Cisco multiplatform: web page (admin, advanced) → Voice → Provisioning → **Profile Rule**: the link followed by `$MA.xml`, as shown. Submit, then resync.
 
 The settings written to the phone contain the link, so the phone keeps fetching its settings from RaushPBX (after a restart and on its own schedule). After a change in the panel (for example a new SIP password), restart the phone or start provisioning on it again.
@@ -372,6 +381,21 @@ The settings written to the phone contain the link, so the phone keeps fetching 
 - Every fetch is written to the audit log; the list shows when and from which address each phone last fetched its settings.
 - **New link** makes a new link at once (the old one stops working: enter the new one on the phone). **Remove link** stops provisioning for the phone; it keeps the settings it has.
 - **Show settings file** shows the file with the SIP password (every view is written to the audit log).
+
+**Password of the phone's web page** (Yealink, Grandstream and Cisco multiplatform; user name `admin`): in the phone's form (**New phone** or **Edit**) type a password or press **Generate**. Empty means that RaushPBX does not touch the password the phone has. On the **System** page an optional **default password** can be set for all phones without a password of their own; it is off at first, and a phone's own password always comes before it.
+
+| Brand | Accepted |
+|---|---|
+| Grandstream | 6 to 25 characters |
+| Yealink | 8 to 32 characters, three of the four kinds (small letter, capital letter, digit, sign), at most 3 equal characters in a row, no `:` `#` `"` `'` |
+| Cisco multiplatform | 8 to 127 characters, three of the four kinds |
+
+Spaces are never accepted. The default password must fit all three brands (8 to 25 characters). The limits come from the makers' documents; Cisco's are written for the 9800 and 8875, so check them on an older model.
+
+- A new password reaches the phone **at its next provisioning** (a restart, or **Provision** on the phone). The panel shows whether the phone has fetched its file since the last change. It cannot see whether the phone took the password: try to sign in on the phone's web page.
+- **Remove password**, or turning the default off, does not change the phone: the previous password stays on it. RaushPBX forgets it, so note it down first.
+- Only admins can see or change these passwords. Every view and change is in the audit log, without the password. They are stored encrypted, move with backups, are not in the CSV export, and are shown as `********` in **Show settings file**. The phone itself gets the real one over plain HTTP, like its SIP password: whoever has the phone's link can read both.
+- Grandstream: if **Authenticate Conf File** is on in the phone, it refuses settings files without its admin password (P1); RaushPBX does not write P1, so keep that option off.
 
 **PBX address**: RaushPBX uses its own address in the first phone network it is in (section 23). If that is the wrong one, or it has none there, set `RPBX_PBX_ADDRESS` in `.env` and restart.
 
