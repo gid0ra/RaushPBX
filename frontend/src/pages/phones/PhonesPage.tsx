@@ -104,8 +104,8 @@ export function PhonesPage() {
                   <td className="p-3">
                     {phone.extension ? (
                       <>
-                        <span dir="ltr" className="me-2 font-mono">
-                          {phone.extension}
+                        <span className="me-2 font-mono">
+                          <bdi dir="ltr">{phone.extension}</bdi>
                         </span>
                         {names.get(phone.extension)}
                       </>
@@ -118,8 +118,8 @@ export function PhonesPage() {
                     {phone.fetched_at ? (
                       <>
                         {new Date(phone.fetched_at).toLocaleString(i18n.language, SHORT_TIME)}
-                        <span dir="ltr" className="ms-2 font-mono text-muted">
-                          {phone.fetched_ip}
+                        <span className="ms-2 font-mono text-muted">
+                          <bdi dir="ltr">{phone.fetched_ip}</bdi>
                         </span>
                       </>
                     ) : (

@@ -87,7 +87,11 @@ def login(page: Page, user: tuple[str, str], lang="en"):
 
 
 def logout(page: Page, lang="en"):
-    page.get_by_role("button", name=_locale(lang)["auth.logout"]).click()
+    t = _locale(lang)
+    menu = page.get_by_role("button", name=t["nav.open"])
+    if menu.is_visible():  # small screens: the menu is behind a button
+        menu.click()
+    page.get_by_role("button", name=t["auth.logout"]).click()
     page.wait_for_url(re.compile(r"/login"), timeout=10000)
 
 

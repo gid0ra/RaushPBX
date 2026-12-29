@@ -162,7 +162,7 @@ describe("Call records page", () => {
     expect(href.searchParams.get("from")).toBe(dayStart(today));
     expect(href.searchParams.get("tz")).toBeTruthy();
     // The menu has the page; operators cannot change anything here.
-    expect(screen.getByRole("link", { name: en["nav.calls"] })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: en["nav.reports"] })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: en["common.save"] })).not.toBeInTheDocument();
   });
 

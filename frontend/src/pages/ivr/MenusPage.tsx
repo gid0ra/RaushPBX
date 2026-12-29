@@ -82,8 +82,8 @@ export function MenusPage() {
                     <ul className="space-y-0.5">
                       {menu.options.map((o) => (
                         <li key={o.key}>
-                          <span dir="ltr" className="me-1 inline-block min-w-4 font-mono font-semibold">
-                            {o.key}
+                          <span className="me-1 inline-block min-w-4 font-mono font-semibold">
+                            <bdi dir="ltr">{o.key}</bdi>
                           </span>
                           {destLabel(o)}
                         </li>

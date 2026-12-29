@@ -9,7 +9,7 @@ export function LanguageSwitcher() {
       <span className="sr-only">{t("language.label")}</span>
       <select
         aria-label={t("language.label")}
-        className="rounded-md border border-ctl bg-panel px-2 py-1"
+        className="min-h-11 rounded-md border border-ctl bg-panel px-2 lg:min-h-9"
         value={i18n.language}
         onChange={(e) => void i18n.changeLanguage(e.target.value)}
       >
