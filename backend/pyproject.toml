@@ -26,6 +26,8 @@ dependencies = [
   # Copies of backups on another machine (rpbx.backup_copy).
   "asyncssh>=2.25,<3",
   "smbprotocol>=1.18,<2",
+  # Excel files of the call list and the reports (rpbx.excel).
+  "xlsxwriter>=3.2,<4",
   # Time zones for office hours, also where the system has no zoneinfo.
   "tzdata>=2026.1",
 ]
@@ -37,6 +39,8 @@ dev = [
   "ruff>=0.17",
   # A second implementation of the age format, to check ours.
   "pyrage>=1.4",
+  # Reads the Excel files back.
+  "openpyxl>=3.1",
 ]
 
 [project.scripts]

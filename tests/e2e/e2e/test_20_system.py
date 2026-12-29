@@ -200,7 +200,7 @@ def test_20_calls(request, pw):
         f"all up after {t_up - t_start:.1f}s",
     )
     for n in EXTENSIONS:
-        record_call(src=n, dst="600", direction="internal", result="answered")
+        record_call(src=n, dst="600", direction="internal", result="service")
     assert ok == 20, f"only {ok}/20 calls had audio"
 
 
@@ -257,7 +257,7 @@ def test_call_records(request, admin):
              or c["from_number"] == "09120001234" or c["to_number"].startswith("0215559")
              or c["extension"] in EXTENSIONS]  # fmt: skip
     missing = []
-    pool = list(tests)
+    pool = tests[::-1]  # oldest first, as in CALLS
     for want in CALLS:
         if want.get("result") is None:
             continue

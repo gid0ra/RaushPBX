@@ -1,0 +1,175 @@
+"""Excel files (xlsx) of the call list and of a report, with headings in English or Persian.
+
+Text goes in with ``write_string`` only, so nothing a caller or a user typed can become a formula or
+a link, and numbers of phones keep their zeros. Gregorian dates are real dates; Shamsi dates are
+text (1405/10/08), because Excel cannot calculate with them.
+"""
+
+import json
+import tempfile
+from collections.abc import Callable, Iterable
+from datetime import date, datetime
+from functools import cache
+from importlib.resources import files
+from typing import BinaryIO
+from zoneinfo import ZoneInfo
+
+import xlsxwriter
+
+from rpbx import shamsi
+from rpbx.call_records import Call, MenuStep
+from rpbx.reports import COUNTS, EXTENSION_COUNTS, Report
+
+MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+LANGUAGES = ("en", "fa")
+_DATE, _TIME = "yyyy-mm-dd", "yyyy-mm-dd hh:mm:ss"
+
+
+@cache
+def texts(language: str) -> dict[str, str]:
+    return json.loads((files("rpbx") / "texts" / f"{language}.json").read_text("utf-8"))
+
+
+def menu_text(steps: Iterable[MenuStep]) -> str:
+    """``2000(1) > 2001(-)``"""
+    return " > ".join(f"{s.number}({','.join(s.keys)})" if s.keys else s.number for s in steps)
+
+
+class _Book:
+    def __init__(self, out: BinaryIO, language: str):
+        self.texts = texts(language)
+        self.rtl = language == "fa"
+        self.book = xlsxwriter.Workbook(
+            out,
+            {
+                "constant_memory": True,  # rows go to a temporary file, not to memory
+                "strings_to_formulas": False,
+                "strings_to_urls": False,
+                "strings_to_numbers": False,
+            },
+        )
+        self.head = self.book.add_format({"bold": True, "bottom": 1, "text_wrap": True})
+        self.formats = {
+            _DATE: self.book.add_format({"num_format": _DATE}),
+            _TIME: self.book.add_format({"num_format": _TIME}),
+        }
+        self.text_format = self.book.add_format({"num_format": "@"})
+
+    def sheet(self, name: str, columns: list[tuple[str, int]], rows: Iterable[list]) -> None:
+        sheet = self.book.add_worksheet(self.texts[name])
+        if self.rtl:
+            sheet.right_to_left()
+        sheet.freeze_panes(1, 0)
+        for i, (key, width) in enumerate(columns):
+            sheet.set_column(i, i, width)
+            sheet.write_string(0, i, self.texts[f"col.{key}"], self.head)
+        n = 0
+        for n, row in enumerate(rows, start=1):
+            for i, value in enumerate(row):
+                self._cell(sheet, n, i, value)
+        sheet.autofilter(0, 0, n, len(columns) - 1)
+        # Phone numbers are text on purpose: no green marks for them.
+        sheet.ignore_errors({"number_stored_as_text": f"A1:Z{n + 1}"})
+
+    def _cell(self, sheet, row: int, column: int, value) -> None:
+        if value is None or value == "":
+            return
+        if isinstance(value, datetime):
+            sheet.write_datetime(row, column, value.replace(tzinfo=None), self.formats[_TIME])
+        elif isinstance(value, date):
+            sheet.write_datetime(row, column, value, self.formats[_DATE])
+        elif isinstance(value, int):
+            sheet.write_number(row, column, value)
+        else:
+            sheet.write_string(row, column, value, self.text_format)
+
+
+def _file(language: str, fill: Callable[[_Book], None]) -> BinaryIO:
+    """The finished file, on disk and already without a name: it is gone when it is closed."""
+    out = tempfile.TemporaryFile(prefix="rpbx-excel-")  # noqa: SIM115
+    try:
+        book = _Book(out, language)
+        fill(book)
+        book.book.close()
+        out.seek(0)
+    except BaseException:
+        out.close()
+        raise
+    return out
+
+
+CALL_COLUMNS = [
+    ("start", 20),
+    ("startShamsi", 20),
+    ("direction", 10),
+    ("from", 18),
+    ("to", 18),
+    ("extension", 10),
+    ("trunk", 14),
+    ("result", 18),
+    ("duration", 12),
+    ("talk", 12),
+    ("menus", 28),
+]
+
+
+def calls_file(calls: Iterable[Call], zone: str, language: str) -> BinaryIO:
+    tz = ZoneInfo(zone)
+
+    def row(book: _Book, c: Call) -> list:
+        start = c.start.astimezone(tz) if c.start else None
+        return [
+            start,
+            f"{shamsi.text(start.date())} {start:%H:%M:%S}" if start else "",
+            book.texts[f"direction.{c.direction}"],
+            c.from_number,
+            c.to_number,
+            c.extension,
+            c.trunk,
+            book.texts[f"result.{c.result}"],
+            c.duration,
+            c.talk,
+            menu_text(c.menus),
+        ]
+
+    def fill(book: _Book) -> None:
+        book.sheet("calls.sheet", CALL_COLUMNS, (row(book, c) for c in calls))
+
+    return _file(language, fill)
+
+
+QUEUE_COLUMNS = ("entered", "answered", "abandoned", "left", "wait_average", "wait_longest")
+
+
+def report_file(report: Report, language: str) -> BinaryIO:
+    counts = [(key, 12) for key in COUNTS]
+
+    def fill(book: _Book) -> None:
+        book.sheet(
+            "report.days",
+            [("date", 14), ("dateShamsi", 14), *counts],
+            ([d["date"], shamsi.text(d["date"]), *(d[k] for k in COUNTS)] for d in report.days),
+        )
+        book.sheet(
+            "report.hours",
+            [("weekday", 14), ("hour", 8), *counts],
+            (
+                [book.texts[f"weekday.{h['weekday']}"], h["hour"], *(h[k] for k in COUNTS)]
+                for h in report.hours
+            ),
+        )
+        book.sheet(
+            "report.extensions",
+            [("number", 10), ("name", 24), *((k, 12) for k in EXTENSION_COUNTS)],
+            (
+                [e["number"], e["name"], *(e[k] for k in EXTENSION_COUNTS)]
+                for e in report.extensions
+            ),
+        )
+        book.sheet(
+            "report.queues",
+            [("number", 10), ("name", 24), *((k, 14) for k in QUEUE_COLUMNS)],
+            ([q["number"], q["name"], *(q[k] for k in QUEUE_COLUMNS)] for q in report.queues),
+        )
+
+    return _file(language, fill)

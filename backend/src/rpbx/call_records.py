@@ -156,9 +156,23 @@ def _talk_expr():
     )
 
 
+def call_key_expr():
+    """The records of one call have the same value here."""
+    return func.coalesce(CallRecord.linkedid, CallRecord.uniqueid, cast(CallRecord.id, Text))
+
+
+def rung_extension_expr():
+    """The extension whose phone was called: from the channel PJSIP/<number>-... (nothing for a
+    trunk). Without a regular expression: those took most of the time of a report."""
+    name = func.split_part(func.split_part(CallRecord.dstchannel, "/", 2), "-", 1)
+    is_number = and_(name != "", func.translate(name, "0123456789", "") == "")
+    return case((and_(CallRecord.dstchannel.startswith("PJSIP/"), is_number), name))
+
+
 def calls_query(f: CallFilter) -> Select:
-    """One row per call (columns of ``Call`` plus call_end), filtered, newest first."""
-    call_key = func.coalesce(CallRecord.linkedid, CallRecord.uniqueid, cast(CallRecord.id, Text))
+    """One row per call (columns of ``Call`` plus call_end, call_key and rung), filtered, newest
+    first."""
+    call_key = call_key_expr()
     where = [CallRecord.rpbx_direction.is_not(None)]
     if f.start_from:
         where.append(CallRecord.start >= _aware(f.start_from))
@@ -167,6 +181,8 @@ def calls_query(f: CallFilter) -> Select:
     ranked = (
         select(
             CallRecord.id,
+            call_key.label("call_key"),
+            rung_extension_expr().label("rung"),
             func.min(CallRecord.start).over(partition_by=call_key).label("start"),
             _answer_expr().label("answer"),
             func.max(CallRecord.end).over(partition_by=call_key).label("call_end"),
@@ -174,12 +190,9 @@ def calls_query(f: CallFilter) -> Select:
             CallRecord.rpbx_direction.label("direction"),
             func.coalesce(CallRecord.rpbx_from, "").label("from_number"),
             func.coalesce(CallRecord.rpbx_to, "").label("to_number"),
-            # Calls to a ring group or queue ring the extension directly: the extension that
-            # was rung comes from the called channel (PJSIP/<number>-...).
+            # Calls to a ring group or queue ring the extension directly.
             func.coalesce(
-                func.nullif(CallRecord.rpbx_extension, ""),
-                func.substring(CallRecord.dstchannel, r"^PJSIP/([0-9]{1,8})-"),
-                "",
+                func.nullif(CallRecord.rpbx_extension, ""), rung_extension_expr(), ""
             ).label("extension"),
             func.coalesce(CallRecord.rpbx_trunk, "").label("trunk"),
             _result_expr().label("result"),
