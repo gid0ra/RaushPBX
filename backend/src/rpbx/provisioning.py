@@ -191,6 +191,8 @@ def create_prov_app(settings: Settings | None = None) -> FastAPI:
                 return await refuse(request, ip, "not_rendered", answer, target=phone.mac)
             phone.prov_fetched_at = datetime.now(UTC)
             phone.prov_fetched_ip = ip
+            if values.web_password_set_at is not None:
+                phone.web_password_fetched = values.web_password_set_at
             audit(
                 db,
                 "phone.provision",

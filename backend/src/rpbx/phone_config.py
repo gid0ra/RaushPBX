@@ -155,6 +155,9 @@ class PhoneSettings:
     model: str = ""
     # Cisco 79xx: firmware load name the phone should run; empty = keep its own.
     firmware: str = ""
+    # Password of the phone's web page; None = not in the file, the phone keeps its own.
+    web_password: str | None = None
+    web_password_set_at: datetime | None = None
 
 
 def is_cisco_7940(model: str) -> bool:
@@ -195,6 +198,7 @@ def render(vendor: str, s: PhoneSettings) -> str:
             sip_port=SIP_PORT,
             ntp_server=s.ntp_server,
             tz=s.timezone,
+            web_password=s.web_password,
             provision_url=s.provision_url,
             provision_path=s.provision_url.split("://", 1)[1] if s.provision_url else None,
         )

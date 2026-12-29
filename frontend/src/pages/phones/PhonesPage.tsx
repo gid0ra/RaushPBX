@@ -23,6 +23,7 @@ import { ImportDialog } from "../../components/ImportDialog";
 import { Spinner } from "../../components/Spinner";
 import { ConfigDialog } from "./ConfigDialog";
 import { SoftphoneDialog } from "./SoftphoneDialog";
+import { type WebPasswordChange, webPasswordError, WebPasswordSection } from "./WebPassword";
 
 type Open =
   | { kind: "config"; phone: Phone }
@@ -221,6 +222,8 @@ function PhoneDialog({
   const [extension, setExtension] = useState(phone?.extension ?? "");
   const [label, setLabel] = useState(phone?.label ?? "");
   const [firmware, setFirmware] = useState(phone?.firmware ?? "");
+  const [webPassword, setWebPassword] = useState<WebPasswordChange>(undefined);
+  const webError = webPasswordError(vendor, webPassword);
   const usesFirmware = vendor === "cisco-79xx"; // older Cisco phones load firmware over TFTP
   const [touched, setTouched] = useState(false);
   const errors = validatePhone({
@@ -242,6 +245,7 @@ function PhoneDialog({
         extension: extension || null,
         label: label.trim(),
         firmware: usesFirmware ? firmware.trim() : "",
+        ...(webPassword !== undefined && { web_password: webPassword }),
       };
       if (phone) await phonesApi.update(phone.mac, body);
       else await phonesApi.create({ ...body, mac: mac.trim() });
@@ -255,7 +259,7 @@ function PhoneDialog({
   function onSubmit(e: FormEvent) {
     e.preventDefault();
     setTouched(true);
-    if (Object.keys(errors).length === 0) save.mutate();
+    if (Object.keys(errors).length === 0 && !webError) save.mutate();
   }
 
   const aria = {
@@ -293,7 +297,10 @@ function PhoneDialog({
             id="phone-vendor"
             className={inputClass}
             value={vendor}
-            onChange={(e) => setVendor(e.target.value as Vendor)}
+            onChange={(e) => {
+              setVendor(e.target.value as Vendor);
+              setWebPassword(undefined);
+            }}
             {...aria.vendor}
           >
             {VENDORS.map((v) => (
@@ -350,6 +357,13 @@ function PhoneDialog({
         <Field id="phone-label" label={t("phones.field.label")} error={shown.label}>
           <input id="phone-label" className={inputClass} value={label} onChange={(e) => setLabel(e.target.value)} {...aria.label} />
         </Field>
+        <WebPasswordSection
+          phone={phone}
+          vendor={vendor}
+          change={webPassword}
+          onChange={setWebPassword}
+          error={touched ? webError : undefined}
+        />
         <div className="flex justify-end gap-2 pt-2">
           <button type="button" onClick={onClose} className={btn.secondary}>
             {t("common.cancel")}

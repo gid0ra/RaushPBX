@@ -5,7 +5,7 @@ import re
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from rpbx import call_settings, networks, phone_config
+from rpbx import call_settings, networks, phone_config, web_password
 from rpbx.config import Settings
 from rpbx.crypto import SecretBox
 from rpbx.errors import AppError
@@ -129,6 +129,7 @@ async def phone_settings(
             503, "phone.no_server_address", "The PBX address on the phone LAN is not known"
         )
     token = box.decrypt(phone.prov_token_enc) if phone.prov_token_enc else None
+    web = web_password.current(phone, await web_password.default(db))
     return phone_config.PhoneSettings(
         mac=phone.mac,
         model=phone.model,
@@ -139,6 +140,8 @@ async def phone_settings(
         voicemail=ext.voicemail,
         server=server,
         timezone=phone_config.phone_timezone(await call_settings.pbx_timezone(db)),
+        web_password=box.decrypt(web.password_enc) if web else None,
+        web_password_set_at=web.set_at if web else None,
         provision_url=(
             provision_link(server, settings.prov_port, token, phone.vendor) if token else None
         ),

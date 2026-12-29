@@ -2,8 +2,9 @@
 
 import csv
 import io
+from dataclasses import replace
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, File, Path, Query, Request, Response, UploadFile, status
 from fastapi.responses import JSONResponse
@@ -11,8 +12,18 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from rpbx import csv_io, networks, phone_config, phones, provisioning, softphone, tftp_window
+from rpbx import (
+    csv_io,
+    networks,
+    phone_config,
+    phones,
+    provisioning,
+    softphone,
+    tftp_window,
+    web_password,
+)
 from rpbx.api.asterisk import request_apply
+from rpbx.api.phone_settings import WebPasswordOut
 from rpbx.asterisk.ami import AmiError
 from rpbx.audit import audit
 from rpbx.auth.deps import client_ip, require_admin, require_viewer
@@ -41,10 +52,29 @@ class PhoneIn(BaseModel):
         description="Cisco 79xx: firmware load to run (files in the TFTP folder); empty = keep",
         examples=["SIP41.9-4-2SR3-1S"],
     )
+    web_password: str | None = Field(
+        default=None,
+        description="Password of the phone's web page (Yealink, Grandstream, Cisco multiplatform). "
+        'Not sent or null = no change; "" = remove, the phone keeps the one it has',
+        repr=False,
+    )
 
 
 class PhoneCreate(PhoneIn):
     mac: str = Field(max_length=20, examples=["00:15:65:AB:CD:EF"])
+
+
+class WebPasswordState(BaseModel):
+    source: Literal["phone", "default"] | None = Field(
+        description="Where the password in the settings file comes from; null = there is none"
+    )
+    set_at: datetime | None = Field(description="Last change of that password")
+    fetched: bool = Field(
+        description="The phone fetched its file after that change (not: it took the password)"
+    )
+    earlier: bool = Field(
+        description="The phone once fetched a password: without a new one it keeps that"
+    )
 
 
 class PhoneOut(BaseModel):
@@ -57,6 +87,9 @@ class PhoneOut(BaseModel):
     has_link: bool = Field(description="The phone has a provisioning link")
     fetched_at: datetime | None = Field(description="Last time the phone fetched its settings")
     fetched_ip: str | None
+    web_password: WebPasswordState | None = Field(
+        description="State of the web page password; null = not for this brand"
+    )
     created_at: datetime
     updated_at: datetime
 
@@ -76,7 +109,19 @@ class ImportReport(BaseModel):
     errors: list[ImportRowError]
 
 
-def _out(p: Phone) -> PhoneOut:
+def _web_state(p: Phone, default: web_password.Current | None) -> WebPasswordState | None:
+    if p.vendor not in web_password.RULES:
+        return None
+    now = web_password.current(p, default)
+    return WebPasswordState(
+        source=now.source if now else None,  # type: ignore[arg-type]
+        set_at=now.set_at if now else None,
+        fetched=now is not None and p.web_password_fetched == now.set_at,
+        earlier=p.web_password_fetched is not None,
+    )
+
+
+def _out(p: Phone, default: web_password.Current | None) -> PhoneOut:
     return PhoneOut(
         mac=p.mac,
         vendor=p.vendor,
@@ -87,6 +132,7 @@ def _out(p: Phone) -> PhoneOut:
         has_link=p.prov_token_hash is not None,
         fetched_at=p.prov_fetched_at,
         fetched_ip=p.prov_fetched_ip,
+        web_password=_web_state(p, default),
         created_at=p.created_at,
         updated_at=p.updated_at,
     )
@@ -105,6 +151,37 @@ async def _apply_body(db: AsyncSession, phone: Phone, body: PhoneIn) -> None:
     phone.label = phones.validate_label(body.label)
     phone.firmware = phones.validate_firmware(body.firmware)
     phone.extension = await phones.check_extension(db, body.extension, mac=phone.mac)
+
+
+def _apply_web_password(request: Request, phone: Phone, sent: str | None) -> str | None:
+    """Store what was sent; returns what changed, for the audit log (never the password)."""
+    box = request.app.state.secret_box
+    if phone.vendor not in web_password.RULES:
+        if sent:
+            web_password.validate(sent, [phone.vendor])  # refuses
+        phone.web_password_fetched = None
+        return "removed" if web_password.store(phone, box, None) else None
+    if sent is None:
+        if phone.web_password_enc:  # the brand may have changed
+            web_password.validate(box.decrypt(phone.web_password_enc), [phone.vendor])
+        return None
+    if not web_password.store(phone, box, sent or None):
+        return None
+    return "set" if sent else "removed"
+
+
+def _audit_web_password(
+    db: AsyncSession, request: Request, user: User, phone: Phone, change: str | None
+) -> None:
+    if change:
+        audit(
+            db,
+            "phone.web_password",
+            actor=user,
+            target=phone.mac,
+            ip=client_ip(request),
+            details={"change": change},
+        )
 
 
 def _set_token(request: Request, phone: Phone) -> str:
@@ -136,7 +213,8 @@ def _details(p: Phone) -> dict:
 @router.get("", response_model=list[PhoneOut], summary="List phones")
 async def list_phones(db: Db, _: Viewer) -> list[PhoneOut]:
     rows = await db.scalars(select(Phone).order_by(Phone.extension.nulls_last(), Phone.mac))
-    return [_out(p) for p in rows]
+    default = await web_password.default(db)
+    return [_out(p, default) for p in rows]
 
 
 @router.post("", response_model=PhoneOut, status_code=201, summary="Add a phone (admin)")
@@ -146,16 +224,18 @@ async def create_phone(body: PhoneCreate, request: Request, db: Db, user: Admin)
         raise AppError(409, "phone.exists", f"Phone {phones.format_mac(mac)} already exists")
     phone = Phone(mac=mac)
     await _apply_body(db, phone, body)
+    web_change = _apply_web_password(request, phone, body.web_password)
     _set_token(request, phone)
     db.add(phone)
     audit(
         db, "phone.create", actor=user, target=mac, ip=client_ip(request), details=_details(phone)
     )
+    _audit_web_password(db, request, user, phone, web_change)
     await db.commit()
     await db.refresh(phone)
     if _needs_apply(None, (phone.vendor, phone.extension)):
         request_apply(request)
-    return _out(phone)
+    return _out(phone, await web_password.default(db))
 
 
 @router.get("/export", summary="Export phones as CSV")
@@ -323,6 +403,7 @@ async def update_phone(mac: Mac, body: PhoneIn, request: Request, db: Db, user: 
     phone = await _get(db, mac)
     before = (phone.vendor, phone.model, phone.extension)
     await _apply_body(db, phone, body)
+    web_change = _apply_web_password(request, phone, body.web_password)
     after = (phone.vendor, phone.model, phone.extension)
     if after != before:
         await tftp_window.close_window(request.app.state.redis, phone.mac)
@@ -334,11 +415,35 @@ async def update_phone(mac: Mac, body: PhoneIn, request: Request, db: Db, user: 
         ip=client_ip(request),
         details=_details(phone),
     )
+    _audit_web_password(db, request, user, phone, web_change)
     await db.commit()
     await db.refresh(phone)
     if _needs_apply((before[0], before[2]), (after[0], after[2])):
         request_apply(request)
-    return _out(phone)
+    return _out(phone, await web_password.default(db))
+
+
+@router.get(
+    "/{mac}/web-password",
+    response_model=WebPasswordOut,
+    summary="Reveal the web page password RaushPBX has for the phone (admin, audited)",
+)
+async def reveal_web_password(mac: Mac, request: Request, db: Db, user: Admin) -> WebPasswordOut:
+    phone = await _get(db, mac)
+    now = web_password.current(phone, await web_password.default(db))
+    if now is None:
+        raise AppError(404, "phone.web_password_not_set", "No web password is set for this phone")
+    audit(
+        db,
+        "phone.reveal_web_password",
+        actor=user,
+        target=phone.mac,
+        ip=client_ip(request),
+        details={"source": now.source},
+    )
+    await db.commit()
+    password = request.app.state.secret_box.decrypt(now.password_enc)
+    return WebPasswordOut(password=password, source=now.source)
 
 
 @router.delete("/{mac}", status_code=status.HTTP_204_NO_CONTENT, summary="Delete a phone (admin)")
@@ -357,6 +462,9 @@ async def delete_phone(mac: Mac, request: Request, db: Db, user: Admin) -> Respo
 class ConfigOut(BaseModel):
     file_name: str = Field(description="The file the phone asks for")
     content: str
+    web_password_hidden: bool = Field(
+        description="The real file has the web page password where this one has asterisks"
+    )
 
 
 @router.get(
@@ -369,11 +477,14 @@ async def phone_config_file(mac: Mac, request: Request, db: Db, user: Admin) -> 
     values = await phones.phone_settings(
         db, request.app.state.settings, request.app.state.secret_box, phone
     )
+    hidden = values.web_password is not None
+    if hidden:
+        values = replace(values, web_password=web_password.HIDDEN)
     file_name = phone_config.file_name(phone.vendor, phone.mac, phone.model)
     content = phone_config.render(phone.vendor, values)
     audit(db, "phone.view_config", actor=user, target=phone.mac, ip=client_ip(request))
     await db.commit()
-    return ConfigOut(file_name=file_name, content=content)
+    return ConfigOut(file_name=file_name, content=content, web_password_hidden=hidden)
 
 
 class LinkOut(BaseModel):

@@ -9,6 +9,7 @@ import { HostSettings } from "./HostSettings";
 import { NetworkSettings } from "./NetworkSettings";
 import { NetworksSettings } from "./NetworksSettings";
 import { UpdateSettings } from "./UpdateSettings";
+import { PhoneWebPasswordSettings } from "./phones/WebPassword";
 import { card } from "../components/Form";
 import { btn } from "../components/Dialog";
 
@@ -87,6 +88,7 @@ export function SystemPage() {
       <BackupSettings />
       <NetworkSettings />
       <CallRecordSettings />
+      <PhoneWebPasswordSettings />
       <HostSettings />
     </section>
   );
