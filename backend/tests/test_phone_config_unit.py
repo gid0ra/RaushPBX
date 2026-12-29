@@ -85,6 +85,10 @@ def test_xml_vendors_escape_values():
         phone_config.render("grandstream", _settings(provision_url="http://192.0.2.10:8485/p/x"))
     )
     assert linked.find("config").findtext("P237") == "192.0.2.10:8485/p/x"
+    # Checks at every start, and looks for firmware on the PBX only.
+    values = {name: linked.find("config").findtext(name) for name in ("P238", "P6767", "P192")}
+    assert values == {"P238": "0", "P6767": "1", "P192": "192.0.2.10:8485/fw"}
+    assert linked.find("config").findtext("P8375") == "1"
     assert linked.find("config").findtext("P212") == "1"
 
     cisco = ET.fromstring(  # noqa: S314
