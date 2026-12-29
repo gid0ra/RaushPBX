@@ -87,7 +87,7 @@ export function TftpSection({ phone }: { phone: Phone }) {
       {data && (
         <>
           <p className="text-sm text-slate-600 dark:text-slate-300">
-            {t("phones.tftp.help", { server })}
+            {t(data.file_name.startsWith("SIP") ? "phones.tftp.help7940" : "phones.tftp.help", { server })}
           </p>
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
             <dt>{t("phones.tftp.server")}</dt>

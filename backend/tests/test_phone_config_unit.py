@@ -153,6 +153,13 @@ def test_cisco_79xx_files():
     assert 'line1_password: "s3cret&Pass"' in old
     assert 'line1_displayname: "Reception & <Sales>"' in old
     assert 'messages_uri: ""' in old and "image_version" not in old
+    # What another PBX left in the phone's memory is cleared: its proxy and the other lines.
+    assert 'outbound_proxy: ""' in old
+    assert 'line6_name: "UNPROVISIONED"' in old and "line7_" not in old
+    desk = phone_config.render("cisco-79xx", _settings(model="7940", firmware="", voicemail=False))
+    for field in ("name", "authname", "password"):
+        assert f'line2_{field}: "UNPROVISIONED"' in desk
+    assert "line3_" not in desk and desk.count("line1_name") == 1
 
 
 def test_cisco_common_files_have_no_secrets():

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { errorKey } from "../../api/client";
-import { formatMac, type Phone, PHONE_ERRORS, phonesApi } from "../../api/phones";
+import { isolatedMac, type Phone, PHONE_ERRORS, phonesApi } from "../../api/phones";
 import { btn, Dialog } from "../../components/Dialog";
 import { Spinner } from "../../components/Spinner";
 import { TftpSection } from "./TftpSection";
@@ -47,7 +47,7 @@ export function ConfigDialog({ phone, onClose }: { phone: Phone; onClose: () => 
 
   return (
     <Dialog
-      title={t("phones.configTitle", { mac: formatMac(phone.mac) })}
+      title={t("phones.configTitle", { mac: isolatedMac(phone.mac) })}
       onClose={onClose}
       wide
       footer={

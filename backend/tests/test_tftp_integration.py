@@ -8,6 +8,7 @@ import redis.asyncio as aioredis
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
+from rpbx import tftp
 from rpbx.crypto import SecretBox
 from rpbx.db import make_engine, make_sessionmaker
 from rpbx.main import create_app
@@ -53,14 +54,22 @@ def _flush(settings):
 
 
 async def _resolve(settings, *requests):
-    """Ask rpbx-prov's TFTP resolver for (file, client address) pairs."""
+    """Ask rpbx-prov's TFTP resolver for (file, client address) pairs; None = refused, which is
+    written to the audit log as the server does it."""
     engine = make_engine(settings.database_url)
     redis = aioredis.from_url(settings.redis_url, decode_responses=True)
     try:
         files = TftpFiles(
             settings, make_sessionmaker(engine), redis, SecretBox(settings.secret_key)
         )
-        return [await files(name, ip) for name, ip in requests]
+        answers = []
+        for name, ip in requests:
+            try:
+                answers.append(await files(tftp.plain_name(name), ip))
+            except tftp.Refused as exc:
+                await files.refused(name, ip, exc.reason)
+                answers.append(None)
+        return answers
     finally:
         await redis.aclose()
         await engine.dispose()
@@ -170,4 +179,54 @@ def test_tftp_window_and_files(lan_settings):
     assert actions.count("phone.tftp_close") == 2  # registered, admin
     assert actions.count("phone.provision") == 2
     assert "phone.provision_refused" in actions
+    refused = asyncio.run(
+        _query(
+            select(AuditLog)
+            .where(AuditLog.action == "phone.provision_refused")
+            .order_by(AuditLog.id)
+        )
+    )
+    assert [(r.target, r.ip, r.details["file"], r.details["reason"]) for r in refused] == [
+        (MAC, "192.0.2.50", FILE, "closed"),
+        ("tftp", "192.0.2.50", "CTLSEP001EBE123456.tlv", "not_found"),
+        ("tftp", "192.0.2.50", "../etc/passwd", "path"),
+        (MAC, "192.0.2.66", FILE, "other_address"),
+        (MAC, "192.0.2.50", FILE, "closed"),
+    ]
+    _flush(lan_settings)
+
+
+def test_cisco_7940_start(lan_settings):
+    """A real 7940 (P0S3-8-12-00) asks twice for its file: by name, then with "./"."""
+    _flush(lan_settings)
+    own, ip = "SIP0024C4000001.cnf", "192.0.2.50"
+    with TestClient(create_app(lan_settings)) as api:
+        admin = login(api, "admin")
+        admin.post("/api/extensions", json={"number": "1020", "display_name": "Desk 1020"})
+        phone = {"mac": "0024c4000001", "vendor": "cisco-79xx", "model": "7940"}
+        assert admin.post("/api/phones", json={**phone, "extension": "1020"}).status_code == 201
+        password = admin.get("/api/extensions/1020/secret").json()["password"]
+        assert asyncio.run(_resolve(lan_settings, (f"./{own}", ip))) == [None]  # closed
+        admin.post("/api/phones/0024c4000001/tftp")
+        default, first, second, up, sep = asyncio.run(
+            _resolve(
+                lan_settings,
+                ("SIPDefault.cnf", ip),
+                (own, ip),
+                (f"./{own}", ip),
+                (f"../{own}", ip),
+                ("SEP0024C4000001.cnf.xml", ip),
+            )
+        )
+    assert b"proxy1_address" in default
+    assert first == second and f'line1_password: "{password}"'.encode() in second
+    assert up is None and sep is None
+    rows = asyncio.run(
+        _query(
+            select(AuditLog.details)
+            .where(AuditLog.action == "phone.provision_refused")
+            .order_by(AuditLog.id)
+        )
+    )
+    assert [r["reason"] for r in rows] == ["closed", "path", "other_model"]
     _flush(lan_settings)
