@@ -14,6 +14,10 @@
     <!-- Voicemail access number; subscribe for message waiting -->
     <P33>{{ voicemail_number if voicemail else "" }}</P33>
     <P99>{{ 1 if voicemail else 0 }}</P99>
+{% if web_password %}
+    <!-- Password of the web page (user admin) -->
+    <P2>{{ web_password }}</P2>
+{% endif %}
     <!-- NTP server; time zone: custom (P246, POSIX TZ) -->
     <P30>{{ ntp_server }}</P30>
     <P64>customize</P64>

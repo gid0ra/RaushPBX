@@ -4,6 +4,10 @@
 
 ## Unreleased (v0.9)
 
+### Added
+- The password of a phone's own web page can be set from the panel (Yealink, Grandstream, Cisco multiplatform): one for each phone, typed or generated, and an optional default for all phones (off at first). It reaches the phone at its next provisioning; the panel shows whether the phone has fetched its file since the last change. Stored encrypted, admins only, audited.
+- The guide lists the phones that were tested with a real device.
+
 ### Changed
 - New look, step 1: one set of colours, spacing and font (Vazirmatn in every language) for the light and the dark theme, defined in `frontend/src/index.css` only. A test checks the contrast of both themes and that no page uses a colour of its own.
 - The API gives the panel the list of what the user may do (`/api/auth/me`, `permissions`), and asks for one of these permissions on every route. The menu, the pages and the buttons follow this list, not the name of the role. The two roles can do the same as before.
@@ -38,6 +42,8 @@
 ### Fixed
 - Cisco 7940/7960 phones did not register: in the second stage of their start they ask for their file with `./` before the name, and the TFTP server refused it. Only a leading `./` is accepted; every other path is still refused.
 - Refused TFTP requests are in the log of `rpbx_prov` and in the audit log, with the reason (limited in number).
+- Grandstream phones could not fetch their settings: the link in the panel and the one written into the phone (P237) ended in `/`, and the phone adds another. Both are now without it, and the server accepts the extra `/` from phones that still have the old link.
+- Refused requests on port 8485 are logged and audited with the reason, without the secret part of the link (limited in number).
 - The settings file for 7940/7960 clears the outbound proxy and the other lines that another PBX left in the phone.
 - Phones page: MAC addresses in titles and questions keep their order in Persian, and the setup window says how to unlock a 7940/7960.
 

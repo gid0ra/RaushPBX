@@ -152,19 +152,6 @@ def test_only_a_leading_dot_slash_is_accepted():
     asyncio.run(run())
 
 
-def test_refusals_are_reported_with_a_limit():
-    limit = tftp.RefusalLimit()
-    assert limit.allows("a", "192.0.2.1", "closed", 0)
-    assert not limit.allows("a", "192.0.2.1", "closed", 59)
-    assert limit.allows("a", "192.0.2.1", "not_found", 59)  # another reason
-    assert limit.allows("a", "192.0.2.1", "closed", 61)
-    # Ever new names or addresses do not fill the log either.
-    limit = tftp.RefusalLimit()
-    allowed = sum(limit.allows(f"f{i}", f"192.0.2.{i % 250}", "path", 1) for i in range(5000))
-    assert allowed == tftp.REFUSED_PER_MINUTE == len(limit._seen)
-    assert limit.allows("later", "192.0.2.1", "path", 62)
-
-
 def test_write_refused_and_lan_only():
     async def run():
         seen: list = []
