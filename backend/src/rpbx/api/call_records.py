@@ -1,7 +1,7 @@
 """Call records: list with filters and paging, CSV export, summary (viewer reads), and the
 retention setting (admin changes)."""
 
-from datetime import datetime
+from datetime import date, datetime, time, timedelta
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -45,12 +45,19 @@ Result = Literal[
 ]
 
 
-def call_filter(
+async def call_filter(
+    db: Db,
     start_from: Annotated[
         datetime | None, Query(alias="from", description="Calls that started at or after (ISO)")
     ] = None,
     start_to: Annotated[
         datetime | None, Query(alias="to", description="Calls that started before (ISO)")
+    ] = None,
+    first_day: Annotated[
+        date | None, Query(description="First day, in the PBX's time zone; wins over from")
+    ] = None,
+    last_day: Annotated[
+        date | None, Query(description="Last day (included), in the PBX's time zone; wins over to")
     ] = None,
     extension: Annotated[str | None, Query(pattern=r"^[0-9]{1,8}$")] = None,
     number: Annotated[
@@ -63,6 +70,16 @@ def call_filter(
         Query(pattern=r"^[0-9]{1,8}$", description="Calls that passed this voice menu"),
     ] = None,
 ) -> cr.CallFilter:
+    for day in (first_day, last_day):
+        # The ends of the calendar would leave the range of datetime in some time zones.
+        if day and not date(2000, 1, 1) <= day <= date(2999, 12, 31):
+            raise AppError(422, "report.invalid_period", "Days from 2000 to 2999 only")
+    if first_day or last_day:
+        zone = ZoneInfo(await pbx_timezone(db))
+        if first_day:
+            start_from = datetime.combine(first_day, time.min, zone)
+        if last_day:
+            start_to = datetime.combine(last_day + timedelta(days=1), time.min, zone)
     return cr.CallFilter(start_from, start_to, extension, number, direction, result, menu)
 
 
@@ -99,13 +116,14 @@ class CallPage(BaseModel):
 
 
 class CallSummary(BaseModel):
-    total: int
+    total: int = Field(description="Without calls to the PBX itself (service)")
     answered: int
     inbound: int
     outbound: int
     internal: int
     inbound_missed: int = Field(description="Incoming calls no person took (without unknown)")
     unknown: int = Field(description="Taken by the PBX; not known whether a person answered")
+    service: int = Field(description="Calls to the PBX itself: 600, *97, *77")
 
 
 class CallRecordSettings(BaseModel):
@@ -159,9 +177,11 @@ async def export_calls(
     _user: Viewer,
     f: Filter,
     tz: Annotated[
-        str, Query(max_length=64, description="Time zone for the times, e.g. Asia/Tehran")
-    ] = "UTC",
+        str | None,
+        Query(max_length=64, description="Time zone for the times; otherwise that of the PBX"),
+    ] = None,
 ) -> Response:
+    tz = tz or await pbx_timezone(db)
     try:
         zone = ZoneInfo(tz)
     except (ZoneInfoNotFoundError, ValueError) as exc:

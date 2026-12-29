@@ -11,6 +11,7 @@ from rpbx.auth import ratelimit
 from rpbx.auth.deps import client_ip, current_session, current_user, over_https
 from rpbx.auth.passwords import DUMMY_HASH, hash_password, needs_rehash, verify_password
 from rpbx.auth.sessions import COOKIE_NAME, Session, create_session, delete_session
+from rpbx.call_settings import pbx_timezone
 from rpbx.deps import get_session as get_db
 from rpbx.errors import AppError
 from rpbx.models import Role, User
@@ -29,8 +30,18 @@ class UserOut(BaseModel):
     role: Role
     permissions: list[str] = Field(description="What the user may do; the panel shows only that")
     last_login_at: datetime | None
+    timezone: str = Field(description="Time zone of the PBX: the panel shows every time in it")
 
-    model_config = {"from_attributes": True}
+
+async def _user_out(db: AsyncSession, user: User) -> UserOut:
+    return UserOut(
+        id=user.id,
+        username=user.username,
+        role=user.role,
+        permissions=user.permissions,
+        last_login_at=user.last_login_at,
+        timezone=await pbx_timezone(db),
+    )
 
 
 Db = Annotated[AsyncSession, Depends(get_db)]
@@ -44,7 +55,7 @@ Db = Annotated[AsyncSession, Depends(get_db)]
         429: {"description": "auth.too_many_attempts"},
     },
 )
-async def login(body: LoginRequest, request: Request, response: Response, db: Db) -> User:
+async def login(body: LoginRequest, request: Request, response: Response, db: Db) -> UserOut:
     settings = request.app.state.settings
     redis = request.app.state.redis
     ip = client_ip(request)
@@ -85,7 +96,7 @@ async def login(body: LoginRequest, request: Request, response: Response, db: Db
         samesite="strict",
         path="/",
     )
-    return user
+    return await _user_out(db, user)
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
@@ -103,5 +114,5 @@ async def logout(
 
 
 @router.get("/me", response_model=UserOut)
-async def me(user: Annotated[User, Depends(current_user)]) -> User:
-    return user
+async def me(user: Annotated[User, Depends(current_user)], db: Db) -> UserOut:
+    return await _user_out(db, user)

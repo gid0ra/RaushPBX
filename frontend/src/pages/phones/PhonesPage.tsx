@@ -21,6 +21,7 @@ import { btn, Dialog, inputClass } from "../../components/Dialog";
 import { describedBy, EmptyNote, ErrorAlert, Field, Ltr, rowClass, tableWrap, theadClass } from "../../components/Form";
 import { ImportDialog } from "../../components/ImportDialog";
 import { Spinner } from "../../components/Spinner";
+import { formatTime } from "../../format";
 import { ConfigDialog } from "./ConfigDialog";
 import { SoftphoneDialog } from "./SoftphoneDialog";
 import { type WebPasswordChange, webPasswordError, WebPasswordSection } from "./WebPassword";
@@ -117,7 +118,7 @@ export function PhonesPage() {
                   <td className="p-3">
                     {phone.fetched_at ? (
                       <>
-                        {new Date(phone.fetched_at).toLocaleString(i18n.language, SHORT_TIME)}
+                        {formatTime(phone.fetched_at, i18n.language, SHORT_TIME)}
                         <span className="ms-2 font-mono text-muted">
                           <bdi dir="ltr">{phone.fetched_ip}</bdi>
                         </span>

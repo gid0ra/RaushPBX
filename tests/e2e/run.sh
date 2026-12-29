@@ -5,7 +5,7 @@
 #   tests/e2e/run.sh calls      calls only (items 1-7); more arguments go to pytest (-k ...)
 #   tests/e2e/run.sh restart    restart all rpbx_* containers, then check (item 8); not during a call
 #   tests/e2e/run.sh ui         panel only (items 9-11)
-#   E2E_KEEP_DATA=1 ...         keep the test data (extensions 1900-1919 etc.) afterwards
+#   E2E_KEEP_DATA=1 ...         keep the test data (extensions 1900-1919, call records etc.) afterwards
 #
 # Needs: Docker, the rpbx_* containers up, in .env: RPBX_SELFTEST_PASSWORD,
 # RPBX_SELFTEST_OPERATOR_PASSWORD (users selftest / selftest-op), RPBX_AMI_PASSWORD.
@@ -180,6 +180,12 @@ case "$WHAT" in
     E2E_REUSE_DATA=1 runner ui e2e/test_30_ui.py ;;
   *) echo "usage: $0 [all|calls|restart|ui]" >&2; exit 2 ;;
 esac
+
+# The calls of the tests do not belong in the reports of this PBX. What is removed is kept in out/.
+if [ "${E2E_KEEP_DATA:-0}" != 1 ]; then
+  docker exec -i rpbx_api python - --delete < "$REPO/tests/e2e/clean_calls.py" \
+    > "$OUT/removed-calls.json" || FAILED="$FAILED clean-calls"
+fi
 
 docker run --rm --name rpbx_e2e --network none -v "$REPO/tests/e2e:/e2e:ro" -v "$OUT:/out" \
   "$IMAGE" python -m e2e.report /out || FAILED="$FAILED report"

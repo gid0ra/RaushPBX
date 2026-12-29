@@ -43,6 +43,7 @@ class Counts(BaseModel):
     internal: int
     inbound_missed: int = Field(description="Incoming calls no person took (without unknown)")
     unknown: int = Field(description="Taken by the PBX; not known whether a person answered")
+    service: int = Field(description="Calls to the PBX itself: 600, *97, *77; in no other count")
 
 
 class DayCounts(Counts):

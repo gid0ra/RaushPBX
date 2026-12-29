@@ -12,6 +12,7 @@ import { UpdateSettings } from "./UpdateSettings";
 import { PhoneWebPasswordSettings } from "./phones/WebPassword";
 import { card } from "../components/Form";
 import { btn } from "../components/Dialog";
+import { formatTime } from "../format";
 
 type Status = {
   asterisk: {
@@ -45,7 +46,7 @@ export function SystemPage() {
     onSuccess: () => void status.refetch(),
   });
   const fmt = (iso: string | null) =>
-    iso ? new Date(iso).toLocaleString(i18n.language) : t("common.unknown");
+    iso ? formatTime(iso, i18n.language) : t("common.unknown");
   const a = status.data?.asterisk;
 
   return (

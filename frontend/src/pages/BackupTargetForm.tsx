@@ -6,6 +6,7 @@ import { type Backups, BACKUPS_KEY, backupsApi, type BackupTarget, type HostKey 
 import { ConfirmDelete } from "../components/ConfirmDelete";
 import { btn, Dialog, inputClass } from "../components/Dialog";
 import { ErrorAlert, Field, Ltr } from "../components/Form";
+import { formatTime } from "../format";
 import { BACKUP_ERRORS } from "./backupErrors";
 
 const ID = {
@@ -92,7 +93,7 @@ export function BackupTargetForm({ data }: { data: Backups }) {
       <p className="text-sm text-ink2">{t("system.backup.target.help")}</p>
       {data.copy_good && (
         <p className="text-sm">
-          {t("system.backup.target.lastGood", { when: new Date(data.copy_good).toLocaleString(i18n.language) })}
+          {t("system.backup.target.lastGood", { when: formatTime(data.copy_good, i18n.language) })}
         </p>
       )}
       {look.isError && <ErrorAlert error={look.error} known={BACKUP_ERRORS} />}

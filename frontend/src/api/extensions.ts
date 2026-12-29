@@ -42,6 +42,8 @@ export type ExtensionStatus = {
   enabled: boolean;
   state: ExtensionState;
   contacts: Contact[];
+  /** A phone on the Phones page uses this extension. */
+  has_phone: boolean;
 };
 
 export type ExtensionStatusList = {

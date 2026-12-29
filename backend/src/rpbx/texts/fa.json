@@ -30,6 +30,7 @@
   "col.total": "تماس‌ها",
   "col.trunk": "ترانک",
   "col.unknown": "نامشخص",
+  "col.service": "تماس با سرویس مرکز",
   "col.wait_average": "میانگین انتظار تا پاسخ (ثانیه)",
   "col.wait_longest": "بیشترین انتظار (ثانیه)",
   "col.weekday": "روز هفته",

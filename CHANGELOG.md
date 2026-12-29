@@ -20,6 +20,10 @@
 - New dashboard: calls in progress, callers waiting, calls of today by hour, missed calls, a list of what needs attention, and the use of the processor, memory and data disk (a warning above 80 %, a serious one above 90 %).
 - API: totals of a period per day, busy hours, extension and queue (`/api/reports/calls`), and Excel files of these totals and of the call list, in English or Persian, with Shamsi and Gregorian dates. The CSV file stays.
 - Phones page in Persian: the extension number and its name, and the time and the address of the last fetch, no longer stick together.
+- Every time in the panel, the day filter of the call list and the CSV file are in the time zone of the PBX, not of the browser. Its name is shown below the filters.
+- Calls to the PBX itself (600, `*97`, `*77`) are no longer counted in calls today, answered calls and reports; their number is shown apart.
+- **Needs attention** also lists extensions that have a phone and are offline.
+- The end-to-end test removes its own calls from the call records when it ends, and only those that are certainly its own.
 
 ### Fixed
 - **System** → **Backups** could show the result of the backup before as the final one when a backup ended at just that moment.

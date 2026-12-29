@@ -1,8 +1,7 @@
 import { type ComponentProps, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { localDay } from "../api/callRecords";
-import { shamsiDate, shamsiMonth } from "../format";
+import { pbxToday, shamsiDate, shamsiMonth } from "../format";
 import { addDays, addMonths, fromShamsi, monthLength, parseShamsi, toShamsi, weekday } from "../shamsi";
 import { inputClass } from "./Dialog";
 import { Icon } from "./Icon";
@@ -100,7 +99,7 @@ function ShamsiField({ value, onChange, ...rest }: Props) {
 
 function Calendar({ value, onChoose }: { value: string; onChoose: (iso: string) => void }) {
   const { t } = useTranslation();
-  const today = localDay(new Date());
+  const today = pbxToday();
   const [at, setAt] = useState(value || today);
   const chosen = useRef<HTMLButtonElement>(null);
   // Only the keyboard and opening move the focus to a day; the month buttons keep it.

@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { DAYS, type Day, type Holiday, IVR_ERRORS, type Schedule, schedulesApi, type TimeRange, validateSchedule } from "../../api/ivr";
 import { callSettingsApi } from "../../api/trunks";
-import { useAuth } from "../../auth";
+import { ME_KEY, useAuth } from "../../auth";
 import { ConfirmDelete } from "../../components/ConfirmDelete";
 import { DateField } from "../../components/DateField";
 import { btn, Dialog, inputClass } from "../../components/Dialog";
@@ -151,6 +151,7 @@ function TimezoneForm({ initial, readOnly }: { initial: string; readOnly: boolea
     onSuccess: (data) => {
       queryClient.setQueryData(["routes", "settings"], data);
       void queryClient.invalidateQueries({ queryKey: ["schedules"] });
+      void queryClient.invalidateQueries({ queryKey: ME_KEY }); // the time zone of the panel
     },
   });
   const tzAria = describedBy("hours-timezone", undefined, true);

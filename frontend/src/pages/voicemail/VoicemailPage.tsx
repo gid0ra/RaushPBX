@@ -14,6 +14,7 @@ import { ConfirmDelete } from "../../components/ConfirmDelete";
 import { btn } from "../../components/Dialog";
 import { EmptyNote, ErrorAlert, Ltr, rowClass, tableWrap, theadClass } from "../../components/Form";
 import { Spinner } from "../../components/Spinner";
+import { formatTime } from "../../format";
 
 /** Mailboxes with their message counts; admins open one to listen to and delete messages. */
 export function VoicemailPage() {
@@ -100,7 +101,7 @@ function Messages({ mailbox }: { mailbox: Mailbox }) {
     onSuccess: refresh,
   });
   const when = (iso: string) =>
-    new Date(iso).toLocaleString(i18n.language, { dateStyle: "short", timeStyle: "short" });
+    formatTime(iso, i18n.language, { dateStyle: "short", timeStyle: "short" });
 
   return (
     <div className="space-y-3">

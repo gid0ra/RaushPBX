@@ -30,6 +30,7 @@
   "col.total": "Calls",
   "col.trunk": "Trunk",
   "col.unknown": "Unknown",
+  "col.service": "PBX service calls",
   "col.wait_average": "Average wait until answer (seconds)",
   "col.wait_longest": "Longest wait (seconds)",
   "col.weekday": "Weekday",

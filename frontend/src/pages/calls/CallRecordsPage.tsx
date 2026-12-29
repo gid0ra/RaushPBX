@@ -33,6 +33,7 @@ import {
 } from "../../components/Form";
 import { useGroupsAndQueues } from "../../components/DestinationPicker";
 import { Spinner } from "../../components/Spinner";
+import { formatTime, pbxZone } from "../../format";
 
 export const PAGE_SIZE = 50;
 /** New calls show up within this time (acceptance: "within seconds"). */
@@ -212,6 +213,9 @@ export function CallRecordsPage() {
             ))}
           </select>
         </Field>
+        <p className="text-[0.8125rem] text-muted sm:col-span-full">
+          {t("calls.timezone")} <bdi dir="ltr">{pbxZone()}</bdi>
+        </p>
       </form>
 
       {s && (
@@ -223,6 +227,7 @@ export function CallRecordsPage() {
             outbound: num(s.outbound),
             internal: num(s.internal),
           })}
+          {s.service > 0 && ` · ${t("calls.summaryService", { n: num(s.service) })}`}
           {s.unknown > 0 && ` · ${t("calls.summaryUnknown", { n: num(s.unknown) })}`}
         </p>
       )}
@@ -297,7 +302,7 @@ function CallRow({
 }) {
   const { t, i18n } = useTranslation();
   const when = call.start
-    ? new Date(call.start).toLocaleString(i18n.language, { dateStyle: "short", timeStyle: "medium" })
+    ? formatTime(call.start, i18n.language, { dateStyle: "short", timeStyle: "medium" })
     : NONE;
   const trunk = call.trunk ? (trunkLabel ?? call.trunk) : NONE;
   const talk = call.result === "answered" ? formatSeconds(call.talk) : NONE;

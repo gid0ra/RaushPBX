@@ -96,6 +96,7 @@ def test_login_sets_httponly_cookie_and_me_works(client):
     assert me.json()["username"] == "admin"
     assert "system.manage" in me.json()["permissions"]
     assert me.json()["last_login_at"] is not None
+    assert me.json()["timezone"] == resp.json()["timezone"] == "Asia/Tehran"
 
 
 def test_username_is_case_insensitive(client):

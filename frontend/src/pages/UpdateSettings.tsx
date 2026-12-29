@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { type Update, UPDATE_KEY, updateApi } from "../api/update";
 import { btn, Dialog } from "../components/Dialog";
 import { card, ErrorAlert, Ltr, note } from "../components/Form";
+import { formatTime } from "../format";
 
 const ERRORS = ["host.unavailable", "host.command_failed", "auth.forbidden"] as const;
 const UNAVAILABLE = ["no_service", "not_installed", "no_keys", "managed_by_git"];
@@ -98,7 +99,7 @@ export function UpdateSettings() {
             {data.checked && (
               <span className="text-sm text-muted">
                 {t("system.update.checked", {
-                  time: new Date(data.checked * 1000).toLocaleString(i18n.language),
+                  time: formatTime(data.checked * 1000, i18n.language),
                 })}
               </span>
             )}

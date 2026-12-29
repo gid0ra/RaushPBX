@@ -4,6 +4,7 @@ import { Link } from "react-router";
 
 import { BACKUPS_KEY, backupsApi } from "../../api/backups";
 import { CERTIFICATE_KEY, certificateApi } from "../../api/certificate";
+import type { ExtensionStatus } from "../../api/extensions";
 import { formatWait, type QueueStatus } from "../../api/queues";
 import type { ServerState, Status } from "../../api/status";
 import type { TrunkStatus } from "../../api/trunks";
@@ -25,12 +26,15 @@ type Item = {
 
 const DOT = { bad: "bg-bad", warn: "bg-warn", good: "bg-good" };
 const ORDER = { bad: 0, warn: 1, good: 2 };
+/** At most this many extensions by name; the rest is counted. */
+const OFFLINE_SHOWN = 4;
 const TRUNK_DOWN = { rejected: "bad", unreachable: "bad", not_registered: "warn" } as const;
 
 /** What needs somebody to do something, the most serious first. */
 export function Attention({
   asterisk,
   health,
+  extensions,
   trunks,
   queues,
   server,
@@ -38,6 +42,7 @@ export function Attention({
 }: {
   asterisk: Status["asterisk"] | undefined;
   health: HealthView;
+  extensions: ExtensionStatus[];
   trunks: TrunkStatus[];
   queues: QueueStatus[];
   server: ServerState | undefined;
@@ -81,6 +86,28 @@ export function Attention({
         link: can("trunks.view") ? { to: "/trunks", label: "dashboard.trunkOpen" } : undefined,
       });
   }
+
+  // Extensions without a desk phone (a softphone, or not used yet) are often offline: no notice.
+  const offline = extensions.filter((e) => e.has_phone && (e.state === "offline" || e.state === "unreachable"));
+  if (offline.length)
+    items.push({
+      id: "phones-offline",
+      level: "warn",
+      text: t("dashboard.phoneOffline", { count: offline.length, n: num(offline.length) }),
+      detail: t("dashboard.phoneOfflineList", {
+        list: offline
+          .slice(0, OFFLINE_SHOWN)
+          .map((e) =>
+            e.display_name && e.display_name !== e.number
+              ? t("dashboard.phoneOfflineName", { number: e.number, name: e.display_name })
+              : e.number,
+          )
+          .join(t("dashboard.listSeparator")),
+        context: offline.length > OFFLINE_SHOWN ? "more" : undefined,
+        more: num(offline.length - OFFLINE_SHOWN),
+      }),
+      link: can("phones.view") ? { to: "/phones", label: "dashboard.phonesOpen" } : undefined,
+    });
 
   for (const queue of queues) {
     if (queue.waiting > 0 && !queue.members.some((m) => m.state === "available"))

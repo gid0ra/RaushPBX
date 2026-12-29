@@ -133,7 +133,8 @@ def test_totals_agree_with_the_call_list(admin):
     body = report(admin)
     window = {"from": body["start"], "to": body["end"]}
     assert body["totals"] == admin.get("/api/cdr/summary", params=window).json()
-    assert body["totals"]["total"] == admin.get("/api/cdr", params=window).json()["total"] == 10
+    assert body["totals"]["total"] == admin.get("/api/cdr", params=window).json()["total"] - 1 == 9
+    assert body["totals"]["service"] == 1  # *97: in the list, but in no other count
     for key, value in body["totals"].items():
         assert sum(d[key] for d in body["days"]) == value, key
         assert sum(h[key] for h in body["hours"]) == value, key
@@ -145,7 +146,7 @@ def test_days_and_hours_are_those_of_the_pbx(admin):
     assert len(body["days"]) == 31  # days without calls are in the list
     assert {d["date"][-2:]: d["total"] for d in body["days"] if d["total"]} == {
         "22": 1,
-        "23": 5,  # with the call of 22 December, 21:00 UTC
+        "23": 4,  # with the call of 22 December, 21:00 UTC
         "24": 4,
     }
     first = body["hours"][0]
