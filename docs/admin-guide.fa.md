@@ -40,10 +40,12 @@ docker ps --filter name=rpbx   # all rpbx_* containers should be "Up" (healthy)
 </div>
 
 ```bash
-docker compose -p rpbx -f deploy/docker-compose.yml -f deploy/docker-compose.build.yml --env-file .env up -d --build
+deploy/up-from-source.sh
 ```
 
 <div dir="rtl">
+
+بعد از هر `git pull` دوباره اجرایش کنید. اگر فقط API یا پنل عوض شده باشد، Asterisk روشن می‌ماند و تماس‌ها قطع نمی‌شوند. اگر خود Asterisk باید عوض شود، اسکریپت چیزی نصب نمی‌کند و همین را می‌گوید؛ آن وقت `deploy/up-from-source.sh --restart-asterisk` نصب می‌کند، ولی نه وقتی تماس فعالی هست.
 
 > **از `.env` نسخه پشتیبان بگیرید.** کلید `RPBX_SECRET_KEY` رمزهای SIP را در دیتابیس رمزنگاری می‌کند. اگر گم شود، رمزهای SIP ذخیره‌شده دیگر خوانده نمی‌شوند.
 

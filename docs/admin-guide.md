@@ -30,8 +30,10 @@ docker ps --filter name=rpbx   # all rpbx_* containers should be "Up" (healthy)
 The images are pulled ready-made from GitHub (`ghcr.io/gid0ra/raushpbx-*`), without a login; nothing is built on the server. Their digests are in `images.txt` of each release. To run the newest code from `main` instead, or your own changes, build from source:
 
 ```bash
-docker compose -p rpbx -f deploy/docker-compose.yml -f deploy/docker-compose.build.yml --env-file .env up -d --build
+deploy/up-from-source.sh
 ```
+
+Run it again after each `git pull`. If only the API or the panel changed, Asterisk keeps running and calls go on. If Asterisk itself has to be replaced, the script installs nothing and says so; `deploy/up-from-source.sh --restart-asterisk` then does it, but not while there are active calls.
 
 > **Back up `.env`.** `RPBX_SECRET_KEY` encrypts the SIP passwords in the database. If it is lost, the stored SIP passwords cannot be read any more.
 
