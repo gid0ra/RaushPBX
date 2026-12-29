@@ -358,8 +358,8 @@ The older Cisco 79xx phones are described under *Cisco 79xx over TFTP* below.
 
 | Brand | Model | Firmware | Date | Tested |
 |---|---|---|---|---|
-| Grandstream | GXP1625 | 1.0.7.81 | 2026-12-29 | Automatic setup, registration, echo test (600), two-way call with another extension, registration again after a restart |
-| Cisco | 7940 | P0S3-8-12-00 (SIP) | 2026-12-29 | Settings over TFTP, registration |
+| Grandstream | GXP1625 | 1.0.7.81 | 2026-12-29 | Automatic setup, registration, echo test (600), two-way calls, hold, transfer, registration again after a restart |
+| Cisco | 7940 | P0S3-8-12-00 (SIP) | 2026-12-29 | Settings over TFTP, registration, two-way calls, hold, transfer |
 
 Other models follow the makers' documents and are tested with simulated phones only.
 
