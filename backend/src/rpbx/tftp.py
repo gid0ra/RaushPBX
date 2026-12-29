@@ -33,8 +33,21 @@ MIN_RATE = 16 * 1024
 # netascii means a copy of the file in memory; only small (generated) files get it.
 MAX_NETASCII_BYTES = 1024 * 1024
 
-# A resolver gets (file name, client address) and returns the file's bytes, or None.
-Resolver = Callable[[str, str], Awaitable[bytes | None]]
+# A resolver gets (file name, client address) and returns the file's bytes, or raises Refused.
+Resolver = Callable[[str, str], Awaitable[bytes]]
+# Called with (file name, client address, reason) for a refused request (see RefusalLimit).
+OnRefused = Callable[[str, str, str], Awaitable[None]]
+
+REFUSED_REPEAT_SECONDS = 60  # the same refusal is reported once in this time
+REFUSED_PER_MINUTE = 30  # and all refusals together at most this often
+
+
+class Refused(Exception):
+    """A request that gets no file; ``reason`` is a short code for the log and the audit log."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
 
 
 class TftpError(ValueError):
@@ -47,6 +60,41 @@ class Request:
     file_name: str
     mode: str
     options: dict[str, str]
+
+
+class RefusalLimit:
+    """Which refusals are reported: anybody can send requests, so the log must not grow with
+    them. In memory; the number of remembered refusals is bounded by the limit per minute."""
+
+    def __init__(self) -> None:
+        self._seen: dict[tuple[str, str, str], float] = {}
+        self._times: list[float] = []
+        self._dropped = 0
+
+    def allows(self, name: str, ip: str, reason: str, now: float | None = None) -> bool:
+        now = time.monotonic() if now is None else now
+        self._seen = {k: t for k, t in self._seen.items() if now - t < REFUSED_REPEAT_SECONDS}
+        self._times = [t for t in self._times if now - t < 60]
+        if (name, ip, reason) in self._seen:
+            return False
+        if len(self._times) >= REFUSED_PER_MINUTE:
+            if self._dropped == 0:
+                log.warning("tftp: too many refused requests, not all of them are logged")
+            self._dropped += 1
+            return False
+        self._dropped = 0
+        self._seen[(name, ip, reason)] = now
+        self._times.append(now)
+        return True
+
+
+def plain_name(name: str) -> str:
+    """The file name without the "./" that Cisco 7940/7960 phones put before it in the second
+    stage of their start. Every other path is refused."""
+    name = name.removeprefix("./")
+    if "/" in name or "\\" in name or ".." in name:
+        raise Refused("path")
+    return name
 
 
 def parse_request(data: bytes) -> Request:
@@ -190,6 +238,7 @@ class TftpServer(asyncio.DatagramProtocol):
         requests_per_minute: int = 120,
         max_transfers: int = 32,
         max_transfers_per_client: int = 4,
+        on_refused: OnRefused | None = None,
     ) -> None:
         self.resolver = resolver
         self.local_host = local_host
@@ -199,6 +248,9 @@ class TftpServer(asyncio.DatagramProtocol):
         self.max_transfers_per_client = max_transfers_per_client
         self.transport: asyncio.DatagramTransport | None = None
         self.tasks: set[asyncio.Task] = set()
+        self.on_refused = on_refused
+        self.refusals = RefusalLimit()
+        self._reports: set[asyncio.Task] = set()
         self._active: dict[str, int] = defaultdict(int)
         self._counts: dict[tuple[str, int], int] = defaultdict(int)
 
@@ -208,6 +260,21 @@ class TftpServer(asyncio.DatagramProtocol):
     def _reply_error(self, addr: tuple[str, int], code: int, message: str) -> None:
         if self.transport is not None:
             self.transport.sendto(error_packet(code, message), addr)
+
+    def _refused(self, name: str, ip: str, reason: str) -> None:
+        if not self.refusals.allows(name, ip, reason):
+            return
+        log.warning("tftp: %r for %s refused: %s", name, ip, reason)
+        if self.on_refused is not None:
+            task = asyncio.create_task(self._report(name, ip, reason))
+            self._reports.add(task)
+            task.add_done_callback(self._reports.discard)
+
+    async def _report(self, name: str, ip: str, reason: str) -> None:
+        try:
+            await self.on_refused(name, ip, reason)  # type: ignore[misc]
+        except Exception:
+            log.exception("tftp: a refused request was not written to the audit log")
 
     def _over_limit(self, ip: str) -> bool:
         minute = int(time.time() // 60)
@@ -222,18 +289,22 @@ class TftpServer(asyncio.DatagramProtocol):
 
     def datagram_received(self, data: bytes, addr: tuple[str, int]) -> None:
         ip = addr[0]
-        if not self.allowed(ip):
-            return  # outside the phone networks: no answer at all
         if len(data) < 2 or struct.unpack("!H", data[:2])[0] not in (OP_RRQ, OP_WRQ):
             return  # DATA, ACK, ERROR, OACK or noise on port 69: never answered (no reply loops)
+        if not self.allowed(ip):
+            self._refused("", ip, "outside_networks")
+            return  # outside the phone networks: no answer at all
         if self._over_limit(ip):
+            self._refused("", ip, "too_many_requests")
             return  # over the limits: dropped without a reply
         try:
             request = parse_request(data)
         except (TftpError, UnicodeDecodeError):
+            self._refused("", ip, "malformed")
             self._reply_error(addr, ERR_ILLEGAL, "Illegal TFTP operation")
             return
         if request.opcode == OP_WRQ:
+            self._refused(request.file_name, ip, "read_only")
             self._reply_error(addr, ERR_ACCESS, "Read only")
             return
         task = asyncio.create_task(self._serve(request, addr))
@@ -250,16 +321,18 @@ class TftpServer(asyncio.DatagramProtocol):
 
     async def _serve(self, request: Request, addr: tuple[str, int]) -> None:
         try:
-            content = await self.resolver(request.file_name.lstrip("/"), addr[0])
+            content = await self.resolver(plain_name(request.file_name), addr[0])
+        except Refused as exc:
+            self._refused(request.file_name, addr[0], exc.reason)
+            self._reply_error(addr, ERR_NOT_FOUND, "File not found")
+            return
         except Exception:
             log.exception("tftp: %s for %s failed", request.file_name, addr[0])
             self._reply_error(addr, ERR_UNDEFINED, "Server error")
             return
-        if content is None:
-            self._reply_error(addr, ERR_NOT_FOUND, "File not found")
-            return
         if request.mode == "netascii":
             if len(content) > MAX_NETASCII_BYTES:
+                self._refused(request.file_name, addr[0], "octet_only")
                 self._reply_error(addr, ERR_ILLEGAL, "Use octet mode")
                 return
             content = to_netascii(content)
@@ -273,7 +346,7 @@ class TftpServer(asyncio.DatagramProtocol):
     async def close(self) -> None:
         for task in list(self.tasks):
             task.cancel()
-        if self.tasks:
-            await asyncio.gather(*self.tasks, return_exceptions=True)
+        if self.tasks or self._reports:
+            await asyncio.gather(*self.tasks, *self._reports, return_exceptions=True)
         if self.transport is not None:
             self.transport.close()
