@@ -14,6 +14,8 @@ from collections import defaultdict
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
+from rpbx.refusals import RefusalLimit
+
 log = logging.getLogger(__name__)
 
 OP_RRQ, OP_WRQ, OP_DATA, OP_ACK, OP_ERROR, OP_OACK = 1, 2, 3, 4, 5, 6
@@ -35,11 +37,8 @@ MAX_NETASCII_BYTES = 1024 * 1024
 
 # A resolver gets (file name, client address) and returns the file's bytes, or raises Refused.
 Resolver = Callable[[str, str], Awaitable[bytes]]
-# Called with (file name, client address, reason) for a refused request (see RefusalLimit).
+# Called with (file name, client address, reason) for a refused request (rpbx.refusals).
 OnRefused = Callable[[str, str, str], Awaitable[None]]
-
-REFUSED_REPEAT_SECONDS = 60  # the same refusal is reported once in this time
-REFUSED_PER_MINUTE = 30  # and all refusals together at most this often
 
 
 class Refused(Exception):
@@ -60,32 +59,6 @@ class Request:
     file_name: str
     mode: str
     options: dict[str, str]
-
-
-class RefusalLimit:
-    """Which refusals are reported: anybody can send requests, so the log must not grow with
-    them. In memory; the number of remembered refusals is bounded by the limit per minute."""
-
-    def __init__(self) -> None:
-        self._seen: dict[tuple[str, str, str], float] = {}
-        self._times: list[float] = []
-        self._dropped = 0
-
-    def allows(self, name: str, ip: str, reason: str, now: float | None = None) -> bool:
-        now = time.monotonic() if now is None else now
-        self._seen = {k: t for k, t in self._seen.items() if now - t < REFUSED_REPEAT_SECONDS}
-        self._times = [t for t in self._times if now - t < 60]
-        if (name, ip, reason) in self._seen:
-            return False
-        if len(self._times) >= REFUSED_PER_MINUTE:
-            if self._dropped == 0:
-                log.warning("tftp: too many refused requests, not all of them are logged")
-            self._dropped += 1
-            return False
-        self._dropped = 0
-        self._seen[(name, ip, reason)] = now
-        self._times.append(now)
-        return True
 
 
 def plain_name(name: str) -> str:
@@ -249,7 +222,7 @@ class TftpServer(asyncio.DatagramProtocol):
         self.transport: asyncio.DatagramTransport | None = None
         self.tasks: set[asyncio.Task] = set()
         self.on_refused = on_refused
-        self.refusals = RefusalLimit()
+        self.refusals = RefusalLimit("tftp")
         self._reports: set[asyncio.Task] = set()
         self._active: dict[str, int] = defaultdict(int)
         self._counts: dict[tuple[str, int], int] = defaultdict(int)

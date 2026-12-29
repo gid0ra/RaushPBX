@@ -97,6 +97,55 @@ def test_phone_fetches_its_settings(lan_settings):
     assert actions.count("phone.provision") == 2
 
 
+def _p237(text: str) -> str:
+    return text.split("<P237>")[1].split("</P237>")[0]
+
+
+def test_grandstream_fetches_again_with_its_own_p237(lan_settings, caplog):
+    """The phone adds "/" and the file name to what it has; what it has comes from its file."""
+    _flush_limits(lan_settings)
+    mac, ua = "c074ad000001", {"User-Agent": "Grandstream Model HW GXP1625 DevId c074ad000001"}
+    with TestClient(create_app(lan_settings)) as api:
+        admin = login(api, "admin")
+        admin.post("/api/extensions", json={"number": "1021", "display_name": "Desk 1021"})
+        phone = {"mac": mac, "vendor": "grandstream", "model": "GXP1625", "extension": "1021"}
+        assert admin.post("/api/phones", json=phone).status_code == 201
+        link = admin.get(f"/api/phones/{mac}/provisioning").json()
+        assert not link["url"].endswith("/")
+        assert link["file_url"] == f"{link['url']}/cfg{mac}.xml"
+        token = link["url"].rsplit("/", 1)[1]
+        with TestClient(create_prov_app(lan_settings), client=("192.0.2.50", 5000)) as gs:
+            first = gs.get(f"{_path(link['url'])}/cfg{mac}.xml", headers=ua)
+            assert first.status_code == 200, first.text
+            second = gs.get(f"{_path(_p237(first.text))}/cfg{mac}.xml", headers=ua)
+            assert second.status_code == 200 and second.text == first.text
+            assert f"http://{_p237(second.text)}" == link["url"]
+            # A phone that still has the old P237 with a "/" at the end.
+            old = gs.get(f"/p/{token}//cfg{mac}.xml", headers=ua)
+            assert old.status_code == 200 and _p237(old.text) == _p237(first.text)
+            for path in (
+                f"/p/{token}///cfg{mac}.xml",
+                f"/p//{token}/cfg{mac}.xml",
+                f"//p/{token}/cfg{mac}.xml",
+                f"/p/{token}/x/cfg{mac}.xml",
+                f"/p/{token}/%2e%2e/cfg{mac}.xml",
+                f"/p/{token}/cfg{mac}.xml/",
+            ):
+                assert gs.get(f"http://testserver{path}", headers=ua).status_code == 404, path
+            assert gs.get(f"/p/{token}/cfg.xml", headers=ua).status_code == 404
+            assert gs.get("/p/" + "C" * 32 + f"/cfg{mac}.xml", headers=ua).status_code == 404
+    rows = asyncio.run(
+        _query(
+            select(AuditLog.details)
+            .where(AuditLog.action == "phone.provision_refused")
+            .order_by(AuditLog.id)
+        )
+    )
+    assert [r["reason"] for r in rows] == ["other_path"] * 6 + ["other_file", "unknown_link"]
+    assert all(r["via"] == "http" and "<token>" in r["file"] for r in rows)
+    assert token not in str(rows) and token not in caplog.text and "C" * 32 not in str(rows)
+
+
 def test_only_the_lan_and_rate_limited(lan_settings):
     _flush_limits(lan_settings)
     with TestClient(create_app(lan_settings)) as api:
