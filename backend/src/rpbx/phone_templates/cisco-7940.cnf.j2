@@ -12,3 +12,12 @@ line1_displayname: "{{ display_name | replace('"', '') }}"
 line1_authname: "{{ number }}"
 line1_password: "{{ password | replace('"', '') }}"
 messages_uri: "{{ voicemail_number if voicemail else "" }}"
+# A phone keeps old values in its memory until a file replaces them: clear what another PBX set.
+outbound_proxy: ""
+{% for line in range(2, lines + 1) %}
+line{{ line }}_name: "UNPROVISIONED"
+line{{ line }}_shortname: ""
+line{{ line }}_displayname: ""
+line{{ line }}_authname: "UNPROVISIONED"
+line{{ line }}_password: "UNPROVISIONED"
+{% endfor %}

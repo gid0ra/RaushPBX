@@ -238,7 +238,6 @@ _CISCO_PHONE_FILE = re.compile(r"^(?:SEP|SIP)([0-9A-Fa-f]{12})\.cnf(?:\.xml)?$")
 _FIRMWARE_FILE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 MAX_FIRMWARE_BYTES = 64 * 1024 * 1024
 FIRMWARE_CACHE_BYTES = 192 * 1024 * 1024
-REFUSED_AUDIT_SECONDS = 60  # a closed file asked again and again is audited once a minute
 WATCH_SECONDS = 5.0
 ADDRESS_FILE = Path("/run/rpbx-prov.address")
 
@@ -255,22 +254,38 @@ class TftpFiles:
         # at most FIRMWARE_CACHE_BYTES in all (oldest dropped first).
         self._firmware_cache: dict[str, tuple[tuple[float, int], bytes]] = {}
 
-    async def __call__(self, name: str, ip: str) -> bytes | None:
-        if "/" in name or "\\" in name or ".." in name:
-            return None
+    async def __call__(self, name: str, ip: str) -> bytes:
+        """``name`` is a plain file name (tftp.plain_name). Raises tftp.Refused."""
         match = _CISCO_PHONE_FILE.match(name)
         if match:
             return await self._phone_file(name, match.group(1).lower(), ip)
         common = phone_config.cisco_common_file(name)
         if common is not None:
             return await self._common_file(common)
-        return self._firmware_file(name)
+        firmware = self._firmware_file(name)
+        if firmware is None:
+            raise tftp.Refused("not_found")
+        return firmware
 
-    async def _common_file(self, name: str) -> bytes | None:
+    async def refused(self, name: str, ip: str, reason: str) -> None:
+        """A refused request goes to the audit log (the server limits how often)."""
+        match = _CISCO_PHONE_FILE.match(name.rsplit("/", 1)[-1])
+        async with self.sessionmaker() as db:
+            audit(
+                db,
+                "phone.provision_refused",
+                actor="provisioning",
+                target=match.group(1).lower() if match else "tftp",
+                ip=ip,
+                details={"reason": reason, "file": name, "via": "tftp"},
+            )
+            await db.commit()
+
+    async def _common_file(self, name: str) -> bytes:
         async with self.sessionmaker() as db:
             server = await networks.pbx_address(db, self.settings)
             if server is None:
-                return None
+                raise tftp.Refused("no_server_address")
             zone = phone_config.phone_timezone(await call_settings.pbx_timezone(db))
         return phone_config.render_cisco_common(name, server, zone).encode()
 
@@ -303,43 +318,28 @@ class TftpFiles:
         except OSError:
             return None
 
-    async def _refused(self, db, mac: str, ip: str, reason: str, name: str) -> None:
-        if await self.redis.set(f"rpbx:tftp:refused:{mac}", "1", nx=True, ex=REFUSED_AUDIT_SECONDS):
-            audit(
-                db,
-                "phone.provision_refused",
-                actor="provisioning",
-                target=mac,
-                ip=ip,
-                details={"reason": reason, "file": name, "via": "tftp"},
-            )
-            await db.commit()
-
-    async def _phone_file(self, name: str, mac: str, ip: str) -> bytes | None:
+    async def _phone_file(self, name: str, mac: str, ip: str) -> bytes:
         async with self.sessionmaker() as db:
             phone = await db.scalar(select(Phone).where(Phone.mac == mac))
             if phone is None or phone.vendor != "cisco-79xx":
-                return None
+                raise tftp.Refused("unknown_phone")
             if name.lower() != phone_config.file_name(phone.vendor, mac, phone.model).lower():
-                return None
+                raise tftp.Refused("other_model")
             state = await tftp_window.get_window(self.redis, mac)
             if state is None:
-                await self._refused(db, mac, ip, "closed", name)
-                return None
+                raise tftp.Refused("closed")
             window, ttl = state
             if window.number != phone.extension:
-                await self._refused(db, mac, ip, "extension_changed", name)
-                return None
+                raise tftp.Refused("extension_changed")
             if not await tftp_window.claim(self.redis, mac, ip, ttl):
                 # The first address that fetched the file owns the window: a second one asking
                 # is someone else on the LAN (or a moved phone: open the file again).
-                await self._refused(db, mac, ip, "other_address", name)
-                return None
+                raise tftp.Refused("other_address")
             try:
                 values = await phones.phone_settings(db, self.settings, self.box, phone)
                 content = phone_config.render(phone.vendor, values)
-            except AppError:
-                return None
+            except AppError as exc:
+                raise tftp.Refused(exc.code) from exc
             await tftp_window.record_fetch(self.redis, mac, window, ip, name)
             phone.prov_fetched_at = datetime.now(UTC)
             phone.prov_fetched_ip = ip
@@ -463,7 +463,8 @@ async def _serve_with_tftp(
     networks_watcher = asyncio.create_task(phone_networks.watch())
     loop = asyncio.get_running_loop()
     transport, tftp_server = await loop.create_datagram_endpoint(
-        lambda: tftp.TftpServer(files, host, phone_networks.allows), sock=udp_sock
+        lambda: tftp.TftpServer(files, host, phone_networks.allows, on_refused=files.refused),
+        sock=udp_sock,
     )
     watcher = asyncio.create_task(_watch_windows(redis, ami, sessionmaker))
     log.info("rpbx-prov: TFTP on %s:%s", host, udp_sock.getsockname()[1])

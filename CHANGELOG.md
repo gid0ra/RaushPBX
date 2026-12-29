@@ -34,6 +34,12 @@
 - `RPBX_LAN_CIDR` is now the first value of both network lists and stops counting once a list is saved in the panel. Asterisk takes the phone networks from the configuration the API writes: right after this update, phones may be refused for a few seconds until `rpbx_api` has started.
 - The audit log and the login limit see the client's real address when the panel's web server passes it on.
 
+### Fixed
+- Cisco 7940/7960 phones did not register: in the second stage of their start they ask for their file with `./` before the name, and the TFTP server refused it. Only a leading `./` is accepted; every other path is still refused.
+- Refused TFTP requests are in the log of `rpbx_prov` and in the audit log, with the reason (limited in number).
+- The settings file for 7940/7960 clears the outbound proxy and the other lines that another PBX left in the phone.
+- Phones page: MAC addresses in titles and questions keep their order in Persian, and the setup window says how to unlock a 7940/7960.
+
 ## v0.7.3 — 2026-12-27
 
 End-to-end test and panel display fixes.
