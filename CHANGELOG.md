@@ -5,6 +5,7 @@
 ## Unreleased (v0.9)
 
 ### Added
+- `deploy/up-from-source.sh` installs a build from source. If only the API or the panel changed, Asterisk keeps running. If Asterisk has to be replaced, nothing is installed until you ask for it (`--restart-asterisk`), and never during a call. The end-to-end test restarts the containers only when asked for by name.
 - The password of a phone's own web page can be set from the panel (Yealink, Grandstream, Cisco multiplatform): one for each phone, typed or generated, and an optional default for all phones (off at first). It reaches the phone at its next provisioning; the panel shows whether the phone has fetched its file since the last change. Stored encrypted, admins only, audited.
 - The guide lists the phones that were tested with a real device.
 
@@ -20,6 +21,7 @@
 - Phones page in Persian: the extension number and its name, and the time and the address of the last fetch, no longer stick together.
 
 ### Fixed
+- **System** → **Backups** could show the result of the backup before as the final one when a backup ended at just that moment.
 - Grandstream phones are told to ask for their settings at every start (`P238`); they did so only after **Provision** → **Start**. As the same option checks for firmware, the PBX is now also their firmware server, and it has none: no phone takes firmware from the internet by itself. Phones that are already set up need **Provision** → **Start** once. Not confirmed on a real phone yet, so the panel and the guide still ask for **Provision** after a change.
 
 ## v0.8.0 (in test, not released yet)

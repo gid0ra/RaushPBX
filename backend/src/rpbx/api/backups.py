@@ -124,12 +124,15 @@ def _list(settings: Settings) -> tuple[bool, int | None, list[BackupFile]]:
 
 
 async def _state(request: Request, db: AsyncSession) -> BackupsOut:
+    # Before the results: a job that ends while they are read must not show old ones as final.
+    jobs = request.app.state.backups
+    running, restoring = jobs.running, jobs.restoring
     available, free, files = await asyncio.to_thread(_list, request.app.state.settings)
     plan, last = await backup_jobs.schedule(db), await backup_jobs.status(db)
     zone = await pbx_timezone(db)
     return BackupsOut(
         available=available,
-        running=request.app.state.backups.running,
+        running=running,
         passphrase_set=bool(plan.passphrase_enc),
         enabled=plan.enabled,
         time=plan.time,
@@ -142,7 +145,7 @@ async def _state(request: Request, db: AsyncSession) -> BackupsOut:
         files=files,
         problems=backup_jobs.problems(plan, last, datetime.now(UTC), ZoneInfo(zone)),
         target=_target_out(await backup_jobs.target(db)),
-        restoring=request.app.state.backups.restoring,
+        restoring=restoring,
         restore_at=last.restore_at,
         restore_error=last.restore_error,
         copy_at=last.copy_at,
