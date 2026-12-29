@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { ApiError, errorKey } from "../api/client";
 import { btn, Dialog } from "./Dialog";
+import { rowClass } from "./Form";
 
 export type ImportReport = {
   dry_run: boolean;
@@ -96,13 +97,13 @@ export function ImportDialog({
       }
     >
       {done ? (
-        <p role="status" className="text-emerald-700 dark:text-emerald-400">
+        <p role="status" className="text-good">
           {t("import.created", { count: report.created })}
         </p>
       ) : (
         <div className="space-y-4">
-          <p className="text-sm text-slate-600 dark:text-slate-300">{help}</p>
-          <a href={templateUrl} download className="inline-block text-sm text-teal-700 underline dark:text-teal-400">
+          <p className="text-sm text-ink2">{help}</p>
+          <a href={templateUrl} download className="inline-block text-sm text-link underline">
             {t("import.template")}
           </a>
           <div>
@@ -123,7 +124,7 @@ export function ImportDialog({
           </div>
           {check.isPending && <p role="status">{t("import.checking")}</p>}
           {error && !reportError && (
-            <p role="alert" className="text-red-700 dark:text-red-400">
+            <p role="alert" className="text-bad">
               {t(errorKey(error, known))}
             </p>
           )}
@@ -143,13 +144,13 @@ function ReportView({ report, known }: { report: ImportReport; known: readonly s
       </p>
       {report.errors.length > 0 && (
         <>
-          <p role="alert" className="font-semibold text-red-700 dark:text-red-400">
+          <p role="alert" className="font-semibold text-bad">
             {t("import.hasErrors", { count: report.errors.length })}
           </p>
           <div className="max-h-60 overflow-y-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="text-start text-slate-500">
+                <tr className="text-start text-muted">
                   <th className="p-1 text-start">{t("import.row")}</th>
                   <th className="p-1 text-start">{t("import.field")}</th>
                   <th className="p-1 text-start">{t("import.problem")}</th>
@@ -157,7 +158,7 @@ function ReportView({ report, known }: { report: ImportReport; known: readonly s
               </thead>
               <tbody>
                 {report.errors.map((e) => (
-                  <tr key={`${e.row}-${e.field}-${e.code}`} className="border-t border-slate-200 dark:border-slate-700">
+                  <tr key={`${e.row}-${e.field}-${e.code}`} className={rowClass}>
                     <td className="p-1">{e.row}</td>
                     <td className="p-1" dir="ltr">
                       {e.field}

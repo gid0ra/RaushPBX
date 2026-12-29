@@ -41,15 +41,15 @@ export function MembersEditor({
   const describe = error ? `${id}-error` : `${id}-help`;
 
   return (
-    <fieldset className="space-y-2 rounded-md border border-slate-200 p-3 dark:border-slate-700" aria-describedby={describe}>
+    <fieldset className="space-y-2 rounded-md border border-line p-3" aria-describedby={describe}>
       <legend className="px-1 text-sm font-medium">{label}</legend>
       {members.length === 0 ? (
-        <p className="text-sm text-slate-500">{t("members.none")}</p>
+        <p className="text-sm text-muted">{t("members.none")}</p>
       ) : (
         <ol className="space-y-1" data-testid={`${id}-list`}>
           {members.map((m, i) => (
             <li key={m} className="flex flex-wrap items-center gap-2 text-sm" data-testid={`${id}-${m}`}>
-              <span className="w-6 text-end text-slate-500">{(i + 1).toLocaleString(i18n.language)}.</span>
+              <span className="w-6 text-end text-muted">{(i + 1).toLocaleString(i18n.language)}.</span>
               <span className="font-mono" dir="ltr">
                 {m}
               </span>
@@ -105,11 +105,11 @@ export function MembersEditor({
         </div>
       )}
       {error ? (
-        <span id={`${id}-error`} className="block text-sm text-red-700 dark:text-red-400">
+        <span id={`${id}-error`} className="block text-sm text-bad">
           {t(error)}
         </span>
       ) : (
-        <span id={`${id}-help`} className="block text-sm text-slate-500">
+        <span id={`${id}-help`} className="block text-sm text-muted">
           {help}
         </span>
       )}

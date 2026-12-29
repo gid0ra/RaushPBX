@@ -4,6 +4,7 @@ import { Link } from "react-router";
 
 import { CERTIFICATE_KEY, certificateApi } from "../api/certificate";
 import { useAuth } from "../auth";
+import { note } from "../components/Form";
 
 /** Dashboard: tells the admin when the panel's certificate needs a decision. */
 export function CertificateNotice() {
@@ -15,7 +16,7 @@ export function CertificateNotice() {
     <p
       role="alert"
       data-testid="certificate-notice"
-      className="rounded-md bg-amber-100 p-3 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100"
+      className={note.warn}
     >
       {t("dashboard.certificateNotice")}{" "}
       <Link to="/system" className="font-semibold underline">

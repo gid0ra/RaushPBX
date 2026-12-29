@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { apiGet, apiPost, apiPut } from "../api/client";
 import { btn, inputClass } from "../components/Dialog";
-import { describedBy, ErrorAlert, Field, Ltr } from "../components/Form";
+import { card, describedBy, ErrorAlert, Field, Ltr, note } from "../components/Form";
 
 type Networks = {
   phone: string[];
@@ -94,10 +94,10 @@ function NetworksForm({ data, receivedAt }: { data: Networks; receivedAt: number
     <form
       onSubmit={onSubmit}
       noValidate
-      className="space-y-4 rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800"
+      className={`${card} space-y-4 p-4`}
     >
       <h2 className="text-lg font-semibold">{t("system.networks.title")}</h2>
-      <p className="text-sm text-slate-600 dark:text-slate-300">{t("system.networks.intro")}</p>
+      <p className="text-sm text-ink2">{t("system.networks.intro")}</p>
       {data.pending && (
         <PendingChange
           key={data.pending.id}
@@ -112,7 +112,7 @@ function NetworksForm({ data, receivedAt }: { data: Networks; receivedAt: number
       )}
       {save.isError && <ErrorAlert error={save.error} known={NETWORKS_ERRORS} />}
       {note && (
-        <p role="status" className="text-sm text-emerald-700 dark:text-emerald-400">
+        <p role="status" className="text-sm text-good">
           {t(`system.networks.${note}`)}
         </p>
       )}
@@ -152,15 +152,15 @@ function NetworksForm({ data, receivedAt }: { data: Networks; receivedAt: number
           />
         </Field>
       </div>
-      <p className="text-sm text-slate-600 dark:text-slate-300">
+      <p className="text-sm text-ink2">
         {data.your_address
           ? t("system.networks.yourAddress", { address: `\u2066${data.your_address}\u2069` })
           : t("system.networks.local")}
       </p>
       {!data.pbx_address && (
-        <p className="text-sm text-amber-700 dark:text-amber-400">{t("system.networks.noPbxAddress")}</p>
+        <p className="text-sm text-warn">{t("system.networks.noPbxAddress")}</p>
       )}
-      <p className="text-sm text-amber-700 dark:text-amber-400">{t("system.networks.warning")}</p>
+      <p className="text-sm text-warn">{t("system.networks.warning")}</p>
       <div className="flex justify-end">
         <button type="submit" disabled={save.isPending} className={btn.primary}>
           {save.isPending ? t("common.saving") : t("common.save")}
@@ -202,7 +202,7 @@ function PendingChange({
   return (
     <div
       role="alert"
-      className="space-y-3 rounded-md border border-amber-400 bg-amber-50 p-3 text-amber-950 dark:border-amber-600 dark:bg-amber-900/30 dark:text-amber-50"
+      className={`${note.ask} space-y-3`}
     >
       <p className="font-semibold">{t("system.networks.pendingTitle")}</p>
       <Ltr>{pending.management.join(", ")}</Ltr>

@@ -86,10 +86,10 @@ export function BackupTargetForm({ data }: { data: Backups }) {
       onSubmit={onSubmit}
       noValidate
       data-testid="backup-target"
-      className="space-y-3 border-t border-slate-200 pt-4 dark:border-slate-700"
+      className="space-y-3 border-t border-line pt-4"
     >
       <h3 className="font-semibold">{t("system.backup.target.title")}</h3>
-      <p className="text-sm text-slate-600 dark:text-slate-300">{t("system.backup.target.help")}</p>
+      <p className="text-sm text-ink2">{t("system.backup.target.help")}</p>
       {data.copy_good && (
         <p className="text-sm">
           {t("system.backup.target.lastGood", { when: new Date(data.copy_good).toLocaleString(i18n.language) })}
@@ -191,7 +191,7 @@ export function BackupTargetForm({ data }: { data: Backups }) {
         >
           <div className="space-y-3">
             {changed && (
-              <p role="alert" className="font-semibold text-red-700 dark:text-red-400">
+              <p role="alert" className="font-semibold text-bad">
                 {t("system.backup.target.keyChanged")}
               </p>
             )}

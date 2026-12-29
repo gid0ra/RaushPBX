@@ -12,6 +12,7 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     globals: true,
+    css: true, // src/look.test.ts reads index.css
     setupFiles: ["src/test/setup.ts"],
   },
 });

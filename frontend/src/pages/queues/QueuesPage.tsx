@@ -51,7 +51,7 @@ export function QueuesPage() {
           </button>
         )}
       </div>
-      <p className="text-sm text-slate-600 dark:text-slate-300">{t("queues.intro")}</p>
+      <p className="text-sm text-ink2">{t("queues.intro")}</p>
       {queues.isError && <ErrorAlert error={queues.error} known={QUEUE_ERRORS} />}
       {queues.isPending ? (
         <Spinner />
@@ -329,7 +329,7 @@ function QueueDialog({
           extensions={extensions}
           menus={menus}
         />
-        <p className="text-sm text-slate-500">{t("queues.form.fallbackHelp")}</p>
+        <p className="text-sm text-muted">{t("queues.form.fallbackHelp")}</p>
 
         <div className="flex justify-end gap-2 pt-2">
           <button type="button" onClick={onClose} className={btn.secondary}>

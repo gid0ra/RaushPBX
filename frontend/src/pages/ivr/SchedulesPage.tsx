@@ -53,7 +53,7 @@ export function SchedulesPage() {
           </button>
         )}
       </div>
-      <p className="text-sm text-slate-600 dark:text-slate-300">{t("hours.intro")}</p>
+      <p className="text-sm text-ink2">{t("hours.intro")}</p>
       {settings.data && <TimezoneForm key={settings.data.timezone} initial={settings.data.timezone} readOnly={!isAdmin} />}
       {schedules.isError && <ErrorAlert error={schedules.error} known={IVR_ERRORS} />}
       {schedules.isPending ? (
@@ -84,8 +84,8 @@ export function SchedulesPage() {
                     <span
                       className={`rounded px-2 py-0.5 text-xs ${
                         s.open_now
-                          ? "bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-100"
-                          : "bg-slate-200 dark:bg-slate-700"
+                          ? "bg-good-soft text-on-good-soft"
+                          : "bg-key"
                       }`}
                     >
                       {s.open_now ? t("hours.open") : t("hours.closed")}
@@ -237,11 +237,11 @@ function ScheduleDialog({ schedule, onClose }: { schedule?: Schedule; onClose: (
           />
         </Field>
 
-        <fieldset className="space-y-3 rounded-md border border-slate-200 p-3 dark:border-slate-700">
+        <fieldset className="space-y-3 rounded-md border border-line p-3">
           <legend className="px-1 text-sm font-medium">{t("hours.field.ranges")}</legend>
-          {ranges.length === 0 && <p className="text-sm text-slate-500">{t("hours.form.noRanges")}</p>}
+          {ranges.length === 0 && <p className="text-sm text-muted">{t("hours.form.noRanges")}</p>}
           {ranges.map((r, i) => (
-            <div key={i} className="space-y-2 border-b border-slate-100 pb-3 last:border-0 dark:border-slate-700" data-testid={`range-${i}`}>
+            <div key={i} className="space-y-2 border-b border-line pb-3 last:border-0" data-testid={`range-${i}`}>
               <div className="flex flex-wrap gap-3" role="group" aria-label={t("hours.form.daysOf", { n: i + 1 })}>
                 {DAYS.map((d) => (
                   <label key={d} className="flex items-center gap-1 text-sm">
@@ -287,11 +287,11 @@ function ScheduleDialog({ schedule, onClose }: { schedule?: Schedule; onClose: (
                 </button>
               </div>
               {shown[`range-${i}`] && (
-                <span className="text-sm text-red-700 dark:text-red-400">{t(shown[`range-${i}`])}</span>
+                <span className="text-sm text-bad">{t(shown[`range-${i}`])}</span>
               )}
             </div>
           ))}
-          <p className="text-sm text-slate-500">{t("hours.form.timeHelp")}</p>
+          <p className="text-sm text-muted">{t("hours.form.timeHelp")}</p>
           <button
             type="button"
             className={btn.small}
@@ -301,9 +301,9 @@ function ScheduleDialog({ schedule, onClose }: { schedule?: Schedule; onClose: (
           </button>
         </fieldset>
 
-        <fieldset className="space-y-3 rounded-md border border-slate-200 p-3 dark:border-slate-700">
+        <fieldset className="space-y-3 rounded-md border border-line p-3">
           <legend className="px-1 text-sm font-medium">{t("hours.field.holidays")}</legend>
-          {holidays.length === 0 && <p className="text-sm text-slate-500">{t("hours.form.noHolidays")}</p>}
+          {holidays.length === 0 && <p className="text-sm text-muted">{t("hours.form.noHolidays")}</p>}
           {holidays.map((h, i) => (
             <div key={i} className="space-y-1" data-testid={`holiday-${i}`}>
               <div className="flex flex-wrap items-end gap-2">
@@ -340,9 +340,9 @@ function ScheduleDialog({ schedule, onClose }: { schedule?: Schedule; onClose: (
                   {t("common.remove")}
                 </button>
               </div>
-              {h.date && <p className="text-sm text-slate-500">{dateText(h.date)}</p>}
+              {h.date && <p className="text-sm text-muted">{dateText(h.date)}</p>}
               {shown[`holiday-${i}`] && (
-                <span className="text-sm text-red-700 dark:text-red-400">{t(shown[`holiday-${i}`])}</span>
+                <span className="text-sm text-bad">{t(shown[`holiday-${i}`])}</span>
               )}
             </div>
           ))}

@@ -5,7 +5,7 @@ import { Navigate } from "react-router";
 
 import { SETUP_KEY, setupApi } from "../api/setup";
 import { btn, inputClass } from "../components/Dialog";
-import { describedBy, ErrorAlert, Field } from "../components/Form";
+import { describedBy, ErrorAlert, Field, note } from "../components/Form";
 import { Spinner } from "../components/Spinner";
 import { LANGUAGES } from "../i18n";
 import { contains, NETWORKS_ERRORS, splitSubnets } from "./NetworksSettings";
@@ -131,7 +131,7 @@ function Wizard() {
   return (
     <section className="mx-auto max-w-lg space-y-4">
       <h1 className="text-2xl font-bold">{t("setup.title")}</h1>
-      <p className="text-sm text-slate-600 dark:text-slate-300">
+      <p className="text-sm text-ink2">
         {t("setup.step", {
           n: (step + 1).toLocaleString(i18n.language),
           of: STEPS.length.toLocaleString(i18n.language),
@@ -225,8 +225,8 @@ function Wizard() {
         )}
         {name === "networks" && (
           <>
-            <p className="text-sm text-slate-600 dark:text-slate-300">{t("system.networks.intro")}</p>
-            <p className="rounded-md bg-sky-100 p-3 text-sm text-sky-900 dark:bg-sky-900/40 dark:text-sky-100">
+            <p className="text-sm text-ink2">{t("system.networks.intro")}</p>
+            <p className={`${note.info} text-sm`}>
               {t("setup.fixedAddress")}
             </p>
             <Field
@@ -266,7 +266,7 @@ function Wizard() {
               <p
                 role="alert"
                 data-testid="setup-lockout"
-                className="rounded-md bg-amber-100 p-3 text-sm text-amber-900 dark:bg-amber-900/40 dark:text-amber-100"
+                className={`${note.warn} text-sm`}
               >
                 {t("setup.lockout", { address: mine })}
               </p>

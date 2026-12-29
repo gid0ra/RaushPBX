@@ -43,10 +43,10 @@ export function Layout() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-900 dark:text-slate-100">
-      <header className="border-b border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800">
+    <div className="min-h-screen bg-canvas text-ink">
+      <header className="border-b border-line bg-panel">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-4 px-4 py-3">
-          <span className="text-lg font-bold text-teal-700 dark:text-teal-400">{t("app.name")}</span>
+          <span className="text-lg font-bold text-link">{t("app.name")}</span>
           {user && (
             <nav aria-label={t("nav.main")} className="flex flex-wrap gap-3 text-sm">
               {NAV.filter((item) => can(item.role)).map((item) => (
@@ -69,13 +69,13 @@ export function Layout() {
             {user && (
               <div className="flex items-center gap-2 text-sm">
                 <span dir="ltr" data-testid="current-user">{user.username}</span>
-                <span className="rounded bg-slate-200 px-2 py-0.5 text-xs dark:bg-slate-700">
+                <span className="rounded bg-key px-2 py-0.5 text-xs">
                   {t(`role.${user.role}`)}
                 </span>
                 <button
                   type="button"
                   onClick={onLogout}
-                  className="rounded-md border border-slate-300 px-2 py-1 hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-700"
+                  className="rounded-md border border-ctl px-2 py-1 hover:bg-key"
                 >
                   {t("auth.logout")}
                 </button>
@@ -85,7 +85,7 @@ export function Layout() {
         </div>
       </header>
       {logoutFailed && (
-        <p role="alert" className="bg-red-100 px-4 py-2 text-center text-red-900 dark:bg-red-900/40 dark:text-red-100">
+        <p role="alert" className="bg-bad-soft px-4 py-2 text-center text-on-bad-soft">
           {t("auth.logoutFailed")}
         </p>
       )}

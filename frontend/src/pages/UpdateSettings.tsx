@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { type Update, UPDATE_KEY, updateApi } from "../api/update";
 import { btn, Dialog } from "../components/Dialog";
-import { ErrorAlert, Ltr } from "../components/Form";
+import { card, ErrorAlert, Ltr, note } from "../components/Form";
 
 const ERRORS = ["host.unavailable", "host.command_failed", "auth.forbidden"] as const;
 const UNAVAILABLE = ["no_service", "not_installed", "no_keys", "managed_by_git"];
@@ -53,14 +53,14 @@ export function UpdateSettings() {
   return (
     <div
       data-testid="update"
-      className="space-y-3 rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800"
+      className={`${card} space-y-3 p-4`}
     >
       <h2 className="text-lg font-semibold">{t("system.update.title")}</h2>
       <p>
         {t("system.update.installed")} <Ltr>{data.version}</Ltr>
       </p>
       {data.unavailable ? (
-        <p className="text-sm text-slate-600 dark:text-slate-300">
+        <p className="text-sm text-ink2">
           {t(`system.update.unavailable.${oneOf(UNAVAILABLE, data.unavailable)}`)}
         </p>
       ) : data.running ? (
@@ -74,7 +74,7 @@ export function UpdateSettings() {
               {data.latest.notes && (
                 <pre
                   dir="auto"
-                  className="max-h-64 overflow-auto rounded bg-slate-100 p-3 font-sans text-sm whitespace-pre-wrap dark:bg-slate-900"
+                  className="max-h-64 overflow-auto rounded bg-key p-3 font-sans text-sm whitespace-pre-wrap"
                 >
                   {data.latest.notes}
                 </pre>
@@ -87,7 +87,7 @@ export function UpdateSettings() {
             data.checked && !data.check_error && <p>{t("system.update.none")}</p>
           )}
           {data.check_error && (
-            <p role="alert" className="text-red-700 dark:text-red-400">
+            <p role="alert" className="text-bad">
               {t(`system.update.reason.${oneOf(REASONS, data.check_error)}`)}
             </p>
           )}
@@ -96,7 +96,7 @@ export function UpdateSettings() {
               {t("system.update.check")}
             </button>
             {data.checked && (
-              <span className="text-sm text-slate-500">
+              <span className="text-sm text-muted">
                 {t("system.update.checked", {
                   time: new Date(data.checked * 1000).toLocaleString(i18n.language),
                 })}
@@ -122,7 +122,7 @@ function Progress({ data, away }: { data: Update; away: boolean }) {
         {updating ? t("system.update.running", { version: data.target }) : t("system.update.waiting")}
       </p>
       {updating && <p>{t(`system.update.step.${data.state}`)}</p>}
-      {away && <p className="text-sm text-slate-600 dark:text-slate-300">{t("system.update.away")}</p>}
+      {away && <p className="text-sm text-ink2">{t("system.update.away")}</p>}
     </div>
   );
 }
@@ -131,14 +131,14 @@ function LastResult({ data }: { data: Update }) {
   const { t } = useTranslation();
   if (data.state === "done" && data.target === data.version) {
     return (
-      <p role="status" className="text-emerald-700 dark:text-emerald-400">
+      <p role="status" className="text-good">
         {t("system.update.done", { version: data.version })}
       </p>
     );
   }
   if (data.state !== "failed" && data.state !== "rolled_back") return null;
   return (
-    <div role="alert" className="space-y-1 rounded-md bg-red-50 p-3 text-red-800 dark:bg-red-900/30 dark:text-red-200">
+    <div role="alert" className={`${note.bad} space-y-1`}>
       <p className="font-semibold">{t(`system.update.${data.state}`, { version: data.target })}</p>
       <p>{t(`system.update.reason.${oneOf(REASONS, data.error)}`)}</p>
       {data.detail && <Ltr className="text-sm break-words">{data.detail}</Ltr>}
@@ -182,7 +182,7 @@ function InstallDialog({
     >
       <div className="space-y-3">
         {!!calls && (
-          <p role="alert" className="rounded-md bg-amber-100 p-3 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100">
+          <p role="alert" className={note.warn}>
             {t("system.update.activeCalls", { count: calls })}
           </p>
         )}

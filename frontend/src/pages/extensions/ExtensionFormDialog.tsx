@@ -6,6 +6,7 @@ import { errorKey } from "../../api/client";
 import { type Extension, EXTENSION_ERRORS, extensionsApi, validateExtension } from "../../api/extensions";
 import { PERMISSIONS, type Permission, validateCallerId } from "../../api/trunks";
 import { btn, Dialog, inputClass } from "../../components/Dialog";
+import { note } from "../../components/Form";
 
 /** Create (no `extension`) or edit an extension. `onCreated` gets the new SIP password. */
 export function ExtensionFormDialog({
@@ -76,7 +77,7 @@ export function ExtensionFormDialog({
 
   const fieldError = (field: string) =>
     shown[field] ? (
-      <span id={`ext-${field}-error`} className="text-sm text-red-700 dark:text-red-400">
+      <span id={`ext-${field}-error`} className="text-sm text-bad">
         {t(shown[field])}
       </span>
     ) : null;
@@ -94,7 +95,7 @@ export function ExtensionFormDialog({
     >
       <form onSubmit={onSubmit} noValidate className="space-y-4">
         {save.isError && (
-          <p role="alert" className="rounded-md bg-red-100 p-3 text-red-900 dark:bg-red-900/40 dark:text-red-100">
+          <p role="alert" className={note.bad}>
             {t(errorKey(save.error, EXTENSION_ERRORS))}
           </p>
         )}
@@ -114,7 +115,7 @@ export function ExtensionFormDialog({
               aria-describedby={shown.number ? "ext-number-error" : "ext-number-help"}
             />
             {numberError ?? (
-              <span id="ext-number-help" className="text-sm text-slate-500">
+              <span id="ext-number-help" className="text-sm text-muted">
                 {t("extensions.form.numberHelp")}
               </span>
             )}
@@ -150,7 +151,7 @@ export function ExtensionFormDialog({
               aria-describedby={shown.password ? "ext-password-error" : "ext-password-help"}
             />
             {passwordError ?? (
-              <span id="ext-password-help" className="text-sm text-slate-500">
+              <span id="ext-password-help" className="text-sm text-muted">
                 {t("extensions.form.passwordHelp")}
               </span>
             )}
@@ -173,7 +174,7 @@ export function ExtensionFormDialog({
               </option>
             ))}
           </select>
-          <span id="ext-permission-help" className="text-sm text-slate-500">
+          <span id="ext-permission-help" className="text-sm text-muted">
             {t("extensions.form.permissionHelp")}
           </span>
         </div>
@@ -192,7 +193,7 @@ export function ExtensionFormDialog({
             aria-describedby={shown.outbound_caller_id ? "ext-outbound_caller_id-error" : "ext-callerid-help"}
           />
           {callerIdError ?? (
-            <span id="ext-callerid-help" className="text-sm text-slate-500">
+            <span id="ext-callerid-help" className="text-sm text-muted">
               {t("extensions.form.callerIdHelp")}
             </span>
           )}
@@ -207,7 +208,7 @@ export function ExtensionFormDialog({
             />
             <span>{t("extensions.form.voicemail")}</span>
           </label>
-          <span id="ext-voicemail-help" className="block text-sm text-slate-500">
+          <span id="ext-voicemail-help" className="block text-sm text-muted">
             {t("extensions.form.voicemailHelp")}
           </span>
           {voicemail && (
@@ -227,7 +228,7 @@ export function ExtensionFormDialog({
                 aria-describedby={shown.voicemail_pin ? "ext-voicemail_pin-error" : "ext-pin-help"}
               />
               {pinError ?? (
-                <span id="ext-pin-help" className="text-sm text-slate-500">
+                <span id="ext-pin-help" className="text-sm text-muted">
                   {editing && extension.voicemail ? t("extensions.form.pinHelpKeep") : t("extensions.form.pinHelp")}
                 </span>
               )}

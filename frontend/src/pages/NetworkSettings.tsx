@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { apiGet, apiPost, apiPut } from "../api/client";
 import { btn, inputClass } from "../components/Dialog";
-import { describedBy, ErrorAlert, Field } from "../components/Form";
+import { card, describedBy, ErrorAlert, Field } from "../components/Form";
 
 type Network = { public_address: string | null };
 
@@ -61,14 +61,14 @@ function NetworkForm({ initial }: { initial: string }) {
     <form
       onSubmit={onSubmit}
       noValidate
-      className="space-y-4 rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800"
+      className={`${card} space-y-4 p-4`}
     >
       <h2 className="text-lg font-semibold">{t("system.network.title")}</h2>
-      <p className="text-sm text-slate-600 dark:text-slate-300">{t("system.network.intro")}</p>
+      <p className="text-sm text-ink2">{t("system.network.intro")}</p>
       {save.isError && <ErrorAlert error={save.error} known={NETWORK_ERRORS} />}
       {detect.isError && <ErrorAlert error={detect.error} known={NETWORK_ERRORS} />}
       {saved && (
-        <p role="status" className="text-sm text-emerald-700 dark:text-emerald-400">
+        <p role="status" className="text-sm text-good">
           {t("system.network.saved")}
         </p>
       )}
@@ -91,7 +91,7 @@ function NetworkForm({ initial }: { initial: string }) {
           </button>
         </div>
       </Field>
-      <p className="text-sm text-amber-700 dark:text-amber-400">{t("system.network.warning")}</p>
+      <p className="text-sm text-warn">{t("system.network.warning")}</p>
       <div className="flex justify-end">
         <button type="submit" disabled={save.isPending} className={btn.primary}>
           {save.isPending ? t("common.saving") : t("common.save")}

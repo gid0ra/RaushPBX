@@ -8,6 +8,8 @@ import { SETUP_KEY, setupApi } from "../api/setup";
 import { useAuth } from "../auth";
 import { useDeviceLanguage } from "../i18n";
 import { safeNext } from "../safeNext";
+import { note } from "../components/Form";
+import { btn, inputClass } from "../components/Dialog";
 
 const LOGIN_ERRORS = ["auth.invalid_credentials", "auth.too_many_attempts"] as const;
 
@@ -52,19 +54,16 @@ export function LoginPage() {
     }
   }
 
-  const input =
-    "mt-1 block w-full rounded-md border border-slate-300 bg-white px-3 py-2 dark:border-slate-600 dark:bg-slate-900";
-
   return (
     <section className="mx-auto max-w-sm">
       <h1 className="mb-6 text-2xl font-bold">{t("login.title")}</h1>
       {expired && !error && (
-        <p role="status" className="mb-4 rounded-md bg-amber-100 p-3 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100">
+        <p role="status" className={`${note.warn} mb-4`}>
           {t("login.expired")}
         </p>
       )}
       {error && (
-        <p role="alert" className="mb-4 rounded-md bg-red-100 p-3 text-red-900 dark:bg-red-900/40 dark:text-red-100">
+        <p role="alert" className={`${note.bad} mb-4`}>
           {t(error)}
         </p>
       )}
@@ -75,7 +74,7 @@ export function LoginPage() {
           </label>
           <input
             id="login-username"
-            className={input}
+            className={inputClass}
             name="username"
             autoComplete="username"
             autoFocus
@@ -86,7 +85,7 @@ export function LoginPage() {
             aria-describedby={missingUser ? "username-error" : undefined}
           />
           {missingUser && (
-            <span id="username-error" className="text-sm text-red-700 dark:text-red-400">
+            <span id="username-error" className="text-sm text-bad">
               {t("login.usernameRequired")}
             </span>
           )}
@@ -97,7 +96,7 @@ export function LoginPage() {
           </label>
           <input
             id="login-password"
-            className={input}
+            className={inputClass}
             type="password"
             name="password"
             autoComplete="current-password"
@@ -108,7 +107,7 @@ export function LoginPage() {
             aria-describedby={missingPassword ? "password-error" : undefined}
           />
           {missingPassword && (
-            <span id="password-error" className="text-sm text-red-700 dark:text-red-400">
+            <span id="password-error" className="text-sm text-bad">
               {t("login.passwordRequired")}
             </span>
           )}
@@ -116,7 +115,7 @@ export function LoginPage() {
         <button
           type="submit"
           disabled={busy}
-          className="w-full rounded-md bg-teal-700 px-4 py-2 font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
+          className={`${btn.primary} w-full`}
         >
           {busy ? t("login.signingIn") : t("login.submit")}
         </button>
