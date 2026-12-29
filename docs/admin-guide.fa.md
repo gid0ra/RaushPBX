@@ -390,7 +390,7 @@ number,display_name,password,enabled
 **راه‌اندازی گوشی**: دکمه **راه‌اندازی** در ردیف گوشی، **پیوند تنظیم خودکار** آن (`http://<pbx>:8485/p/<کد>/`) و جای وارد کردنش را نشان می‌دهد:
 
 - Yealink: صفحه وب گوشی ← Settings ← Auto Provision ← **Server URL**: پیوند. ذخیره و بعد **Auto Provision Now**.
-- Grandstream: صفحه وب ← Maintenance ← Upgrade and Provisioning ← **Config Via** روی HTTP و **Config Server Path** پیوند بدون `http://`. ذخیره و بعد **Provision**.
+- Grandstream: صفحه وب ← Maintenance ← Upgrade and Provisioning ← **Config Via** روی HTTP و **Config Server Path** پیوند بدون `http://` و بدون `/` در آخر (پنل همین‌طور نشانش می‌دهد). ذخیره و بعد **Provision**.
 - Cisco Multiplatform: صفحه وب (admin، حالت advanced) ← Voice ← Provisioning ← **Profile Rule**: پیوند و بعد `$MA.xml`، همان‌طور که نشان داده شده. Submit و بعد resync.
 
 تنظیماتی که به گوشی می‌رسد خود پیوند را دارد، پس گوشی تنظیماتش را از RaushPBX دوباره می‌گیرد (بعد از راه‌اندازی دوباره و در زمان‌بندی خودش). بعد از تغییر در پنل (مثلاً رمز SIP تازه)، گوشی را خاموش و روشن کنید یا تنظیم خودکار را روی آن دوباره بزنید.

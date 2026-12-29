@@ -388,7 +388,11 @@ async def _link(request: Request, db: AsyncSession, phone: Phone) -> LinkOut:
     token = (
         request.app.state.secret_box.decrypt(phone.prov_token_enc) if phone.prov_token_enc else None
     )
-    url = await phones.provision_base_url(db, request.app.state.settings, token) if token else None
+    url = (
+        await phones.provision_base_url(db, request.app.state.settings, token, phone.vendor)
+        if token
+        else None
+    )
     if token and url is None:
         raise AppError(
             503, "phone.no_server_address", "The PBX address on the phone LAN is not known"
@@ -397,7 +401,7 @@ async def _link(request: Request, db: AsyncSession, phone: Phone) -> LinkOut:
     return LinkOut(
         url=url,
         file_name=file_name,
-        file_url=f"{url}{file_name}" if url else None,
+        file_url=f"{url.rstrip('/')}/{file_name}" if url else None,
         fetched_at=phone.prov_fetched_at,
         fetched_ip=phone.prov_fetched_ip,
     )
