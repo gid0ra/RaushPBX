@@ -196,6 +196,7 @@ def calls_query(f: CallFilter) -> Select:
             ).label("extension"),
             func.coalesce(CallRecord.rpbx_trunk, "").label("trunk"),
             _result_expr().label("result"),
+            func.coalesce(_SERVICE, False).label("service"),
             func.count().over(partition_by=call_key).label("records"),
             func.first_value(CallRecord.rpbx_ivr)
             .over(
@@ -221,8 +222,10 @@ def calls_query(f: CallFilter) -> Select:
     query = select(ranked).where(c.rn == 1)
     if f.direction:
         query = query.where(c.direction == f.direction)
-    if f.result:
-        query = query.where(c.result == f.result)
+    if f.result == "service":
+        query = query.where(c.service)  # also a refused *77
+    elif f.result:
+        query = query.where(c.result == f.result, ~c.service)
     if f.extension:
         query = query.where(
             or_(
@@ -278,26 +281,32 @@ async def all_calls(db: AsyncSession, f: CallFilter, limit: int) -> list[Call]:
     return [_call(r) for r in rows]
 
 
+COUNTS = ("total", "answered", "inbound", "outbound", "internal", "inbound_missed", "unknown",
+          "service")  # fmt: skip
+
+
+def count_columns(c) -> list:
+    """The counts of ``COUNTS`` over rows of ``calls_query``. Calls to the PBX itself (echo test,
+    voicemail box, recording a sound) are only in ``service``."""
+    real = ~c.service
+    return [
+        func.count().filter(real),
+        func.count().filter(real, c.result == "answered"),
+        func.count().filter(real, c.direction == "inbound"),
+        func.count().filter(real, c.direction == "outbound"),
+        func.count().filter(real, c.direction == "internal"),
+        func.count().filter(
+            real, c.direction == "inbound", c.result.not_in(("answered", "unknown"))
+        ),
+        func.count().filter(real, c.result == "unknown"),
+        func.count().filter(c.service),
+    ]
+
+
 async def summary(db: AsyncSession, f: CallFilter) -> dict[str, int]:
     calls = calls_query(f).subquery()
-    c = calls.c
-    row = (
-        await db.execute(
-            select(
-                func.count(),
-                func.count().filter(c.result == "answered"),
-                func.count().filter(c.direction == "inbound"),
-                func.count().filter(c.direction == "outbound"),
-                func.count().filter(c.direction == "internal"),
-                func.count().filter(
-                    c.direction == "inbound", c.result.not_in(("answered", "unknown"))
-                ),
-                func.count().filter(c.result == "unknown"),
-            ).select_from(calls)
-        )
-    ).one()
-    keys = ("total", "answered", "inbound", "outbound", "internal", "inbound_missed", "unknown")
-    return dict(zip(keys, (int(v) for v in row), strict=True))
+    row = (await db.execute(select(*count_columns(calls.c)).select_from(calls))).one()
+    return dict(zip(COUNTS, (int(v) for v in row), strict=True))
 
 
 async def day_by_hours(db: AsyncSession, day: date, zone: str) -> dict:
@@ -309,28 +318,17 @@ async def day_by_hours(db: AsyncSession, day: date, zone: str) -> dict:
     )
     calls = calls_query(f).subquery()
     c = calls.c
-    answered = c.result == "answered"
-    missed = and_(c.direction == "inbound", c.result.not_in(("answered", "unknown")))
     hour = cast(func.extract("hour", func.timezone(zone, c.start)), Integer)
     rows = await db.execute(
-        select(
-            hour.label("hour"),
-            func.count(),
-            func.count().filter(answered),
-            func.count().filter(missed),
-            func.count().filter(c.direction == "inbound"),
-            func.count().filter(c.direction == "outbound"),
-            func.count().filter(c.direction == "internal"),
-            func.count().filter(c.result == "unknown"),
-        )
+        select(hour.label("hour"), *count_columns(c))
         .select_from(calls)
         .where(c.start.is_not(None))
         .group_by(hour)
         .order_by(hour)
     )
-    keys = ("total", "answered", "inbound_missed", "inbound", "outbound", "internal", "unknown")
-    hours = [{"hour": int(r[0])} | dict(zip(keys, map(int, r[1:]), strict=True)) for r in rows]
-    return {k: sum(h[k] for h in hours) for k in keys} | {"hours": hours}
+    hours = [{"hour": int(r[0])} | dict(zip(COUNTS, map(int, r[1:]), strict=True)) for r in rows]
+    totals = {k: sum(h[k] for h in hours) for k in COUNTS}
+    return totals | {"hours": [h for h in hours if h["total"]]}
 
 
 async def retention_days(db: AsyncSession) -> int:

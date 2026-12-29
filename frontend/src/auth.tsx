@@ -2,6 +2,7 @@ import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-quer
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
 
 import { ApiError, apiGet, apiPost, type Me, setUnauthorizedHandler } from "./api/client";
+import { setPbxZone } from "./format";
 import type { Permission } from "./permissions";
 
 type AuthState = {
@@ -19,7 +20,7 @@ type AuthState = {
 
 const AuthContext = createContext<AuthState | null>(null);
 
-const ME_KEY = ["auth", "me"];
+export const ME_KEY = ["auth", "me"];
 
 /** Drop every cached answer except the signed-in user (clear() would detach its observer). */
 function forgetData(queryClient: QueryClient, me: Me | null): void {
@@ -29,7 +30,9 @@ function forgetData(queryClient: QueryClient, me: Me | null): void {
 
 async function fetchMe(): Promise<Me | null> {
   try {
-    return await apiGet<Me>("/auth/me");
+    const me = await apiGet<Me>("/auth/me");
+    setPbxZone(me.timezone);
+    return me;
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) return null;
     throw e;
@@ -54,6 +57,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(
     async (username: string, password: string) => {
       const me = await apiPost<Me>("/auth/login", { username, password });
+      setPbxZone(me.timezone);
       setExpired(false);
       setSignedOut(false);
       forgetData(queryClient, me);

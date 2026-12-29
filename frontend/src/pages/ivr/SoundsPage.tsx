@@ -26,6 +26,7 @@ import {
   theadClass,
 } from "../../components/Form";
 import { Spinner } from "../../components/Spinner";
+import { formatTime } from "../../format";
 
 type Open =
   | { kind: "create" }
@@ -163,7 +164,7 @@ function RecordingBanner({
 }) {
   const { t, i18n } = useTranslation();
   const label = sounds.find((s) => s.id === armed.sound_id)?.label ?? String(armed.sound_id);
-  const until = new Date(armed.until).toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit" });
+  const until = formatTime(armed.until, i18n.language, { hour: "2-digit", minute: "2-digit" });
   const stop = useMutation({ mutationFn: soundsApi.stopRecording, onSuccess: onStopped });
   return (
     <div role="status" className={`${note.ask} space-y-2`}>

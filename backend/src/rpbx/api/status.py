@@ -16,7 +16,7 @@ from rpbx.asterisk.render import TRUNK_PREFIX
 from rpbx.auth.deps import require
 from rpbx.call_settings import pbx_timezone
 from rpbx.deps import get_session as get_db
-from rpbx.models import CallQueue, Extension, Menu, RingGroup, Trunk, User
+from rpbx.models import CallQueue, Extension, Menu, Phone, RingGroup, Trunk, User
 from rpbx.server_state import DiskLevel
 
 router = APIRouter(prefix="/status", tags=["status"])
@@ -61,6 +61,7 @@ class ExtensionStatusOut(BaseModel):
     enabled: bool
     state: st.ExtensionState
     contacts: list[ContactOut]
+    has_phone: bool = Field(description="A phone on the Phones page uses this extension")
 
 
 class ExtensionStatusList(BaseModel):
@@ -85,6 +86,7 @@ async def _per_extension(request: Request, db: AsyncSession):
     for c in contacts["contacts"]:
         by_aor[c["aor"]].append(c)
     rows = (await db.scalars(select(Extension).order_by(Extension.number))).all()
+    with_phone = set(await db.scalars(select(Phone.extension).where(Phone.extension.is_not(None))))
     up = contacts["state"] == "up"
     items = [
         ExtensionStatusOut(
@@ -93,6 +95,7 @@ async def _per_extension(request: Request, db: AsyncSession):
             enabled=e.enabled,
             state=st.extension_state(e.enabled, by_aor.get(e.number, []), up),
             contacts=[ContactOut(**c) for c in by_aor.get(e.number, []) if e.enabled],
+            has_phone=e.number in with_phone,
         )
         for e in rows
     ]
@@ -376,6 +379,7 @@ class TodayOut(BaseModel):
     internal: int
     inbound_missed: int = Field(description="Incoming calls no person took (without unknown)")
     unknown: int
+    service: int = Field(description="Calls to the PBX itself (600, *97, *77): in no other count")
     hours: list[HourOut] = Field(description="Hours with calls")
 
 

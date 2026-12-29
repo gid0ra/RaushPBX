@@ -34,7 +34,7 @@ const CALLS = [
   { id: "2", direction: "internal", state: "ringing", caller: party("1001", "Reception"), other: null, ringing: [party("1002", "Sales"), party("1003")], place: null, trunk: null, seconds: 8 },
 ];
 const TODAY = {
-  day: "2026-12-22", timezone: "Asia/Tehran", hour: 11, total: 9, answered: 5, inbound: 6, outbound: 2, internal: 1, inbound_missed: 2, unknown: 1,
+  day: "2026-12-22", timezone: "Asia/Tehran", hour: 11, total: 9, answered: 5, inbound: 6, outbound: 2, internal: 1, inbound_missed: 2, unknown: 1, service: 3,
   hours: [
     { hour: 9, total: 4, answered: 4, inbound_missed: 0 },
     { hour: 10, total: 5, answered: 1, inbound_missed: 2 },
@@ -49,6 +49,7 @@ const SERVER = {
 type Options = {
   up?: boolean;
   registered?: boolean;
+  deskPhone?: boolean;
   queues?: boolean;
   admin?: boolean;
   server?: object;
@@ -96,9 +97,9 @@ function api(opts: Options) {
         error: null,
         checked_at: "2026-12-22T00:00:00Z",
         items: [
-          { number: "1001", display_name: "Reception", enabled: true, state: state.registered ? "online" : "offline", contacts: state.registered ? [contact] : [] },
-          { number: "1002", display_name: "Sales", enabled: true, state: "offline", contacts: [] },
-          { number: "1003", display_name: "Old", enabled: false, state: "disabled", contacts: [] },
+          { number: "1001", display_name: "Reception", enabled: true, state: state.registered ? "online" : "offline", has_phone: false, contacts: state.registered ? [contact] : [] },
+          { number: "1002", display_name: "Sales", enabled: true, state: "offline", has_phone: opts.deskPhone ?? false, contacts: [] },
+          { number: "1003", display_name: "Old", enabled: false, state: "disabled", has_phone: true, contacts: [] },
         ],
       },
     }),
@@ -167,6 +168,7 @@ describe("Dashboard", () => {
     renderHome();
     await waitFor(() => expect(screen.getByTestId("card-calls")).toHaveTextContent("5 answered"));
     expect(screen.getByTestId("card-calls")).toHaveTextContent("6 incoming, 2 outgoing, 1 internal");
+    expect(screen.getByTestId("card-calls")).toHaveTextContent("Without 3 calls to the PBX itself");
     expect(screen.getByTestId("card-missed")).toHaveTextContent("Missed2");
     const cells = within(screen.getByTestId("hour-10")).getAllByRole("cell");
     expect(cells.map((c) => c.textContent)).toEqual(["1", "2", "2"]);
@@ -208,6 +210,15 @@ describe("Dashboard", () => {
     expect(screen.queryByTestId("queue-2200")).not.toBeInTheDocument();
     const list = within(screen.getByTestId("attention")).getAllByRole("listitem");
     expect(list[0]).toBe(item);
+  });
+
+  it("names offline extensions that have a phone, but not disabled ones", async () => {
+    api({ deskPhone: true });
+    renderHome();
+    const item = await screen.findByTestId("phones-offline");
+    expect(item).toHaveTextContent("The phone of 1 extension is offline");
+    expect(item).toHaveTextContent("1002 (Sales).");
+    expect(screen.queryByText(en["dashboard.allWell"])).not.toBeInTheDocument();
   });
 
   it("does not call it all well for an admin while the backup state is not known", async () => {

@@ -8,6 +8,7 @@ import { type Phone, PHONE_ERRORS, phonesApi, type TftpState } from "../../api/p
 import { btn } from "../../components/Dialog";
 import { Spinner } from "../../components/Spinner";
 import { note } from "../../components/Form";
+import { formatTime } from "../../format";
 
 /** Older Cisco firmware is known to refuse long SIP passwords. */
 const SHORT_PASSWORD = 12;
@@ -113,7 +114,7 @@ export function TftpSection({ phone }: { phone: Phone }) {
                 <p>
                   {data.fetched_at
                     ? t("phones.lastFetch", {
-                        time: new Date(data.fetched_at).toLocaleString(i18n.language, SHORT_TIME),
+                        time: formatTime(data.fetched_at, i18n.language, SHORT_TIME),
                         ip: data.fetched_ip,
                       })
                     : t("phones.tftp.waiting")}

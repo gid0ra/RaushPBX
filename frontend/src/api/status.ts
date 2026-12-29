@@ -42,6 +42,8 @@ export type Today = {
   internal: number;
   inbound_missed: number;
   unknown: number;
+  /** Calls to the PBX itself (600, *97, *77): in no other count. */
+  service: number;
   hours: HourCount[];
 };
 

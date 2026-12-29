@@ -1,3 +1,4 @@
+import { pbxToday } from "../format";
 import { apiGet, apiPut } from "./client";
 
 export const DIRECTIONS = ["internal", "outbound", "inbound"] as const;
@@ -49,9 +50,11 @@ export type CallSummary = {
   internal: number;
   inbound_missed: number;
   unknown: number;
+  /** Calls to the PBX itself (600, *97, *77): in no other count. */
+  service: number;
 };
 
-/** Filters as the page holds them: days are local dates (YYYY-MM-DD). */
+/** Filters as the page holds them: days (YYYY-MM-DD) are those of the PBX. */
 export type CallFilters = {
   dayFrom: string;
   dayTo: string;
@@ -68,38 +71,21 @@ export const CDR_ERRORS = ["cdr.invalid_retention", "cdr.invalid_timezone", "aut
 export const EXTENSION_FILTER = /^[0-9]{1,8}$/;
 export const NUMBER_FILTER = /^\+?[0-9]{1,32}$/;
 
-/** A local date as YYYY-MM-DD. */
-export function localDay(date: Date): string {
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())}`;
-}
-
-/** Local midnight of a YYYY-MM-DD day, plus `days`, as an ISO time (UTC). */
-export function dayStart(day: string, days = 0): string {
-  const [y, m, d] = day.split("-").map(Number);
-  return new Date(y, m - 1, d + days).toISOString();
-}
-
-export function emptyFilters(today = new Date()): CallFilters {
-  const day = localDay(today);
+export function emptyFilters(day = pbxToday()): CallFilters {
   return { dayFrom: day, dayTo: day, extension: "", number: "", direction: "", result: "", menu: "" };
 }
 
 /** The API query for the filters; the "to" day is included. */
 export function filterParams(f: CallFilters): URLSearchParams {
   const q = new URLSearchParams();
-  if (f.dayFrom) q.set("from", dayStart(f.dayFrom));
-  if (f.dayTo) q.set("to", dayStart(f.dayTo, 1));
+  if (f.dayFrom) q.set("first_day", f.dayFrom);
+  if (f.dayTo) q.set("last_day", f.dayTo);
   if (f.extension) q.set("extension", f.extension);
   if (f.number) q.set("number", f.number);
   if (f.direction) q.set("direction", f.direction);
   if (f.result) q.set("result", f.result);
   if (f.menu) q.set("menu", f.menu);
   return q;
-}
-
-export function timeZone(): string {
-  return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 }
 
 export const callRecordsApi = {
@@ -110,11 +96,7 @@ export const callRecordsApi = {
     return apiGet<CallPage>(`/cdr?${q}`);
   },
   summary: (f: CallFilters) => apiGet<CallSummary>(`/cdr/summary?${filterParams(f)}`),
-  exportUrl: (f: CallFilters, tz = timeZone()) => {
-    const q = filterParams(f);
-    q.set("tz", tz);
-    return `/api/cdr/export.csv?${q}`;
-  },
+  exportUrl: (f: CallFilters) => `/api/cdr/export.csv?${filterParams(f)}`,
   settings: () => apiGet<{ retention_days: number }>("/settings/call-records"),
   saveSettings: (retentionDays: number) =>
     apiPut<{ retention_days: number }>("/settings/call-records", { retention_days: retentionDays }),

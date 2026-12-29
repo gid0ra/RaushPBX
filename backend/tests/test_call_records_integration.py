@@ -234,6 +234,7 @@ def test_summary(client):
         "internal": 0,
         "inbound_missed": 1,
         "unknown": 0,
+        "service": 0,
     }
 
 
@@ -424,3 +425,35 @@ def test_retention_setting_and_cleanup(client):
     assert asyncio.run(cleanup(t(22, 12))) == 1
     assert admin.get("/api/cdr").json()["total"] == 4
     assert asyncio.run(cleanup(t(22, 12))) == 0
+
+
+def test_days_are_those_of_the_pbx(client):
+    """The panel sends days; the server knows when they start there, not the browser."""
+    admin = login(client, "admin")
+    late = datetime(2026, 12, 22, 21, 0, tzinfo=UTC)  # 23 December, 00:30 in Tehran
+    asyncio.run(_only(_record("ANSWERED", 5, "1001", start=late)))
+    count = lambda q: admin.get(f"/api/cdr?{q}").json()["total"]  # noqa: E731
+    assert count("first_day=2026-12-23&last_day=2026-12-23") == 1
+    assert count("first_day=2026-12-22&last_day=2026-12-22") == 0
+    assert count("last_day=2026-12-22") == 0 and count("first_day=2026-12-23") == 1
+    assert admin.get("/api/cdr?first_day=1000-01-01").status_code == 422
+    # The CSV file too, unless another time zone is asked for.
+    assert "2026-12-23T00:30:00+03:30" in admin.get("/api/cdr/export.csv").text
+
+
+def test_calls_to_the_pbx_itself_are_counted_apart(client):
+    admin = login(client, "admin")
+    inside = {"rpbx_direction": "internal"}
+    refused = {"rpbx_to": "*77", "rpbx_result": "denied"}
+    asyncio.run(
+        _only(
+            _record("ANSWERED", 5, "1001", linkedid="a", **inside),
+            _record("ANSWERED", 9, linkedid="b", rpbx_to="600", **inside),
+            _record("ANSWERED", 1, linkedid="c", **inside, **refused),
+        )
+    )
+    counts = admin.get("/api/cdr/summary").json()
+    assert (counts["total"], counts["internal"], counts["answered"]) == (1, 1, 1)
+    assert counts["service"] == admin.get("/api/cdr?result=service").json()["total"] == 2
+    assert admin.get("/api/cdr?result=denied").json()["total"] == 0
+    assert admin.get("/api/cdr").json()["total"] == 3

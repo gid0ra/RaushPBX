@@ -124,6 +124,7 @@ export function HomePage() {
                   internal: num(c.internal),
                 })}
               </p>
+              {c.service > 0 && <p>{t("dashboard.callsService", { count: c.service, n: num(c.service) })}</p>}
             </>
           )}
         </Stat>
@@ -166,6 +167,7 @@ export function HomePage() {
         <Attention
           asterisk={status.data?.asterisk}
           health={health}
+          extensions={phones}
           trunks={trunkStatus.data?.items ?? []}
           queues={queues}
           server={server.data}
@@ -173,6 +175,7 @@ export function HomePage() {
             health === "ok" &&
             status.data?.asterisk.state === "up" &&
             trunkStatus.data?.asterisk_state === "up" &&
+            extStatus.data?.asterisk_state === "up" &&
             queuesKnown &&
             server.data?.disk != null
           }

@@ -40,7 +40,9 @@ is about 1.4 GB.
   2298–2299, the trunk `e2esim`, the outbound route `e2eroute` (prefix 8), inbound routes
   02155590001–02155590009 and office hours whose names start with `E2E `. Before it starts, the test
   stops if any of extensions 1900–1919 exists and is not a test extension. At the end it removes all
-  of its data.
+  of its data, and the call records of its own calls (`clean_calls.py`): only calls whose every
+  extension and trunk was a test one at that time. The removed records are kept in
+  `removed-calls.json` with the results; `E2E_KEEP_DATA=1` keeps everything.
 - No call goes to a real provider: the test trunk points at `rpbx_trunksim`, a second Asterisk on
   127.0.0.1:5090 that the script starts and removes.
 - The restart test restarts every container of the Compose project `rpbx` (a short outage).

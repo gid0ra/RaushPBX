@@ -5,6 +5,9 @@ import { useTranslation } from "react-i18next";
 import { CA_URL, type Certificate, CERTIFICATE_KEY, certificateApi } from "../api/certificate";
 import { btn, Dialog, inputClass } from "../components/Dialog";
 import { card, ErrorAlert, Field, Ltr, note } from "../components/Form";
+import { formatTime } from "../format";
+
+const SHORT_DATE = { dateStyle: "short" } as const;
 
 const ERRORS = [
   "certificate.https_off",
@@ -83,7 +86,7 @@ function Details({ data }: { data: Certificate }) {
             ))}
           </dd>
           <dt className="text-muted">{t("system.certificate.validUntil")}</dt>
-          <dd>{new Date(data.not_after).toLocaleDateString(i18n.language)}</dd>
+          <dd>{formatTime(data.not_after, i18n.language, SHORT_DATE)}</dd>
           <dt className="text-muted">{t("system.certificate.fingerprint")}</dt>
           <dd>
             <Ltr className="font-mono text-xs break-all">{data.fingerprint}</Ltr>

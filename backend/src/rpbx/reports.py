@@ -12,7 +12,14 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import Integer, String, case, cast, func, literal, null, select, tuple_, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from rpbx.call_records import CallFilter, call_key_expr, calls_query, rung_extension_expr
+from rpbx.call_records import (
+    COUNTS,
+    CallFilter,
+    call_key_expr,
+    calls_query,
+    count_columns,
+    rung_extension_expr,
+)
 from rpbx.errors import AppError
 from rpbx.models import CallQueue, CallRecord, Extension, QueueEvent
 
@@ -21,7 +28,6 @@ QUEUE_PREFIX = "rpbx-"
 # A call that reached an extension's phone (or its number) and was not taken there or elsewhere.
 MISSED = ("no-answer", "busy", "failed", "voicemail")
 
-COUNTS = ("total", "answered", "inbound", "outbound", "internal", "inbound_missed", "unknown")
 EXTENSION_COUNTS = ("made", "made_answered", "received", "missed", "talk")
 
 
@@ -78,6 +84,7 @@ def _calls_statement(period: Period):
         cast(func.extract("hour", local), Integer).label("hour"),
         c.direction,
         c.result,
+        c.service,
     ).subquery()
     n = timed.c
     by_time = select(
@@ -87,13 +94,7 @@ def _calls_statement(period: Period):
         n.day.label("key"),
         n.weekday,
         n.hour,
-        func.count(),
-        func.count().filter(n.result == "answered"),
-        func.count().filter(n.direction == "inbound"),
-        func.count().filter(n.direction == "outbound"),
-        func.count().filter(n.direction == "internal"),
-        func.count().filter(n.direction == "inbound", n.result.not_in(("answered", "unknown"))),
-        func.count().filter(n.result == "unknown"),
+        *count_columns(n),
     ).group_by(func.grouping_sets(n.day, tuple_(n.weekday, n.hour), tuple_()))
 
     def part(extension, made, made_answered, received, missed, talk):
@@ -109,7 +110,7 @@ def _calls_statement(period: Period):
     zero, one = literal(0, Integer), literal(1, Integer)
     made = part(
         c.from_number, one, cast(answered, Integer), zero, zero, case((answered, c.talk), else_=0)
-    ).where(c.direction.in_(("internal", "outbound")), c.result != "service")
+    ).where(c.direction.in_(("internal", "outbound")), ~c.service)
     received = part(c.rung, zero, zero, one, zero, c.talk).where(
         c.direction.in_(("internal", "inbound")), answered, c.rung.is_not(None)
     )
@@ -150,6 +151,7 @@ def _calls_statement(period: Period):
             func.sum(p.received),
             func.sum(p.missed),
             func.sum(p.talk),
+            literal(0, Integer),
             literal(0, Integer),
             literal(0, Integer),
         )

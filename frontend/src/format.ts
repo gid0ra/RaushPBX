@@ -1,5 +1,37 @@
 const GB = 1024 ** 3;
 
+let zone: string | undefined;
+
+/** The PBX's time zone comes with the signed-in user (auth.tsx). Every time in the panel is shown in
+ * it, whatever the time zone of the browser; only before the sign-in it is the browser's. */
+export function setPbxZone(name: string | undefined): void {
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: name });
+    zone = name;
+  } catch {
+    zone = undefined; // an old browser that does not know it
+  }
+}
+
+export const pbxZone = (): string => zone ?? (Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
+
+/** A moment in the PBX's time zone (Shamsi in Persian). */
+export function formatTime(value: string | number, language: string, options: Intl.DateTimeFormatOptions = {}): string {
+  return new Date(value).toLocaleString(language, { ...options, timeZone: zone });
+}
+
+/** The day it is at the PBX, as YYYY-MM-DD. */
+export function pbxToday(now = new Date()): string {
+  const parts = new Intl.DateTimeFormat("en-u-ca-gregory-nu-latn", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    timeZone: zone,
+  }).formatToParts(now);
+  const part = (type: string) => parts.find((p) => p.type === type)?.value;
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
 /** Bytes as a number of GB, without the unit. */
 export function formatGb(bytes: number, language: string): string {
   return (bytes / GB).toLocaleString(language, { maximumFractionDigits: 1 });

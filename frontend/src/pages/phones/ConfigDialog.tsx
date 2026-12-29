@@ -8,6 +8,7 @@ import { btn, Dialog } from "../../components/Dialog";
 import { Spinner } from "../../components/Spinner";
 import { TftpSection } from "./TftpSection";
 import { note } from "../../components/Form";
+import { formatTime } from "../../format";
 import { WebPasswordStatus } from "./WebPassword";
 
 /** Setting up one phone (admin): its provisioning link, where to enter it, and the settings
@@ -85,7 +86,7 @@ export function ConfigDialog({ phone, onClose }: { phone: Phone; onClose: () => 
                 <p className="text-sm">
                   {data.fetched_at
                     ? t("phones.lastFetch", {
-                        time: new Date(data.fetched_at).toLocaleString(i18n.language, {
+                        time: formatTime(data.fetched_at, i18n.language, {
                           dateStyle: "short",
                           timeStyle: "short",
                         }),

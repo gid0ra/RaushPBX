@@ -7,6 +7,7 @@ import { type BackupFile, type Backups, BACKUPS_KEY, backupsApi, backupUrl } fro
 import { ConfirmDelete } from "../components/ConfirmDelete";
 import { btn, Dialog, inputClass } from "../components/Dialog";
 import { card, ErrorAlert, Field, Ltr, note, rowClass, tableWrap, theadClass } from "../components/Form";
+import { formatTime } from "../format";
 import { BACKUP_ERRORS } from "./backupErrors";
 import { BackupTargetForm } from "./BackupTargetForm";
 
@@ -61,7 +62,7 @@ function Files({ data }: { data: Backups }) {
     mutationFn: backupsApi.upload,
     onSuccess: (next) => queryClient.setQueryData(BACKUPS_KEY, next),
   });
-  const when = (iso: string) => new Date(iso).toLocaleString(i18n.language);
+  const when = (iso: string) => formatTime(iso, i18n.language);
   const size = (bytes: number) =>
     t("system.backup.megabytes", {
       size: (bytes / 1e6).toLocaleString(i18n.language, { maximumFractionDigits: 1 }),

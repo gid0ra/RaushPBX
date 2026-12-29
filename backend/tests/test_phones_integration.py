@@ -55,6 +55,8 @@ def test_phone_lifecycle(client):
     )
     assert _code(admin.post("/api/phones", json={**other, "vendor": "x"})) == "phone.invalid_vendor"
     assert admin.post("/api/phones", json={**other, "extension": None}).status_code == 201
+    status = admin.get("/api/status/extensions").json()["items"]
+    assert [e["number"] for e in status if e["has_phone"]] == ["1001"]
 
     # Saving a phone with its own extension again is fine; moving it is fine.
     resp = admin.put(

@@ -109,6 +109,7 @@ def test_status_up(client):
     assert items["1001"]["contacts"][0]["user_agent"] == "Linphone/5.2"
     assert items["1002"]["state"] == "offline"
     assert items["1003"]["state"] == "disabled"
+    assert not items["1002"]["has_phone"]
     assert "secret" not in str(items)
 
     # Cached for 5 s: repeated calls do not hit Asterisk again.

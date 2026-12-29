@@ -15,6 +15,7 @@ import {
 import { btn, inputClass } from "../../components/Dialog";
 import { card, describedBy, ErrorAlert, Field, note } from "../../components/Form";
 import { SecretView } from "../../components/SecretView";
+import { formatTime } from "../../format";
 
 /** Grandstream phones ask for their file at every start (P238); nothing else is needed. */
 const byRestart = (vendor: Vendor) => (vendor === "grandstream" ? "Restart" : "");
@@ -26,7 +27,7 @@ export function WebPasswordStatus({ state, vendor }: { state: WebPasswordState; 
   if (!state.source)
     return <p className="text-sm">{t(state.earlier ? "phones.web.earlier" : "phones.web.untouched")}</p>;
   const time = state.set_at
-    ? new Date(state.set_at).toLocaleString(i18n.language, { dateStyle: "short", timeStyle: "short" })
+    ? formatTime(state.set_at, i18n.language, { dateStyle: "short", timeStyle: "short" })
     : "";
   return (
     <div className="space-y-1 text-sm">
@@ -207,7 +208,7 @@ export function PhoneWebPasswordSettings() {
         {enabled
           ? t("phones.web.defaultOn", {
               time: set_at
-                ? new Date(set_at).toLocaleString(i18n.language, { dateStyle: "short", timeStyle: "short" })
+                ? formatTime(set_at, i18n.language, { dateStyle: "short", timeStyle: "short" })
                 : "",
             })
           : t("phones.web.defaultOff")}

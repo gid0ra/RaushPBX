@@ -100,7 +100,7 @@ Refreshes every 5 seconds and shows:
 
 - **At the top**: calls being talked on now, callers waiting in queues, calls today, missed incoming calls today, and how many enabled extensions have a registered phone. "Today" follows the time zone of the PBX (**Office hours** page). "–" means that the value is not known.
 - **Calls by hour today**: answered calls, incoming calls nobody took (striped), and the rest, such as outgoing calls that were not answered
-- **Needs attention**, the most serious first: Asterisk or another service not working, a trunk without a connection, a queue where callers wait and no member is free, the data disk (a warning above 80 %, a serious one above 90 %) and, for admins, backups, the panel's certificate and a new version
+- **Needs attention**, the most serious first: Asterisk or another service not working, a trunk without a connection, a queue where callers wait and no member is free, extensions with a phone on the **Phones** page that are offline, the data disk (a warning above 80 %, a serious one above 90 %) and, for admins, backups, the panel's certificate and a new version
 - **Calls in progress**: caller, who talks with them or which phones ring, the queue, ring group, menu or trunk, the state, and the time since the call began
 - **Trunks**: the status of each provider connection (see section 8)
 - **Server**: Asterisk (version, time since start), API, database and Redis, and the use of the processor, the memory and the disk with the data of the PBX
@@ -264,8 +264,9 @@ Menu **Call records**, for admins and operators. Nobody can change or delete a r
   - **No route**: an incoming number without a route;
   - **Invalid number**.
 - **PBX service** is a call to the PBX itself, such as the echo test (600) or voicemail (`*97`). **Unknown** means the PBX took the call and nothing recorded says whether a person answered; it does not count as answered.
-- Filters: days, extension, number (any part of it), direction, result and voice menu. The page refreshes every 5 seconds. Times are in your browser's time zone.
-- **Download CSV** saves the filtered list (at most 100,000 calls), with times in your time zone.
+- Calls to the PBX itself are in the list, but not in "calls today", the answered calls or any other count; they are shown apart.
+- Filters: days, extension, number (any part of it), direction, result and voice menu. The page refreshes every 5 seconds. Days and times are those of the PBX, whatever the time zone of your computer; its name is below the filters. The same goes for every time in the panel.
+- **Download CSV** saves the filtered list (at most 100,000 calls), with the same times.
 - Records are kept **365 days**; older ones are deleted once a day. An admin can change this on the **System** page (30–3650 days).
 - The content of calls is not recorded.
 
@@ -295,7 +296,7 @@ Menu **Voice menus**. A voice menu (IVR) answers the call, plays a greeting and 
 
 Menu **Office hours**. Office hours decide where an inbound call goes in and outside working time.
 
-- **Time zone** at the top of the page is used for all office hours (`Asia/Tehran` by default).
+- **Time zone** at the top of the page is used for all office hours, the call list, the reports and every time in the panel (`Asia/Tehran` by default).
 - Each entry has a **Name**, one or more **open** time ranges, and **Holidays**. A range has days (the week starts on Saturday) and a time **From** and **To** as `HH:MM`. The end is not included: `08:00` to `16:00` is closed from 16:00. `24:00` means the end of the day.
 - New office hours start as Saturday–Wednesday 08:00–16:00 and Thursday 08:00–12:00; change them as you need.
 - **Holidays** are closed all day. In Persian, the Solar Hijri date is shown next to each holiday.

@@ -4,7 +4,8 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import en from "../../../locales/en.json";
-import { dayStart, emptyFilters, filterParams, formatSeconds, localDay } from "../../api/callRecords";
+import { emptyFilters, filterParams, formatSeconds } from "../../api/callRecords";
+import { formatTime, pbxToday, setPbxZone } from "../../format";
 import { App } from "../../App";
 import i18n, { initI18n } from "../../i18n";
 import { ADMIN, fakeApi, HEALTH, OPERATOR } from "../../test/fakeApi";
@@ -83,7 +84,7 @@ function backend(user = OPERATOR) {
     },
     "GET /cdr/summary": {
       status: 200,
-      body: { total: 2, answered: 1, inbound: 1, outbound: 1, internal: 0, inbound_missed: 1, unknown: 0 },
+      body: { total: 2, answered: 1, inbound: 1, outbound: 1, internal: 0, inbound_missed: 1, unknown: 0, service: 3 },
     },
     "GET /status": {
       status: 200,
@@ -108,16 +109,24 @@ function renderAt(path: string) {
 }
 
 describe("call record helpers", () => {
-  it("builds the API filter from local days (the to day is included)", () => {
-    const f = { ...emptyFilters(new Date(2026, 11, 22, 15)), number: "+98912", direction: "inbound" as const };
+  it("sends days; the server knows when they start at the PBX", () => {
+    const f = { ...emptyFilters("2026-12-22"), number: "+98912", direction: "inbound" as const };
     const q = filterParams(f);
-    expect(q.get("from")).toBe(new Date(2026, 11, 22).toISOString());
-    expect(q.get("to")).toBe(new Date(2026, 11, 23).toISOString());
+    expect(q.get("first_day")).toBe("2026-12-22");
+    expect(q.get("last_day")).toBe("2026-12-22");
     expect(q.get("number")).toBe("+98912");
     expect(q.get("direction")).toBe("inbound");
     expect(q.has("extension")).toBe(false);
-    expect(localDay(new Date(2026, 0, 5))).toBe("2026-01-05");
-    expect(dayStart("2026-12-31", 1)).toBe(new Date(2027, 0, 1).toISOString());
+  });
+
+  it("shows times and today in the time zone of the PBX, not of the browser", () => {
+    const late = "2026-12-22T21:00:00Z";
+    setPbxZone("Asia/Tehran");
+    expect(pbxToday(new Date(late))).toBe("2026-12-23");
+    expect(formatTime(late, "en", { timeStyle: "short", hourCycle: "h23" })).toBe("00:30");
+    setPbxZone("America/New_York");
+    expect(pbxToday(new Date(late))).toBe("2026-12-22");
+    expect(formatTime(late, "en", { timeStyle: "short", hourCycle: "h23" })).toBe("16:00");
   });
 
   it("formats talk time", () => {
@@ -147,20 +156,21 @@ describe("Call records page", () => {
     // Two phones rung for an internal call: attempts, but no word about trunks.
     expect(within(screen.getByTestId("call-9")).getByText("2 attempts")).toBeInTheDocument();
     expect(screen.getByTestId("cdr-summary")).toHaveTextContent("2 calls: 1 answered");
+    expect(screen.getByTestId("cdr-summary")).toHaveTextContent("3 to the PBX itself");
     // The menu path: names where the menu still exists, keys, then the extension reached.
     await waitFor(() =>
       expect(screen.getByTestId("call-8-menus")).toHaveTextContent("Main menu (1) → 2009 (9, no key) → 1002"),
     );
     expect(screen.getByTestId("call-7-menus")).toHaveTextContent("–");
 
-    const today = localDay(new Date());
-    expect(api.urls[0].searchParams.get("from")).toBe(dayStart(today));
-    expect(api.urls[0].searchParams.get("to")).toBe(dayStart(today, 1));
+    const today = pbxToday();
+    expect(api.urls[0].searchParams.get("first_day")).toBe(today);
+    expect(api.urls[0].searchParams.get("last_day")).toBe(today);
     const link = screen.getByRole("link", { name: en["calls.export"] });
     const href = new URL(link.getAttribute("href") ?? "", "http://localhost");
     expect(href.pathname).toBe("/api/cdr/export.csv");
-    expect(href.searchParams.get("from")).toBe(dayStart(today));
-    expect(href.searchParams.get("tz")).toBeTruthy();
+    expect(href.searchParams.get("first_day")).toBe(today);
+    expect(screen.getByRole("search")).toHaveTextContent("Asia/Tehran");
     // The menu has the page; operators cannot change anything here.
     expect(screen.getByRole("link", { name: en["nav.reports"] })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: en["common.save"] })).not.toBeInTheDocument();
