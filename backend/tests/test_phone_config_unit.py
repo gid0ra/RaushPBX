@@ -82,9 +82,9 @@ def test_xml_vendors_escape_values():
     assert cfg.findtext("P246") == "STD-3:30"
     assert cfg.find("P237") is None
     linked = ET.fromstring(  # noqa: S314
-        phone_config.render("grandstream", _settings(provision_url="http://192.0.2.10:8485/p/x/"))
+        phone_config.render("grandstream", _settings(provision_url="http://192.0.2.10:8485/p/x"))
     )
-    assert linked.find("config").findtext("P237") == "192.0.2.10:8485/p/x/"
+    assert linked.find("config").findtext("P237") == "192.0.2.10:8485/p/x"
     assert linked.find("config").findtext("P212") == "1"
 
     cisco = ET.fromstring(  # noqa: S314

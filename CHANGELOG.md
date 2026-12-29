@@ -36,6 +36,8 @@
 ### Fixed
 - Cisco 7940/7960 phones did not register: in the second stage of their start they ask for their file with `./` before the name, and the TFTP server refused it. Only a leading `./` is accepted; every other path is still refused.
 - Refused TFTP requests are in the log of `rpbx_prov` and in the audit log, with the reason (limited in number).
+- Grandstream phones could not fetch their settings: the link in the panel and the one written into the phone (P237) ended in `/`, and the phone adds another. Both are now without it, and the server accepts the extra `/` from phones that still have the old link.
+- Refused requests on port 8485 are logged and audited with the reason, without the secret part of the link (limited in number).
 - The settings file for 7940/7960 clears the outbound proxy and the other lines that another PBX left in the phone.
 - Phones page: MAC addresses in titles and questions keep their order in Persian, and the setup window says how to unlock a 7940/7960.
 

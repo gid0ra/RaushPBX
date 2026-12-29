@@ -10,6 +10,7 @@ import time
 from datetime import UTC, datetime, timedelta
 
 import pytest
+import requests
 
 from e2e import lib
 from e2e.conftest import CALLS, EXTENSIONS, note, record_call
@@ -108,6 +109,34 @@ def test_cisco_7940_start(request, pw, admin, ami):
         )
     finally:
         admin.delete(f"/phones/{mac.lower()}")
+
+
+@pytest.mark.item(6)
+def test_grandstream_fetches_twice(request, pw, admin):
+    """Grandstream: settings over HTTP twice in a row, the second time with its own P237"""
+    number, mac = "1918", f"c074ad{random.getrandbits(24):06x}"
+    admin.post(
+        "/phones", {"mac": mac, "vendor": "grandstream", "model": "GXP1625", "extension": number}
+    )
+    try:
+
+        def fetch(path: str) -> requests.Response:
+            agent = {"User-Agent": f"Grandstream Model HW GXP1625 SW 1.0.7.81 DevId {mac}"}
+            return requests.get(f"http://{path}/cfg{mac}.xml", headers=agent, timeout=5)
+
+        def p237(answer: requests.Response) -> str:
+            assert answer.status_code == 200, answer.status_code
+            assert f"<P34>{pw[number]}</P34>" in answer.text, "password not in the file"
+            return re.search(r"<P237>(.*)</P237>", answer.text).group(1)
+
+        link = admin.get(f"/phones/{mac}/provisioning")["url"].removeprefix("http://")
+        first = p237(fetch(link))
+        assert first == p237(fetch(first)) == link, "the phone would keep another link"
+        assert p237(fetch(f"{first}/")) == link  # a phone that still has the old P237
+        assert fetch(f"{first}//").status_code == 404
+        note(request, "fetched with the panel's link, with its P237 and with the old P237 (//)")
+    finally:
+        admin.delete(f"/phones/{mac}")
 
 
 # ------------------------------------------------------------------------------- item 7

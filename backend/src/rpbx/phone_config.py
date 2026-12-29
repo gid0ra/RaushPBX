@@ -149,7 +149,7 @@ class PhoneSettings:
     server: str
     timezone: PhoneTimezone
     ntp_server: str = DEFAULT_NTP_SERVER
-    # The phone's provisioning link http://<pbx>:8485/p/<token>/ (rpbx.provisioning): written
+    # The phone's provisioning link http://<pbx>:8485/p/<token>/ (phones.provision_link): written
     # into the settings so the phone keeps fetching them from there.
     provision_url: str | None = None
     model: str = ""

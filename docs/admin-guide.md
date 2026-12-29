@@ -358,7 +358,7 @@ The older Cisco 79xx phones are described under *Cisco 79xx over TFTP* below.
 **Set up the phone**: **Set up** on the phone's row shows its **provisioning link** (`http://<pbx>:8485/p/<code>/`) and where to enter it:
 
 - Yealink: web page → Settings → Auto Provision → **Server URL**: the link. Save, then **Auto Provision Now**.
-- Grandstream: web page → Maintenance → Upgrade and Provisioning → **Config Via** HTTP, **Config Server Path** the link without `http://`. Save, then **Provision**.
+- Grandstream: web page → Maintenance → Upgrade and Provisioning → **Config Via** HTTP, **Config Server Path** the link without `http://` and without a `/` at the end (the panel shows it that way). Save, then **Provision**.
 - Cisco multiplatform: web page (admin, advanced) → Voice → Provisioning → **Profile Rule**: the link followed by `$MA.xml`, as shown. Submit, then resync.
 
 The settings written to the phone contain the link, so the phone keeps fetching its settings from RaushPBX (after a restart and on its own schedule). After a change in the panel (for example a new SIP password), restart the phone or start provisioning on it again.
