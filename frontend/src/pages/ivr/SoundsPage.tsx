@@ -15,7 +15,16 @@ import {
 import { useAuth } from "../../auth";
 import { ConfirmDelete } from "../../components/ConfirmDelete";
 import { btn, Dialog, inputClass } from "../../components/Dialog";
-import { describedBy, EmptyNote, ErrorAlert, Field, rowClass, tableWrap, theadClass } from "../../components/Form";
+import {
+  describedBy,
+  EmptyNote,
+  ErrorAlert,
+  Field,
+  note,
+  rowClass,
+  tableWrap,
+  theadClass,
+} from "../../components/Form";
 import { Spinner } from "../../components/Spinner";
 
 type Open =
@@ -58,7 +67,7 @@ export function SoundsPage() {
           </button>
         )}
       </div>
-      <p className="text-sm text-slate-600 dark:text-slate-300">{t("sounds.intro")}</p>
+      <p className="text-sm text-ink2">{t("sounds.intro")}</p>
       {armed && <RecordingBanner armed={armed} sounds={sounds.data ?? []} canStop={isAdmin} onStopped={refresh} />}
       {sounds.isError && <ErrorAlert error={sounds.error} known={IVR_ERRORS} />}
       {sounds.isPending ? (
@@ -157,9 +166,9 @@ function RecordingBanner({
   const until = new Date(armed.until).toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit" });
   const stop = useMutation({ mutationFn: soundsApi.stopRecording, onSuccess: onStopped });
   return (
-    <div role="status" className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-4 dark:border-amber-700 dark:bg-amber-900/30">
+    <div role="status" className={`${note.ask} space-y-2`}>
       <p>{t("sounds.armed", { extension: armed.extension, label, until })}</p>
-      <p className="text-sm text-slate-600 dark:text-slate-300">{t("sounds.armedHow")}</p>
+      <p className="text-sm text-ink2">{t("sounds.armedHow")}</p>
       {stop.isError && <ErrorAlert error={stop.error} known={IVR_ERRORS} />}
       {canStop && (
         <button type="button" className={btn.small} disabled={stop.isPending} onClick={() => stop.mutate()}>

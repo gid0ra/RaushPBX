@@ -6,7 +6,7 @@ import { ApiError } from "../api/client";
 import { type BackupFile, type Backups, BACKUPS_KEY, backupsApi, backupUrl } from "../api/backups";
 import { ConfirmDelete } from "../components/ConfirmDelete";
 import { btn, Dialog, inputClass } from "../components/Dialog";
-import { ErrorAlert, Field, Ltr, rowClass, tableWrap, theadClass } from "../components/Form";
+import { card, ErrorAlert, Field, Ltr, note, rowClass, tableWrap, theadClass } from "../components/Form";
 import { BACKUP_ERRORS } from "./backupErrors";
 import { BackupTargetForm } from "./BackupTargetForm";
 
@@ -31,10 +31,10 @@ export function BackupSettings() {
   return (
     <div
       data-testid="backups"
-      className="space-y-4 rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800"
+      className={`${card} space-y-4 p-4`}
     >
       <h2 className="text-lg font-semibold">{t("system.backup.title")}</h2>
-      <p className="text-sm text-slate-600 dark:text-slate-300">{t("system.backup.help")}</p>
+      <p className="text-sm text-ink2">{t("system.backup.help")}</p>
       {data.available ? (
         <>
           <Files data={data} />
@@ -42,7 +42,7 @@ export function BackupSettings() {
           <BackupTargetForm key={JSON.stringify(data.target)} data={data} />
         </>
       ) : (
-        <p className="text-amber-800 dark:text-amber-200">{t("errors.backup.no_directory")}</p>
+        <p className="text-warn">{t("errors.backup.no_directory")}</p>
       )}
     </div>
   );
@@ -70,7 +70,7 @@ function Files({ data }: { data: Backups }) {
   return (
     <>
       {data.restoring && (
-        <p role="status" className="rounded-md bg-sky-100 p-3 text-sky-900 dark:bg-sky-900/40 dark:text-sky-100">
+        <p role="status" className={note.info}>
           {t("system.backup.restore.running")}
         </p>
       )}
@@ -94,7 +94,7 @@ function Files({ data }: { data: Backups }) {
         </div>
       )}
       {data.problems.includes("overdue") && (
-        <p role="alert" className="rounded-md bg-amber-100 p-3 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100">
+        <p role="alert" className={note.warn}>
           {t("system.backup.overdue")}
         </p>
       )}
@@ -160,7 +160,7 @@ function Files({ data }: { data: Backups }) {
           </table>
         </div>
       )}
-      <p className="text-sm text-slate-600 dark:text-slate-300">
+      <p className="text-sm text-ink2">
         {t("system.backup.kept", { count: data.keep })}{" "}
         {data.free !== null && t("system.backup.free", { size: size(data.free) })}
       </p>
@@ -265,15 +265,15 @@ function SettingsForm({ data }: { data: Backups }) {
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate className="space-y-3 border-t border-slate-200 pt-4 dark:border-slate-700">
+    <form onSubmit={onSubmit} noValidate className="space-y-3 border-t border-line pt-4">
       <h3 className="font-semibold">{t("system.backup.settings")}</h3>
       {save.isError && <ErrorAlert error={save.error} known={BACKUP_ERRORS} />}
       {save.isSuccess && (
-        <p role="status" className="text-emerald-700 dark:text-emerald-400">
+        <p role="status" className="text-good">
           {t("system.backup.saved")}
         </p>
       )}
-      <p className="rounded-md bg-amber-100 p-3 text-sm text-amber-900 dark:bg-amber-900/40 dark:text-amber-100">
+      <p className={`${note.warn} text-sm`}>
         {t("system.backup.passphraseWarning")}
       </p>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -339,7 +339,7 @@ function SettingsForm({ data }: { data: Backups }) {
               value={time}
               onChange={(e) => setTime(e.target.value)}
             />
-            <Ltr className="text-xs text-slate-500">{data.timezone}</Ltr>
+            <Ltr className="text-xs text-muted">{data.timezone}</Ltr>
           </Field>
         </div>
       )}

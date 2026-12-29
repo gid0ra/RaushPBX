@@ -19,7 +19,17 @@ import {
 import { menusApi } from "../../api/ivr";
 import { trunksApi } from "../../api/trunks";
 import { btn, inputClass } from "../../components/Dialog";
-import { describedBy, EmptyNote, ErrorAlert, Field, Ltr, rowClass, tableWrap, theadClass } from "../../components/Form";
+import {
+  card,
+  describedBy,
+  EmptyNote,
+  ErrorAlert,
+  Field,
+  Ltr,
+  rowClass,
+  tableWrap,
+  theadClass,
+} from "../../components/Form";
 import { useGroupsAndQueues } from "../../components/DestinationPicker";
 import { Spinner } from "../../components/Spinner";
 
@@ -29,15 +39,15 @@ export const REFRESH_MS = 5_000;
 const NONE = "–";
 
 const RESULT_CLASS: Record<CallResult, string> = {
-  answered: "text-emerald-700 dark:text-emerald-400",
-  "no-answer": "text-amber-700 dark:text-amber-400",
-  busy: "text-amber-700 dark:text-amber-400",
-  failed: "text-red-700 dark:text-red-400",
-  voicemail: "text-sky-700 dark:text-sky-400",
-  denied: "text-red-700 dark:text-red-400",
-  limit: "text-red-700 dark:text-red-400",
-  "no-route": "text-red-700 dark:text-red-400",
-  invalid: "text-red-700 dark:text-red-400",
+  answered: "text-good",
+  "no-answer": "text-warn",
+  busy: "text-warn",
+  failed: "text-bad",
+  voicemail: "text-info",
+  denied: "text-bad",
+  limit: "text-bad",
+  "no-route": "text-bad",
+  invalid: "text-bad",
 };
 
 function useDebounced<T>(value: T, ms: number): T {
@@ -129,7 +139,7 @@ export function CallRecordsPage() {
         role="search"
         aria-label={t("calls.filter.title")}
         onSubmit={(e) => e.preventDefault()}
-        className="grid gap-3 rounded-lg border border-slate-200 bg-white p-4 sm:grid-cols-3 lg:grid-cols-7 dark:border-slate-700 dark:bg-slate-800"
+        className={`${card} grid gap-3 p-4 sm:grid-cols-3 lg:grid-cols-7`}
       >
         <Field id="cdr-from" label={t("calls.filter.from")}>
           <input
@@ -215,7 +225,7 @@ export function CallRecordsPage() {
       </form>
 
       {s && (
-        <p className="text-sm text-slate-600 dark:text-slate-300" data-testid="cdr-summary">
+        <p className="text-sm text-ink2" data-testid="cdr-summary">
           {t("calls.summary", {
             total: num(s.total),
             answered: num(s.answered),
@@ -267,7 +277,7 @@ export function CallRecordsPage() {
           </button>
         </nav>
       )}
-      <p className="text-xs text-slate-500">{t("calls.refreshNote")}</p>
+      <p className="text-xs text-muted">{t("calls.refreshNote")}</p>
     </section>
   );
 }
@@ -322,7 +332,7 @@ function CallRow({
       <td className="p-3">{trunk}</td>
       <td className={`p-3 ${RESULT_CLASS[call.result]}`}>
         {t(`calls.result.${call.result}`)}
-        {attempts && <span className="block text-xs text-slate-500">{attempts}</span>}
+        {attempts && <span className="block text-xs text-muted">{attempts}</span>}
       </td>
       <td className="p-3 font-mono">
         <Ltr>{talk}</Ltr>

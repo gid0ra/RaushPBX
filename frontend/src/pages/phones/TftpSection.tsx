@@ -7,13 +7,14 @@ import { extensionsApi } from "../../api/extensions";
 import { type Phone, PHONE_ERRORS, phonesApi, type TftpState } from "../../api/phones";
 import { btn } from "../../components/Dialog";
 import { Spinner } from "../../components/Spinner";
+import { note } from "../../components/Form";
 
 /** Older Cisco firmware is known to refuse long SIP passwords. */
 const SHORT_PASSWORD = 12;
 const SHORT_TIME = { dateStyle: "short", timeStyle: "short" } as const;
 const UNKNOWN = "?";
-const OPEN_BOX = "border border-amber-300 bg-amber-50 dark:border-amber-700 dark:bg-amber-900/30";
-const CLOSED_BOX = "bg-slate-100 dark:bg-slate-900";
+const OPEN_BOX = "border border-warn bg-warn-soft";
+const CLOSED_BOX = "bg-key";
 
 function clock(seconds: number) {
   return { minutes: Math.floor(seconds / 60), seconds: String(seconds % 60).padStart(2, "0") };
@@ -79,14 +80,14 @@ export function TftpSection({ phone }: { phone: Phone }) {
         {t("phones.tftp.title")}
       </h3>
       {error && (
-        <p role="alert" className="text-red-700 dark:text-red-400">
+        <p role="alert" className="text-bad">
           {t(errorKey(error, PHONE_ERRORS))}
         </p>
       )}
       {state.isPending && <Spinner />}
       {data && (
         <>
-          <p className="text-sm text-slate-600 dark:text-slate-300">
+          <p className="text-sm text-ink2">
             {t("phones.tftp.help", { server })}
           </p>
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
@@ -134,11 +135,11 @@ export function TftpSection({ phone }: { phone: Phone }) {
           </div>
           {data.password_length !== null && data.password_length > SHORT_PASSWORD && (
             <div className="space-y-2 text-sm">
-              <p className="text-amber-800 dark:text-amber-300">
+              <p className="text-warn">
                 {t("phones.tftp.longPassword", { length: data.password_length, max: SHORT_PASSWORD })}
               </p>
               {confirmShort ? (
-                <div className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 dark:border-amber-700 dark:bg-amber-900/30">
+                <div className={`${note.ask} space-y-2`}>
                   <p>{t("phones.tftp.shortConfirm", { extension: phone.extension })}</p>
                   <div className="flex gap-2">
                     <button
@@ -161,7 +162,7 @@ export function TftpSection({ phone }: { phone: Phone }) {
               )}
             </div>
           )}
-          <p className="text-sm text-slate-600 dark:text-slate-300">{t("phones.tftp.firmwareHelp")}</p>
+          <p className="text-sm text-ink2">{t("phones.tftp.firmwareHelp")}</p>
         </>
       )}
     </section>

@@ -4,6 +4,7 @@ import { Link } from "react-router";
 
 import { UPDATE_KEY, updateApi } from "../api/update";
 import { useAuth } from "../auth";
+import { note } from "../components/Form";
 
 /** Dashboard: tells the admin that there is a new release. */
 export function UpdateNotice() {
@@ -15,7 +16,7 @@ export function UpdateNotice() {
     <p
       role="status"
       data-testid="update-notice"
-      className="rounded-md bg-teal-100 p-3 text-teal-900 dark:bg-teal-900/40 dark:text-teal-100"
+      className={note.good}
     >
       {t("dashboard.updateNotice", { version: data.latest.version })}{" "}
       <Link to="/system" className="font-semibold underline">

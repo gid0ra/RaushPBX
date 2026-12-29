@@ -51,7 +51,7 @@ export function MenusPage() {
           </button>
         )}
       </div>
-      <p className="text-sm text-slate-600 dark:text-slate-300">{t("menus.intro")}</p>
+      <p className="text-sm text-ink2">{t("menus.intro")}</p>
       {menus.isError && <ErrorAlert error={menus.error} known={IVR_ERRORS} />}
       {menus.isPending ? (
         <Spinner />
@@ -260,9 +260,9 @@ function MenuDialog({
         </div>
         {greetingField}
 
-        <fieldset className="space-y-3 rounded-md border border-slate-200 p-3 dark:border-slate-700">
+        <fieldset className="space-y-3 rounded-md border border-line p-3">
           <legend className="px-1 text-sm font-medium">{t("menus.field.keys")}</legend>
-          {options.length === 0 && <p className="text-sm text-slate-500">{t("menus.form.noKeys")}</p>}
+          {options.length === 0 && <p className="text-sm text-muted">{t("menus.form.noKeys")}</p>}
           {options.map((o, i) => (
             <div key={i} className="flex flex-wrap items-end gap-2" data-testid={`option-${i}`}>
               <div>
@@ -349,7 +349,7 @@ function MenuDialog({
           error={shown.fallback}
           {...lists}
         />
-        <p className="text-sm text-slate-500">{t("menus.form.fallbackHelp")}</p>
+        <p className="text-sm text-muted">{t("menus.form.fallbackHelp")}</p>
 
         <div className="flex justify-end gap-2 pt-2">
           <button type="button" onClick={onClose} className={btn.secondary}>

@@ -62,7 +62,7 @@ export function RingGroupsPage() {
           </button>
         )}
       </div>
-      <p className="text-sm text-slate-600 dark:text-slate-300">{t("groups.intro")}</p>
+      <p className="text-sm text-ink2">{t("groups.intro")}</p>
       {groups.isError && <ErrorAlert error={groups.error} known={QUEUE_ERRORS} />}
       {groups.isPending ? (
         <Spinner />
@@ -91,7 +91,7 @@ export function RingGroupsPage() {
                   <td className="p-3">{memberText(group.members)}</td>
                   <td className="p-3">
                     {t(`groups.strategy.${group.strategy}`)}
-                    <span className="block text-xs text-slate-500">
+                    <span className="block text-xs text-muted">
                       {t(group.strategy === "hunt" ? "groups.ringTimeEach" : "groups.ringTimeAll", { n: group.ring_time })}
                     </span>
                   </td>
@@ -264,7 +264,7 @@ function GroupDialog({
           extensions={extensions}
           menus={menus}
         />
-        <p className="text-sm text-slate-500">{t("groups.form.fallbackHelp")}</p>
+        <p className="text-sm text-muted">{t("groups.form.fallbackHelp")}</p>
 
         <div className="flex justify-end gap-2 pt-2">
           <button type="button" onClick={onClose} className={btn.secondary}>

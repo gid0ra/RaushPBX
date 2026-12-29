@@ -15,7 +15,7 @@ import { btn, Dialog, inputClass } from "../../components/Dialog";
 import { describedBy, ErrorAlert, Field } from "../../components/Form";
 
 const EMPTY_PATTERN: Pattern = { prefix: "9", match: "X.", prepend: "" };
-const small = "block w-full rounded-md border border-slate-300 bg-white px-2 py-1 font-mono dark:border-slate-600 dark:bg-slate-900";
+const small = "block w-full rounded-md border border-ctl bg-panel px-2 py-1 font-mono";
 
 /** Create (no `route`) or edit an outbound route. */
 export function OutboundRouteDialog({
@@ -120,8 +120,8 @@ export function OutboundRouteDialog({
 
         <fieldset className="space-y-2">
           <legend className="text-sm font-medium">{t("routes.field.patterns")}</legend>
-          <p className="text-sm text-slate-500">{t("routes.form.patternsHelp")}</p>
-          <div className="grid grid-cols-[1fr_1fr_1fr_auto] gap-2 text-xs text-slate-500">
+          <p className="text-sm text-muted">{t("routes.form.patternsHelp")}</p>
+          <div className="grid grid-cols-[1fr_1fr_1fr_auto] gap-2 text-xs text-muted">
             <span>{t("routes.field.prefix")}</span>
             <span>{t("routes.field.match")}</span>
             <span>{t("routes.field.prepend")}</span>
@@ -151,7 +151,7 @@ export function OutboundRouteDialog({
                 </button>
               </div>
               {shown[`pattern-${i}`] && (
-                <span className="text-sm text-red-700 dark:text-red-400">{t(shown[`pattern-${i}`])}</span>
+                <span className="text-sm text-bad">{t(shown[`pattern-${i}`])}</span>
               )}
             </div>
           ))}
@@ -164,11 +164,11 @@ export function OutboundRouteDialog({
 
         <fieldset className="space-y-2">
           <legend className="text-sm font-medium">{t("routes.field.trunks")}</legend>
-          <p className="text-sm text-slate-500">{t("routes.form.trunksHelp")}</p>
+          <p className="text-sm text-muted">{t("routes.form.trunksHelp")}</p>
           <ol className="space-y-1">
             {chosen.map((n, i) => (
-              <li key={n} className="flex items-center gap-2 rounded border border-slate-200 px-2 py-1 dark:border-slate-700">
-                <span className="w-5 text-slate-500">{i + 1}</span>
+              <li key={n} className="flex items-center gap-2 rounded border border-line px-2 py-1">
+                <span className="w-5 text-muted">{i + 1}</span>
                 <span className="me-auto">{labelOf(n)}</span>
                 <button type="button" className={btn.small} disabled={i === 0} onClick={() => move(i, -1)} aria-label={t("routes.form.moveUp", { name: labelOf(n) })}>
                   ↑
@@ -197,7 +197,7 @@ export function OutboundRouteDialog({
               ))}
             </select>
           )}
-          {shown.trunks && <span className="text-sm text-red-700 dark:text-red-400">{t(shown.trunks)}</span>}
+          {shown.trunks && <span className="text-sm text-bad">{t(shown.trunks)}</span>}
         </fieldset>
 
         <label className="flex items-center gap-2">

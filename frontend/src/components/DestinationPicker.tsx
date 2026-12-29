@@ -124,7 +124,7 @@ export function DestinationPicker({
         )}
       </div>
       {error && (
-        <span id={`${id}-error`} className="text-sm text-red-700 dark:text-red-400">
+        <span id={`${id}-error`} className="text-sm text-bad">
           {t(error)}
         </span>
       )}

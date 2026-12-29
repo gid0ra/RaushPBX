@@ -21,6 +21,7 @@ import { DeleteDialog } from "./DeleteDialog";
 import { ExtensionFormDialog } from "./ExtensionFormDialog";
 import { PinDialog } from "./PinDialog";
 import { SecretDialog } from "./SecretDialog";
+import { Dot, EmptyNote, rowClass, tableWrap, theadClass } from "../../components/Form";
 
 export const PAGE_SIZE = 25;
 const EXTENSIONS_KEY = ["extensions"] as const;
@@ -35,11 +36,11 @@ type Open =
   | null;
 
 const STATE_DOT: Record<ExtensionState, string> = {
-  online: "bg-emerald-500",
-  unreachable: "bg-amber-500",
-  offline: "bg-slate-400",
-  disabled: "bg-slate-300 dark:bg-slate-600",
-  unknown: "bg-slate-300 dark:bg-slate-600",
+  online: "bg-good",
+  unreachable: "bg-warn",
+  offline: "bg-off",
+  disabled: "bg-off",
+  unknown: "bg-off",
 };
 
 function useDebounced(value: string, ms: number): string {
@@ -121,20 +122,20 @@ export function ExtensionsPage() {
       </div>
 
       {list.isError && (
-        <p role="alert" className="text-red-700 dark:text-red-400">
+        <p role="alert" className="text-bad">
           {t(errorKey(list.error, EXTENSION_ERRORS))}
         </p>
       )}
       {list.isPending ? (
         <Spinner />
       ) : list.data && list.data.items.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-slate-300 p-8 text-center text-slate-500 dark:border-slate-600">
+        <EmptyNote>
           {search ? t("extensions.noMatch") : t("extensions.empty")}
-        </p>
+        </EmptyNote>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800">
+        <div className={tableWrap}>
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-slate-600 dark:bg-slate-900 dark:text-slate-300">
+            <thead className={theadClass}>
               <tr>
                 <th className="p-3 text-start">{t("extensions.number")}</th>
                 <th className="p-3 text-start">{t("extensions.name")}</th>
@@ -181,7 +182,7 @@ export function ExtensionsPage() {
           </button>
         </nav>
       )}
-      <p className="text-sm text-slate-500">{t("extensions.total", { count: total })}</p>
+      <p className="text-sm text-muted">{t("extensions.total", { count: total })}</p>
 
       {open?.kind === "create" && (
         <ExtensionFormDialog
@@ -224,18 +225,18 @@ function Row({
   const state: ExtensionState = !ext.enabled ? "disabled" : (status?.state ?? "unknown");
   const contact = status?.contacts[0];
   return (
-    <tr className="border-t border-slate-200 dark:border-slate-700" data-testid={`ext-${ext.number}`}>
+    <tr className={rowClass} data-testid={`ext-${ext.number}`}>
       <td className="p-3 font-mono" dir="ltr">
         <span className="block text-start">{ext.number}</span>
       </td>
       <td className="p-3">{ext.display_name}</td>
       <td className="p-3">
         <span className="inline-flex items-center gap-2">
-          <span aria-hidden="true" className={`inline-block size-2.5 rounded-full ${STATE_DOT[state]}`} />
+          <Dot className={STATE_DOT[state]} />
           {t(`extensions.state.${state}`)}
         </span>
       </td>
-      <td className="p-3 text-slate-600 dark:text-slate-300">
+      <td className="p-3 text-ink2">
         {contact ? (
           <span dir="ltr" className="block text-start">
             {[contact.ip, contact.user_agent].filter(Boolean).join(" · ")}

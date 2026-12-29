@@ -26,11 +26,11 @@ export function Field({
       </label>
       {children}
       {error ? (
-        <span id={`${id}-error`} className="text-sm text-red-700 dark:text-red-400">
+        <span id={`${id}-error`} className="text-sm text-bad">
           {t(error)}
         </span>
       ) : help ? (
-        <span id={`${id}-help`} className="text-sm text-slate-500">
+        <span id={`${id}-help`} className="text-sm text-muted">
           {help}
         </span>
       ) : null}
@@ -49,7 +49,7 @@ export function describedBy(id: string, error?: string, help?: string | boolean)
 export function ErrorAlert({ error, known }: { error: unknown; known: readonly string[] }) {
   const { t } = useTranslation();
   return (
-    <p role="alert" className="rounded-md bg-red-100 p-3 text-red-900 dark:bg-red-900/40 dark:text-red-100">
+    <p role="alert" className={note.bad}>
       {t(errorKey(error, known))}
     </p>
   );
@@ -57,16 +57,32 @@ export function ErrorAlert({ error, known }: { error: unknown; known: readonly s
 
 export function EmptyNote({ children }: { children: ReactNode }) {
   return (
-    <p className="rounded-lg border border-dashed border-slate-300 p-6 text-center text-slate-500 dark:border-slate-600">
+    <p className="rounded-lg border border-dashed border-ctl p-6 text-center text-muted">
       {children}
     </p>
   );
 }
 
-export const tableWrap =
-  "overflow-x-auto rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800";
-export const theadClass = "bg-slate-50 text-slate-600 dark:bg-slate-900 dark:text-slate-300";
-export const rowClass = "border-t border-slate-200 dark:border-slate-700";
+/** A box on the page; add the padding inside and the layout. */
+export const card = "rounded-lg border border-line bg-panel";
+
+/** Messages: a soft fill in the colour of the state. `ask` also has a border: it wants an answer. */
+export const note = {
+  good: "rounded-md bg-good-soft p-3 text-on-good-soft",
+  warn: "rounded-md bg-warn-soft p-3 text-on-warn-soft",
+  bad: "rounded-md bg-bad-soft p-3 text-on-bad-soft",
+  info: "rounded-md bg-info-soft p-3 text-on-info-soft",
+  ask: "rounded-md border border-warn bg-warn-soft p-3 text-on-warn-soft",
+};
+
+/** The coloured dot before a state; the state is always written next to it. */
+export function Dot({ className }: { className: string }) {
+  return <span aria-hidden="true" className={`inline-block size-2.5 shrink-0 rounded-full ${className}`} />;
+}
+
+export const tableWrap = `overflow-x-auto ${card}`;
+export const theadClass = "bg-canvas text-ink2";
+export const rowClass = "border-t border-line";
 
 /** Numbers and SIP values read left to right, also in Persian. */
 export function Ltr({ children, className = "" }: { children: ReactNode; className?: string }) {

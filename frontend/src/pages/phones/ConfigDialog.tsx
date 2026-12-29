@@ -7,6 +7,7 @@ import { formatMac, type Phone, PHONE_ERRORS, phonesApi } from "../../api/phones
 import { btn, Dialog } from "../../components/Dialog";
 import { Spinner } from "../../components/Spinner";
 import { TftpSection } from "./TftpSection";
+import { note } from "../../components/Form";
 
 /** Setting up one phone (admin): its provisioning link, where to enter it, and the settings
  * file. Both hold or give the SIP password; the API audits every view. */
@@ -58,7 +59,7 @@ export function ConfigDialog({ phone, onClose }: { phone: Phone; onClose: () => 
     >
       <div className="space-y-4">
         {error && (
-          <p role="alert" className="text-red-700 dark:text-red-400">
+          <p role="alert" className="text-bad">
             {t(errorKey(error, PHONE_ERRORS))}
           </p>
         )}
@@ -71,15 +72,15 @@ export function ConfigDialog({ phone, onClose }: { phone: Phone; onClose: () => 
             </h3>
             {vendorUrl ? (
               <>
-                <p className="text-sm text-slate-600 dark:text-slate-300">{t(`phones.linkHelp.${phone.vendor}`)}</p>
+                <p className="text-sm text-ink2">{t(`phones.linkHelp.${phone.vendor}`)}</p>
                 <p
                   dir="ltr"
                   data-testid="phone-link"
-                  className="break-all rounded-md bg-slate-100 p-2 text-start font-mono text-sm dark:bg-slate-900"
+                  className="break-all rounded-md bg-key p-2 text-start font-mono text-sm"
                 >
                   {vendorUrl}
                 </p>
-                <p className="text-sm text-amber-800 dark:text-amber-300">{t("phones.linkSecret")}</p>
+                <p className="text-sm text-warn">{t("phones.linkSecret")}</p>
                 <p className="text-sm">
                   {data.fetched_at
                     ? t("phones.lastFetch", {
@@ -96,7 +97,7 @@ export function ConfigDialog({ phone, onClose }: { phone: Phone; onClose: () => 
               <p className="text-sm">{t("phones.noLink")}</p>
             )}
             {confirm ? (
-              <div className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 dark:border-amber-700 dark:bg-amber-900/30">
+              <div className={`${note.ask} space-y-2`}>
                 <p>{t(confirm === "renew" ? "phones.renewConfirm" : "phones.revokeConfirm")}</p>
                 <div className="flex gap-2">
                   <button
@@ -146,7 +147,7 @@ export function ConfigDialog({ phone, onClose }: { phone: Phone; onClose: () => 
               <pre
                 dir="ltr"
                 data-testid="phone-config"
-                className="max-h-96 overflow-auto rounded-md bg-slate-100 p-3 text-start text-xs dark:bg-slate-900"
+                className="max-h-96 overflow-auto rounded-md bg-key p-3 text-start text-xs"
               >
                 {config.data.content}
               </pre>

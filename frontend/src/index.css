@@ -1,12 +1,153 @@
 @import "tailwindcss";
 @import "@fontsource/vazirmatn/400.css";
+@import "@fontsource/vazirmatn/500.css";
+@import "@fontsource/vazirmatn/600.css";
 @import "@fontsource/vazirmatn/700.css";
 
 /* Dark mode follows the `dark` class on <html> (see src/theme.ts). */
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Persian text uses the self-hosted Vazirmatn font. Layout uses logical properties only
-   (ms-/me-/ps-/pe-/start/end), so dir="rtl" mirrors everything. */
-html:lang(fa) body {
-  font-family: "Vazirmatn", ui-sans-serif, system-ui, sans-serif;
+/* The look of the panel. Every colour is here, once per theme; pages use the names below
+   (bg-panel, text-muted, border-line, ...) and never a colour of their own. src/look.test.ts
+   checks the contrast of both themes and that no fixed colour is used. */
+:root {
+  --rp-canvas: #edf1f3; /* behind everything */
+  --rp-side: #ffffff; /* side menu */
+  --rp-panel: #ffffff; /* cards, tables, dialogs, fields */
+  --rp-key: #e8edf0; /* quiet fill: hover, code, badges */
+  --rp-line: #dde4e8; /* separators; decoration only */
+  --rp-ctl: #748390; /* borders of fields and buttons */
+  --rp-ink: #14202b; /* text */
+  --rp-ink2: #3a4854;
+  --rp-muted: #54626f;
+  --rp-faint: #5c6a77;
+  --rp-accent: #0b7a66;
+  --rp-accent-strong: #096553; /* hover */
+  --rp-on-accent: #ffffff;
+  --rp-sel: #d6efe8; /* chosen menu entry, tab */
+  --rp-on-sel: #0a3f35;
+  --rp-link: #0b6e5d;
+  /* States: a colour for text, dots and marks, a soft fill, and the text on that fill. */
+  --rp-good: #0b7a66;
+  --rp-good-soft: #d6efe8;
+  --rp-on-good-soft: #0a3f35;
+  --rp-warn: #8a5a00;
+  --rp-warn-soft: #ffefc9;
+  --rp-on-warn-soft: #6b4700;
+  --rp-bad: #b83227;
+  --rp-bad-strong: #98271e;
+  --rp-on-bad: #ffffff;
+  --rp-bad-soft: #fbe0dc;
+  --rp-on-bad-soft: #7e1d14;
+  --rp-info: #1f5fbf;
+  --rp-info-soft: #dce8fa;
+  --rp-on-info-soft: #153f80;
+  --rp-off: #7a8996; /* off, unknown */
+  /* Series of charts. */
+  --rp-chart1: #0b7a66;
+  --rp-chart2: #5b83d4;
+  --rp-chart3: #d46a5d;
+  --rp-scrim: #00000066;
+  --rp-paper: #ffffff; /* under a QR code: white in both themes, or phones cannot read it */
+}
+
+.dark {
+  --rp-canvas: #12161b;
+  --rp-side: #0e1216;
+  --rp-panel: #1a2027;
+  --rp-key: #252d37;
+  --rp-line: #2a323c;
+  --rp-ctl: #6e7d8d;
+  --rp-ink: #eef2f5;
+  --rp-ink2: #c3ccd5;
+  --rp-muted: #a3afbc;
+  --rp-faint: #8f9caa;
+  --rp-accent: #2fd4b4;
+  --rp-accent-strong: #5fe0c6;
+  --rp-on-accent: #07211c;
+  --rp-sel: #1f3b3a;
+  --rp-on-sel: #ffffff;
+  --rp-link: #5fe0c6;
+  --rp-good: #2fd4b4;
+  --rp-good-soft: #17332f;
+  --rp-on-good-soft: #8febd6;
+  --rp-warn: #f2b84b;
+  --rp-warn-soft: #3a2f16;
+  --rp-on-warn-soft: #f6cb77;
+  --rp-bad: #ff8f82;
+  --rp-bad-strong: #ffaba1;
+  --rp-on-bad: #2b0a06;
+  --rp-bad-soft: #43211e;
+  --rp-on-bad-soft: #ffc1b9;
+  --rp-info: #8dbbff;
+  --rp-info-soft: #1d2f4a;
+  --rp-on-info-soft: #bbd7ff;
+  --rp-off: #6e7d8d;
+  --rp-chart1: #2fd4b4;
+  --rp-chart2: #6b8fd6;
+  --rp-chart3: #ffb3aa;
+  --rp-scrim: #00000099;
+}
+
+/* The names for Tailwind. Its own palette is switched off: a class like bg-red-500 does nothing. */
+@theme inline {
+  --color-*: initial;
+  --color-canvas: var(--rp-canvas);
+  --color-side: var(--rp-side);
+  --color-panel: var(--rp-panel);
+  --color-key: var(--rp-key);
+  --color-line: var(--rp-line);
+  --color-ctl: var(--rp-ctl);
+  --color-ink: var(--rp-ink);
+  --color-ink2: var(--rp-ink2);
+  --color-muted: var(--rp-muted);
+  --color-faint: var(--rp-faint);
+  --color-accent: var(--rp-accent);
+  --color-accent-strong: var(--rp-accent-strong);
+  --color-on-accent: var(--rp-on-accent);
+  --color-sel: var(--rp-sel);
+  --color-on-sel: var(--rp-on-sel);
+  --color-link: var(--rp-link);
+  --color-good: var(--rp-good);
+  --color-good-soft: var(--rp-good-soft);
+  --color-on-good-soft: var(--rp-on-good-soft);
+  --color-warn: var(--rp-warn);
+  --color-warn-soft: var(--rp-warn-soft);
+  --color-on-warn-soft: var(--rp-on-warn-soft);
+  --color-bad: var(--rp-bad);
+  --color-bad-strong: var(--rp-bad-strong);
+  --color-on-bad: var(--rp-on-bad);
+  --color-bad-soft: var(--rp-bad-soft);
+  --color-on-bad-soft: var(--rp-on-bad-soft);
+  --color-info: var(--rp-info);
+  --color-info-soft: var(--rp-info-soft);
+  --color-on-info-soft: var(--rp-on-info-soft);
+  --color-off: var(--rp-off);
+  --color-chart1: var(--rp-chart1);
+  --color-chart2: var(--rp-chart2);
+  --color-chart3: var(--rp-chart3);
+  --color-scrim: var(--rp-scrim);
+  --color-paper: var(--rp-paper);
+
+  --spacing: 0.25rem;
+  --radius-md: 0.5rem; /* fields, buttons, notes */
+  --radius-lg: 0.75rem; /* cards, tables, dialogs */
+
+  /* Self-hosted, for every language: it has Latin letters too. */
+  --font-sans: "Vazirmatn", ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Layout uses logical properties only (ms-/me-/ps-/pe-/start/end), so dir="rtl" mirrors
+   everything. */
+body {
+  background: var(--rp-canvas);
+  color: var(--rp-ink);
+  font-size: 0.875rem;
+  line-height: 1.6;
+  accent-color: var(--rp-accent);
+}
+
+:focus-visible {
+  outline: 2px solid var(--rp-accent);
+  outline-offset: 2px;
 }
