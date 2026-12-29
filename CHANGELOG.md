@@ -4,6 +4,10 @@
 
 ## Unreleased (v0.9)
 
+### Added
+- The password of a phone's own web page can be set from the panel (Yealink, Grandstream, Cisco multiplatform): one for each phone, typed or generated, and an optional default for all phones (off at first). It reaches the phone at its next provisioning; the panel shows whether the phone has fetched its file since the last change. Stored encrypted, admins only, audited.
+- The guide lists the phones that were tested with a real device.
+
 ### Changed
 - New look, step 1: one set of colours, spacing and font (Vazirmatn in every language) for the light and the dark theme, defined in `frontend/src/index.css` only. A test checks the contrast of both themes and that no page uses a colour of its own.
 

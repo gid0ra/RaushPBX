@@ -134,7 +134,22 @@ def test_grandstream_fetches_twice(request, pw, admin):
         assert first == p237(fetch(first)) == link, "the phone would keep another link"
         assert p237(fetch(f"{first}/")) == link  # a phone that still has the old P237
         assert fetch(f"{first}//").status_code == 404
-        note(request, "fetched with the panel's link, with its P237 and with the old P237 (//)")
+
+        # The password of its web page: in the next file, then known as fetched; removed again.
+        body = {"vendor": "grandstream", "model": "GXP1625", "extension": number}
+        web = admin.post("/settings/phones/web-password/generate")["password"]
+        state = admin.put(f"/phones/{mac}", {**body, "web_password": web})["web_password"]
+        assert state["source"] == "phone" and not state["fetched"]
+        assert web not in admin.get(f"/phones/{mac}/config")["content"], "not hidden in the panel"
+        assert f"<P2>{web}</P2>" in fetch(link).text, "web password not in the file"
+        state = next(p for p in admin.get("/phones") if p["mac"] == mac)["web_password"]
+        assert state["fetched"]
+        admin.put(f"/phones/{mac}", {**body, "web_password": ""})
+        assert web not in fetch(link).text
+        note(
+            request,
+            "fetched with the panel's link, its P237 and the old P237 (//); web password served",
+        )
     finally:
         admin.delete(f"/phones/{mac}")
 

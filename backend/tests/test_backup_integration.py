@@ -5,6 +5,7 @@ import io
 import json
 import os
 import tarfile
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -153,6 +154,31 @@ def test_restore_on_another_device(first, second):
         assert client.get("/api/settings/calls").json()["timezone"] == "Asia/Tehran"
 
 
+def test_phone_web_passwords_move_with_a_restore(first, second):
+    box = SecretBox(first.secret_key)
+    now = datetime.now(UTC)
+    sql(first, "TRUNCATE phones")
+    sql(first, "INSERT INTO phones (mac, vendor, web_password_enc, web_password_set_at,"
+        " web_password_fetched) VALUES ('c074ad000001', 'grandstream', $1, $2, $2)",
+        box.encrypt("Phone-pass-1"), now)  # fmt: skip
+    value = {"password_enc": box.encrypt("Default-pass-1"), "set_at": now.isoformat()}
+    sql(first, "INSERT INTO app_settings (key, value) VALUES ('phones.web_password', $1)",
+        json.dumps(value))  # fmt: skip
+    try:
+        restore(second, asyncio.run(backup.create(first, PASS)))
+        with TestClient(create_app(second), client=("127.0.0.1", 5000)) as client:
+            assert login(client, "admin", PW).status_code == 200
+            phone = client.get("/api/phones").json()[0]["web_password"]
+            assert phone["source"] == "phone" and phone["fetched"]
+            answer = client.get("/api/phones/c074ad000001/web-password").json()
+            assert answer["password"] == "Phone-pass-1"
+            answer = client.get("/api/settings/phones/web-password").json()
+            assert answer["password"] == "Default-pass-1"
+    finally:
+        for device_settings in (first, second):
+            sql(device_settings, "TRUNCATE phones")
+
+
 def test_refused_files_change_nothing(first, second, tmp_path):
     good = asyncio.run(backup.create(first, PASS)).read_bytes()
     before = content(second)
@@ -280,6 +306,7 @@ def test_every_secret_column_is_known():
         ("extensions", "secret_enc"),
         ("extensions", "voicemail_pin_enc"),
         ("phones", "prov_token_enc"),
+        ("phones", "web_password_enc"),
         ("trunks", "secret_enc"),
     }
 
