@@ -17,7 +17,13 @@ export const MENU: { label: string; entries: MenuEntry[] }[] = [
       {
         label: "nav.reports",
         icon: "M4 20V10M10 20V4M16 20v-7M22 20H2",
-        pages: [{ to: "/calls", label: "nav.calls" }],
+        pages: [
+          { to: "/reports", label: "nav.reportSummary" },
+          { to: "/reports/queues", label: "nav.queues" },
+          { to: "/reports/extensions", label: "nav.extensions" },
+          { to: "/reports/hours", label: "nav.reportHours" },
+          { to: "/calls", label: "nav.calls" },
+        ],
       },
       {
         label: "nav.voicemail",

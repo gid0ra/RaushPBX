@@ -152,6 +152,27 @@ body {
   background-image: repeating-linear-gradient(135deg, transparent 0 3px, var(--rp-panel) 3px 4.5px);
 }
 
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 12mm;
+  }
+  body {
+    background: none;
+    /* The bars of the charts are backgrounds. */
+    print-color-adjust: exact;
+  }
+  /* A long table may go on to the next page; a chart, a row or a title may not be cut. */
+  main li,
+  main tr,
+  main figure {
+    break-inside: avoid;
+  }
+  main h2 {
+    break-after: avoid;
+  }
+}
+
 :focus-visible {
   outline: 2px solid var(--rp-accent);
   outline-offset: 2px;

@@ -52,6 +52,8 @@ export type CallSummary = {
   unknown: number;
   /** Calls to the PBX itself (600, *97, *77): in no other count. */
   service: number;
+  inbound_answered: number;
+  outbound_answered: number;
 };
 
 /** Filters as the page holds them: days (YYYY-MM-DD) are those of the PBX. */
@@ -64,15 +66,52 @@ export type CallFilters = {
   result: CallResult | "";
   /** A voice menu number the call passed. */
   menu: string;
+  /** From a number of a report: more filters, which the page only names and can take away. */
+  only: Only;
 };
 
-export const CDR_ERRORS = ["cdr.invalid_retention", "cdr.invalid_timezone", "auth.forbidden"] as const;
+/** Filters of the API without a field on the page. */
+export const ONLY = [
+  "counted", "lost", "role", "via", "weekday", "hour", "queue", "queue_result", "wait_from", "wait_to",
+  "member", "member_result",
+] as const; // prettier-ignore
+export type Only = Partial<Record<(typeof ONLY)[number], string>>;
+
+export const CDR_ERRORS = ["cdr.invalid_retention", "cdr.invalid_timezone", "cdr.invalid_filter", "auth.forbidden"] as const;
 
 export const EXTENSION_FILTER = /^[0-9]{1,8}$/;
 export const NUMBER_FILTER = /^\+?[0-9]{1,32}$/;
 
 export function emptyFilters(day = pbxToday()): CallFilters {
-  return { dayFrom: day, dayTo: day, extension: "", number: "", direction: "", result: "", menu: "" };
+  return { dayFrom: day, dayTo: day, extension: "", number: "", direction: "", result: "", menu: "", only: {} };
+}
+
+const oneOf = <T extends string>(all: readonly T[], value: string | null): T | "" =>
+  all.find((v) => v === value) ?? "";
+
+/** The filters in an address such as /calls?from=2026-12-01&to=2026-12-31&direction=inbound. */
+export function filtersFrom(params: URLSearchParams): CallFilters {
+  const day = (key: string) => (/^\d{4}-\d{2}-\d{2}$/.test(params.get(key) ?? "") ? params.get(key)! : pbxToday());
+  const only: Only = {};
+  for (const key of ONLY) if (params.get(key)) only[key] = params.get(key)!;
+  return {
+    dayFrom: day("from"),
+    dayTo: day("to"),
+    extension: params.get("extension") ?? "",
+    number: params.get("number") ?? "",
+    direction: oneOf(DIRECTIONS, params.get("direction")),
+    result: oneOf(CALL_RESULTS, params.get("result")),
+    menu: params.get("menu") ?? "",
+    only,
+  };
+}
+
+/** The same filters as an address, so that the tabs, a reload and "back" keep them. */
+export function filtersAddress(f: CallFilters): URLSearchParams {
+  const q = filterParams({ ...f, dayFrom: "", dayTo: "" });
+  if (f.dayFrom) q.set("from", f.dayFrom);
+  if (f.dayTo) q.set("to", f.dayTo);
+  return q;
 }
 
 /** The API query for the filters; the "to" day is included. */
@@ -85,6 +124,7 @@ export function filterParams(f: CallFilters): URLSearchParams {
   if (f.direction) q.set("direction", f.direction);
   if (f.result) q.set("result", f.result);
   if (f.menu) q.set("menu", f.menu);
+  for (const [k, v] of Object.entries(f.only)) q.set(k, v);
   return q;
 }
 
@@ -97,6 +137,8 @@ export const callRecordsApi = {
   },
   summary: (f: CallFilters) => apiGet<CallSummary>(`/cdr/summary?${filterParams(f)}`),
   exportUrl: (f: CallFilters) => `/api/cdr/export.csv?${filterParams(f)}`,
+  excelUrl: (f: CallFilters, language: string) =>
+    `/api/cdr/export.xlsx?${filterParams(f)}&lang=${language === "fa" ? "fa" : "en"}`,
   settings: () => apiGet<{ retention_days: number }>("/settings/call-records"),
   saveSettings: (retentionDays: number) =>
     apiPut<{ retention_days: number }>("/settings/call-records", { retention_days: retentionDays }),
