@@ -18,6 +18,7 @@ import {
 } from "../../api/callRecords";
 import { menusApi } from "../../api/ivr";
 import { trunksApi } from "../../api/trunks";
+import { DateField } from "../../components/DateField";
 import { btn, inputClass } from "../../components/Dialog";
 import {
   card,
@@ -142,23 +143,10 @@ export function CallRecordsPage() {
         className={`${card} grid gap-3 p-4 sm:grid-cols-3 lg:grid-cols-7`}
       >
         <Field id="cdr-from" label={t("calls.filter.from")}>
-          <input
-            id="cdr-from"
-            type="date"
-            className={inputClass}
-            value={form.dayFrom}
-            onChange={(e) => set("dayFrom", e.target.value)}
-          />
+          <DateField id="cdr-from" value={form.dayFrom} onChange={(day) => set("dayFrom", day)} />
         </Field>
         <Field id="cdr-to" label={t("calls.filter.to")} error={rangeError}>
-          <input
-            id="cdr-to"
-            type="date"
-            className={inputClass}
-            value={form.dayTo}
-            onChange={(e) => set("dayTo", e.target.value)}
-            {...toAria}
-          />
+          <DateField id="cdr-to" value={form.dayTo} onChange={(day) => set("dayTo", day)} {...toAria} />
         </Field>
         <Field id="cdr-extension" label={t("calls.filter.extension")} error={extensionError}>
           <input

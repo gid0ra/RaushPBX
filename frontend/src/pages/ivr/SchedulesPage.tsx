@@ -6,6 +6,7 @@ import { DAYS, type Day, type Holiday, IVR_ERRORS, type Schedule, schedulesApi, 
 import { callSettingsApi } from "../../api/trunks";
 import { useAuth } from "../../auth";
 import { ConfirmDelete } from "../../components/ConfirmDelete";
+import { DateField } from "../../components/DateField";
 import { btn, Dialog, inputClass } from "../../components/Dialog";
 import { describedBy, EmptyNote, ErrorAlert, Field, rowClass, tableWrap, theadClass } from "../../components/Form";
 import { Spinner } from "../../components/Spinner";
@@ -307,17 +308,14 @@ function ScheduleDialog({ schedule, onClose }: { schedule?: Schedule; onClose: (
           {holidays.map((h, i) => (
             <div key={i} className="space-y-1" data-testid={`holiday-${i}`}>
               <div className="flex flex-wrap items-end gap-2">
-                <div>
+                <div className="w-44">
                   <label htmlFor={`holiday-date-${i}`} className="text-sm font-medium">
                     {t("hours.field.date")}
                   </label>
-                  <input
+                  <DateField
                     id={`holiday-date-${i}`}
-                    type="date"
-                    className={`${inputClass} w-44`}
-                    dir="ltr"
                     value={h.date}
-                    onChange={(e) => setHoliday(i, { ...h, date: e.target.value })}
+                    onChange={(date) => setHoliday(i, { ...h, date })}
                   />
                 </div>
                 <div className="min-w-40 flex-1">

@@ -12,6 +12,7 @@
 - New look, step 1: one set of colours, spacing and font (Vazirmatn in every language) for the light and the dark theme, defined in `frontend/src/index.css` only. A test checks the contrast of both themes and that no page uses a colour of its own.
 - The API gives the panel the list of what the user may do (`/api/auth/me`, `permissions`), and asks for one of these permissions on every route. The menu, the pages and the buttons follow this list, not the name of the role. The two roles can do the same as before.
 - The menu is at the side of the panel, in groups; on a phone or tablet it opens with a button. Pages that belong together (such as extensions and phones) share an entry and are switched with tabs. No page was removed and all addresses stay the same.
+- Date fields are Shamsi when the panel is in Persian: type a date such as 1405/10/8 or choose it from a calendar. Lists already showed Shamsi dates.
 - Phones page in Persian: the extension number and its name, and the time and the address of the last fetch, no longer stick together.
 
 ### Fixed
