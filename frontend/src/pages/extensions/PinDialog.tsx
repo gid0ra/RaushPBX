@@ -7,6 +7,7 @@ import { EXTENSION_ERRORS, extensionsApi } from "../../api/extensions";
 import { btn, Dialog } from "../../components/Dialog";
 import { SecretView } from "../../components/SecretView";
 import { Spinner } from "../../components/Spinner";
+import { note } from "../../components/Form";
 
 /** Voicemail PIN of one extension (admin). Revealed on open, which the API audits. */
 export function PinDialog({ number, onClose }: { number: string; onClose: () => void }) {
@@ -34,23 +35,23 @@ export function PinDialog({ number, onClose }: { number: string; onClose: () => 
     >
       <div className="space-y-4">
         {regenerate.isSuccess && (
-          <p role="status" className="text-emerald-700 dark:text-emerald-400">
+          <p role="status" className="text-good">
             {t("extensions.pinRegenerated")}
           </p>
         )}
         {error && (
-          <p role="alert" className="text-red-700 dark:text-red-400">
+          <p role="alert" className="text-bad">
             {t(errorKey(error, EXTENSION_ERRORS))}
           </p>
         )}
         {pin ? <SecretView password={pin} /> : !error && <Spinner />}
-        <p className="text-sm text-slate-600 dark:text-slate-300">{t("extensions.pinHelp")}</p>
+        <p className="text-sm text-ink2">{t("extensions.pinHelp")}</p>
         {!confirmRegenerate ? (
           <button type="button" onClick={() => setConfirmRegenerate(true)} className={btn.small}>
             {t("extensions.pinRegenerate")}
           </button>
         ) : (
-          <div className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 dark:border-amber-700 dark:bg-amber-900/30">
+          <div className={`${note.ask} space-y-2`}>
             <p>{t("extensions.pinRegenerateConfirm")}</p>
             <div className="flex gap-2">
               <button

@@ -60,7 +60,7 @@ export function SetupRestore({ code, onBack }: { code: string; onBack: () => voi
   const error = start.error ?? (failed ? new ApiError(500, failed, "") : null);
   return (
     <form onSubmit={onSubmit} noValidate className="space-y-4">
-      <p className="text-sm text-slate-600 dark:text-slate-300">{t("setup.restore.help")}</p>
+      <p className="text-sm text-ink2">{t("setup.restore.help")}</p>
       {!busy && error && <ErrorAlert error={error} known={ERRORS} />}
       {busy && <p role="status">{t(started ? "setup.restore.running" : "system.backup.restore.uploading")}</p>}
       <Field id={FILE_ID} label={t("setup.restore.file")}>

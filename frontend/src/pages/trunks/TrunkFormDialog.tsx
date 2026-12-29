@@ -173,7 +173,7 @@ export function TrunkFormDialog({ trunk, onClose }: { trunk?: Trunk; onClose: ()
               </label>
             ))}
           </div>
-          <p className="text-sm text-slate-500">{t(`trunks.typeHelp.${v.type}`)}</p>
+          <p className="text-sm text-muted">{t(`trunks.typeHelp.${v.type}`)}</p>
         </fieldset>
         <div className="grid gap-4 sm:grid-cols-3">
           <div className="sm:col-span-2">{fields.host}</div>
@@ -225,7 +225,7 @@ export function TrunkFormDialog({ trunk, onClose }: { trunk?: Trunk; onClose: ()
               </label>
             ))}
           </div>
-          {shown.codecs && <span className="text-sm text-red-700 dark:text-red-400">{t(shown.codecs)}</span>}
+          {shown.codecs && <span className="text-sm text-bad">{t(shown.codecs)}</span>}
         </fieldset>
         <div className="grid gap-4 sm:grid-cols-2">
           {fields.caller_id}

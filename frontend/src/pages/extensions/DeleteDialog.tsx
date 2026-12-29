@@ -37,7 +37,7 @@ export function DeleteDialog({ extension, onClose }: { extension: Extension; onC
     >
       <p>{t("extensions.deleteConfirm", { number: extension.number, name: extension.display_name })}</p>
       {remove.isError && (
-        <p role="alert" className="mt-3 text-red-700 dark:text-red-400">
+        <p role="alert" className="mt-3 text-bad">
           {t(errorKey(remove.error, EXTENSION_ERRORS))}
         </p>
       )}

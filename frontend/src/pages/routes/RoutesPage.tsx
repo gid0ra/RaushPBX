@@ -19,7 +19,17 @@ import { useAuth } from "../../auth";
 import { ConfirmDelete } from "../../components/ConfirmDelete";
 import { DestinationPicker, useDestLabel } from "../../components/DestinationPicker";
 import { btn, inputClass } from "../../components/Dialog";
-import { describedBy, EmptyNote, ErrorAlert, Field, Ltr, rowClass, tableWrap, theadClass } from "../../components/Form";
+import {
+  card,
+  describedBy,
+  EmptyNote,
+  ErrorAlert,
+  Field,
+  Ltr,
+  rowClass,
+  tableWrap,
+  theadClass,
+} from "../../components/Form";
 import { Spinner } from "../../components/Spinner";
 import { InboundRouteDialog } from "./InboundRouteDialog";
 import { OutboundRouteDialog } from "./OutboundRouteDialog";
@@ -72,7 +82,7 @@ export function RoutesPage() {
             </button>
           )}
         </div>
-        <p className="text-sm text-slate-600 dark:text-slate-300">{t("routes.intro")}</p>
+        <p className="text-sm text-ink2">{t("routes.intro")}</p>
         {isAdmin && trunks.data?.length === 0 && <EmptyNote>{t("routes.needTrunk")}</EmptyNote>}
         {outbound.isError && <ErrorAlert error={outbound.error} known={TRUNK_ERRORS} />}
         {outbound.isPending ? (
@@ -140,7 +150,7 @@ export function RoutesPage() {
             </button>
           )}
         </div>
-        <p className="text-sm text-slate-600 dark:text-slate-300">{t("inbound.intro")}</p>
+        <p className="text-sm text-ink2">{t("inbound.intro")}</p>
         {inbound.isError && <ErrorAlert error={inbound.error} known={TRUNK_ERRORS} />}
         {inbound.isPending ? (
           <Spinner />
@@ -279,11 +289,11 @@ function CallSettingsForm({
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate className="space-y-4 rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800">
+    <form onSubmit={onSubmit} noValidate className={`${card} space-y-4 p-4`}>
       <h2 className="text-lg font-semibold">{t("routes.settings.title")}</h2>
       {save.isError && <ErrorAlert error={save.error} known={TRUNK_ERRORS} />}
       {saved && (
-        <p role="status" className="text-sm text-emerald-700 dark:text-emerald-400">
+        <p role="status" className="text-sm text-good">
           {t("routes.settings.saved")}
         </p>
       )}
@@ -311,7 +321,7 @@ function CallSettingsForm({
             error={fallbackError}
             disabled={readOnly}
           />
-          <p className="text-sm text-slate-500">{t("routes.settings.defaultHelp")}</p>
+          <p className="text-sm text-muted">{t("routes.settings.defaultHelp")}</p>
         </div>
       </div>
       {!readOnly && (

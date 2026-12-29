@@ -69,7 +69,7 @@ export function PhonesPage() {
           {t("phones.export")}
         </a>
       </div>
-      <p className="text-sm text-slate-600 dark:text-slate-300">{t("phones.intro")}</p>
+      <p className="text-sm text-ink2">{t("phones.intro")}</p>
       {phones.isError && <ErrorAlert error={phones.error} known={PHONE_ERRORS} />}
       {phones.isPending ? (
         <Spinner />
@@ -108,7 +108,7 @@ export function PhonesPage() {
                         {names.get(phone.extension)}
                       </>
                     ) : (
-                      <span className="text-slate-500">{t("phones.unassigned")}</span>
+                      <span className="text-muted">{t("phones.unassigned")}</span>
                     )}
                   </td>
                   <td className="p-3">{phone.label}</td>
@@ -116,12 +116,12 @@ export function PhonesPage() {
                     {phone.fetched_at ? (
                       <>
                         {new Date(phone.fetched_at).toLocaleString(i18n.language, SHORT_TIME)}
-                        <span dir="ltr" className="ms-2 font-mono text-slate-500">
+                        <span dir="ltr" className="ms-2 font-mono text-muted">
                           {phone.fetched_ip}
                         </span>
                       </>
                     ) : (
-                      <span className="text-slate-500">{t("phones.neverFetchedShort")}</span>
+                      <span className="text-muted">{t("phones.neverFetchedShort")}</span>
                     )}
                   </td>
                   {isAdmin && (

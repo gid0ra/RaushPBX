@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { callRecordsApi, CDR_ERRORS } from "../api/callRecords";
 import { btn, inputClass } from "../components/Dialog";
-import { describedBy, ErrorAlert, Field } from "../components/Form";
+import { card, describedBy, ErrorAlert, Field } from "../components/Form";
 
 export const RETENTION_MIN = 30;
 export const RETENTION_MAX = 3650;
@@ -50,12 +50,12 @@ function RetentionForm({ initial }: { initial: string }) {
     <form
       onSubmit={onSubmit}
       noValidate
-      className="space-y-4 rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800"
+      className={`${card} space-y-4 p-4`}
     >
       <h2 className="text-lg font-semibold">{t("system.calls.title")}</h2>
       {save.isError && <ErrorAlert error={save.error} known={CDR_ERRORS} />}
       {saved && (
-        <p role="status" className="text-sm text-emerald-700 dark:text-emerald-400">
+        <p role="status" className="text-sm text-good">
           {t("system.calls.saved")}
         </p>
       )}

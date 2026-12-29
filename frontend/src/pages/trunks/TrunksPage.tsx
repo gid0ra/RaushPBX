@@ -6,19 +6,19 @@ import { type Trunk, TRUNK_ERRORS, type TrunkState, trunksApi } from "../../api/
 import { useAuth } from "../../auth";
 import { ConfirmDelete } from "../../components/ConfirmDelete";
 import { btn, Dialog } from "../../components/Dialog";
-import { EmptyNote, ErrorAlert, Ltr, rowClass, tableWrap, theadClass } from "../../components/Form";
+import { Dot, EmptyNote, ErrorAlert, Ltr, rowClass, tableWrap, theadClass } from "../../components/Form";
 import { SecretView } from "../../components/SecretView";
 import { Spinner } from "../../components/Spinner";
 import { TrunkFormDialog } from "./TrunkFormDialog";
 
 export const TRUNK_DOT: Record<TrunkState, string> = {
-  registered: "bg-emerald-500",
-  reachable: "bg-emerald-500",
-  rejected: "bg-red-500",
-  unreachable: "bg-red-500",
-  not_registered: "bg-amber-500",
-  unknown: "bg-slate-400",
-  disabled: "bg-slate-300 dark:bg-slate-600",
+  registered: "bg-good",
+  reachable: "bg-good",
+  rejected: "bg-bad",
+  unreachable: "bg-bad",
+  not_registered: "bg-warn",
+  unknown: "bg-off",
+  disabled: "bg-off",
 };
 
 type Open =
@@ -32,7 +32,7 @@ export function TrunkStateLabel({ state }: { state: TrunkState }) {
   const { t } = useTranslation();
   return (
     <span className="inline-flex items-center gap-2">
-      <span aria-hidden="true" className={`inline-block size-2.5 rounded-full ${TRUNK_DOT[state]}`} />
+      <Dot className={TRUNK_DOT[state]} />
       {t(`trunks.state.${state}`)}
     </span>
   );
@@ -60,7 +60,7 @@ export function TrunksPage() {
           </button>
         )}
       </div>
-      <p className="text-sm text-slate-600 dark:text-slate-300">{t("trunks.intro")}</p>
+      <p className="text-sm text-ink2">{t("trunks.intro")}</p>
 
       {list.isError && <ErrorAlert error={list.error} known={TRUNK_ERRORS} />}
       {list.isPending ? (
@@ -85,7 +85,7 @@ export function TrunksPage() {
                 <tr key={trunk.name} className={rowClass} data-testid={`trunk-${trunk.name}`}>
                   <td className="p-3">
                     <span className="block font-medium">{trunk.label}</span>
-                    <Ltr className="font-mono text-xs text-slate-500">{trunk.name}</Ltr>
+                    <Ltr className="font-mono text-xs text-muted">{trunk.name}</Ltr>
                   </td>
                   <td className="p-3">{t(`trunks.type.${trunk.type}`)}</td>
                   <td className="p-3">
@@ -118,7 +118,7 @@ export function TrunksPage() {
           </table>
         </div>
       )}
-      <p className="text-xs text-slate-500">{t("dashboard.refreshNote")}</p>
+      <p className="text-xs text-muted">{t("dashboard.refreshNote")}</p>
 
       {open?.kind === "create" && <TrunkFormDialog onClose={close} />}
       {open?.kind === "edit" && <TrunkFormDialog trunk={open.trunk} onClose={close} />}
@@ -161,7 +161,7 @@ function TrunkSecretDialog({ trunk, onClose }: { trunk: Trunk; onClose: () => vo
       }
     >
       <div className="space-y-3">
-        <p className="text-sm text-slate-600 dark:text-slate-300">{t("trunks.secretNote")}</p>
+        <p className="text-sm text-ink2">{t("trunks.secretNote")}</p>
         {!show ? (
           <button type="button" className={btn.primary} onClick={() => setShow(true)}>
             {t("trunks.reveal")}

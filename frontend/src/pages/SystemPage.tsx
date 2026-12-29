@@ -9,6 +9,8 @@ import { HostSettings } from "./HostSettings";
 import { NetworkSettings } from "./NetworkSettings";
 import { NetworksSettings } from "./NetworksSettings";
 import { UpdateSettings } from "./UpdateSettings";
+import { card } from "../components/Form";
+import { btn } from "../components/Dialog";
 
 type Status = {
   asterisk: {
@@ -48,33 +50,33 @@ export function SystemPage() {
   return (
     <section className="space-y-6">
       <h1 className="text-2xl font-bold">{t("system.title")}</h1>
-      <dl className="grid gap-3 rounded-lg border border-slate-200 bg-white p-4 sm:grid-cols-2 dark:border-slate-700 dark:bg-slate-800">
-        <dt className="text-slate-500">{t("system.asterisk")}</dt>
+      <dl className={`${card} grid gap-3 p-4 sm:grid-cols-2`}>
+        <dt className="text-muted">{t("system.asterisk")}</dt>
         <dd data-testid="asterisk-state">{a ? t(`system.state.${a.state}`) : t("common.loading")}</dd>
-        <dt className="text-slate-500">{t("system.version")}</dt>
+        <dt className="text-muted">{t("system.version")}</dt>
         <dd dir="ltr" className="text-start">{a?.version ?? t("common.unknown")}</dd>
-        <dt className="text-slate-500">{t("system.startedAt")}</dt>
+        <dt className="text-muted">{t("system.startedAt")}</dt>
         <dd>{fmt(a?.started_at ?? null)}</dd>
-        <dt className="text-slate-500">{t("system.lastReload")}</dt>
+        <dt className="text-muted">{t("system.lastReload")}</dt>
         <dd>{fmt(a?.last_reload_at ?? null)}</dd>
       </dl>
       <div className="space-y-2">
-        <p className="text-sm text-slate-600 dark:text-slate-300">{t("system.applyHelp")}</p>
+        <p className="text-sm text-ink2">{t("system.applyHelp")}</p>
         <button
           type="button"
           onClick={() => apply.mutate()}
           disabled={apply.isPending}
-          className="rounded-md bg-teal-700 px-4 py-2 font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
+          className={btn.primary}
         >
           {apply.isPending ? t("system.applying") : t("system.apply")}
         </button>
         {apply.isSuccess && (
-          <p role="status" className="text-emerald-700 dark:text-emerald-400">
+          <p role="status" className="text-good">
             {t("system.applied", { count: apply.data.extensions })}
           </p>
         )}
         {apply.isError && (
-          <p role="alert" className="text-red-700 dark:text-red-400">
+          <p role="alert" className="text-bad">
             {t(errorKey(apply.error, APPLY_ERRORS))}
           </p>
         )}

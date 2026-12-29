@@ -9,7 +9,7 @@ export function ThemeToggle() {
     <div
       role="radiogroup"
       aria-label={t("theme.label")}
-      className="flex overflow-hidden rounded-md border border-slate-300 text-sm dark:border-slate-600"
+      className="flex overflow-hidden rounded-md border border-ctl text-sm"
     >
       {THEMES.map((name) => (
         <button
@@ -20,8 +20,8 @@ export function ThemeToggle() {
           onClick={() => setTheme(name)}
           className={
             theme === name
-              ? "bg-teal-700 px-3 py-1 text-white"
-              : "px-3 py-1 hover:bg-slate-100 dark:hover:bg-slate-700"
+              ? "bg-accent px-3 py-1 text-on-accent"
+              : "px-3 py-1 hover:bg-key"
           }
         >
           {t(`theme.${name}`)}

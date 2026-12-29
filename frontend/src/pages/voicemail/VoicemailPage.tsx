@@ -31,8 +31,8 @@ export function VoicemailPage() {
   return (
     <section className="space-y-4">
       <h1 className="text-2xl font-bold">{t("voicemail.title")}</h1>
-      <p className="text-sm text-slate-600 dark:text-slate-300">{t("voicemail.intro")}</p>
-      {!isAdmin && <p className="text-sm text-slate-600 dark:text-slate-300">{t("voicemail.adminOnly")}</p>}
+      <p className="text-sm text-ink2">{t("voicemail.intro")}</p>
+      {!isAdmin && <p className="text-sm text-ink2">{t("voicemail.adminOnly")}</p>}
       {mailboxes.isError && <ErrorAlert error={mailboxes.error} known={VOICEMAIL_ERRORS} />}
       {mailboxes.isPending ? (
         <Spinner />
@@ -57,7 +57,7 @@ export function VoicemailPage() {
                     <Ltr className="font-mono">{box.number}</Ltr>
                   </td>
                   <td className="p-3">{box.display_name}</td>
-                  <td className={`p-3 ${box.new > 0 ? "font-semibold text-sky-700 dark:text-sky-400" : ""}`}>
+                  <td className={`p-3 ${box.new > 0 ? "font-semibold text-info" : ""}`}>
                     {num(box.new)}
                   </td>
                   <td className="p-3">{num(box.old)}</td>
@@ -147,7 +147,7 @@ function Messages({ mailbox }: { mailbox: Mailbox }) {
                   <td className="p-3">
                     <span dir="ltr">{formatDuration(msg.duration_seconds)}</span>
                   </td>
-                  <td className={`p-3 ${msg.folder === "new" ? "font-semibold text-sky-700 dark:text-sky-400" : ""}`}>
+                  <td className={`p-3 ${msg.folder === "new" ? "font-semibold text-info" : ""}`}>
                     {t(`voicemail.folder.${msg.folder}`)}
                   </td>
                   <td className="p-3">

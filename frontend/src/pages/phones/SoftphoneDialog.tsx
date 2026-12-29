@@ -47,7 +47,7 @@ export function SoftphoneDialog({ extensions, onClose }: { extensions: Extension
       }
     >
       <div className="space-y-4">
-        <p className="text-sm text-slate-600 dark:text-slate-300">{t("phones.softphoneHelp")}</p>
+        <p className="text-sm text-ink2">{t("phones.softphoneHelp")}</p>
         <Field id="softphone-extension" label={t("phones.field.extension")}>
           <select
             id="softphone-extension"
@@ -69,20 +69,20 @@ export function SoftphoneDialog({ extensions, onClose }: { extensions: Extension
           {t(link ? "phones.softphoneAgain" : "phones.softphoneMake")}
         </button>
         {make.isError && (
-          <p role="alert" className="text-red-700 dark:text-red-400">
+          <p role="alert" className="text-bad">
             {t(errorKey(make.error, PHONE_ERRORS))}
           </p>
         )}
         {link && !expired && (
           <div className="space-y-2" data-testid="softphone-link">
-            <img src={link.qr} alt={t("phones.softphoneQr")} className="mx-auto h-56 w-56 bg-white" />
+            <img src={link.qr} alt={t("phones.softphoneQr")} className="mx-auto h-56 w-56 bg-paper" />
             <p dir="ltr" className="break-all text-center font-mono text-xs">
               {link.url}
             </p>
             <p className="text-center text-sm" role="status">
               {t("phones.softphoneExpires", { minutes: Math.floor(left / 60), seconds: pad2(left % 60) })}
             </p>
-            <p className="text-sm text-slate-600 dark:text-slate-300">
+            <p className="text-sm text-ink2">
               {t("phones.softphoneManual", { server: link.server, port: link.port, username: link.username })}
             </p>
           </div>

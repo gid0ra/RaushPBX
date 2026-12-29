@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { CA_URL, type Certificate, CERTIFICATE_KEY, certificateApi } from "../api/certificate";
 import { btn, Dialog, inputClass } from "../components/Dialog";
-import { ErrorAlert, Field, Ltr } from "../components/Form";
+import { card, ErrorAlert, Field, Ltr, note } from "../components/Form";
 
 const ERRORS = [
   "certificate.https_off",
@@ -29,13 +29,13 @@ export function CertificateSettings() {
   return (
     <div
       data-testid="certificate"
-      className="space-y-4 rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800"
+      className={`${card} space-y-4 p-4`}
     >
       <h2 className="text-lg font-semibold">{t("system.certificate.title")}</h2>
       {data.https ? (
         <Details data={data} />
       ) : (
-        <p className="text-sm text-slate-600 dark:text-slate-300">{t("system.certificate.off")}</p>
+        <p className="text-sm text-ink2">{t("system.certificate.off")}</p>
       )}
     </div>
   );
@@ -67,30 +67,30 @@ function Details({ data }: { data: Certificate }) {
         <p
           key={problem}
           role="alert"
-          className="rounded-md bg-amber-100 p-3 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100"
+          className={note.warn}
         >
           {t(`system.certificate.problem.${problem}`, words)}
         </p>
       ))}
       {data.fingerprint && data.not_after && (
         <dl className="grid gap-3 sm:grid-cols-2">
-          <dt className="text-slate-500">{t("system.certificate.kind")}</dt>
+          <dt className="text-muted">{t("system.certificate.kind")}</dt>
           <dd>{t(data.own ? "system.certificate.kindOwn" : "system.certificate.kindLocal")}</dd>
-          <dt className="text-slate-500">{t("system.certificate.names")}</dt>
+          <dt className="text-muted">{t("system.certificate.names")}</dt>
           <dd>
             {[...data.names, ...data.addresses].map((name) => (
               <Ltr key={name}>{name}</Ltr>
             ))}
           </dd>
-          <dt className="text-slate-500">{t("system.certificate.validUntil")}</dt>
+          <dt className="text-muted">{t("system.certificate.validUntil")}</dt>
           <dd>{new Date(data.not_after).toLocaleDateString(i18n.language)}</dd>
-          <dt className="text-slate-500">{t("system.certificate.fingerprint")}</dt>
+          <dt className="text-muted">{t("system.certificate.fingerprint")}</dt>
           <dd>
             <Ltr className="font-mono text-xs break-all">{data.fingerprint}</Ltr>
           </dd>
           {data.ca_fingerprint && (
             <>
-              <dt className="text-slate-500">{t("system.certificate.caFingerprint")}</dt>
+              <dt className="text-muted">{t("system.certificate.caFingerprint")}</dt>
               <dd>
                 <Ltr className="font-mono text-xs break-all">{data.ca_fingerprint}</Ltr>
               </dd>
@@ -111,7 +111,7 @@ function Details({ data }: { data: Certificate }) {
         </button>
       ) : (
         <>
-          <p className="text-sm text-slate-600 dark:text-slate-300">{t("system.certificate.downloadHelp")}</p>
+          <p className="text-sm text-ink2">{t("system.certificate.downloadHelp")}</p>
           <div className="flex flex-wrap gap-2">
             <a href={CA_URL} download className={btn.secondary}>
               {t("system.certificate.downloadCa")}
@@ -176,7 +176,7 @@ function OwnForm({ onSaved }: { onSaved: (next: Certificate) => void }) {
     <details>
       <summary className="cursor-pointer font-medium">{t("system.certificate.ownTitle")}</summary>
       <form onSubmit={onSubmit} noValidate className="mt-3 space-y-3">
-        <p className="text-sm text-slate-600 dark:text-slate-300">{t("system.certificate.ownHelp")}</p>
+        <p className="text-sm text-ink2">{t("system.certificate.ownHelp")}</p>
         {save.isError && <ErrorAlert error={save.error} known={ERRORS} />}
         <Field id={CERTIFICATE_ID} label={t("system.certificate.certificate")}>
           <textarea
