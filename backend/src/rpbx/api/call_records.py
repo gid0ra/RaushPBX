@@ -13,13 +13,14 @@ from starlette.concurrency import run_in_threadpool
 
 from rpbx import call_records as cr
 from rpbx import csv_io, excel
-from rpbx.api.reports import Language, excel_response
+from rpbx.api.reports import Counts, Language, excel_response
 from rpbx.audit import audit
 from rpbx.auth.deps import client_ip, require
 from rpbx.call_settings import pbx_timezone
 from rpbx.deps import get_session as get_db
 from rpbx.errors import AppError
 from rpbx.models import AppSetting, User
+from rpbx.queue_calls import QueueFilter
 
 router = APIRouter(prefix="/cdr", tags=["call records"])
 settings_router = APIRouter(prefix="/settings/call-records", tags=["settings"])
@@ -43,6 +44,9 @@ Result = Literal[
     "no-route",
     "invalid",
 ]
+Lost = Literal["any", "queue", "menu", "ring", "voicemail", "refused"]
+Role = Literal["made", "received", "missed", "not-taken"]
+QueueResult = Literal["answered", "abandoned", "left", "unfinished", "refused"]
 
 
 async def call_filter(
@@ -69,6 +73,46 @@ async def call_filter(
         str | None,
         Query(pattern=r"^[0-9]{1,8}$", description="Calls that passed this voice menu"),
     ] = None,
+    counted: Annotated[bool, Query(description="Without calls to the PBX itself")] = False,
+    lost: Annotated[
+        Lost | None, Query(description="Incoming calls no person took, by where they ended")
+    ] = None,
+    role: Annotated[
+        Role | None,
+        Query(
+            description="What the extension did: made, received (took the call), missed (nobody "
+            "took it) or not-taken (also when a colleague did)"
+        ),
+    ] = None,
+    via: Annotated[
+        str | None,
+        Query(
+            pattern=r"^([0-9]{1,8}|direct)$",
+            description="Last ring group or queue on the way of the call; direct = none",
+        ),
+    ] = None,
+    weekday: Annotated[int | None, Query(ge=1, le=7, description="1 = Monday")] = None,
+    hour: Annotated[int | None, Query(ge=0, le=23, description="In the PBX's time zone")] = None,
+    queue: Annotated[
+        str | None,
+        Query(pattern=r"^([0-9]{1,8}|any)$", description="Calls that entered this queue"),
+    ] = None,
+    queue_result: Annotated[
+        QueueResult | None, Query(description="How it ended in the queue")
+    ] = None,
+    wait_from: Annotated[
+        int | None, Query(ge=0, le=99_999_999, description="Seconds waited, at least")
+    ] = None,
+    wait_to: Annotated[
+        int | None, Query(ge=0, le=99_999_999, description="Seconds waited, less than")
+    ] = None,
+    member: Annotated[
+        str | None, Query(pattern=r"^[0-9]{1,8}$", description="Queue member who took the call")
+    ] = None,
+    member_result: Annotated[
+        Literal["answered", "not-picked-up"],
+        Query(description="not-picked-up: the member's phone rang in vain"),
+    ] = "answered",
 ) -> cr.CallFilter:
     for day in (first_day, last_day):
         # The ends of the calendar would leave the range of datetime in some time zones.
@@ -80,7 +124,32 @@ async def call_filter(
             start_from = datetime.combine(first_day, time.min, zone)
         if last_day:
             start_to = datetime.combine(last_day + timedelta(days=1), time.min, zone)
-    return cr.CallFilter(start_from, start_to, extension, number, direction, result, menu)
+    if role and not extension:
+        raise AppError(422, "cdr.invalid_filter", "role needs an extension")
+    in_queue = None
+    if queue:
+        in_queue = QueueFilter(
+            queue, queue_result, wait_from, wait_to, member, member_result == "answered"
+        )
+    elif queue_result or member or wait_from is not None or wait_to is not None:
+        raise AppError(422, "cdr.invalid_filter", "This filter needs a queue")
+    return cr.CallFilter(
+        start_from,
+        start_to,
+        extension,
+        number,
+        direction,
+        result,
+        menu,
+        counted=counted,
+        lost=lost,
+        role=role,
+        via=via,
+        weekday=weekday,
+        hour=hour,
+        zone=await pbx_timezone(db),
+        queue=in_queue,
+    )
 
 
 Filter = Annotated[cr.CallFilter, Depends(call_filter)]
@@ -115,17 +184,6 @@ class CallPage(BaseModel):
     page_size: int
 
 
-class CallSummary(BaseModel):
-    total: int = Field(description="Without calls to the PBX itself (service)")
-    answered: int
-    inbound: int
-    outbound: int
-    internal: int
-    inbound_missed: int = Field(description="Incoming calls no person took (without unknown)")
-    unknown: int = Field(description="Taken by the PBX; not known whether a person answered")
-    service: int = Field(description="Calls to the PBX itself: 600, *97, *77")
-
-
 class CallRecordSettings(BaseModel):
     retention_days: int = Field(
         description=f"Records older than this are deleted daily "
@@ -150,9 +208,9 @@ async def list_calls(
     )
 
 
-@router.get("/summary", response_model=CallSummary, summary="Call counts for the filter")
-async def call_summary(db: Db, _user: Viewer, f: Filter) -> CallSummary:
-    return CallSummary(**await cr.summary(db, f))
+@router.get("/summary", response_model=Counts, summary="Call counts for the filter")
+async def call_summary(db: Db, _user: Viewer, f: Filter) -> Counts:
+    return Counts(**await cr.summary(db, f))
 
 
 CSV_HEADER = [

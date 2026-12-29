@@ -30,6 +30,7 @@ def t(day: int, hour: int, minute: int = 0, second: int = 0) -> datetime:
 def leg(call: str, start: datetime, disposition: str, phone: str = "", talk: int = 0, **more):
     return {
         "linkedid": call,
+        "uniqueid": call,
         "start": start,
         "answer": start if talk else None,
         "end": start + timedelta(seconds=talk + 5),
@@ -87,16 +88,16 @@ def event(call: str, when: datetime, name: str, *data: str, **more) -> dict:
 
 
 EVENTS = [
-    event("q1", t(23, 6), "ENTERQUEUE", "", "0912", "1"),
-    event("q1", t(23, 6, 0, 10), "CONNECT", "10", "x", "4", agent="1004"),
-    event("q1", t(23, 6, 1), "COMPLETECALLER", "10", "50", "1"),
-    event("q2", t(23, 7), "ENTERQUEUE", "", "0913", "1"),
+    event("C", t(23, 6), "ENTERQUEUE", "", "0912", "1"),
+    event("C", t(23, 6, 0, 10), "CONNECT", "10", "x", "4", agent="1004"),
+    event("C", t(23, 6, 1), "COMPLETECALLER", "10", "50", "1"),
+    event("D", t(23, 7), "ENTERQUEUE", "", "0913", "1"),
     # as written when the database came up after Asterisk
-    event("q2", t(23, 7, 0, 20), "CONNECT", data="20|x|3", agent="1004") | {"data1": None},
-    event("q3", t(23, 8), "ENTERQUEUE", "", "0914", "1"),
-    event("q3", t(23, 8, 1, 35), "ABANDON", "1", "1", "95"),
-    event("q4", t(23, 9), "ENTERQUEUE", "", "0915", "1"),
-    event("q4", t(23, 9, 1), "EXITWITHTIMEOUT", "1", "1", "60"),
+    event("D", t(23, 7, 0, 20), "CONNECT", data="20|x|3", agent="1004") | {"data1": None},
+    event("F", t(23, 8), "ENTERQUEUE", "", "0914", "1"),
+    event("F", t(23, 8, 1, 35), "ABANDON", "1", "1", "95"),
+    event("G", t(23, 9), "ENTERQUEUE", "", "0915", "1"),
+    event("G", t(23, 9, 1), "EXITWITHTIMEOUT", "1", "1", "60"),
     event("NONE", t(23, 9), "QUEUESTART", queuename="NONE"),
 ]
 
@@ -178,6 +179,9 @@ def test_queues(admin):
             "answered": 2,
             "abandoned": 1,
             "left": 1,
+            "unfinished": 0,
+            "refused": 0,
+            "in_target": 1,  # 10 s; exactly 20 s is too late
             "wait_average": 15,
             "wait_longest": 95,
         }
@@ -232,7 +236,18 @@ def test_call_list_as_excel(admin):
 
 def test_report_as_excel(admin):
     file = book(admin.get(f"/api/reports/calls.xlsx?{PERIOD}&lang=en"))
-    assert file.sheetnames == ["Days", "Busy hours", "Extensions", "Queues"]
+    assert file.sheetnames == [
+        "Summary",
+        "Days",
+        "Busy hours",
+        "Extensions",
+        "Queues",
+        "Queue members",
+    ]
+    summary = {r[0]: r[1:] for r in file["Summary"].iter_rows(values_only=True)}
+    assert summary["Days"] == ("2026-12-01 - 2026-12-31", "2026-10-31 - 2026-11-30")
+    # Records begin inside the period before: "no data", not a number that is too small.
+    assert summary["Calls"] == (9, "No data") and summary["Queues: Entered"] == (4, "No data")
     days = list(file["Days"].iter_rows(values_only=True))
     assert len(days) == 32 and days[22][:3] == (datetime(2026, 12, 22), "1405/10/01", 1)
     assert file["Extensions"]["A2"].value == "1001"
