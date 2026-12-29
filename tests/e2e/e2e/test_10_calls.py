@@ -105,7 +105,7 @@ def test_echo_600(request, pw):
         p.wait_disconnected(at)
     secs = heard(p.rec, TONE_PHONE, 2)
     note(request, f"own tone back {secs:.1f}s")
-    record_call(src="1900", dst="600", direction="internal", result="answered")
+    record_call(src="1900", dst="600", direction="internal", result="service")
 
 
 @pytest.mark.item(1)
@@ -476,7 +476,7 @@ def test_menu_then_no_answer(request, pw):
         time.sleep(3)
         a.hangup()
         a.wait_disconnected(at_a)
-    record_call(src="1900", dst=MENU, direction="internal", result="no-answer")
+    record_call(src="1900", dst="1901", direction="internal", result="no-answer")  # through the menu
 
 
 @pytest.mark.item(4)
@@ -514,7 +514,7 @@ def test_voicemail_and_star97(request, pw, admin):
         request,
         f"message {msgs[0]['duration_seconds']}s from 1915; *97 played it ({secs:.1f}s of the tone)",
     )
-    record_call(src=VOICEMAIL_EXT, dst="*97", direction="internal", result="answered")
+    record_call(src=VOICEMAIL_EXT, dst="*97", direction="internal", result="service")
 
 
 @pytest.mark.item(4)
