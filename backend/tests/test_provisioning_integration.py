@@ -120,6 +120,10 @@ def test_grandstream_fetches_again_with_its_own_p237(lan_settings, caplog):
             second = gs.get(f"{_path(_p237(first.text))}/cfg{mac}.xml", headers=ua)
             assert second.status_code == 200 and second.text == first.text
             assert f"http://{_p237(second.text)}" == link["url"]
+            # Its firmware server is this one, which has no firmware.
+            firmware = first.text.split("<P192>")[1].split("</P192>")[0]
+            assert firmware == "192.0.2.10:8485/fw"
+            assert gs.get(f"{_path(firmware)}/gxp1600fw.bin", headers=ua).status_code == 404
             # A phone that still has the old P237 with a "/" at the end.
             old = gs.get(f"/p/{token}//cfg{mac}.xml", headers=ua)
             assert old.status_code == 200 and _p237(old.text) == _p237(first.text)
@@ -141,6 +145,8 @@ def test_grandstream_fetches_again_with_its_own_p237(lan_settings, caplog):
             .order_by(AuditLog.id)
         )
     )
+    first_row = rows.pop(0)
+    assert (first_row["reason"], first_row["file"]) == ("no_firmware", "/fw/gxp1600fw.bin")
     assert [r["reason"] for r in rows] == ["other_path"] * 6 + ["other_file", "unknown_link"]
     assert all(r["via"] == "http" and "<token>" in r["file"] for r in rows)
     assert token not in str(rows) and token not in caplog.text and "C" * 32 not in str(rows)

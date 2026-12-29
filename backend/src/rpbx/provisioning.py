@@ -249,6 +249,12 @@ def create_prov_app(settings: Settings | None = None) -> FastAPI:
             content, media_type="application/xml", headers={"Cache-Control": "no-store"}
         )
 
+    @app.get("/fw/{file_name:path}", include_in_schema=False)
+    async def no_firmware(file_name: str, request: Request) -> Response:
+        """Grandstream phones look for firmware here (P192) and not on the internet: none."""
+        ip, refused = await gate(request)
+        return refused or await refuse(request, ip, "no_firmware")
+
     @app.get("/health", include_in_schema=False)
     async def health() -> Response:
         return PlainTextResponse("ok\n")
