@@ -5,7 +5,7 @@ import re
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from rpbx import call_settings, networks, phone_config
+from rpbx import call_settings, networks, phone_config, web_password
 from rpbx.config import Settings
 from rpbx.crypto import SecretBox
 from rpbx.errors import AppError
@@ -99,9 +99,17 @@ async def phone_of_extension(db: AsyncSession, number: str) -> str | None:
     return await db.scalar(select(Phone.mac).where(Phone.extension == number))
 
 
-async def provision_base_url(db: AsyncSession, settings: Settings, token: str) -> str | None:
+def provision_link(server: str, port: int, token: str, vendor: str) -> str:
+    """The base link to enter on the phone; its settings file repeats it. Grandstream phones put
+    a "/" between the link and the file name themselves, the others need it in the link."""
+    return f"http://{server}:{port}/p/{token}" + ("" if vendor == "grandstream" else "/")
+
+
+async def provision_base_url(
+    db: AsyncSession, settings: Settings, token: str, vendor: str
+) -> str | None:
     server = await networks.pbx_address(db, settings)
-    return f"http://{server}:{settings.prov_port}/p/{token}/" if server else None
+    return provision_link(server, settings.prov_port, token, vendor) if server else None
 
 
 async def phone_settings(
@@ -121,6 +129,7 @@ async def phone_settings(
             503, "phone.no_server_address", "The PBX address on the phone LAN is not known"
         )
     token = box.decrypt(phone.prov_token_enc) if phone.prov_token_enc else None
+    web = web_password.current(phone, await web_password.default(db))
     return phone_config.PhoneSettings(
         mac=phone.mac,
         model=phone.model,
@@ -131,5 +140,9 @@ async def phone_settings(
         voicemail=ext.voicemail,
         server=server,
         timezone=phone_config.phone_timezone(await call_settings.pbx_timezone(db)),
-        provision_url=f"http://{server}:{settings.prov_port}/p/{token}/" if token else None,
+        web_password=box.decrypt(web.password_enc) if web else None,
+        web_password_set_at=web.set_at if web else None,
+        provision_url=(
+            provision_link(server, settings.prov_port, token, phone.vendor) if token else None
+        ),
     )

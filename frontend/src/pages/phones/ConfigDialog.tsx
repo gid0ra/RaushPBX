@@ -8,6 +8,7 @@ import { btn, Dialog } from "../../components/Dialog";
 import { Spinner } from "../../components/Spinner";
 import { TftpSection } from "./TftpSection";
 import { note } from "../../components/Form";
+import { WebPasswordStatus } from "./WebPassword";
 
 /** Setting up one phone (admin): its provisioning link, where to enter it, and the settings
  * file. Both hold or give the SIP password; the API audits every view. */
@@ -131,6 +132,14 @@ export function ConfigDialog({ phone, onClose }: { phone: Phone; onClose: () => 
             )}
           </section>
         )}
+        {phone.web_password && (
+          <section className="space-y-1" aria-labelledby="phone-web-title">
+            <h3 id="phone-web-title" className="font-semibold">
+              {t("phones.web.title")}
+            </h3>
+            <WebPasswordStatus state={phone.web_password} />
+          </section>
+        )}
         <section className="space-y-2">
           <button type="button" className={btn.small} aria-expanded={showFile} onClick={() => setShowFile((v) => !v)}>
             {t(showFile ? "phones.hideFile" : "phones.showFile")}
@@ -144,6 +153,7 @@ export function ConfigDialog({ phone, onClose }: { phone: Phone; onClose: () => 
                   {config.data.file_name}
                 </span>
               </p>
+              {config.data.web_password_hidden && <p className="text-sm">{t("phones.web.hidden")}</p>}
               <pre
                 dir="ltr"
                 data-testid="phone-config"

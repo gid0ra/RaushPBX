@@ -1,6 +1,6 @@
 """Provisioning server helpers (no database)."""
 
-from rpbx import provisioning
+from rpbx import phones, provisioning, refusals
 
 
 def test_token():
@@ -50,3 +50,43 @@ def test_linphone_xml_escapes_values():
     assert softphone.qr_data_uri("http://192.0.2.10:8485/s/x/linphone.xml").startswith(
         "data:image/svg+xml"
     )
+
+
+def test_link_ends_as_each_phone_needs_it():
+    token = "A" * 32
+    link = f"http://192.0.2.10:8485/p/{token}"
+    assert phones.provision_link("192.0.2.10", 8485, token, "grandstream") == link
+    for vendor in ("yealink", "cisco-mpp", "generic"):
+        assert phones.provision_link("192.0.2.10", 8485, token, vendor) == link + "/"
+
+
+def test_refused_paths_hide_the_token():
+    token = provisioning.new_token()
+    for path in (
+        f"/p/{token}/001565abcdef.cfg",
+        f"/p/{token}//a/b",
+        f"//p//{token}/x",
+        f"/s/{token}/linphone.xml",
+        f"/{token}",
+        f"/x/{token}.cfg",
+        f"/p/{token[:12]}/x",
+        f"/p/{token}extra",
+    ):
+        hidden = refusals.hidden_path(path)
+        assert token[:12] not in hidden and "<token>" in hidden, path
+    assert refusals.hidden_path("/p/abc/001565abcdef.cfg") == "/p/<token>/001565abcdef.cfg"
+    assert refusals.hidden_path("/y000000000000.cfg") == "/y000000000000.cfg"
+    assert len(refusals.hidden_path("/a." * 500)) == refusals.MAX_PATH
+
+
+def test_refusals_are_reported_with_a_limit():
+    limit = refusals.RefusalLimit("test")
+    assert limit.allows("a", "192.0.2.1", "closed", 0)
+    assert not limit.allows("a", "192.0.2.1", "closed", 59)
+    assert limit.allows("a", "192.0.2.1", "not_found", 59)  # another reason
+    assert limit.allows("a", "192.0.2.1", "closed", 61)
+    # Ever new names or addresses do not fill the log either.
+    limit = refusals.RefusalLimit("test")
+    allowed = sum(limit.allows(f"f{i}", f"192.0.2.{i % 250}", "path", 1) for i in range(5000))
+    assert allowed == refusals.PER_MINUTE == len(limit._seen)
+    assert limit.allows("later", "192.0.2.1", "path", 62)
