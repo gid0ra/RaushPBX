@@ -71,7 +71,8 @@ ssh -L 8480:127.0.0.1:8480 user@server
 
 This works the same in Windows PowerShell, macOS and Linux. Then open **http://127.0.0.1:8480** in your browser and sign in. To open the panel on your network without a tunnel, see section 25.
 
-- Language (English / فارسی) and theme (system / light / dark) are at the top; the browser remembers them.
+- The menu is at the side; on a phone or tablet it opens with the button at the top. Pages that belong together (such as extensions and phones) share an entry and are switched with tabs. The menu shows only what you may open.
+- Language (English / فارسی) and theme (system / light / dark) are at the bottom of the menu; the browser remembers them.
 - After 5 wrong passwords the account is locked for 15 minutes. An admin can unlock it at once with `set-password`.
 - A session ends after 8 hours without use, and after 24 hours at most.
 
@@ -152,7 +153,7 @@ The file must be UTF-8, at most 1 MB and 2000 rows. After you choose the file, i
 
 ## 8. Trunks (outside lines)
 
-A **trunk** connects RaushPBX to a telephone provider. Menu **Trunks** → **New trunk**.
+A **trunk** connects RaushPBX to a telephone provider. Menu **Lines and routes** → **Trunks** → **New trunk**.
 
 1. **Start from**: *Provider with username and password* (most providers) or *Provider by IP address*. The same templates are in `templates/trunks/`.
 2. **ID**: a short name such as `provider1` (lowercase letters, digits, `-`, `_`; cannot be changed later). **Name**: what the panel shows.
