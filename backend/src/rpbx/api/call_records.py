@@ -6,14 +6,17 @@ from typing import Annotated, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends, Query, Request
-from fastapi.responses import Response
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
 
 from rpbx import call_records as cr
-from rpbx import csv_io
+from rpbx import csv_io, excel
+from rpbx.api.reports import Language, excel_response
 from rpbx.audit import audit
 from rpbx.auth.deps import client_ip, require
+from rpbx.call_settings import pbx_timezone
 from rpbx.deps import get_session as get_db
 from rpbx.errors import AppError
 from rpbx.models import AppSetting, User
@@ -150,11 +153,6 @@ CSV_HEADER = [
 ]
 
 
-def menu_text(steps: tuple[cr.MenuStep, ...]) -> str:
-    """For the CSV: ``2000(1) > 2001(-)``."""
-    return " > ".join(f"{s.number}({','.join(s.keys)})" if s.keys else s.number for s in steps)
-
-
 @router.get("/export.csv", summary=f"Download the filtered calls as CSV (at most {EXPORT_LIMIT})")
 async def export_calls(
     db: Db,
@@ -186,7 +184,7 @@ async def export_calls(
             c.result,
             str(c.duration),
             str(c.talk),
-            menu_text(c.menus),
+            excel.menu_text(c.menus),
         ]
         for c in calls
     ]
@@ -195,6 +193,18 @@ async def export_calls(
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": 'attachment; filename="call-records.csv"'},
     )
+
+
+@router.get(
+    "/export.xlsx", summary=f"Download the filtered calls as an Excel file (at most {EXPORT_LIMIT})"
+)
+async def export_calls_excel(
+    db: Db, _user: Viewer, f: Filter, lang: Language = "en"
+) -> StreamingResponse:
+    zone = await pbx_timezone(db)
+    calls = await cr.all_calls(db, f, EXPORT_LIMIT)
+    file = await run_in_threadpool(excel.calls_file, calls, zone, lang)
+    return excel_response(file, "call-records.xlsx")
 
 
 @settings_router.get("", response_model=CallRecordSettings, summary="Call record settings")
