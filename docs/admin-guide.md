@@ -362,10 +362,10 @@ The older Cisco 79xx phones are described under *Cisco 79xx over TFTP* below.
 
 | Brand | Model | Firmware | Date | Tested |
 |---|---|---|---|---|
-| Grandstream | GXP1625 | 1.0.7.81 | 2026-12-29 | Automatic setup, new settings after switching off and on (also another extension), registration, echo test (600), two-way calls, hold, transfer, registration again after a restart |
+| Grandstream | GXP1625 | 1.0.7.81 | 2026-12-29 | Automatic setup, new settings after switching off and on (also another extension), registration, echo test (600), two-way calls, hold, transfer, registration again after a restart, password of the web page set from the panel |
 | Cisco | 7940 | P0S3-8-12-00 (SIP) | 2026-12-29 | Settings over TFTP, registration, two-way calls, hold, transfer |
 
-Other models follow the makers' documents and are tested with simulated phones only.
+Yealink and Cisco multiplatform have not been tested with a real phone yet, neither the automatic setup nor the password of the web page. They and all other models follow the makers' documents and are tested with simulated phones only.
 
 **Add a phone**: **New phone**, then the MAC address (on the label under the phone or in its menu), the brand, the model (optional), the extension and a note. Each extension can have one phone; an extension with a phone cannot be deleted. **Import CSV** takes many phones at once: columns `mac,vendor,model,extension,label,firmware` (`vendor` is `yealink`, `grandstream`, `cisco-mpp`, `cisco-79xx` or `generic`; `firmware` is optional); the file is checked first and nothing is saved while it has errors. **Export CSV** saves the list.
 
