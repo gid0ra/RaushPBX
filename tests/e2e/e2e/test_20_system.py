@@ -66,6 +66,50 @@ def test_cisco_tftp(request, pw, admin, ami):
         admin.delete(f"/phones/{mac.lower()}")
 
 
+@pytest.mark.item(6)
+def test_cisco_7940_start(request, pw, admin, ami):
+    """Cisco 7940: the order of a real start (its file again with "./"), then registration"""
+    number, mac = "1919", f"001EBE{random.getrandbits(24):06X}"
+    own = f"SIP{mac}.cnf"
+    admin.post(
+        "/phones", {"mac": mac, "vendor": "cisco-79xx", "model": "7940", "extension": number}
+    )
+    admin.apply()  # see test_cisco_tftp
+    try:
+        assert lib.tftp_get(f"./{own}")[0] is None, "file served while closed"
+        admin.post(f"/phones/{mac.lower()}/tftp")
+        # As a phone with P0S3-8-12-00 asked: first the loader, then the SIP application.
+        for name in ("SIPDefault.cnf", own, "SIPDefault.cnf", f"./{own}", "dialplan.xml"):
+            content, err = lib.tftp_get(name)
+            assert content, f"{name} not served: {err}"
+            if name == f"./{own}":
+                settings = dict(re.findall(r'^(\w+): "?([^"\n]*)"?$', content.decode(), re.M))
+        assert lib.tftp_get("RINGLIST.DAT")[0] is None  # optional, not there
+        for name in (f"../{own}", f"/{own}", f"././{own}", f"x/{own}", f"./../{own}"):
+            assert lib.tftp_get(name)[0] is None, f"{name} served"
+        assert settings["outbound_proxy"] == "" and settings["line2_name"] == "UNPROVISIONED"
+        # Registers with what the second file says, not with what the test knows.
+        assert settings["line1_authname"] == number
+        assert settings["line1_password"] == pw[number], "another password in the file"
+        cisco = lib.CiscoSim(settings["line1_name"], settings["line1_password"], 5070)
+        try:
+            where = cisco.register()
+            assert where == "named", f"answer went to the {where} port"
+            lib.wait_for(
+                lambda: not admin.get(f"/phones/{mac.lower()}/tftp")["open"], 20, 1, "window closed"
+            )
+            assert lib.tftp_get(f"./{own}")[0] is None, "file served after registration"
+        finally:
+            cisco.close()
+        note(
+            request,
+            "SIPDefault, own file, SIPDefault, ./own file, dialplan served; other paths refused; "
+            "registered with the settings of the ./ file; closed after registering",
+        )
+    finally:
+        admin.delete(f"/phones/{mac.lower()}")
+
+
 # ------------------------------------------------------------------------------- item 7
 @pytest.mark.item(7)
 def test_20_calls(request, pw):

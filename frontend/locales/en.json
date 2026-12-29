@@ -614,6 +614,7 @@
   "phones.tftp.closesOnRegister": "It closes as soon as the extension registers on the PBX.",
   "phones.tftp.firmwareHelp": "To change the phone's firmware (for example from SCCP to SIP), get the files from Cisco, put them in the tftp folder of the PBX data directory and enter the load name in the phone's Firmware load field. RaushPBX does not ship Cisco firmware.",
   "phones.tftp.help": "The phone looks for its TFTP server in DHCP option 150 (or 66). Without that, on the phone: Settings › Network Configuration › IPv4 Configuration, unlock with **#, set Alternate TFTP to Yes and TFTP Server 1 to {{server}}. Then open the phone's file below and restart the phone.",
+  "phones.tftp.help7940": "The phone looks for its TFTP server in DHCP option 150 (or 66). Without that, on the phone: Settings › Unlock Config with the password cisco (the default), then Settings › Network Configuration: set Alternate TFTP to Yes and TFTP Server to {{server}}. Then open the phone's file below and restart the phone.",
   "phones.tftp.longPassword": "The extension's SIP password has {{length}} characters. Some older Cisco firmware refuses passwords longer than {{max}}; if the phone does not register, give the extension a shorter one.",
   "phones.tftp.noRegisterCheck": "The PBX could not be asked about registrations when it was opened, so it closes only when the time is up.",
   "phones.tftp.open": "Open for {{minutes}}:{{seconds}}: the phone can fetch its own file (with its SIP password).",

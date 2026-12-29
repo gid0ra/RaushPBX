@@ -12,14 +12,14 @@ import { validatePhone } from "./PhonesPage";
 
 const NOW = "2026-12-25T00:00:00Z";
 
-function backend(me: object) {
+function backend(me: object, ciscoFile = "SEP001EBE123456.cnf.xml") {
   const phones = [
     { mac: "001565abcdef", vendor: "yealink", model: "T54W", extension: "1001", label: "Desk", firmware: "",
       has_link: true, fetched_at: null, fetched_ip: null, created_at: NOW, updated_at: NOW },
     { mac: "001ebe123456", vendor: "cisco-79xx", model: "7962", extension: "1003", label: "", firmware: "",
       has_link: true, fetched_at: null, fetched_ip: null, created_at: NOW, updated_at: NOW },
   ];
-  const tftpClosed = { server: "192.0.2.10", file_name: "SEP001EBE123456.cnf.xml", open: false, expires_in: null,
+  const tftpClosed = { server: "192.0.2.10", file_name: ciscoFile, open: false, expires_in: null,
     registration_check: null, fetched_at: null, fetched_ip: null, password_length: 24 };
   let tftp: object = tftpClosed;
   const sent: { key: string; body?: unknown }[] = [];
@@ -144,6 +144,9 @@ describe("Phones page", () => {
     const row = await screen.findByTestId("phone-001ebe123456");
     await userEvent.click(within(row).getByRole("button", { name: en["phones.config"] }));
     expect((await screen.findByTestId("tftp-server")).textContent).toBe("192.0.2.10");
+    // The MAC keeps its order in a right-to-left title: isolated as left-to-right text.
+    expect(screen.getByRole("dialog").textContent).toContain("\u206600:1E:BE:12:34:56\u2069");
+    expect(screen.getByText(/\*\*#/)).toBeInTheDocument();
     expect(screen.queryByTestId("phone-link")).toBeNull();
     expect(screen.getByTestId("tftp-state").textContent).toBe(en["phones.tftp.closed"]);
     await userEvent.click(screen.getByRole("button", { name: en["phones.tftp.openButton"] }));
@@ -160,6 +163,15 @@ describe("Phones page", () => {
     await userEvent.click(within(confirmBox).getByRole("button", { name: short }));
     await waitFor(() => expect(sent).toContainEqual({ key: "short-password" }));
     await waitFor(() => expect(screen.queryByRole("button", { name: short })).toBeNull());
+  });
+
+  it("tells how to unlock a 7940 or 7960", async () => {
+    backend(ADMIN, "SIP001EBE123456.cnf");
+    renderAt("/phones");
+    const row = await screen.findByTestId("phone-001ebe123456");
+    await userEvent.click(within(row).getByRole("button", { name: en["phones.config"] }));
+    expect(await screen.findByText(/Unlock Config with the password cisco/)).toBeInTheDocument();
+    expect(screen.queryByText(/\*\*#/)).toBeNull();
   });
 
   it("makes a one-time softphone link with a QR code", async () => {

@@ -614,6 +614,7 @@
   "phones.tftp.closesOnRegister": "به محض اینکه داخلی روی PBX ثبت‌نام کند، بسته می‌شود.",
   "phones.tftp.firmwareHelp": "برای عوض کردن فریمور گوشی (مثلاً از SCCP به SIP)، فایل‌ها را از سیسکو بگیرید، در پوشهٔ tftp در پوشهٔ داده‌های PBX بگذارید و نام نسخه را در فیلد «نسخهٔ فریمور» گوشی وارد کنید. RaushPBX فریمور سیسکو را همراه ندارد.",
   "phones.tftp.help": "گوشی نشانی سرور TFTP را از گزینهٔ 150 (یا 66) در DHCP می‌گیرد. اگر این گزینه تنظیم نیست، روی گوشی: Settings › Network Configuration › IPv4 Configuration، با **# قفل را باز کنید، Alternate TFTP را Yes و TFTP Server 1 را {{server}} بگذارید. بعد فایل گوشی را از پایین باز کنید و گوشی را ری‌استارت کنید.",
+  "phones.tftp.help7940": "گوشی نشانی سرور TFTP را از گزینهٔ 150 (یا 66) در DHCP می‌گیرد. اگر این گزینه تنظیم نیست، روی گوشی: Settings › Unlock Config را با رمز cisco (رمز پیش‌فرض) باز کنید، بعد در Settings › Network Configuration، گزینهٔ Alternate TFTP را Yes و TFTP Server را {{server}} بگذارید. بعد فایل گوشی را از پایین باز کنید و گوشی را ری‌استارت کنید.",
   "phones.tftp.longPassword": "رمز SIP این داخلی {{length}} نویسه دارد. بعضی فریمورهای قدیمی سیسکو رمز بلندتر از {{max}} نویسه را نمی‌پذیرند؛ اگر گوشی ثبت‌نام نکرد، به داخلی رمز کوتاه‌تری بدهید.",
   "phones.tftp.noRegisterCheck": "هنگام باز شدن، وضعیت ثبت‌نام از PBX گرفته نشد؛ پس فقط با تمام شدن زمان بسته می‌شود.",
   "phones.tftp.open": "تا {{minutes}}:{{seconds}} باز است: گوشی می‌تواند فایل خودش (با رمز SIP) را بگیرد.",
