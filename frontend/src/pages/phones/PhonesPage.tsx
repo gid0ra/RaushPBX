@@ -39,7 +39,7 @@ const FIRMWARE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 export function PhonesPage() {
   const { t, i18n } = useTranslation();
   const { can } = useAuth();
-  const isAdmin = can("admin");
+  const canManage = can("phones.manage");
   const queryClient = useQueryClient();
   const [open, setOpen] = useState<Open>(null);
   const phones = useQuery({ queryKey: [...PHONES_KEY, "list"], queryFn: phonesApi.list });
@@ -52,7 +52,7 @@ export function PhonesPage() {
     <section className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="me-auto text-2xl font-bold">{t("phones.title")}</h1>
-        {isAdmin && (
+        {canManage && (
           <>
             <button type="button" className={btn.primary} onClick={() => setOpen({ kind: "create" })}>
               {t("phones.create")}
@@ -86,7 +86,7 @@ export function PhonesPage() {
                 <th className="p-3 text-start">{t("phones.field.extension")}</th>
                 <th className="p-3 text-start">{t("phones.field.label")}</th>
                 <th className="p-3 text-start">{t("phones.field.fetched")}</th>
-                {isAdmin && <th className="p-3 text-end">{t("extensions.actions")}</th>}
+                {canManage && <th className="p-3 text-end">{t("extensions.actions")}</th>}
               </tr>
             </thead>
             <tbody>
@@ -124,7 +124,7 @@ export function PhonesPage() {
                       <span className="text-muted">{t("phones.neverFetchedShort")}</span>
                     )}
                   </td>
-                  {isAdmin && (
+                  {canManage && (
                     <td className="p-3">
                       <div className="flex justify-end gap-2">
                         {phone.extension && (

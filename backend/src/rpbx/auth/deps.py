@@ -1,4 +1,4 @@
-"""Authentication and role dependencies for routes."""
+"""Authentication and permission dependencies for routes."""
 
 import ipaddress
 from collections.abc import Awaitable, Callable
@@ -9,7 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from rpbx.auth.sessions import COOKIE_NAME, Session, load_session
 from rpbx.deps import get_session as get_db
 from rpbx.errors import AppError
-from rpbx.models import Role, User
+from rpbx.models import User
+from rpbx.permissions import ALL
 
 NOT_AUTHENTICATED = AppError(401, "auth.not_authenticated", "Login required")
 
@@ -63,15 +64,15 @@ async def current_user(
     return user
 
 
-def require_role(*roles: Role) -> Callable[..., Awaitable[User]]:
+def require(permission: str) -> Callable[..., Awaitable[User]]:
+    """The route is only for users with this permission (see ``rpbx.permissions``)."""
+    if permission not in ALL:
+        raise ValueError(f"unknown permission {permission}")
+
     async def dependency(user: User = Depends(current_user)) -> User:  # noqa: B008
-        if user.role not in roles:
+        if permission not in user.permissions:
             raise AppError(403, "auth.forbidden", "Not allowed for your role")
         return user
 
+    dependency.permission = permission
     return dependency
-
-
-# Read access: any logged-in panel user. Write access: admin only (operator is read-only).
-require_viewer = require_role(Role.admin, Role.operator)
-require_admin = require_role(Role.admin)

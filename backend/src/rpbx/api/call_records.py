@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from rpbx import call_records as cr
 from rpbx import csv_io
 from rpbx.audit import audit
-from rpbx.auth.deps import client_ip, require_admin, require_viewer
+from rpbx.auth.deps import client_ip, require
 from rpbx.deps import get_session as get_db
 from rpbx.errors import AppError
 from rpbx.models import AppSetting, User
@@ -22,8 +22,8 @@ router = APIRouter(prefix="/cdr", tags=["call records"])
 settings_router = APIRouter(prefix="/settings/call-records", tags=["settings"])
 
 Db = Annotated[AsyncSession, Depends(get_db)]
-Viewer = Annotated[User, Depends(require_viewer)]
-Admin = Annotated[User, Depends(require_admin)]
+Viewer = Annotated[User, Depends(require("reports.view"))]
+Admin = Annotated[User, Depends(require("system.manage"))]
 
 EXPORT_LIMIT = 100_000
 Direction = Literal["internal", "outbound", "inbound"]

@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from rpbx import csv_io, voicemail
 from rpbx.api.asterisk import request_apply
 from rpbx.audit import audit
-from rpbx.auth.deps import client_ip, require_admin, require_viewer
+from rpbx.auth.deps import client_ip, require
 from rpbx.deps import get_session as get_db
 from rpbx.errors import AppError
 from rpbx.extensions import new_sip_password
@@ -20,8 +20,8 @@ from rpbx.models import Extension, Role, User
 router = APIRouter(prefix="/extensions", tags=["extensions"])
 
 Db = Annotated[AsyncSession, Depends(get_db)]
-Viewer = Annotated[User, Depends(require_viewer)]
-Admin = Annotated[User, Depends(require_admin)]
+Viewer = Annotated[User, Depends(require("extensions.view"))]
+Admin = Annotated[User, Depends(require("extensions.manage"))]
 
 CSV_MEDIA = "text/csv; charset=utf-8"
 

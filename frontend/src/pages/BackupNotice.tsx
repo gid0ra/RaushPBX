@@ -9,9 +9,9 @@ import { note } from "../components/Form";
 /** Dashboard: tells the admin when a backup or a copy failed or is overdue. */
 export function BackupNotice() {
   const { t } = useTranslation();
-  const admin = useAuth().can("admin");
-  const { data } = useQuery({ queryKey: BACKUPS_KEY, queryFn: backupsApi.get, enabled: admin });
-  if (!admin || !data?.problems.length) return null;
+  const canManage = useAuth().can("system.manage");
+  const { data } = useQuery({ queryKey: BACKUPS_KEY, queryFn: backupsApi.get, enabled: canManage });
+  if (!canManage || !data?.problems.length) return null;
   return (
     <p
       role="alert"

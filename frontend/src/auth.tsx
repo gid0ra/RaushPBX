@@ -1,7 +1,8 @@
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
 
-import { ApiError, apiGet, apiPost, type Me, type Role, setUnauthorizedHandler } from "./api/client";
+import { ApiError, apiGet, apiPost, type Me, setUnauthorizedHandler } from "./api/client";
+import type { Permission } from "./permissions";
 
 type AuthState = {
   user: Me | null;
@@ -12,7 +13,8 @@ type AuthState = {
   signedOut: boolean;
   login: (username: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
-  can: (role: Role) => boolean;
+  /** For showing or hiding only; the API checks every request itself. */
+  can: (permission: Permission) => boolean;
 };
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -75,11 +77,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     forgetData(queryClient, null);
   }, [queryClient]);
 
-  // admin may do everything; operator only what is open to operators.
-  const can = useCallback(
-    (role: Role) => !!user && (user.role === "admin" || user.role === role),
-    [user],
-  );
+  const can = useCallback((permission: Permission) => !!user?.permissions.includes(permission), [user]);
 
   return (
     <AuthContext.Provider value={{ user, loading: isPending, expired, signedOut, login, logout, can }}>

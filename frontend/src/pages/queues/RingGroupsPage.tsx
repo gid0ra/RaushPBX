@@ -40,7 +40,7 @@ export function useMemberText(extensions: Extension[]) {
 export function RingGroupsPage() {
   const { t } = useTranslation();
   const { can } = useAuth();
-  const isAdmin = can("admin");
+  const canManage = can("groups.manage");
   const queryClient = useQueryClient();
   const [open, setOpen] = useState<Open>(null);
   const groups = useQuery({ queryKey: ["ringGroups", "list"], queryFn: ringGroupsApi.list });
@@ -56,7 +56,7 @@ export function RingGroupsPage() {
     <section className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="me-auto text-2xl font-bold">{t("groups.title")}</h1>
-        {isAdmin && (
+        {canManage && (
           <button type="button" className={btn.primary} onClick={() => setOpen({ kind: "create" })}>
             {t("groups.create")}
           </button>
@@ -78,7 +78,7 @@ export function RingGroupsPage() {
                 <th className="p-3 text-start">{t("groups.field.members")}</th>
                 <th className="p-3 text-start">{t("groups.field.strategy")}</th>
                 <th className="p-3 text-start">{t("groups.field.fallback")}</th>
-                {isAdmin && <th className="p-3 text-end">{t("extensions.actions")}</th>}
+                {canManage && <th className="p-3 text-end">{t("extensions.actions")}</th>}
               </tr>
             </thead>
             <tbody>
@@ -96,7 +96,7 @@ export function RingGroupsPage() {
                     </span>
                   </td>
                   <td className="p-3">{destLabel(group.fallback)}</td>
-                  {isAdmin && (
+                  {canManage && (
                     <td className="p-3">
                       <div className="flex justify-end gap-2">
                         <button type="button" className={btn.small} onClick={() => setOpen({ kind: "edit", group })}>

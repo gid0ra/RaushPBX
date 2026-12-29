@@ -9,9 +9,9 @@ import { note } from "../components/Form";
 /** Dashboard: tells the admin that there is a new release. */
 export function UpdateNotice() {
   const { t } = useTranslation();
-  const admin = useAuth().can("admin");
-  const { data } = useQuery({ queryKey: UPDATE_KEY, queryFn: updateApi.get, enabled: admin });
-  if (!admin || !data?.latest || data.unavailable || data.running) return null;
+  const canManage = useAuth().can("system.manage");
+  const { data } = useQuery({ queryKey: UPDATE_KEY, queryFn: updateApi.get, enabled: canManage });
+  if (!canManage || !data?.latest || data.unavailable || data.running) return null;
   return (
     <p
       role="status"

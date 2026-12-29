@@ -29,7 +29,7 @@ type Open = { kind: "create" } | { kind: "edit"; menu: Menu } | { kind: "delete"
 export function MenusPage() {
   const { t } = useTranslation();
   const { can } = useAuth();
-  const isAdmin = can("admin");
+  const canManage = can("menus.manage");
   const queryClient = useQueryClient();
   const [open, setOpen] = useState<Open>(null);
   const menus = useQuery({ queryKey: ["menus", "list"], queryFn: menusApi.list });
@@ -45,7 +45,7 @@ export function MenusPage() {
     <section className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="me-auto text-2xl font-bold">{t("menus.title")}</h1>
-        {isAdmin && (
+        {canManage && (
           <button type="button" className={btn.primary} onClick={() => setOpen({ kind: "create" })}>
             {t("menus.create")}
           </button>
@@ -67,7 +67,7 @@ export function MenusPage() {
                 <th className="p-3 text-start">{t("menus.field.greeting")}</th>
                 <th className="p-3 text-start">{t("menus.field.keys")}</th>
                 <th className="p-3 text-start">{t("menus.field.fallback")}</th>
-                {isAdmin && <th className="p-3 text-end">{t("extensions.actions")}</th>}
+                {canManage && <th className="p-3 text-end">{t("extensions.actions")}</th>}
               </tr>
             </thead>
             <tbody>
@@ -92,7 +92,7 @@ export function MenusPage() {
                     </ul>
                   </td>
                   <td className="p-3">{destLabel(menu.fallback)}</td>
-                  {isAdmin && (
+                  {canManage && (
                     <td className="p-3">
                       <div className="flex justify-end gap-2">
                         <button type="button" className={btn.small} onClick={() => setOpen({ kind: "edit", menu })}>

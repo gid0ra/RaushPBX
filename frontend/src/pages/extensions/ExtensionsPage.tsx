@@ -55,7 +55,7 @@ function useDebounced(value: string, ms: number): string {
 export function ExtensionsPage() {
   const { t } = useTranslation();
   const { can } = useAuth();
-  const isAdmin = can("admin");
+  const canManage = can("extensions.manage");
   const [searchInput, setSearchInput] = useState("");
   const search = useDebounced(searchInput.trim(), 300);
   // The page belongs to one search; a new search starts again at page 1.
@@ -87,7 +87,7 @@ export function ExtensionsPage() {
     <section className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="me-auto text-2xl font-bold">{t("extensions.title")}</h1>
-        {isAdmin && (
+        {canManage && (
           <>
             <button type="button" className={btn.primary} onClick={() => setOpen({ kind: "create" })}>
               {t("extensions.create")}
@@ -100,7 +100,7 @@ export function ExtensionsPage() {
         <a href={EXPORT_URL} download className={btn.secondary}>
           {t("extensions.export")}
         </a>
-        {isAdmin && (
+        {canManage && (
           <a href={EXPORT_WITH_SECRETS_URL} download className={btn.secondary}>
             {t("extensions.exportSecrets")}
           </a>
@@ -143,7 +143,7 @@ export function ExtensionsPage() {
                 <th className="p-3 text-start">{t("extensions.device")}</th>
                 <th className="p-3 text-start">{t("extensions.form.permission")}</th>
                 <th className="p-3 text-start">{t("extensions.voicemail")}</th>
-                {isAdmin && <th className="p-3 text-end">{t("extensions.actions")}</th>}
+                {canManage && <th className="p-3 text-end">{t("extensions.actions")}</th>}
               </tr>
             </thead>
             <tbody>
@@ -152,7 +152,7 @@ export function ExtensionsPage() {
                   key={ext.number}
                   ext={ext}
                   status={statusByNumber.get(ext.number)}
-                  isAdmin={isAdmin}
+                  canManage={canManage}
                   onOpen={setOpen}
                 />
               ))}
@@ -213,12 +213,12 @@ export function ExtensionsPage() {
 function Row({
   ext,
   status,
-  isAdmin,
+  canManage,
   onOpen,
 }: {
   ext: Extension;
   status: ExtensionStatus | undefined;
-  isAdmin: boolean;
+  canManage: boolean;
   onOpen: (open: Open) => void;
 }) {
   const { t } = useTranslation();
@@ -245,7 +245,7 @@ function Row({
       </td>
       <td className="p-3">{ext.call_permission ? t(`permission.${ext.call_permission}`) : null}</td>
       <td className="p-3">{ext.voicemail ? t("extensions.voicemailOn") : null}</td>
-      {isAdmin && (
+      {canManage && (
         <td className="p-3">
           <div className="flex justify-end gap-2">
             <button type="button" className={btn.small} onClick={() => onOpen({ kind: "edit", extension: ext })}>

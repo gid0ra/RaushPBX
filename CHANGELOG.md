@@ -6,6 +6,7 @@
 
 ### Changed
 - New look, step 1: one set of colours, spacing and font (Vazirmatn in every language) for the light and the dark theme, defined in `frontend/src/index.css` only. A test checks the contrast of both themes and that no page uses a colour of its own.
+- The API gives the panel the list of what the user may do (`/api/auth/me`, `permissions`), and asks for one of these permissions on every route. The menu, the pages and the buttons follow this list, not the name of the role. The two roles can do the same as before.
 
 ## v0.8.0 (in test, not released yet)
 
