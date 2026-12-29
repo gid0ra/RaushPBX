@@ -13,7 +13,8 @@ class QueueEvent(Base):
     ``event`` and what is in ``data1``...: ENTERQUEUE (-, caller, position), CONNECT (seconds
     waited, member's uniqueid, seconds rung), ABANDON (position, first position, seconds waited),
     EXITWITHTIMEOUT and EXITEMPTY (as ABANDON), COMPLETECALLER and COMPLETEAGENT (seconds
-    waited, seconds talked, first position), RINGNOANSWER (milliseconds rung), ...
+    waited, seconds talked, first position), RINGNOANSWER (milliseconds rung), ... RPBXREFUSED is
+    written by our dialplan: the caller could not join (FULL, JOINEMPTY or JOINUNAVAIL).
     When the database came up after Asterisk, the same values are in ``data``, separated by "|".
     """
 
