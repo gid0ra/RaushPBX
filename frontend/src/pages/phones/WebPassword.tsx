@@ -16,9 +16,12 @@ import { btn, inputClass } from "../../components/Dialog";
 import { card, describedBy, ErrorAlert, Field, note } from "../../components/Form";
 import { SecretView } from "../../components/SecretView";
 
+/** Grandstream phones ask for their file at every start (P238); nothing else is needed. */
+const byRestart = (vendor: Vendor) => (vendor === "grandstream" ? "Restart" : "");
+
 /** What RaushPBX knows about the password of a phone's web page. It knows that the phone fetched
  * its file, never that the phone took the password, so it does not say so. */
-export function WebPasswordStatus({ state }: { state: WebPasswordState }) {
+export function WebPasswordStatus({ state, vendor }: { state: WebPasswordState; vendor: Vendor }) {
   const { t, i18n } = useTranslation();
   if (!state.source)
     return <p className="text-sm">{t(state.earlier ? "phones.web.earlier" : "phones.web.untouched")}</p>;
@@ -29,7 +32,7 @@ export function WebPasswordStatus({ state }: { state: WebPasswordState }) {
     <div className="space-y-1 text-sm">
       <p>{t(state.source === "phone" ? "phones.web.own" : "phones.web.default")}</p>
       <p data-testid="web-password-fetched" className={state.fetched ? undefined : "text-warn"}>
-        {t(state.fetched ? "phones.web.fetched" : "phones.web.notFetched", { time })}
+        {t(state.fetched ? "phones.web.fetched" : `phones.web.notFetched${byRestart(vendor)}`, { time })}
       </p>
     </div>
   );
@@ -130,7 +133,7 @@ export function WebPasswordSection({
   return (
     <fieldset className="space-y-3 rounded-md border border-line p-3">
       <legend className="px-1 text-sm font-semibold">{t("phones.web.title")}</legend>
-      {state && <WebPasswordStatus state={state} />}
+      {state && <WebPasswordStatus state={state} vendor={vendor} />}
       {phone && state?.source && (
         <Reveal load={() => phonesApi.webPassword(phone.mac)} label={t("phones.web.show")} />
       )}
@@ -153,7 +156,7 @@ export function WebPasswordSection({
             value={change ?? ""}
             onChange={(value) => onChange(value || undefined)}
           />
-          {change && <p className="text-sm text-warn">{t("phones.web.nextProvision")}</p>}
+          {change && <p className="text-sm text-warn">{t(`phones.web.nextProvision${byRestart(vendor)}`)}</p>}
           {state?.source === "phone" && (
             <button type="button" className={btn.small} onClick={() => onChange("")}>
               {t("phones.web.remove")}

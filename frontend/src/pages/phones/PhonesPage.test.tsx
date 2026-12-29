@@ -235,6 +235,15 @@ describe("Phones page", () => {
     expect(sent[0]?.body).toMatchObject({ web_password: "Made-pass-22" });
   });
 
+  it("asks only to switch a Grandstream phone off and on", async () => {
+    backend(ADMIN);
+    const dialog = await edit("001565abcdef");
+    await userEvent.selectOptions(dialog.getByLabelText(en["phones.field.vendor"]), "grandstream");
+    await userEvent.type(dialog.getByLabelText(en["phones.web.field"]), "abc123");
+    expect(dialog.getByText(en["phones.web.nextProvisionRestart"])).toBeInTheDocument();
+    expect(dialog.queryByText(en["phones.web.nextProvision"])).not.toBeInTheDocument();
+  });
+
   it("shows, keeps and removes a web page password", async () => {
     const { sent } = backend(ADMIN, undefined, { source: "phone", set_at: NOW, fetched: false, earlier: true });
     const dialog = await edit("001565abcdef");

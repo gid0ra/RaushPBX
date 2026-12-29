@@ -362,7 +362,7 @@ The older Cisco 79xx phones are described under *Cisco 79xx over TFTP* below.
 
 | Brand | Model | Firmware | Date | Tested |
 |---|---|---|---|---|
-| Grandstream | GXP1625 | 1.0.7.81 | 2026-12-29 | Automatic setup, registration, echo test (600), two-way calls, hold, transfer, registration again after a restart |
+| Grandstream | GXP1625 | 1.0.7.81 | 2026-12-29 | Automatic setup, new settings after switching off and on (also another extension), registration, echo test (600), two-way calls, hold, transfer, registration again after a restart |
 | Cisco | 7940 | P0S3-8-12-00 (SIP) | 2026-12-29 | Settings over TFTP, registration, two-way calls, hold, transfer |
 
 Other models follow the makers' documents and are tested with simulated phones only.
@@ -375,9 +375,9 @@ Other models follow the makers' documents and are tested with simulated phones o
 - Grandstream: web page → Maintenance → Upgrade and Provisioning → **Config Via** HTTP, **Config Server Path** the link without `http://` and without a `/` at the end (the panel shows it that way). Save, then **Start** next to **Provision**.
 - Cisco multiplatform: web page (admin, advanced) → Voice → Provisioning → **Profile Rule**: the link followed by `$MA.xml`, as shown. Submit, then resync.
 
-The settings written to the phone contain the link, so the phone knows where to fetch them again. After a change in the panel (for example a new SIP password or another extension), start provisioning on the phone's web page again, as above, and check **Last fetch** in the list.
+The settings written to the phone contain the link, so the phone knows where to fetch them again. After a change in the panel (for example a new SIP password or another extension), the phone has to fetch them again: a Grandstream phone when you switch it off and on, the others when you start provisioning on the phone's web page again, as above. **Last fetch** in the list shows whether it did.
 
-**Grandstream: check at every start.** The settings also tell the phone to ask for its file whenever it starts. This has not been confirmed on a real phone yet, so use **Provision** → **Start** after a change. A phone that was set up before this version needs **Provision** → **Start** once to get the option.
+**Grandstream: switching off and on is enough.** The settings tell the phone to ask for its file whenever it starts. A phone that was set up before version 0.9 needs **Provision** → **Start** on its web page once to get this option.
 
 The same option makes the phone look for new firmware. So that no phone takes firmware from the internet by itself, the settings make the PBX the phone's firmware server (**Firmware Server Path** `<pbx>:8485/fw`), and the PBX has none. A firmware server you entered on the phone is replaced. To update a phone, upload the firmware file on its web page. A DHCP server that sends option 43 or 66 can still send the phone to another server (**Allow DHCP Option 43 and Option 66 to Override Server** on the phone).
 
@@ -399,7 +399,7 @@ The same option makes the phone look for new firmware. So that no phone takes fi
 
 Spaces are never accepted. The default password must fit all three brands (8 to 25 characters). The limits come from the makers' documents; Cisco's are written for the 9800 and 8875, so check them on an older model.
 
-- A new password reaches the phone **at its next provisioning** (started on the phone, see *Set up the phone*). The panel shows whether the phone has fetched its file since the last change. It cannot see whether the phone took the password: try to sign in on the phone's web page.
+- A new password reaches the phone **at its next provisioning** (Grandstream: switch the phone off and on; others: start it on the phone, see *Set up the phone*). The panel shows whether the phone has fetched its file since the last change. It cannot see whether the phone took the password: try to sign in on the phone's web page.
 - **Remove password**, or turning the default off, does not change the phone: the previous password stays on it. RaushPBX forgets it, so note it down first.
 - Only admins can see or change these passwords. Every view and change is in the audit log, without the password. They are stored encrypted, move with backups, are not in the CSV export, and are shown as `********` in **Show settings file**. The phone itself gets the real one over plain HTTP, like its SIP password: whoever has the phone's link can read both.
 - Grandstream: if **Authenticate Conf File** is on in the phone, it refuses settings files without its admin password (P1); RaushPBX does not write P1, so keep that option off.

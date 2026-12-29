@@ -137,7 +137,7 @@ export function ConfigDialog({ phone, onClose }: { phone: Phone; onClose: () => 
             <h3 id="phone-web-title" className="font-semibold">
               {t("phones.web.title")}
             </h3>
-            <WebPasswordStatus state={phone.web_password} />
+            <WebPasswordStatus state={phone.web_password} vendor={phone.vendor} />
           </section>
         )}
         <section className="space-y-2">

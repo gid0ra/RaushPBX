@@ -21,7 +21,7 @@
 
 ### Fixed
 - **System** → **Backups** could show the result of the backup before as the final one when a backup ended at just that moment.
-- Grandstream phones are told to ask for their settings at every start (`P238`); they did so only after **Provision** → **Start**. As the same option checks for firmware, the PBX is now also their firmware server, and it has none: no phone takes firmware from the internet by itself. Phones that are already set up need **Provision** → **Start** once. Not confirmed on a real phone yet, so the panel and the guide still ask for **Provision** after a change.
+- Grandstream phones are told to ask for their settings at every start (`P238`); they did so only after **Provision** → **Start**. As the same option checks for firmware, the PBX is now also their firmware server, and it has none: no phone takes firmware from the internet by itself. Phones that are already set up need **Provision** → **Start** once. Confirmed on a real GXP1625: after a change in the panel, switching the phone off and on is enough.
 
 ## v0.8.0 (in test, not released yet)
 
