@@ -233,34 +233,34 @@ export function Columns({
   return (
     <>
       <figure className="space-y-3">
-      {series.length > 1 && <Legend series={series} />}
-      <div aria-hidden="true" className="flex items-end gap-px overflow-x-auto pt-1 sm:gap-1 print:gap-px">
-        {bars.map((b) => (
-          <div
-            key={b.key}
-            title={
-              b.values
-                ? [b.label, ...series.map((s, i) => t("reports.line", { name: s.label, n: show(b.values![i]) }))].join("\n")
-                : t("reports.line", { name: b.label, n: t("reports.noData") })
-            }
-            className="flex min-w-1.5 flex-1 flex-col items-center rounded-md hover:bg-key"
-          >
-            {labelled && <span className="text-xs text-ink2">{sum(b) > 0 ? show(sum(b)) : "\u00a0"}</span>}
-            <span className="flex w-full max-w-8 flex-col gap-0.5 overflow-hidden rounded-t-sm">
-              {series
-                .map((s, i) => ({ ...s, n: b.values?.[i] ?? 0 }))
-                .filter((s) => s.n > 0)
-                .reverse()
-                .map((s) => (
-                  <span key={s.label} className={`block ${s.fill}`} style={{ height: Math.max(2, (s.n / most) * HEIGHT) }} />
-                ))}
-            </span>
-            <span className="w-full border-t border-line pt-1 text-center text-xs whitespace-nowrap text-muted">
-              {b.tick || "\u00a0"}
-            </span>
-          </div>
-        ))}
-      </div>
+        {series.length > 1 && <Legend series={series} />}
+        <div aria-hidden="true" className="flex items-end gap-px overflow-x-auto pt-1 sm:gap-1 print:gap-px">
+          {bars.map((b) => (
+            <div
+              key={b.key}
+              title={
+                b.values
+                  ? [b.label, ...series.map((s, i) => t("reports.line", { name: s.label, n: show(b.values![i]) }))].join("\n")
+                  : t("reports.line", { name: b.label, n: t("reports.noData") })
+              }
+              className="flex min-w-1.5 flex-1 flex-col items-center rounded-md hover:bg-key"
+            >
+              {labelled && <span className="text-xs text-ink2">{sum(b) > 0 ? show(sum(b)) : "\u00a0"}</span>}
+              <span className="flex w-full max-w-8 flex-col gap-0.5 overflow-hidden rounded-t-sm">
+                {series
+                  .map((s, i) => ({ ...s, n: b.values?.[i] ?? 0 }))
+                  .filter((s) => s.n > 0)
+                  .reverse()
+                  .map((s) => (
+                    <span key={s.label} className={`block ${s.fill}`} style={{ height: Math.max(2, (s.n / most) * HEIGHT) }} />
+                  ))}
+              </span>
+              <span className="w-full border-t border-line pt-1 text-center text-xs whitespace-nowrap text-muted">
+                {b.tick || "\u00a0"}
+              </span>
+            </div>
+          ))}
+        </div>
       </figure>
       <TableBelow title={title} first={first} series={series} bars={bars} show={show} />
     </>

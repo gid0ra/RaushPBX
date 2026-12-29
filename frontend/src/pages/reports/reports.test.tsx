@@ -13,11 +13,11 @@ import { coverage, dayCount, periodBefore, presetRange } from "./period";
 const COUNTS = {
   total: 0, answered: 0, inbound: 0, outbound: 0, internal: 0, inbound_missed: 0,
   unknown: 0, service: 0, inbound_answered: 0, outbound_answered: 0,
-}; // prettier-ignore
+};
 const QUEUE = {
   entered: 10, answered: 8, abandoned: 1, left: 1, unfinished: 0, refused: 2,
   in_target: 6, wait_average: 14, wait_longest: 75,
-}; // prettier-ignore
+};
 
 function report(first: string, last: string, since: { calls: string | null; queues: string | null }) {
   const now = first === "2026-12-21";
@@ -72,7 +72,7 @@ function backend(
       results: [{ direction: "outbound", result: "busy", count: 4 }],
       sources: [{ number: "2200", name: "Sales", count: 4 }, { number: "", name: "", count: 1 }],
       days: [{ date: "2026-12-21", made: 4, received: 5, talk: 3900 }],
-    }), // prettier-ignore
+    }),
     "PUT /settings/reports": (init) => {
       saved.push(JSON.parse(String(init?.body)).answer_target);
       return ok({ answer_target: saved.at(-1) });

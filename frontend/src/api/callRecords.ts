@@ -74,7 +74,7 @@ export type CallFilters = {
 export const ONLY = [
   "counted", "lost", "role", "via", "weekday", "hour", "queue", "queue_result", "wait_from", "wait_to",
   "member", "member_result",
-] as const; // prettier-ignore
+] as const;
 export type Only = Partial<Record<(typeof ONLY)[number], string>>;
 
 export const CDR_ERRORS = ["cdr.invalid_retention", "cdr.invalid_timezone", "cdr.invalid_filter", "auth.forbidden"] as const;

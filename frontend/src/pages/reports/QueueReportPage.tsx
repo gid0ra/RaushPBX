@@ -240,19 +240,19 @@ function Target({ seconds }: { seconds: number }) {
         help={t("reports.targetHelp")}
       >
         <span className="flex gap-3">
-        <input
-          id="report-target"
-          className={`${inputClass} max-w-28`}
-          dir="ltr"
-          inputMode="numeric"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          aria-invalid={!good}
-          aria-describedby={good ? "report-target-help" : "report-target-error"}
-        />
-        <button type="submit" className={btn.secondary} disabled={!good || value === seconds || save.isPending}>
-          {t("common.save")}
-        </button>
+          <input
+            id="report-target"
+            className={`${inputClass} max-w-28`}
+            dir="ltr"
+            inputMode="numeric"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            aria-invalid={!good}
+            aria-describedby={good ? "report-target-help" : "report-target-error"}
+          />
+          <button type="submit" className={btn.secondary} disabled={!good || value === seconds || save.isPending}>
+            {t("common.save")}
+          </button>
         </span>
       </Field>
       {save.isError && <ErrorAlert error={save.error} known={REPORT_ERRORS} />}
