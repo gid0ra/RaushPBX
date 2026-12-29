@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { type Extension, extensionsApi } from "../../api/extensions";
 import {
   formatMac,
+  isolatedMac,
   normalizeMac,
   type Phone,
   PHONE_ERRORS,
@@ -160,8 +161,8 @@ export function PhonesPage() {
       {open?.kind === "config" && <ConfigDialog phone={open.phone} onClose={close} />}
       {open?.kind === "delete" && (
         <ConfirmDelete
-          title={t("phones.deleteTitle", { mac: formatMac(open.phone.mac) })}
-          message={t("phones.deleteConfirm", { mac: formatMac(open.phone.mac) })}
+          title={t("phones.deleteTitle", { mac: isolatedMac(open.phone.mac) })}
+          message={t("phones.deleteConfirm", { mac: isolatedMac(open.phone.mac) })}
           remove={() => phonesApi.remove(open.phone.mac)}
           onDone={refresh}
           onClose={close}
@@ -269,7 +270,7 @@ function PhoneDialog({
 
   return (
     <Dialog
-      title={editing ? t("phones.editTitle", { mac: formatMac(phone.mac) }) : t("phones.createTitle")}
+      title={editing ? t("phones.editTitle", { mac: isolatedMac(phone.mac) }) : t("phones.createTitle")}
       onClose={onClose}
     >
       <form onSubmit={onSubmit} noValidate className="space-y-4">

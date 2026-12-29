@@ -113,6 +113,11 @@ export function normalizeMac(text: string): string | null {
 }
 
 /** 00:15:65:AB:CD:EF */
+/** For a MAC inside a sentence: in a right-to-left text its groups would change places. */
+export function isolatedMac(mac: string): string {
+  return `\u2066${formatMac(mac)}\u2069`;
+}
+
 export function formatMac(mac: string): string {
   return (mac.match(/../g) ?? []).join(":").toUpperCase();
 }

@@ -185,6 +185,7 @@ def render(vendor: str, s: PhoneSettings) -> str:
             mac=s.mac,
             MAC=s.mac.upper(),
             firmware=s.firmware,
+            lines=6 if "796" in s.model else 2,  # line keys of a 7960 and a 7940
             number=s.number,
             display_name=s.display_name,
             password=s.password,
