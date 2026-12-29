@@ -50,6 +50,7 @@ from rpbx.errors import install_error_handlers
 from rpbx.firewall import refresh_loop
 from rpbx.log import configure_logging
 from rpbx.networks import expiry_loop
+from rpbx.server_state import ServerMonitor
 from rpbx.sounds import import_loop
 from rpbx.tls import certificate_loop
 from rpbx.voicemail import pin_loop
@@ -80,6 +81,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             else None
         )
         app.state.ami = app.state.status_contact_source
+        # The generated configuration is on the data disk (RPBX_DATA_DIR), like everything else.
+        app.state.server_monitor = ServerMonitor(settings.asterisk_config_dir)
         if settings.asterisk_config_dir:
             app.state.applier = Applier(
                 directory=Path(settings.asterisk_config_dir),

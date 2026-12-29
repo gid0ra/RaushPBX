@@ -411,17 +411,27 @@ def test_queue(request, pw):
 
 
 @pytest.mark.item(4)
-def test_queue_waits(request, pw):
-    """Queue: the member lets it ring, then answers: the call is answered, the wait is known"""
+def test_queue_waits(request, pw, admin):
+    """Queue: the member lets it ring, then answers: the call is answered, the dashboard shows it"""
+
+    def live() -> dict:
+        calls = admin.get("/status/calls")["items"]
+        return next((c for c in calls if c["caller"]["number"] == "1914"), {})
+
     with phone(pw, "1914") as a, phone(pw, "1906", auto_answer=None, tone=TONE_PEER) as m:
         at_m = m.mark()
         at_a = a.call(QUEUE)
         a.wait_confirmed(at_a)
         m.wait_log(RINGING, 10, at_m)
-        time.sleep(4)
+        call = lib.wait_for(
+            lambda: (c := live()).get("state") == "waiting" and c, 12, 1, "the waiting call"
+        )
+        assert call["place"]["number"] == QUEUE
+        assert "1906" in [p["number"] for p in call["ringing"]]
         m.answer()
         m.wait_confirmed(at_m)
-        time.sleep(3)
+        lib.wait_for(lambda: live().get("state") == "talking", 12, 1, "talking on the dashboard")
+        assert live()["other"]["number"] == "1906"
         a.hangup()
         a.wait_disconnected(at_a)
     record_call(src="1914", dst=QUEUE, direction="internal", result="answered")

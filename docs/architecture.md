@@ -90,6 +90,8 @@ All containers belong to the Compose project `rpbx` and use host networking. Eve
 - **Queues** (2200–2299) use Asterisk `app_queue`. `queues_rpbx.conf` has one section `[rpbx-<number>]` per queue with static members `PJSIP/<extension>`, the strategy, ring time (`timeout`), `wrapuptime`, `maxlen`, `ringinuse = no`, and `joinempty` and `leavewhenempty` set to `paused,unavailable,invalid,unknown`, so a caller never waits for a queue that nobody can answer. The static `queues.conf` includes it, and the static `musiconhold.conf` defines the class `default` with the music files of the image.
 - Both are dialled from phones and transfers through `[rpbx-menus]`, count against the 20 menus per call, and add their number to the call's menu path.
 - Live queue status comes from AMI `QueueStatus` (`QueueParams`, `QueueMember`, `QueueEntry`), cached in Redis like the other status queries.
+- Calls in progress come from AMI `CoreShowChannels` (`rpbx.live_calls`): the channels of a call share `Linkedid`, and the generated context of the caller's channel names the queue, ring group or menu.
+- Processor and memory come from `/proc`, the disk from the file system with `RPBX_DATA_DIR` (`rpbx.server_state`). `rpbx_api` needs no extra rights, no Docker socket and no host service for this.
 
 ## Voicemail
 

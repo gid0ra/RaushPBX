@@ -147,6 +147,11 @@ body {
   accent-color: var(--rp-accent);
 }
 
+/* Second mark, besides the colour, for a series of a chart. */
+.chart-stripes {
+  background-image: repeating-linear-gradient(135deg, transparent 0 3px, var(--rp-panel) 3px 4.5px);
+}
+
 :focus-visible {
   outline: 2px solid var(--rp-accent);
   outline-offset: 2px;

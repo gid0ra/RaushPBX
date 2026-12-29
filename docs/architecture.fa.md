@@ -102,6 +102,8 @@
 - **صف‌ها** (۲۲۰۰ تا ۲۲۹۹) از `app_queue` در Asterisk استفاده می‌کنند. `queues_rpbx.conf` برای هر صف یک بخش `[rpbx-<number>]` دارد با اعضای ثابت `PJSIP/<extension>`، روش توزیع، زمان زنگ (`timeout`)، `wrapuptime`، `maxlen`، `ringinuse = no` و `joinempty` و `leavewhenempty` برابر `paused,unavailable,invalid,unknown`، تا تماس‌گیرنده هیچ‌وقت برای صفی که کسی نمی‌تواند جواب دهد منتظر نماند. `queues.conf` ثابت آن را include می‌کند و `musiconhold.conf` ثابت، کلاس `default` را با فایل‌های موسیقی ایمیج تعریف می‌کند. dialplan صف: `Answer`، بعد `Queue(rpbx-<number>,…,<بیشترین انتظار>)`؛ با وضعیت‌های TIMEOUT، FULL، JOINEMPTY، LEAVEEMPTY، JOINUNAVAIL و LEAVEUNAVAIL تماس به مقصد جایگزین می‌رود.
 - هر دو از تلفن‌ها و انتقال از راه `[rpbx-menus]` گرفته می‌شوند، جزو سقف ۲۰ منو در هر تماس حساب می‌شوند و شماره‌شان به مسیر منوی تماس اضافه می‌شود.
 - وضعیت زنده صف از AMI `QueueStatus` می‌آید (`QueueParams`، `QueueMember`، `QueueEntry`) و مثل بقیه وضعیت‌ها کوتاه‌مدت در Redis نگه داشته می‌شود.
+- تماس‌های در جریان از `CoreShowChannels` در AMI می‌آیند (`rpbx.live_calls`): کانال‌های یک تماس `Linkedid` یکسان دارند و context کانال تماس‌گیرنده، صف یا گروه زنگ یا منو را نشان می‌دهد.
+- پردازنده و حافظه از `/proc` خوانده می‌شوند و دیسک از فایل‌سیستمی که `RPBX_DATA_DIR` روی آن است (`rpbx.server_state`). `rpbx_api` برای این کار هیچ دسترسی اضافه، Docker socket یا سرویس میزبان لازم ندارد.
 
 ## پیغام‌گیر صوتی
 

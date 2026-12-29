@@ -17,7 +17,8 @@ import asyncio
 import logging
 import re
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import Integer, Select, Text, and_, case, cast, delete, func, or_, select
 from sqlalchemy.exc import SQLAlchemyError
@@ -284,6 +285,39 @@ async def summary(db: AsyncSession, f: CallFilter) -> dict[str, int]:
     ).one()
     keys = ("total", "answered", "inbound", "outbound", "internal", "inbound_missed", "unknown")
     return dict(zip(keys, (int(v) for v in row), strict=True))
+
+
+async def day_by_hours(db: AsyncSession, day: date, zone: str) -> dict:
+    """Calls of one day in the PBX's time zone: counts like ``summary``, and per hour."""
+    tz = ZoneInfo(zone)
+    f = CallFilter(
+        start_from=datetime.combine(day, time.min, tz),
+        start_to=datetime.combine(day + timedelta(days=1), time.min, tz),
+    )
+    calls = calls_query(f).subquery()
+    c = calls.c
+    answered = c.result == "answered"
+    missed = and_(c.direction == "inbound", c.result.not_in(("answered", "unknown")))
+    hour = cast(func.extract("hour", func.timezone(zone, c.start)), Integer)
+    rows = await db.execute(
+        select(
+            hour.label("hour"),
+            func.count(),
+            func.count().filter(answered),
+            func.count().filter(missed),
+            func.count().filter(c.direction == "inbound"),
+            func.count().filter(c.direction == "outbound"),
+            func.count().filter(c.direction == "internal"),
+            func.count().filter(c.result == "unknown"),
+        )
+        .select_from(calls)
+        .where(c.start.is_not(None))
+        .group_by(hour)
+        .order_by(hour)
+    )
+    keys = ("total", "answered", "inbound_missed", "inbound", "outbound", "internal", "unknown")
+    hours = [{"hour": int(r[0])} | dict(zip(keys, map(int, r[1:]), strict=True)) for r in rows]
+    return {k: sum(h[k] for h in hours) for k in keys} | {"hours": hours}
 
 
 async def retention_days(db: AsyncSession) -> int:

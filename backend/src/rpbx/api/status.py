@@ -1,17 +1,23 @@
 from collections import defaultdict
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Annotated, Literal
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from rpbx import call_records as cr
+from rpbx import live_calls as lc
 from rpbx import status as st
+from rpbx.api.call_records import Direction
 from rpbx.asterisk.render import TRUNK_PREFIX
 from rpbx.auth.deps import require
+from rpbx.call_settings import pbx_timezone
 from rpbx.deps import get_session as get_db
-from rpbx.models import CallQueue, Extension, Trunk, User
+from rpbx.models import CallQueue, Extension, Menu, RingGroup, Trunk, User
+from rpbx.server_state import DiskLevel
 
 router = APIRouter(prefix="/status", tags=["status"])
 
@@ -272,3 +278,147 @@ async def get_queue_status(request: Request, db: Db, _user: Viewer) -> QueueStat
     return QueueStatusList(
         asterisk_state=live["state"], error=live["error"], items=items, checked_at=datetime.now(UTC)
     )
+
+
+CallState = Literal["talking", "ringing", "waiting", "menu", "voicemail", "other"]
+
+
+class PartyOut(BaseModel):
+    number: str
+    name: str | None = Field(description="Name of the extension; null for an outside number")
+
+
+class PlaceOut(BaseModel):
+    kind: Literal["queue", "group", "menu"]
+    number: str
+    name: str | None
+
+
+class LiveCallOut(BaseModel):
+    id: str
+    direction: Direction
+    state: CallState
+    caller: PartyOut
+    other: PartyOut | None = Field(description="Who talks with the caller, or the number dialled")
+    ringing: list[PartyOut] = Field(description="Extensions that ring now")
+    place: PlaceOut | None = Field(description="Queue, ring group or menu the call is in")
+    trunk: str | None = Field(description="Label of the trunk of an outside call")
+    seconds: int = Field(description="Since the call started")
+
+
+class LiveCallList(BaseModel):
+    asterisk_state: Literal["up", "down", "unconfigured"]
+    error: str | None
+    items: list[LiveCallOut]
+    checked_at: datetime
+
+
+@router.get("/calls", response_model=LiveCallList, summary="Calls in progress")
+async def get_live_calls(request: Request, db: Db, _user: Viewer) -> LiveCallList:
+    settings = request.app.state.settings
+    _, source = _sources(request)  # the AMI client
+    live = await lc.live_calls(request.app.state.redis, source, settings.status_cache_seconds)
+    names: dict[str, str] = {}
+    trunks: dict[str, str] = {}
+    places: dict[tuple[str, str], str] = {}
+    if live["calls"]:
+        names = dict((await db.execute(select(Extension.number, Extension.display_name))).all())
+        trunks = dict((await db.execute(select(Trunk.name, Trunk.label))).all())
+        for kind, model in (("queue", CallQueue), ("group", RingGroup), ("ivr", Menu)):
+            for number, name in (await db.execute(select(model.number, model.name))).all():
+                places[(kind, number)] = name
+
+    def party(number: str) -> PartyOut:
+        return PartyOut(number=number, name=names.get(number))
+
+    items = [
+        LiveCallOut(
+            id=c["id"],
+            direction=c["direction"],
+            state=c["state"],
+            caller=party(c["from_number"]),
+            other=party(c["to_number"]) if c["to_number"] else None,
+            ringing=[party(n) for n in c["ringing"]],
+            place=(
+                PlaceOut(
+                    kind="menu" if c["place"] == "ivr" else c["place"],
+                    number=c["place_number"],
+                    name=places.get((c["place"], c["place_number"])),
+                )
+                if c["place"]
+                else None
+            ),
+            trunk=(trunks.get(c["trunk"]) or c["trunk"]) if c["trunk"] else None,
+            seconds=c["seconds"],
+        )
+        for c in live["calls"]
+    ]
+    return LiveCallList(
+        asterisk_state=live["state"], error=live["error"], items=items, checked_at=datetime.now(UTC)
+    )
+
+
+class HourOut(BaseModel):
+    hour: int = Field(ge=0, le=23)
+    total: int
+    answered: int
+    inbound_missed: int
+
+
+class TodayOut(BaseModel):
+    day: date = Field(description="Today in the PBX's time zone")
+    timezone: str
+    hour: int = Field(description="The hour it is now there")
+    total: int
+    answered: int
+    inbound: int
+    outbound: int
+    internal: int
+    inbound_missed: int = Field(description="Incoming calls no person took (without unknown)")
+    unknown: int
+    hours: list[HourOut] = Field(description="Hours with calls")
+
+
+@router.get("/today", response_model=TodayOut, summary="Calls of today, in total and per hour")
+async def get_today(db: Db, _user: Viewer) -> TodayOut:
+    zone = await pbx_timezone(db)
+    now = datetime.now(ZoneInfo(zone))
+    counts = await cr.day_by_hours(db, now.date(), zone)
+    return TodayOut(day=now.date(), timezone=zone, hour=now.hour, **counts)
+
+
+class MemoryOut(BaseModel):
+    total: int
+    used: int = Field(description="Without memory used for caches")
+
+
+class DiskOut(BaseModel):
+    total: int
+    used: int
+    free: int
+    percent: float
+    level: DiskLevel = Field(description="warning above 80 % used, critical above 90 %")
+
+
+class ServerOut(BaseModel):
+    cpu_percent: float | None
+    cpu_count: int | None
+    memory: MemoryOut | None
+    disk: DiskOut | None = Field(description="The disk with the data of the PBX")
+    checked_at: datetime
+
+
+@router.get(
+    "/server",
+    response_model=ServerOut,
+    summary="Processor, memory and data disk of the server (null = not known)",
+)
+async def get_server(request: Request, _user: Viewer) -> ServerOut:
+    settings = request.app.state.settings
+    data = await st.cached(
+        request.app.state.redis,
+        "rpbx:status:server",
+        settings.status_cache_seconds,
+        request.app.state.server_monitor.read,
+    )
+    return ServerOut(**data, checked_at=datetime.now(UTC))
