@@ -275,6 +275,8 @@ def test_crud_extension(request, admin_page, admin, data):
     """Extensions: edit, delete and create again (1919)"""
     page = admin_page
     page.goto(f"{WEB}/extensions")
+    # The list has pages of 25: with the PBX's own extensions, 1919 may not be on the first.
+    page.get_by_placeholder("Search by number or name").fill("1919")
     d = _edit(page, "1919")
     d.get_by_label("Name").fill("E2E 1919 edited")
     _save(page)
