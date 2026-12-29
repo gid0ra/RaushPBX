@@ -10,10 +10,10 @@ browser uses the panel. It runs next to the live system and uses only its own te
 On the PBX host, from the repository folder:
 
 ```bash
-tests/e2e/run.sh            # everything: calls, restart, panel
+tests/e2e/run.sh            # calls and panel, without the restart test
 tests/e2e/run.sh calls      # only the call tests
 tests/e2e/run.sh ui         # only the panel tests
-tests/e2e/run.sh restart    # only the restart test
+tests/e2e/run.sh restart    # only the restart test; refused during a call
 tests/e2e/run.sh calls -k queue   # extra arguments go to pytest
 ```
 
@@ -44,6 +44,7 @@ is about 1.4 GB.
 - No call goes to a real provider: the test trunk points at `rpbx_trunksim`, a second Asterisk on
   127.0.0.1:5090 that the script starts and removes.
 - The restart test restarts every container of the Compose project `rpbx` (a short outage).
+  It runs only when asked for by name, and not while there are active calls.
 - Real settings (network, call-record retention) are not changed.
 
 On a production PBX, turn the two test users off again after the test, and back on before the
