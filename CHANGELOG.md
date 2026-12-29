@@ -2,7 +2,12 @@
 
 **English** · [فارسی](CHANGELOG.fa.md)
 
-## Unreleased
+## Unreleased (v0.9)
+
+### Changed
+- New look, step 1: one set of colours, spacing and font (Vazirmatn in every language) for the light and the dark theme, defined in `frontend/src/index.css` only. A test checks the contrast of both themes and that no page uses a colour of its own.
+
+## v0.8.0 (in test, not released yet)
 
 ### Added
 - Test lab in `tests/vmlab`: one command starts a throw-away Debian 13 virtual machine (QEMU/KVM) in the container `rpbx_isolab`, with UEFI or BIOS, with or without internet, viewable in a browser through an SSH tunnel. For development only; not part of an installation. See `tests/vmlab/README.md`.
