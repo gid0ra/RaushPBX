@@ -14,6 +14,9 @@
 - The menu is at the side of the panel, in groups; on a phone or tablet it opens with a button. Pages that belong together (such as extensions and phones) share an entry and are switched with tabs. No page was removed and all addresses stay the same.
 - Phones page in Persian: the extension number and its name, and the time and the address of the last fetch, no longer stick together.
 
+### Fixed
+- Grandstream phones are told to ask for their settings at every start (`P238`); they did so only after **Provision** → **Start**. As the same option checks for firmware, the PBX is now also their firmware server, and it has none: no phone takes firmware from the internet by itself. Phones that are already set up need **Provision** → **Start** once. Not confirmed on a real phone yet, so the panel and the guide still ask for **Provision** after a change.
+
 ## v0.8.0 (in test, not released yet)
 
 ### Added
