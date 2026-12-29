@@ -43,6 +43,21 @@ def test_writer_can_insert_but_not_read_or_change():
             asyncio.run(_as_writer(statement))
 
 
+def test_writer_can_only_add_queue_events():
+    ensure_writer(TEST_DATABASE_URL, WRITER_PW)
+    # As res_config_pgsql does it: every value is a text.
+    asyncio.run(
+        _as_writer(
+            "INSERT INTO queue_log (time, callid, queuename, agent, event, data1, data2, data3, "
+            "data4, data5) VALUES ('2026-12-22 10:00:00.123456', '1.2', 'rpbx-2200', '1006', "
+            "'CONNECT', '4', '1.3', '4', '', '')"
+        )
+    )
+    for statement in ("SELECT count(*) FROM queue_log", "DELETE FROM queue_log"):
+        with pytest.raises(DBAPIError):
+            asyncio.run(_as_writer(statement))
+
+
 def test_writer_times_are_utc():
     ensure_writer(TEST_DATABASE_URL, WRITER_PW)
     asyncio.run(

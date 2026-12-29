@@ -255,11 +255,12 @@ Menu **Call records**, for admins and operators. Nobody can change or delete a r
 - Asterisk writes a record for every call into the database, also for calls that were not answered, were busy, failed or were refused. It uses its own database user, which can only add records.
 - Each row is one call: time, direction (internal, outgoing, incoming), from, to, voice menus, extension, trunk, result and talk time. When several trunks were tried, the result shows the number of attempts.
 - **Voice menus** shows the menus the call passed, with the keys pressed, then the extension reached, for example `Main menu (1) → 1001`. "no key" means the caller pressed no valid key and the menu's fallback was used.
-- Results: **Answered**, **No answer**, **Busy**, **Failed**, **Voicemail** (the caller reached a mailbox), and the calls RaushPBX refused itself:
+- Results: **Answered** (a person picked up; a caller who hangs up in a voice menu or while waiting in a queue is **No answer**), **No answer**, **Busy**, **Failed**, **Voicemail** (the caller reached a mailbox), and the calls RaushPBX refused itself:
   - **Not allowed**: the call permission does not allow it;
   - **All lines busy**: a limit was reached;
   - **No route**: an incoming number without a route;
   - **Invalid number**.
+- **PBX service** is a call to the PBX itself, such as the echo test (600) or voicemail (`*97`). **Unknown** means the PBX took the call and nothing recorded says whether a person answered; it does not count as answered.
 - Filters: days, extension, number (any part of it), direction, result and voice menu. The page refreshes every 5 seconds. Times are in your browser's time zone.
 - **Download CSV** saves the filtered list (at most 100,000 calls), with times in your time zone.
 - Records are kept **365 days**; older ones are deleted once a day. An admin can change this on the **System** page (30–3650 days).

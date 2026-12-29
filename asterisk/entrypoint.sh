@@ -4,7 +4,7 @@ set -eu
 
 : "${RPBX_ARI_PASSWORD:?RPBX_ARI_PASSWORD is required}"
 : "${RPBX_AMI_PASSWORD:?RPBX_AMI_PASSWORD is required}"
-# Optional: without it no call records are written (cdr_pgsql.conf is left out).
+# Optional: without it no call records and queue events are written (their files are left out).
 RPBX_CDR_DB_PASSWORD="${RPBX_CDR_DB_PASSWORD:-}"
 export RPBX_CDR_DB_PASSWORD
 
@@ -23,10 +23,13 @@ done
 for t in "$SRC"/*.conf.tmpl; do
   [ -e "$t" ] || continue
   out="$DST/$(basename "$t" .tmpl)"
-  if [ "$(basename "$t")" = cdr_pgsql.conf.tmpl ] && [ -z "$RPBX_CDR_DB_PASSWORD" ]; then
-    rm -f "$out"
-    continue
-  fi
+  case "$(basename "$t")" in
+    cdr_pgsql.conf.tmpl | res_pgsql.conf.tmpl | extconfig.conf.tmpl)
+      if [ -z "$RPBX_CDR_DB_PASSWORD" ]; then
+        rm -f "$out"
+        continue
+      fi ;;
+  esac
   envsubst "$VARS" < "$t" > "$out"
 done
 
@@ -42,7 +45,9 @@ find "$DST" -path "$GEN" -prune -o -exec chown asterisk:asterisk {} +
 chown -R asterisk:asterisk /var/lib/asterisk/db /var/log/asterisk \
   /var/spool/asterisk /var/run/asterisk /var/cache/asterisk
 chmod 0640 "$DST"/pjsip.conf "$DST"/ari.conf "$DST"/manager.conf
-if [ -f "$DST/cdr_pgsql.conf" ]; then chmod 0640 "$DST/cdr_pgsql.conf"; fi
+for f in "$DST/cdr_pgsql.conf" "$DST/res_pgsql.conf"; do
+  if [ -f "$f" ]; then chmod 0640 "$f"; fi
+done
 
 # Files Asterisk writes (voicemail, recordings, logs) belong to its group only: rpbx_api reads
 # voicemail and recordings as a member of that group and deletes the mailbox of a deleted

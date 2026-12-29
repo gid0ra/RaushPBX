@@ -11,7 +11,7 @@ from sqlalchemy import insert, select, text
 from rpbx import call_records as cr
 from rpbx.db import make_engine, make_sessionmaker
 from rpbx.main import create_app
-from rpbx.models import AuditLog, CallRecord
+from rpbx.models import AuditLog, CallRecord, QueueEvent
 
 from .conftest import TEST_DATABASE_URL
 from .test_trunks_integration import _clean, _query, _schema, login  # noqa: F401
@@ -49,6 +49,7 @@ RECORDS = [
         rpbx_to="+989121234567",
         rpbx_extension="1001",
         rpbx_trunk="trunk-sim",
+        dstchannel="PJSIP/trunk-sim-00000002",
     ),
     dict(linkedid="A", start=t(22, 10), end=t(22, 10, 1, 5), disposition="ANSWERED", billsec=60),
     # B: inbound through voice menus 2000 (key 1) and 2001 (no key), not answered. The
@@ -103,6 +104,7 @@ RECORDS = [
         rpbx_from="1001",
         rpbx_to="1002",
         rpbx_extension="1001",
+        dstchannel="PJSIP/1002-00000004",
     ),
     # E: more than a year old
     dict(
@@ -231,7 +233,138 @@ def test_summary(client):
         "outbound": 2,
         "internal": 0,
         "inbound_missed": 1,
+        "unknown": 0,
     }
+
+
+async def _only(*records: dict) -> None:
+    engine = make_engine(TEST_DATABASE_URL)
+    async with engine.begin() as conn:
+        await conn.execute(text("TRUNCATE cdr"))
+        for r in records:
+            await conn.execute(insert(CallRecord).values(**r))
+    await engine.dispose()
+
+
+def _record(disposition: str, seconds: int, phone: str = "", **more) -> dict:
+    """As Asterisk writes them (seen in real calls): taken by the PBX at once."""
+    return {
+        "linkedid": "X",
+        "start": t(22, 10),
+        "answer": t(22, 10),
+        "end": t(22, 10, 0, seconds),
+        "billsec": seconds,
+        "disposition": disposition,
+        "dstchannel": f"PJSIP/{phone}-0000000a" if phone else "",
+        "rpbx_direction": "inbound",
+        "rpbx_from": "0912",
+        "rpbx_to": "2200",
+    } | more
+
+
+PICKED_UP_AT = int(t(22, 10, 0, 12).timestamp())
+
+
+@pytest.mark.parametrize(
+    ("records", "result", "talk", "extension"),
+    [
+        # hung up in a menu, or in a queue without a free member: no phone was rung
+        ([_record("ANSWERED", 9, rpbx_ivr="2000")], "no-answer", 0, ""),
+        # hung up in the queue while 1006 was ringing
+        ([_record("NO ANSWER", 9, "1006", rpbx_ivr="2200")], "no-answer", 0, "1006"),
+        # two members did not pick up, then the caller waited alone for a long time
+        (
+            [
+                _record("NO ANSWER", 5, "1006", rpbx_ivr="2200"),
+                _record("NO ANSWER", 6, "1007", rpbx_ivr="2200"),
+                _record("ANSWERED", 55, rpbx_ivr="2200"),
+            ],
+            "no-answer",
+            0,
+            "1007",
+        ),
+        # waited 12 s, then a member took it: the long wait alone does not count more
+        (
+            [
+                _record("ANSWERED", 55, rpbx_ivr="2200"),
+                _record("ANSWERED", 20, "1006", rpbx_ivr="2200", rpbx_picked_up=PICKED_UP_AT),
+            ],
+            "answered",
+            8,
+            "1006",
+        ),
+        # the same before v0.9: a person did answer; Asterisk's own talk time stays
+        ([_record("ANSWERED", 20, "1006", rpbx_ivr="2200")], "answered", 20, "1006"),
+        # after a transfer the record still holds the first pick-up
+        (
+            [
+                _record(
+                    "ANSWERED",
+                    30,
+                    "1002",
+                    answer=t(22, 10, 0, 25),
+                    rpbx_picked_up=PICKED_UP_AT,
+                )
+            ],
+            "answered",
+            5,
+            "1002",
+        ),
+        # menu, busy extension
+        (
+            [
+                _record("BUSY", 4, "1003", rpbx_ivr="2000:1"),
+                _record("ANSWERED", 5, rpbx_ivr="2000"),
+            ],
+            "busy",
+            0,
+            "1003",
+        ),
+        # not answered, then voicemail
+        (
+            [
+                _record("NO ANSWER", 30, "1004", answer=None, billsec=0),
+                _record("ANSWERED", 20, rpbx_result="voicemail"),
+            ],
+            "voicemail",
+            20,
+            "",
+        ),
+        ([_record("ANSWERED", 7, rpbx_direction="internal", rpbx_to="600")], "service", 7, ""),
+        ([_record("ANSWERED", 7, rpbx_direction="internal", rpbx_to="*97")], "service", 7, ""),
+        # nothing says who or what took it
+        ([_record("ANSWERED", 7)], "unknown", 0, ""),
+    ],
+)
+def test_result_says_whether_a_person_picked_up(client, records, result, talk, extension):
+    asyncio.run(_only(*records))
+    admin = login(client, "admin")
+    [call] = admin.get("/api/cdr").json()["items"]
+    assert (call["result"], call["talk"], call["extension"]) == (result, talk, extension)
+    assert (call["answer"] is None) == (result in ("no-answer", "busy", "unknown"))
+    assert admin.get(f"/api/cdr?result={result}").json()["total"] == 1
+    summary = admin.get("/api/cdr/summary").json()
+    assert summary["answered"] == (result == "answered")
+    assert summary["unknown"] == (result == "unknown")
+    if result == "unknown":
+        assert summary["inbound_missed"] == 0
+    assert f",{result}," in admin.get("/api/cdr/export.csv").text
+
+
+def test_old_queue_events_are_deleted_too(client):
+    async def run() -> list[str]:
+        engine = make_engine(TEST_DATABASE_URL)
+        async with make_sessionmaker(engine)() as db:
+            await db.execute(text("TRUNCATE queue_log"))
+            for name, day in (("old", datetime(2025, 11, 1, tzinfo=UTC)), ("new", t(20, 1))):
+                db.add(QueueEvent(time=day, callid=name, event="ENTERQUEUE"))
+            await db.commit()
+            await cr.delete_old(db, now=t(23, 0))
+            left = list(await db.scalars(select(QueueEvent.callid)))
+        await engine.dispose()
+        return left
+
+    assert asyncio.run(run()) == ["new"]
 
 
 def test_csv_export(client):

@@ -7,7 +7,7 @@
 {% for e in extensions %}
 exten => {{ e.number }},1,NoOp(RaushPBX call ${CALLERID(num)} -> {{ e.number }})
  same => n,Gosub(rpbx-cdr-extension,s,1({{ e.number }}))
- same => n,Dial(PJSIP/{{ e.number }},30)
+ same => n,Dial(PJSIP/{{ e.number }},30,U(rpbx-picked-up))
 {% if e.voicemail %}
  same => n,GotoIf($["${DIALSTATUS}" = "ANSWER"]?done)
  same => n,Goto(rpbx-voicemail,{{ e.number }},${IF($["${DIALSTATUS}" = "BUSY"]?busy:1)})
@@ -190,11 +190,11 @@ exten => s,1,Set(RPBX_IVR_STEPS=$[0${RPBX_IVR_STEPS} + 1])
  same => n,NoOp(RaushPBX ring group {{ g.number }} for ${CALLERID(num)})
  same => n,Gosub(rpbx-cdr-menu,s,1({{ g.number }}))
 {% if g.members and g.strategy == "ringall" %}
- same => n,Dial({% for m in g.members %}PJSIP/{{ m }}{{ "&" if not loop.last }}{% endfor %},{{ g.ring_time }})
+ same => n,Dial({% for m in g.members %}PJSIP/{{ m }}{{ "&" if not loop.last }}{% endfor %},{{ g.ring_time }},U(rpbx-picked-up))
  same => n,GotoIf($["${DIALSTATUS}" = "ANSWER"]?done)
 {% else %}
 {% for m in g.members %}
- same => n,Dial(PJSIP/{{ m }},{{ g.ring_time }})
+ same => n,Dial(PJSIP/{{ m }},{{ g.ring_time }},U(rpbx-picked-up))
  same => n,GotoIf($["${DIALSTATUS}" = "ANSWER"]?done)
 {% endfor %}
 {% endif %}
@@ -214,7 +214,7 @@ exten => s,1,Set(RPBX_IVR_STEPS=$[0${RPBX_IVR_STEPS} + 1])
  same => n,NoOp(RaushPBX queue {{ q.number }} for ${CALLERID(num)})
  same => n,Gosub(rpbx-cdr-menu,s,1({{ q.number }}))
  same => n,Answer()
- same => n,Queue(rpbx-{{ q.number }},{{ "" if q.music else "r" }},,,{{ q.max_wait }})
+ same => n,Queue(rpbx-{{ q.number }},{{ "" if q.music else "r" }},,,{{ q.max_wait }},,rpbx-picked-up)
  same => n,NoOp(RaushPBX queue {{ q.number }}: ${QUEUESTATUS})
  same => n,GotoIf($["${QUEUESTATUS}" =~ "{{ queue_fallback }}"]?fallback)
  same => n,Hangup()

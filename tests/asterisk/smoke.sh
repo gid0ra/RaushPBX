@@ -484,6 +484,7 @@ ax "moh show classes" | has "Class: default"
 ax "dialplan show 2200@rpbx-transfer" | has "rpbx-queue-2200"
 call "2200@internal" 6
 ast_log "RaushPBX queue 2200: JOINEMPTY"
+test "$(cdr "select count(*) from queue_log where event = 'QUEUESTART'")" -ge 1  # queue events reach the database
 ast_log "Executing \[s@rpbx-queue-2200:10\]"  # the fallback: menu 2001
 expect 1 "rpbx_to='2200' and rpbx_ivr like '2200/2001%'"
 

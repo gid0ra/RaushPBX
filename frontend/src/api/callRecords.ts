@@ -3,7 +3,8 @@ import { apiGet, apiPut } from "./client";
 export const DIRECTIONS = ["internal", "outbound", "inbound"] as const;
 export type Direction = (typeof DIRECTIONS)[number];
 
-/** answered … failed come from Asterisk; voicemail = sent to a mailbox; denied … invalid are
+/** answered … failed come from Asterisk; voicemail = sent to a mailbox;
+ * service = a call to the PBX itself; unknown = not known whether a person answered; denied … invalid are
  * refusals by RaushPBX. */
 export const CALL_RESULTS = [
   "answered",
@@ -11,6 +12,8 @@ export const CALL_RESULTS = [
   "busy",
   "failed",
   "voicemail",
+  "service",
+  "unknown",
   "denied",
   "limit",
   "no-route",
@@ -45,6 +48,7 @@ export type CallSummary = {
   outbound: number;
   internal: number;
   inbound_missed: number;
+  unknown: number;
 };
 
 /** Filters as the page holds them: days are local dates (YYYY-MM-DD). */

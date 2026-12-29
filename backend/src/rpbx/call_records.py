@@ -2,7 +2,11 @@
 
 Asterisk writes one record per party pair (table cdr, see models/call_record.py), so a call
 can have several: one per trunk tried, or after a transfer. They share ``linkedid``. A call
-is shown as one row: its answered record with the longest talk time, else its latest one.
+is shown as one row: the record where a person talked longest, else its latest one.
+"answered" means that a person (or the provider's side) picked up. Voice menus and queues answer
+the call themselves; Asterisk then writes ANSWERED also when the caller hangs up there, but
+without a called channel, and NO ANSWER for a phone that only rang. So the result is worked out
+here from what is stored, for old records too, and the records stay as Asterisk wrote them.
 Records without ``rpbx_direction`` (helper legs) are not calls of their own.
 
 The voice menu path (``rpbx_ivr``) is taken from the call's record with the longest path:
@@ -15,20 +19,21 @@ import re
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import Select, Text, case, cast, delete, func, or_, select
+from sqlalchemy import Integer, Select, Text, and_, case, cast, delete, func, or_, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from rpbx.errors import AppError
-from rpbx.models import AppSetting, CallRecord
+from rpbx.models import AppSetting, CallRecord, QueueEvent
 
 log = logging.getLogger(__name__)
 
 DIRECTIONS = ("internal", "outbound", "inbound")
 # answered/no-answer/busy/failed come from Asterisk; voicemail = sent to a mailbox; the others
-# are refusals by RaushPBX.
-RESULTS = ("answered", "no-answer", "busy", "failed", "voicemail", "denied", "limit", "no-route",
-           "invalid")  # fmt: skip
+# are refusals by RaushPBX. service = a call to the PBX itself (echo test, *97, *77); unknown =
+# Asterisk answered, but nothing stored says whether a person did.
+RESULTS = ("answered", "no-answer", "busy", "failed", "voicemail", "service", "unknown", "denied",
+           "limit", "no-route", "invalid")  # fmt: skip
 TRUNK_PREFIX = "trunk-"
 
 RETENTION_KEY = "cdr.retention_days"
@@ -92,15 +97,61 @@ def _aware(value: datetime | None) -> datetime | None:
     return value
 
 
+_ANSWERED = CallRecord.disposition == "ANSWERED"
+_PICKED_UP = and_(
+    _ANSWERED, func.coalesce(CallRecord.dstchannel, "") != "", CallRecord.rpbx_result.is_(None)
+)
+_SERVICE = and_(
+    CallRecord.rpbx_direction == "internal",
+    or_(CallRecord.rpbx_to == "600", CallRecord.rpbx_to.startswith("*")),
+)
+
+
 def _result_expr():
-    return func.coalesce(
-        CallRecord.rpbx_result,
-        case(
-            (CallRecord.disposition == "ANSWERED", "answered"),
-            (CallRecord.disposition == "NO ANSWER", "no-answer"),
-            (CallRecord.disposition == "BUSY", "busy"),
-            else_="failed",
+    return case(
+        (_PICKED_UP, "answered"),
+        (CallRecord.rpbx_result.is_not(None), CallRecord.rpbx_result),
+        (and_(_ANSWERED, _SERVICE), "service"),
+        # Only a menu, group or queue took the call: no phone is in the record.
+        (and_(_ANSWERED, func.coalesce(CallRecord.rpbx_ivr, "") != ""), "no-answer"),
+        (_ANSWERED, "unknown"),
+        (CallRecord.disposition == "NO ANSWER", "no-answer"),
+        (CallRecord.disposition == "BUSY", "busy"),
+        else_="failed",
+    )
+
+
+def _rank_expr():
+    """Which record of a call tells its result: the lowest."""
+    return case(
+        (_PICKED_UP, 0),
+        (CallRecord.rpbx_result.is_not(None), 1),
+        (and_(_ANSWERED, _SERVICE), 2),
+        (~_ANSWERED, 3),
+        else_=4,
+    )
+
+
+def _answer_expr():
+    """When a person (or voicemail) picked up; nothing for calls nobody took."""
+    picked_up = func.to_timestamp(CallRecord.rpbx_picked_up)
+    return case(
+        # A record after a transfer still has the time of the first pick-up: the later one counts.
+        (_PICKED_UP, func.greatest(CallRecord.answer, picked_up)),
+        (or_(_result_expr().in_(("no-answer", "unknown")), ~_ANSWERED), None),
+        else_=CallRecord.answer,
+    )
+
+
+def _talk_expr():
+    since_pick_up = cast(func.extract("epoch", CallRecord.end - _answer_expr()), Integer)
+    return case(
+        (_answer_expr().is_(None), 0),
+        (
+            and_(_PICKED_UP, CallRecord.rpbx_picked_up.is_not(None)),
+            func.greatest(func.coalesce(since_pick_up, 0), 0),
         ),
+        else_=func.coalesce(CallRecord.billsec, 0),
     )
 
 
@@ -116,9 +167,9 @@ def calls_query(f: CallFilter) -> Select:
         select(
             CallRecord.id,
             func.min(CallRecord.start).over(partition_by=call_key).label("start"),
-            CallRecord.answer,
+            _answer_expr().label("answer"),
             func.max(CallRecord.end).over(partition_by=call_key).label("call_end"),
-            func.coalesce(CallRecord.billsec, 0).label("talk"),
+            _talk_expr().label("talk"),
             CallRecord.rpbx_direction.label("direction"),
             func.coalesce(CallRecord.rpbx_from, "").label("from_number"),
             func.coalesce(CallRecord.rpbx_to, "").label("to_number"),
@@ -142,8 +193,8 @@ def calls_query(f: CallFilter) -> Select:
             .over(
                 partition_by=call_key,
                 order_by=(
-                    case((CallRecord.disposition == "ANSWERED", 0), else_=1),
-                    CallRecord.billsec.desc().nulls_last(),
+                    _rank_expr(),
+                    _talk_expr().desc(),
                     CallRecord.id.desc(),
                 ),
             )
@@ -224,11 +275,14 @@ async def summary(db: AsyncSession, f: CallFilter) -> dict[str, int]:
                 func.count().filter(c.direction == "inbound"),
                 func.count().filter(c.direction == "outbound"),
                 func.count().filter(c.direction == "internal"),
-                func.count().filter(c.direction == "inbound", c.result != "answered"),
+                func.count().filter(
+                    c.direction == "inbound", c.result.not_in(("answered", "unknown"))
+                ),
+                func.count().filter(c.result == "unknown"),
             ).select_from(calls)
         )
     ).one()
-    keys = ("total", "answered", "inbound", "outbound", "internal", "inbound_missed")
+    keys = ("total", "answered", "inbound", "outbound", "internal", "inbound_missed", "unknown")
     return dict(zip(keys, (int(v) for v in row), strict=True))
 
 
@@ -251,10 +305,12 @@ def validate_retention(days: int) -> int:
 
 
 async def delete_old(db: AsyncSession, now: datetime | None = None) -> int:
-    """Delete records older than the retention setting; returns how many were deleted."""
+    """Delete records (and queue events) older than the retention setting; returns how many
+    records were deleted."""
     days = await retention_days(db)
     cutoff = (now or datetime.now(UTC)) - timedelta(days=days)
     result = await db.execute(delete(CallRecord).where(CallRecord.start < cutoff))
+    await db.execute(delete(QueueEvent).where(QueueEvent.time < cutoff))
     await db.commit()
     return result.rowcount or 0
 

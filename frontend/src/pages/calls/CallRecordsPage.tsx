@@ -45,6 +45,8 @@ const RESULT_CLASS: Record<CallResult, string> = {
   busy: "text-warn",
   failed: "text-bad",
   voicemail: "text-info",
+  service: "text-muted",
+  unknown: "text-muted",
   denied: "text-bad",
   limit: "text-bad",
   "no-route": "text-bad",
@@ -221,6 +223,7 @@ export function CallRecordsPage() {
             outbound: num(s.outbound),
             internal: num(s.internal),
           })}
+          {s.unknown > 0 && ` · ${t("calls.summaryUnknown", { n: num(s.unknown) })}`}
         </p>
       )}
 
