@@ -73,10 +73,15 @@ exten => s,1,Gosub(rpbx-cdr-outbound,s,1(${RPBX_NUM}))
 {% endif %}
 {% endfor %}
  same => n(done),GotoIf($["${DIALSTATUS}" = "BUSY"]?busy)
- same => n,GotoIf($["${DIALSTATUS}" = "CHANUNAVAIL" | "${DIALSTATUS}" = "CONGESTION"]?failed)
+ same => n,GotoIf($["${DIALSTATUS}" = "CHANUNAVAIL" | "${DIALSTATUS}" = "CONGESTION"]?nocall)
+ same => n,Set(CDR(rpbx_result)=no-answer)
  same => n,Hangup()
- same => n(busy),Busy(5)
+ same => n(busy),Set(CDR(rpbx_result)=busy)
+ same => n,Busy(5)
  same => n,Hangup()
+; The cause belongs to the last trunk tried; it is only right when the provider ended the call.
+ same => n(nocall),Set(CDR(rpbx_result)=failed)
+ same => n,ExecIf($[0${HANGUPCAUSE} > 0]?Set(CDR(rpbx_cause)=${HANGUPCAUSE}))
  same => n(failed),Congestion(5)
  same => n,Hangup()
  same => n(denied),Progress()
@@ -102,6 +107,7 @@ exten => refused,1,NoOp(RaushPBX outbound {{ r.name }}: number refused, invalid 
 exten => {{ i.did }},1,NoOp(RaushPBX inbound ${CALLERID(num)} -> {{ i.did }})
 {% if i.schedule %}
  same => n,Gosub(rpbx-hours-{{ i.schedule }},s,1)
+ same => n,Set(CDR(rpbx_hours)=${GOSUB_RETVAL})
  same => n,GotoIf($["${GOSUB_RETVAL}" = "closed"]?closed)
  same => n,{{ i.dest.app() }}
  same => n(closed),{{ i.closed.app() }}
@@ -207,7 +213,8 @@ exten => s,1,Set(RPBX_IVR_STEPS=$[0${RPBX_IVR_STEPS} + 1])
 
 ;---------------------------------------------------------------- queue {{ q.number }}
 ; Callers wait up to {{ q.max_wait }} s; then, when the queue is full or no member can take
-; calls: the fallback.
+; calls: the fallback. Asterisk writes nothing into its queue log for a caller who could not even
+; join (queue full, no member available): RPBXREFUSED.
 [rpbx-queue-{{ q.number }}]
 exten => s,1,Set(RPBX_IVR_STEPS=$[0${RPBX_IVR_STEPS} + 1])
  same => n,GotoIf($[${RPBX_IVR_STEPS} > {{ max_steps }}]?loop)
@@ -216,6 +223,7 @@ exten => s,1,Set(RPBX_IVR_STEPS=$[0${RPBX_IVR_STEPS} + 1])
  same => n,Answer()
  same => n,Queue(rpbx-{{ q.number }},{{ "" if q.music else "r" }},,,{{ q.max_wait }},,rpbx-picked-up)
  same => n,NoOp(RaushPBX queue {{ q.number }}: ${QUEUESTATUS})
+ same => n,ExecIf($["${QUEUESTATUS}" =~ "{{ queue_refused }}"]?QueueLog(rpbx-{{ q.number }},${UNIQUEID},NONE,RPBXREFUSED,${QUEUESTATUS}))
  same => n,GotoIf($["${QUEUESTATUS}" =~ "{{ queue_fallback }}"]?fallback)
  same => n,Hangup()
  same => n(fallback),{{ q.fallback.app() }}

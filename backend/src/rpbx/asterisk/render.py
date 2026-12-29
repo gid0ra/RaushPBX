@@ -24,6 +24,8 @@ QUEUE_STRATEGIES = ("ringall", "linear", "rrmemory", "leastrecent", "fewestcalls
 # A call to a queue goes to its fallback after Queue() returns with one of these.
 QUEUE_FALLBACK_STATUSES = ("TIMEOUT", "FULL", "JOINEMPTY", "LEAVEEMPTY", "JOINUNAVAIL",
                            "LEAVEUNAVAIL")  # fmt: skip
+# Of these, the ones where the caller never waited in the queue.
+QUEUE_REFUSED_STATUSES = ("FULL", "JOINEMPTY", "JOINUNAVAIL")
 
 _env = Environment(
     autoescape=False,  # noqa: S701 - Asterisk config, not HTML; every value is validated below
@@ -470,6 +472,7 @@ def render(
             groups=sorted(groups, key=lambda g: int(g.number)),
             queues=queue_rows,
             queue_fallback="|".join(f"^{s}$" for s in QUEUE_FALLBACK_STATUSES),
+            queue_refused="|".join(f"^{s}$" for s in QUEUE_REFUSED_STATUSES),
         ),
         QUEUES_FILE: _template(QUEUES_FILE).render(queues=queue_rows),
         VOICEMAIL_FILE: _template(VOICEMAIL_FILE).render(

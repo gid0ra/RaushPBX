@@ -505,10 +505,15 @@ exten => s,1,Gosub(rpbx-cdr-outbound,s,1(${RPBX_NUM}))
  same => n,Dial(PJSIP/${RPBX_NUM}@trunk-prov2,120,b(rpbx-predial^s^1(trunk-prov2)))
  same => n(next1),NoOp(RaushPBX outbound intl: prov2 ${DIALSTATUS})
  same => n(done),GotoIf($["${DIALSTATUS}" = "BUSY"]?busy)
- same => n,GotoIf($["${DIALSTATUS}" = "CHANUNAVAIL" | "${DIALSTATUS}" = "CONGESTION"]?failed)
+ same => n,GotoIf($["${DIALSTATUS}" = "CHANUNAVAIL" | "${DIALSTATUS}" = "CONGESTION"]?nocall)
+ same => n,Set(CDR(rpbx_result)=no-answer)
  same => n,Hangup()
- same => n(busy),Busy(5)
+ same => n(busy),Set(CDR(rpbx_result)=busy)
+ same => n,Busy(5)
  same => n,Hangup()
+; The cause belongs to the last trunk tried; it is only right when the provider ended the call.
+ same => n(nocall),Set(CDR(rpbx_result)=failed)
+ same => n,ExecIf($[0${HANGUPCAUSE} > 0]?Set(CDR(rpbx_cause)=${HANGUPCAUSE}))
  same => n(failed),Congestion(5)
  same => n,Hangup()
  same => n(denied),Progress()
@@ -557,10 +562,15 @@ exten => s,1,Gosub(rpbx-cdr-outbound,s,1(${RPBX_NUM}))
  same => n,Dial(PJSIP/${RPBX_NUM}@trunk-prov2,120,b(rpbx-predial^s^1(trunk-prov2)))
  same => n(next2),NoOp(RaushPBX outbound outside: prov2 ${DIALSTATUS})
  same => n(done),GotoIf($["${DIALSTATUS}" = "BUSY"]?busy)
- same => n,GotoIf($["${DIALSTATUS}" = "CHANUNAVAIL" | "${DIALSTATUS}" = "CONGESTION"]?failed)
+ same => n,GotoIf($["${DIALSTATUS}" = "CHANUNAVAIL" | "${DIALSTATUS}" = "CONGESTION"]?nocall)
+ same => n,Set(CDR(rpbx_result)=no-answer)
  same => n,Hangup()
- same => n(busy),Busy(5)
+ same => n(busy),Set(CDR(rpbx_result)=busy)
+ same => n,Busy(5)
  same => n,Hangup()
+; The cause belongs to the last trunk tried; it is only right when the provider ended the call.
+ same => n(nocall),Set(CDR(rpbx_result)=failed)
+ same => n,ExecIf($[0${HANGUPCAUSE} > 0]?Set(CDR(rpbx_cause)=${HANGUPCAUSE}))
  same => n(failed),Congestion(5)
  same => n,Hangup()
  same => n(denied),Progress()
@@ -928,6 +938,7 @@ def test_render_office_hours():
     assert route.startswith(
         "exten => 02155550000,1,NoOp(RaushPBX inbound ${CALLERID(num)} -> 02155550000)\n"
         " same => n,Gosub(rpbx-hours-3,s,1)\n"
+        " same => n,Set(CDR(rpbx_hours)=${GOSUB_RETVAL})\n"
         ' same => n,GotoIf($["${GOSUB_RETVAL}" = "closed"]?closed)\n'
         " same => n,Goto(rpbx-ivr-2000,s,1)\n"
         " same => n(closed),Goto(rpbx-extensions,1010,1)\n"
@@ -1064,7 +1075,8 @@ def test_group_destination_app():
 QUEUE_DIALPLAN = """\
 ;---------------------------------------------------------------- queue 2200
 ; Callers wait up to 300 s; then, when the queue is full or no member can take
-; calls: the fallback.
+; calls: the fallback. Asterisk writes nothing into its queue log for a caller who could not even
+; join (queue full, no member available): RPBXREFUSED.
 [rpbx-queue-2200]
 exten => s,1,Set(RPBX_IVR_STEPS=$[0${RPBX_IVR_STEPS} + 1])
  same => n,GotoIf($[${RPBX_IVR_STEPS} > 20]?loop)
@@ -1073,6 +1085,7 @@ exten => s,1,Set(RPBX_IVR_STEPS=$[0${RPBX_IVR_STEPS} + 1])
  same => n,Answer()
  same => n,Queue(rpbx-2200,r,,,300,,rpbx-picked-up)
  same => n,NoOp(RaushPBX queue 2200: ${QUEUESTATUS})
+ same => n,ExecIf($["${QUEUESTATUS}" =~ "^FULL$|^JOINEMPTY$|^JOINUNAVAIL$"]?QueueLog(rpbx-2200,${UNIQUEID},NONE,RPBXREFUSED,${QUEUESTATUS}))
  same => n,GotoIf($["${QUEUESTATUS}" =~ "^TIMEOUT$|^FULL$|^JOINEMPTY$|^LEAVEEMPTY$|^JOINUNAVAIL$|^LEAVEUNAVAIL$"]?fallback)
  same => n,Hangup()
  same => n(fallback),Goto(rpbx-extensions,1200,1)

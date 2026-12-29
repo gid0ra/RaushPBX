@@ -391,8 +391,8 @@ expect 5 "rpbx_direction='outbound' and rpbx_result='invalid'"
 expect 1 "rpbx_direction='inbound' and rpbx_trunk='trunk-sim' and rpbx_from='09123334444' and rpbx_to='02155550000' and rpbx_extension='1099'"
 expect 1 "rpbx_direction='inbound' and rpbx_to='02199999999' and rpbx_extension='1098'"
 expect 1 "rpbx_direction='inbound' and rpbx_to='02155550001' and rpbx_extension='1098' and rpbx_ivr='2000:-'"
-expect 1 "rpbx_direction='inbound' and rpbx_to='02155550003' and rpbx_extension='1099'"
-expect 1 "rpbx_direction='inbound' and rpbx_to='02155550004' and rpbx_extension='1098'"
+expect 1 "rpbx_direction='inbound' and rpbx_to='02155550003' and rpbx_hours='open' and rpbx_extension='1099'"
+expect 1 "rpbx_direction='inbound' and rpbx_to='02155550004' and rpbx_hours='closed' and rpbx_extension='1098'"
 expect 1 "rpbx_direction='inbound' and rpbx_to='02155550005' and rpbx_extension='1098'"
 expect 1 "rpbx_direction='inbound' and rpbx_to='02188888888' and rpbx_result='no-route'"
 expect 1 "rpbx_direction='internal' and rpbx_to='1098' and disposition<>'ANSWERED'"
@@ -485,8 +485,9 @@ ax "dialplan show 2200@rpbx-transfer" | has "rpbx-queue-2200"
 call "2200@internal" 6
 ast_log "RaushPBX queue 2200: JOINEMPTY"
 test "$(cdr "select count(*) from queue_log where event = 'QUEUESTART'")" -ge 1  # queue events reach the database
-ast_log "Executing \[s@rpbx-queue-2200:10\]"  # the fallback: menu 2001
+ast_log "Executing \[s@rpbx-queue-2200:11\]"  # the fallback: menu 2001
 expect 1 "rpbx_to='2200' and rpbx_ivr like '2200/2001%'"
+test "$(cdr "select count(*) from queue_log where event = 'RPBXREFUSED' and queuename = 'rpbx-2200' and coalesce(nullif(data1, ''), data) = 'JOINEMPTY'")" = 1
 
 step "voicemail: mailbox, MWI, unanswered call leaves a message, PIN change hand-off"
 apply_conf voicemail
