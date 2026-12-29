@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from rpbx import voicemail
 from rpbx.asterisk.ami import AmiError
 from rpbx.audit import audit
-from rpbx.auth.deps import client_ip, require_admin, require_viewer
+from rpbx.auth.deps import client_ip, require
 from rpbx.deps import get_session as get_db
 from rpbx.errors import AppError
 from rpbx.models import Extension, User
@@ -26,8 +26,8 @@ from rpbx.models import Extension, User
 router = APIRouter(prefix="/voicemail", tags=["voicemail"])
 
 Db = Annotated[AsyncSession, Depends(get_db)]
-Viewer = Annotated[User, Depends(require_viewer)]
-Admin = Annotated[User, Depends(require_admin)]
+Viewer = Annotated[User, Depends(require("voicemail.view"))]
+Admin = Annotated[User, Depends(require("voicemail.manage"))]
 LISTEN_DEDUP_SECONDS = 600
 Number = Annotated[str, PathParam(pattern=r"^\d{1,8}$")]
 MessageId = Annotated[str, PathParam(pattern=r"^[0-9]{1,20}-[0-9a-f]{8}$")]

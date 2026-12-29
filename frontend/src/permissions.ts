@@ -1,0 +1,24 @@
+/** What a page needs, by its path. The menu and the pages' guard both read it; the API decides in the end. */
+export const PAGE_PERMISSION = {
+  "/": "dashboard.view",
+  "/extensions": "extensions.view",
+  "/phones": "phones.view",
+  "/trunks": "trunks.view",
+  "/routes": "routes.view",
+  "/menus": "menus.view",
+  "/ring-groups": "groups.view",
+  "/queues": "queues.view",
+  "/voicemail": "voicemail.view",
+  "/sounds": "sounds.view",
+  "/hours": "hours.view",
+  "/calls": "reports.view",
+  "/system": "system.manage",
+} as const;
+
+export type PagePath = keyof typeof PAGE_PERMISSION;
+
+/** As in the API (rpbx.permissions). A name the panel does not know yet does no harm. */
+export type Permission =
+  | (typeof PAGE_PERMISSION)[PagePath]
+  | "settings.view"
+  | `${"extensions" | "phones" | "trunks" | "routes" | "menus" | "groups" | "queues" | "voicemail" | "sounds" | "hours"}.manage`;

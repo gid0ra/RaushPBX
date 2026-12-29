@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from rpbx import backup, backup_copy, backup_jobs
 from rpbx.audit import audit
-from rpbx.auth.deps import client_ip, require_admin
+from rpbx.auth.deps import client_ip, require
 from rpbx.call_settings import pbx_timezone
 from rpbx.config import Settings
 from rpbx.deps import get_session as get_db
@@ -28,7 +28,7 @@ from rpbx.models import User
 router = APIRouter(prefix="/backups", tags=["backups"])
 
 Db = Annotated[AsyncSession, Depends(get_db)]
-Admin = Annotated[User, Depends(require_admin)]
+Admin = Annotated[User, Depends(require("system.manage"))]
 _HOST_KEY = re.compile(r"[a-z0-9@.-]{1,64} (?:[A-Za-z0-9+/]{4})+[A-Za-z0-9+/=]{0,4}")
 Name = Annotated[str, Path(pattern=f"^{backup.NAME.pattern}$")]
 

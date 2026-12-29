@@ -4,13 +4,13 @@ from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel
 
 from rpbx.asterisk.apply import Applier, ApplyBusy, ApplyFailed
-from rpbx.auth.deps import require_admin
+from rpbx.auth.deps import require
 from rpbx.errors import AppError
 from rpbx.models import User
 
 router = APIRouter(prefix="/asterisk", tags=["asterisk"])
 
-Admin = Annotated[User, Depends(require_admin)]
+Admin = Annotated[User, Depends(require("system.manage"))]
 
 
 class ApplyOut(BaseModel):

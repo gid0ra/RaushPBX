@@ -19,7 +19,7 @@ import { Spinner } from "../../components/Spinner";
 export function VoicemailPage() {
   const { t, i18n } = useTranslation();
   const { can } = useAuth();
-  const isAdmin = can("admin");
+  const canManage = can("voicemail.manage");
   const [selected, setSelected] = useState<Mailbox | null>(null);
   const mailboxes = useQuery({
     queryKey: ["voicemail", "mailboxes"],
@@ -32,7 +32,7 @@ export function VoicemailPage() {
     <section className="space-y-4">
       <h1 className="text-2xl font-bold">{t("voicemail.title")}</h1>
       <p className="text-sm text-ink2">{t("voicemail.intro")}</p>
-      {!isAdmin && <p className="text-sm text-ink2">{t("voicemail.adminOnly")}</p>}
+      {!canManage && <p className="text-sm text-ink2">{t("voicemail.adminOnly")}</p>}
       {mailboxes.isError && <ErrorAlert error={mailboxes.error} known={VOICEMAIL_ERRORS} />}
       {mailboxes.isPending ? (
         <Spinner />
@@ -47,7 +47,7 @@ export function VoicemailPage() {
                 <th className="p-3 text-start">{t("extensions.name")}</th>
                 <th className="p-3 text-start">{t("voicemail.new")}</th>
                 <th className="p-3 text-start">{t("voicemail.old")}</th>
-                {isAdmin && <th className="p-3 text-end">{t("extensions.actions")}</th>}
+                {canManage && <th className="p-3 text-end">{t("extensions.actions")}</th>}
               </tr>
             </thead>
             <tbody>
@@ -61,7 +61,7 @@ export function VoicemailPage() {
                     {num(box.new)}
                   </td>
                   <td className="p-3">{num(box.old)}</td>
-                  {isAdmin && (
+                  {canManage && (
                     <td className="p-3">
                       <div className="flex justify-end">
                         <button
@@ -81,7 +81,7 @@ export function VoicemailPage() {
           </table>
         </div>
       )}
-      {isAdmin && selected && <Messages key={selected.number} mailbox={selected} />}
+      {canManage && selected && <Messages key={selected.number} mailbox={selected} />}
     </section>
   );
 }

@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from rpbx.api.asterisk import request_apply
 from rpbx.audit import audit
-from rpbx.auth.deps import client_ip, require_admin, require_viewer
+from rpbx.auth.deps import client_ip, require
 from rpbx.deps import get_session as get_db
 from rpbx.errors import AppError
 from rpbx.models import OutboundRoute, OutboundRouteTrunk, Trunk, User
@@ -20,8 +20,8 @@ from rpbx.trunks import validate_label
 router = APIRouter(prefix="/outbound-routes", tags=["outbound routes"])
 
 Db = Annotated[AsyncSession, Depends(get_db)]
-Viewer = Annotated[User, Depends(require_viewer)]
-Admin = Annotated[User, Depends(require_admin)]
+Viewer = Annotated[User, Depends(require("routes.view"))]
+Admin = Annotated[User, Depends(require("routes.manage"))]
 Name = Annotated[str, Path(pattern=r"^[a-z][a-z0-9_-]{1,31}$")]
 
 

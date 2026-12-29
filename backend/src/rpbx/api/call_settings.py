@@ -10,7 +10,7 @@ from rpbx import menus
 from rpbx.api.asterisk import request_apply
 from rpbx.api.menus import Destination
 from rpbx.audit import audit
-from rpbx.auth.deps import client_ip, require_admin, require_viewer
+from rpbx.auth.deps import client_ip, require
 from rpbx.call_settings import (
     HANGUP,
     INBOUND_DEFAULT_KEY,
@@ -28,8 +28,8 @@ from rpbx.schedules import DEFAULT_TIMEZONE, validate_timezone
 router = APIRouter(prefix="/settings", tags=["settings"])
 
 Db = Annotated[AsyncSession, Depends(get_db)]
-Viewer = Annotated[User, Depends(require_viewer)]
-Admin = Annotated[User, Depends(require_admin)]
+Viewer = Annotated[User, Depends(require("settings.view"))]
+Admin = Annotated[User, Depends(require("system.manage"))]
 
 
 class CallSettings(BaseModel):

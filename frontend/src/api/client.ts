@@ -69,4 +69,4 @@ export function errorKey(error: unknown, known: readonly string[]): string {
 
 export type Health = { status: "ok" | "degraded"; version: string; checks: Record<string, string> };
 export type Role = "admin" | "operator";
-export type Me = { id: number; username: string; role: Role; last_login_at: string | null };
+export type Me = { id: number; username: string; role: Role; permissions: string[]; last_login_at: string | null };

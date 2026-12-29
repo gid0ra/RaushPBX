@@ -9,9 +9,9 @@ import { note } from "../components/Form";
 /** Dashboard: tells the admin when the panel's certificate needs a decision. */
 export function CertificateNotice() {
   const { t } = useTranslation();
-  const admin = useAuth().can("admin");
-  const { data } = useQuery({ queryKey: CERTIFICATE_KEY, queryFn: certificateApi.get, enabled: admin });
-  if (!admin || !data?.https || !data.problems.length) return null;
+  const canManage = useAuth().can("system.manage");
+  const { data } = useQuery({ queryKey: CERTIFICATE_KEY, queryFn: certificateApi.get, enabled: canManage });
+  if (!canManage || !data?.https || !data.problems.length) return null;
   return (
     <p
       role="alert"

@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 import { BrowserRouter, Route, Routes } from "react-router";
 
 import { AuthProvider } from "./auth";
-import { RequireAuth, RequireRole } from "./components/guards";
+import { RequireAuth } from "./components/guards";
 import { Layout } from "./components/Layout";
 import { CallRecordsPage } from "./pages/calls/CallRecordsPage";
 import { HomePage } from "./pages/HomePage";
@@ -20,6 +21,24 @@ import { RoutesPage } from "./pages/routes/RoutesPage";
 import { SetupPage } from "./pages/SetupPage";
 import { SystemPage } from "./pages/SystemPage";
 import { TrunksPage } from "./pages/trunks/TrunksPage";
+import type { PagePath } from "./permissions";
+
+/** Every page behind the sign-in, by its path. */
+const PAGES: Record<PagePath, () => ReactNode> = {
+  "/": HomePage,
+  "/extensions": ExtensionsPage,
+  "/trunks": TrunksPage,
+  "/routes": RoutesPage,
+  "/sounds": SoundsPage,
+  "/menus": MenusPage,
+  "/ring-groups": RingGroupsPage,
+  "/queues": QueuesPage,
+  "/phones": PhonesPage,
+  "/voicemail": VoicemailPage,
+  "/hours": SchedulesPage,
+  "/calls": CallRecordsPage,
+  "/system": SystemPage,
+};
 
 export function App({ queryClient = new QueryClient() }: { queryClient?: QueryClient }) {
   return (
@@ -30,112 +49,20 @@ export function App({ queryClient = new QueryClient() }: { queryClient?: QueryCl
             <Route element={<Layout />}>
               <Route path="login" element={<LoginPage />} />
               <Route path="setup" element={<SetupPage />} />
-              <Route
-                index
-                element={
-                  <RequireAuth>
-                    <HomePage />
-                  </RequireAuth>
-                }
-              />
-              <Route
-                path="extensions"
-                element={
-                  <RequireAuth>
-                    <ExtensionsPage />
-                  </RequireAuth>
-                }
-              />
-              <Route
-                path="trunks"
-                element={
-                  <RequireAuth>
-                    <TrunksPage />
-                  </RequireAuth>
-                }
-              />
-              <Route
-                path="routes"
-                element={
-                  <RequireAuth>
-                    <RoutesPage />
-                  </RequireAuth>
-                }
-              />
-              <Route
-                path="sounds"
-                element={
-                  <RequireAuth>
-                    <SoundsPage />
-                  </RequireAuth>
-                }
-              />
-              <Route
-                path="menus"
-                element={
-                  <RequireAuth>
-                    <MenusPage />
-                  </RequireAuth>
-                }
-              />
-              <Route
-                path="ring-groups"
-                element={
-                  <RequireAuth>
-                    <RingGroupsPage />
-                  </RequireAuth>
-                }
-              />
-              <Route
-                path="queues"
-                element={
-                  <RequireAuth>
-                    <QueuesPage />
-                  </RequireAuth>
-                }
-              />
-              <Route
-                path="phones"
-                element={
-                  <RequireAuth>
-                    <PhonesPage />
-                  </RequireAuth>
-                }
-              />
-              <Route
-                path="voicemail"
-                element={
-                  <RequireAuth>
-                    <VoicemailPage />
-                  </RequireAuth>
-                }
-              />
-              <Route
-                path="hours"
-                element={
-                  <RequireAuth>
-                    <SchedulesPage />
-                  </RequireAuth>
-                }
-              />
-              <Route
-                path="calls"
-                element={
-                  <RequireAuth>
-                    <CallRecordsPage />
-                  </RequireAuth>
-                }
-              />
-              <Route
-                path="system"
-                element={
-                  <RequireAuth>
-                    <RequireRole role="admin">
-                      <SystemPage />
-                    </RequireRole>
-                  </RequireAuth>
-                }
-              />
+              {(Object.keys(PAGES) as PagePath[]).map((path) => {
+                const Page = PAGES[path];
+                return (
+                  <Route
+                    key={path}
+                    path={path}
+                    element={
+                      <RequireAuth page={path}>
+                        <Page />
+                      </RequireAuth>
+                    }
+                  />
+                );
+              })}
               <Route path="*" element={<NotFoundPage />} />
             </Route>
           </Routes>

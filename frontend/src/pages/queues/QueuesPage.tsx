@@ -29,7 +29,7 @@ type Open = { kind: "create" } | { kind: "edit"; queue: Queue } | { kind: "delet
 export function QueuesPage() {
   const { t } = useTranslation();
   const { can } = useAuth();
-  const isAdmin = can("admin");
+  const canManage = can("queues.manage");
   const queryClient = useQueryClient();
   const [open, setOpen] = useState<Open>(null);
   const queues = useQuery({ queryKey: ["queues", "list"], queryFn: callQueuesApi.list });
@@ -45,7 +45,7 @@ export function QueuesPage() {
     <section className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="me-auto text-2xl font-bold">{t("queues.title")}</h1>
-        {isAdmin && (
+        {canManage && (
           <button type="button" className={btn.primary} onClick={() => setOpen({ kind: "create" })}>
             {t("queues.create")}
           </button>
@@ -68,7 +68,7 @@ export function QueuesPage() {
                 <th className="p-3 text-start">{t("queues.field.strategy")}</th>
                 <th className="p-3 text-start">{t("queues.field.maxWait")}</th>
                 <th className="p-3 text-start">{t("queues.field.fallback")}</th>
-                {isAdmin && <th className="p-3 text-end">{t("extensions.actions")}</th>}
+                {canManage && <th className="p-3 text-end">{t("extensions.actions")}</th>}
               </tr>
             </thead>
             <tbody>
@@ -82,7 +82,7 @@ export function QueuesPage() {
                   <td className="p-3">{t(`queues.strategy.${queue.strategy}`)}</td>
                   <td className="p-3">{t("queues.seconds", { n: queue.max_wait })}</td>
                   <td className="p-3">{destLabel(queue.fallback)}</td>
-                  {isAdmin && (
+                  {canManage && (
                     <td className="p-3">
                       <div className="flex justify-end gap-2">
                         <button type="button" className={btn.small} onClick={() => setOpen({ kind: "edit", queue })}>

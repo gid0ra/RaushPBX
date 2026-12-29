@@ -8,14 +8,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from rpbx import __version__, hostd
 from rpbx.asterisk.ami import AmiError
-from rpbx.auth.deps import client_ip, require_admin
+from rpbx.auth.deps import client_ip, require
 from rpbx.deps import get_session as get_db
 from rpbx.models import User
 
 router = APIRouter(prefix="/update", tags=["update"])
 
 Db = Annotated[AsyncSession, Depends(get_db)]
-Admin = Annotated[User, Depends(require_admin)]
+Admin = Annotated[User, Depends(require("system.manage"))]
 
 RUNNING = ("prepare", "switch", "check", "commit", "rollback")
 

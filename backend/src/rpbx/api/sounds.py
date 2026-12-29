@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from rpbx import sounds
 from rpbx.api.asterisk import request_apply
 from rpbx.audit import audit
-from rpbx.auth.deps import client_ip, require_admin, require_viewer
+from rpbx.auth.deps import client_ip, require
 from rpbx.deps import get_session as get_db
 from rpbx.errors import AppError
 from rpbx.menus import menus_using_sound
@@ -23,8 +23,8 @@ from rpbx.models import Sound, User
 router = APIRouter(prefix="/sounds", tags=["sounds"])
 
 Db = Annotated[AsyncSession, Depends(get_db)]
-Viewer = Annotated[User, Depends(require_viewer)]
-Admin = Annotated[User, Depends(require_admin)]
+Viewer = Annotated[User, Depends(require("sounds.view"))]
+Admin = Annotated[User, Depends(require("sounds.manage"))]
 SoundId = Annotated[int, Path(ge=1, le=999_999_999)]
 
 

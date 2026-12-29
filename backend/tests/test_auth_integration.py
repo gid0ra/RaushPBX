@@ -9,7 +9,7 @@ from fastapi import Depends
 from fastapi.testclient import TestClient
 from sqlalchemy import select, text
 
-from rpbx.auth.deps import require_admin, require_viewer
+from rpbx.auth.deps import require
 from rpbx.auth.passwords import hash_password
 from rpbx.cli import CliError, run
 from rpbx.db import make_engine, make_sessionmaker
@@ -70,11 +70,11 @@ def client(settings):
     app = create_app(settings)
 
     @app.get("/api/_test/viewer")
-    async def viewer(user=Depends(require_viewer)):  # noqa: B008
+    async def viewer(user=Depends(require("dashboard.view"))):  # noqa: B008
         return {"user": user.username}
 
     @app.post("/api/_test/admin")
-    async def admin_only(user=Depends(require_admin)):  # noqa: B008
+    async def admin_only(user=Depends(require("system.manage"))):  # noqa: B008
         return {"user": user.username}
 
     with TestClient(app) as c:
@@ -94,6 +94,7 @@ def test_login_sets_httponly_cookie_and_me_works(client):
     me = client.get("/api/auth/me")
     assert me.status_code == 200
     assert me.json()["username"] == "admin"
+    assert "system.manage" in me.json()["permissions"]
     assert me.json()["last_login_at"] is not None
 
 

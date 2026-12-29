@@ -9,14 +9,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from rpbx import status as st
 from rpbx.asterisk.render import TRUNK_PREFIX
-from rpbx.auth.deps import require_viewer
+from rpbx.auth.deps import require
 from rpbx.deps import get_session as get_db
 from rpbx.models import CallQueue, Extension, Trunk, User
 
 router = APIRouter(prefix="/status", tags=["status"])
 
 Db = Annotated[AsyncSession, Depends(get_db)]
-Viewer = Annotated[User, Depends(require_viewer)]
+Viewer = Annotated[User, Depends(require("dashboard.view"))]
 
 
 class AsteriskOut(BaseModel):

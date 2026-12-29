@@ -38,7 +38,7 @@ type Open =
 export function SoundsPage() {
   const { t } = useTranslation();
   const { can } = useAuth();
-  const isAdmin = can("admin");
+  const canManage = can("sounds.manage");
   const queryClient = useQueryClient();
   const [open, setOpen] = useState<Open>(null);
   const recording = useQuery({
@@ -53,7 +53,7 @@ export function SoundsPage() {
     queryFn: soundsApi.list,
     refetchInterval: armed ? 5_000 : false,
   });
-  const extensions = useQuery({ queryKey: ["extensions", "all"], queryFn: extensionsApi.all, enabled: isAdmin });
+  const extensions = useQuery({ queryKey: ["extensions", "all"], queryFn: extensionsApi.all, enabled: canManage });
   const close = () => setOpen(null);
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["sounds"] });
 
@@ -61,14 +61,14 @@ export function SoundsPage() {
     <section className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="me-auto text-2xl font-bold">{t("sounds.title")}</h1>
-        {isAdmin && (
+        {canManage && (
           <button type="button" className={btn.primary} onClick={() => setOpen({ kind: "create" })}>
             {t("sounds.create")}
           </button>
         )}
       </div>
       <p className="text-sm text-ink2">{t("sounds.intro")}</p>
-      {armed && <RecordingBanner armed={armed} sounds={sounds.data ?? []} canStop={isAdmin} onStopped={refresh} />}
+      {armed && <RecordingBanner armed={armed} sounds={sounds.data ?? []} canStop={canManage} onStopped={refresh} />}
       {sounds.isError && <ErrorAlert error={sounds.error} known={IVR_ERRORS} />}
       {sounds.isPending ? (
         <Spinner />
@@ -83,7 +83,7 @@ export function SoundsPage() {
                 <th className="p-3 text-start">{t("sounds.field.duration")}</th>
                 <th className="p-3 text-start">{t("sounds.field.source")}</th>
                 <th className="p-3 text-start">{t("sounds.field.play")}</th>
-                {isAdmin && <th className="p-3 text-end">{t("extensions.actions")}</th>}
+                {canManage && <th className="p-3 text-end">{t("extensions.actions")}</th>}
               </tr>
             </thead>
             <tbody>
@@ -105,7 +105,7 @@ export function SoundsPage() {
                       />
                     )}
                   </td>
-                  {isAdmin && (
+                  {canManage && (
                     <td className="p-3">
                       <div className="flex flex-wrap justify-end gap-2">
                         <button type="button" className={btn.small} onClick={() => setOpen({ kind: "upload", sound })}>

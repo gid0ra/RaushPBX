@@ -5,6 +5,7 @@ from sqlalchemy import Boolean, DateTime, Enum, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from rpbx.db import Base
+from rpbx.permissions import ROLES
 
 
 class Role(enum.StrEnum):
@@ -26,3 +27,7 @@ class User(Base):
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    @property
+    def permissions(self) -> list[str]:
+        return sorted(ROLES.get(self.role, ()))

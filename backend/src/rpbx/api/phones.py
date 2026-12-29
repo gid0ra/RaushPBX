@@ -26,7 +26,7 @@ from rpbx.api.asterisk import request_apply
 from rpbx.api.phone_settings import WebPasswordOut
 from rpbx.asterisk.ami import AmiError
 from rpbx.audit import audit
-from rpbx.auth.deps import client_ip, require_admin, require_viewer
+from rpbx.auth.deps import client_ip, require
 from rpbx.deps import get_session as get_db
 from rpbx.errors import AppError
 from rpbx.models import Extension, Phone, User
@@ -34,8 +34,8 @@ from rpbx.models import Extension, Phone, User
 router = APIRouter(prefix="/phones", tags=["phones"])
 
 Db = Annotated[AsyncSession, Depends(get_db)]
-Viewer = Annotated[User, Depends(require_viewer)]
-Admin = Annotated[User, Depends(require_admin)]
+Viewer = Annotated[User, Depends(require("phones.view"))]
+Admin = Annotated[User, Depends(require("phones.manage"))]
 Mac = Annotated[str, Path(max_length=20, description="MAC address, with or without separators")]
 
 CSV_COLUMNS = ["mac", "vendor", "model", "extension", "label", "firmware"]

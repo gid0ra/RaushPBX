@@ -27,6 +27,7 @@ class UserOut(BaseModel):
     id: int
     username: str
     role: Role
+    permissions: list[str] = Field(description="What the user may do; the panel shows only that")
     last_login_at: datetime | None
 
     model_config = {"from_attributes": True}

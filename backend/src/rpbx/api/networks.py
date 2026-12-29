@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from rpbx import networks
 from rpbx.api.asterisk import request_apply
 from rpbx.audit import audit
-from rpbx.auth.deps import client_ip, require_admin, require_viewer
+from rpbx.auth.deps import client_ip, require
 from rpbx.deps import get_session as get_db
 from rpbx.errors import AppError
 from rpbx.models import User
@@ -18,8 +18,8 @@ router = APIRouter(prefix="/settings/networks", tags=["settings"])
 access_router = APIRouter(tags=["settings"])
 
 Db = Annotated[AsyncSession, Depends(get_db)]
-Viewer = Annotated[User, Depends(require_viewer)]
-Admin = Annotated[User, Depends(require_admin)]
+Viewer = Annotated[User, Depends(require("settings.view"))]
+Admin = Annotated[User, Depends(require("system.manage"))]
 Subnets = Annotated[list[Annotated[str, Field(max_length=64)]], Field(max_length=64)]
 
 

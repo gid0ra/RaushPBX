@@ -46,7 +46,7 @@ type Open =
 export function RoutesPage() {
   const { t } = useTranslation();
   const { can } = useAuth();
-  const isAdmin = can("admin");
+  const canManage = can("routes.manage");
   const queryClient = useQueryClient();
   const [open, setOpen] = useState<Open>(null);
   const outbound = useQuery({ queryKey: ["routes", "outbound"], queryFn: outboundApi.list });
@@ -71,7 +71,7 @@ export function RoutesPage() {
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-3">
           <h2 className="me-auto text-lg font-semibold">{t("routes.outbound")}</h2>
-          {isAdmin && (
+          {canManage && (
             <button
               type="button"
               className={btn.primary}
@@ -83,7 +83,7 @@ export function RoutesPage() {
           )}
         </div>
         <p className="text-sm text-ink2">{t("routes.intro")}</p>
-        {isAdmin && trunks.data?.length === 0 && <EmptyNote>{t("routes.needTrunk")}</EmptyNote>}
+        {canManage && trunks.data?.length === 0 && <EmptyNote>{t("routes.needTrunk")}</EmptyNote>}
         {outbound.isError && <ErrorAlert error={outbound.error} known={TRUNK_ERRORS} />}
         {outbound.isPending ? (
           <Spinner />
@@ -99,7 +99,7 @@ export function RoutesPage() {
                   <th className="p-3 text-start">{t("routes.field.patterns")}</th>
                   <th className="p-3 text-start">{t("routes.field.trunks")}</th>
                   <th className="p-3 text-start">{t("trunks.status")}</th>
-                  {isAdmin && <th className="p-3 text-end">{t("extensions.actions")}</th>}
+                  {canManage && <th className="p-3 text-end">{t("extensions.actions")}</th>}
                 </tr>
               </thead>
               <tbody>
@@ -116,7 +116,7 @@ export function RoutesPage() {
                     </td>
                     <td className="p-3">{route.trunks.map(trunkLabel).join(" → ")}</td>
                     <td className="p-3">{route.enabled ? t("routes.active") : t("routes.inactive")}</td>
-                    {isAdmin && (
+                    {canManage && (
                       <td className="p-3">
                         <div className="flex justify-end gap-2">
                           <button type="button" className={btn.small} onClick={() => setOpen({ kind: "out-edit", route })}>
@@ -139,7 +139,7 @@ export function RoutesPage() {
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-3">
           <h2 className="me-auto text-lg font-semibold">{t("inbound.title")}</h2>
-          {isAdmin && (
+          {canManage && (
             <button
               type="button"
               className={btn.primary}
@@ -166,7 +166,7 @@ export function RoutesPage() {
                   <th className="p-3 text-start">{t("inbound.field.destination")}</th>
                   <th className="p-3 text-start">{t("inbound.field.schedule")}</th>
                   <th className="p-3 text-start">{t("trunks.status")}</th>
-                  {isAdmin && <th className="p-3 text-end">{t("extensions.actions")}</th>}
+                  {canManage && <th className="p-3 text-end">{t("extensions.actions")}</th>}
                 </tr>
               </thead>
               <tbody>
@@ -186,7 +186,7 @@ export function RoutesPage() {
                           })}
                     </td>
                     <td className="p-3">{route.enabled ? t("routes.active") : t("routes.inactive")}</td>
-                    {isAdmin && (
+                    {canManage && (
                       <td className="p-3">
                         <div className="flex justify-end gap-2">
                           <button type="button" className={btn.small} onClick={() => setOpen({ kind: "in-edit", route })}>
@@ -211,7 +211,7 @@ export function RoutesPage() {
           initial={settings.data}
           extensions={extensions.data ?? []}
           menus={menus.data ?? []}
-          readOnly={!isAdmin}
+          readOnly={!can("system.manage")}
         />
       )}
 

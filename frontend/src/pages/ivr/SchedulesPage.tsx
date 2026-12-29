@@ -35,7 +35,7 @@ export function useDateText() {
 export function SchedulesPage() {
   const { t } = useTranslation();
   const { can } = useAuth();
-  const isAdmin = can("admin");
+  const canManage = can("hours.manage");
   const queryClient = useQueryClient();
   const [open, setOpen] = useState<Open>(null);
   const schedules = useQuery({ queryKey: ["schedules", "list"], queryFn: schedulesApi.list, refetchInterval: 60_000 });
@@ -47,14 +47,14 @@ export function SchedulesPage() {
     <section className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="me-auto text-2xl font-bold">{t("hours.title")}</h1>
-        {isAdmin && (
+        {canManage && (
           <button type="button" className={btn.primary} onClick={() => setOpen({ kind: "create" })}>
             {t("hours.create")}
           </button>
         )}
       </div>
       <p className="text-sm text-ink2">{t("hours.intro")}</p>
-      {settings.data && <TimezoneForm key={settings.data.timezone} initial={settings.data.timezone} readOnly={!isAdmin} />}
+      {settings.data && <TimezoneForm key={settings.data.timezone} initial={settings.data.timezone} readOnly={!can("system.manage")} />}
       {schedules.isError && <ErrorAlert error={schedules.error} known={IVR_ERRORS} />}
       {schedules.isPending ? (
         <Spinner />
@@ -69,7 +69,7 @@ export function SchedulesPage() {
                 <th className="p-3 text-start">{t("hours.field.ranges")}</th>
                 <th className="p-3 text-start">{t("hours.field.holidays")}</th>
                 <th className="p-3 text-start">{t("hours.field.now")}</th>
-                {isAdmin && <th className="p-3 text-end">{t("extensions.actions")}</th>}
+                {canManage && <th className="p-3 text-end">{t("extensions.actions")}</th>}
               </tr>
             </thead>
             <tbody>
@@ -91,7 +91,7 @@ export function SchedulesPage() {
                       {s.open_now ? t("hours.open") : t("hours.closed")}
                     </span>
                   </td>
-                  {isAdmin && (
+                  {canManage && (
                     <td className="p-3">
                       <div className="flex justify-end gap-2">
                         <button type="button" className={btn.small} onClick={() => setOpen({ kind: "edit", schedule: s })}>
