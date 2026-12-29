@@ -16,6 +16,7 @@
 - **Answered** in the call records now means that a person picked up. Callers who hang up in a voice menu or a queue are "No answer"; calls to the PBX itself (600, `*97`, `*77`) are "PBX service"; what cannot be told is "Unknown" and does not count as answered. This also corrects older calls, without changing their records.
 - Queues: how long each caller waited, who answered and who gave up is stored from now on. Talk time of calls through a menu or queue no longer includes the waiting.
 - New dashboard: calls in progress, callers waiting, calls of today by hour, missed calls, a list of what needs attention, and the use of the processor, memory and data disk (a warning above 80 %, a serious one above 90 %).
+- Phones page in Persian: the extension number and its name, and the time and the address of the last fetch, no longer stick together.
 
 ## v0.8.0 (in test, not released yet)
 
