@@ -82,9 +82,9 @@ def test_xml_vendors_escape_values():
     assert cfg.findtext("P246") == "STD-3:30"
     assert cfg.find("P237") is None
     linked = ET.fromstring(  # noqa: S314
-        phone_config.render("grandstream", _settings(provision_url="http://192.0.2.10:8485/p/x/"))
+        phone_config.render("grandstream", _settings(provision_url="http://192.0.2.10:8485/p/x"))
     )
-    assert linked.find("config").findtext("P237") == "192.0.2.10:8485/p/x/"
+    assert linked.find("config").findtext("P237") == "192.0.2.10:8485/p/x"
     assert linked.find("config").findtext("P212") == "1"
 
     cisco = ET.fromstring(  # noqa: S314
@@ -172,3 +172,24 @@ def test_cisco_common_files_have_no_secrets():
     assert "password" not in sip.lower()
     dialplan = phone_config.render_cisco_common("dialplan.xml", "192.0.2.10", TEHRAN)
     assert ET.fromstring(dialplan).find("TEMPLATE").get("MATCH") == "*"  # noqa: S314
+
+
+def test_web_password():
+    secret = "a<b&C-1x"
+    grandstream = ET.fromstring(  # noqa: S314 - our own output
+        phone_config.render("grandstream", _settings(web_password=secret))
+    )
+    assert grandstream.find("config").findtext("P2") == secret
+    cisco = ET.fromstring(  # noqa: S314 - our own output
+        phone_config.render("cisco-mpp", _settings(web_password=secret))
+    )
+    assert cisco.findtext("Admin_Password") == secret
+    yealink = phone_config.render("yealink", _settings(web_password=secret))
+    assert f"static.security.user_password = admin:{secret}" in yealink.splitlines()
+    # Without one the file does not mention it: an empty value could clear the phone's password.
+    for vendor, name in (
+        ("grandstream", "<P2>"),
+        ("cisco-mpp", "Admin_Password"),
+        ("yealink", "user_password"),
+    ):
+        assert name not in phone_config.render(vendor, _settings())

@@ -29,6 +29,11 @@ class Phone(Base):
     prov_token_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
     prov_fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     prov_fetched_ip: Mapped[str | None] = mapped_column(String(45))
+    # Password of the phone's own web page (rpbx.web_password); empty = the default for all phones,
+    # or none. web_password_fetched = the set time of the password in the file fetched last.
+    web_password_enc: Mapped[str | None] = mapped_column(Text)
+    web_password_set_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    web_password_fetched: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

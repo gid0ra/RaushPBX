@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import en from "../../../locales/en.json";
-import { formatMac, normalizeMac } from "../../api/phones";
+import { formatMac, normalizeMac, validWebPassword, type WebPasswordState } from "../../api/phones";
 import { App } from "../../App";
 import i18n, { initI18n } from "../../i18n";
 import { ADMIN, fakeApi, OPERATOR } from "../../test/fakeApi";
@@ -12,12 +12,14 @@ import { validatePhone } from "./PhonesPage";
 
 const NOW = "2026-12-25T00:00:00Z";
 
-function backend(me: object, ciscoFile = "SEP001EBE123456.cnf.xml") {
+const NO_WEB: WebPasswordState = { source: null, set_at: null, fetched: false, earlier: false };
+
+function backend(me: object, ciscoFile = "SEP001EBE123456.cnf.xml", web: WebPasswordState = NO_WEB) {
   const phones = [
     { mac: "001565abcdef", vendor: "yealink", model: "T54W", extension: "1001", label: "Desk", firmware: "",
-      has_link: true, fetched_at: null, fetched_ip: null, created_at: NOW, updated_at: NOW },
+      has_link: true, fetched_at: null, fetched_ip: null, web_password: web, created_at: NOW, updated_at: NOW },
     { mac: "001ebe123456", vendor: "cisco-79xx", model: "7962", extension: "1003", label: "", firmware: "",
-      has_link: true, fetched_at: null, fetched_ip: null, created_at: NOW, updated_at: NOW },
+      has_link: true, fetched_at: null, fetched_ip: null, web_password: null, created_at: NOW, updated_at: NOW },
   ];
   const tftpClosed = { server: "192.0.2.10", file_name: ciscoFile, open: false, expires_in: null,
     registration_check: null, fetched_at: null, fetched_ip: null, password_length: 24 };
@@ -32,7 +34,7 @@ function backend(me: object, ciscoFile = "SEP001EBE123456.cnf.xml") {
       const body = JSON.parse(String(init?.body));
       sent.push({ key: "POST", body });
       phones.push({ ...body, mac: normalizeMac(body.mac), has_link: true, fetched_at: null, fetched_ip: null,
-        created_at: NOW, updated_at: NOW });
+        web_password: null, created_at: NOW, updated_at: NOW });
       return { status: 201, body: phones.at(-1) };
     },
     "GET /phones/001565abcdef/provisioning": {
@@ -66,9 +68,28 @@ function backend(me: object, ciscoFile = "SEP001EBE123456.cnf.xml") {
       tftp = { ...tftp, password_length: 12 };
       return { status: 200, body: { number: "1003", password: "abcdefgh1234" } };
     },
+    "PUT /phones/001565abcdef": (init) => {
+      sent.push({ key: "PUT", body: JSON.parse(String(init?.body)) });
+      return { status: 200, body: phones[0] };
+    },
+    "GET /phones/001565abcdef/web-password": () => {
+      sent.push({ key: "reveal" });
+      return { status: 200, body: { username: "admin", password: "Own-pass-1", source: "phone" } };
+    },
+    "POST /settings/phones/web-password/generate": {
+      status: 200,
+      body: { username: "admin", password: "Made-pass-22", source: "generated" },
+    },
+    "GET /settings/phones": { status: 200, body: { enabled: false, set_at: null } },
+    "PUT /settings/phones": (init) => {
+      const body = JSON.parse(String(init?.body));
+      sent.push({ key: "default", body });
+      return { status: 200, body: { enabled: body.password !== null, set_at: body.password === null ? null : NOW } };
+    },
     "GET /phones/001565abcdef/config": {
       status: 200,
-      body: { file_name: "001565abcdef.cfg", content: "#!version:1.0.0.1\naccount.1.user_name = 1001\n" },
+      body: { file_name: "001565abcdef.cfg", content: "#!version:1.0.0.1\naccount.1.user_name = 1001\n",
+        web_password_hidden: true },
     },
     "GET /extensions": {
       status: 200,
@@ -136,6 +157,7 @@ describe("Phones page", () => {
     const pre = await screen.findByTestId("phone-config");
     expect(pre.textContent).toContain("account.1.user_name = 1001");
     expect(screen.getByText("001565abcdef.cfg")).toBeInTheDocument();
+    expect(screen.getByText(en["phones.web.hidden"])).toBeInTheDocument();
   });
 
   it("opens a Cisco 79xx phone's file over TFTP", async () => {
@@ -187,6 +209,88 @@ describe("Phones page", () => {
     expect(within(box).getByRole("img", { name: en["phones.softphoneQr"] }).getAttribute("src")).toBe("data:image/svg+xml,QR");
     expect(within(box).getByText("http://192.0.2.10:8485/s/TOKEN/linphone.xml")).toBeInTheDocument();
     expect(sent).toContainEqual({ key: "softphone" });
+  });
+
+  async function edit(mac: string) {
+    renderAt("/phones");
+    const row = await screen.findByTestId(`phone-${mac}`);
+    await userEvent.click(within(row).getByRole("button", { name: en["common.edit"] }));
+    return within(await screen.findByRole("dialog"));
+  }
+
+  it("sets a phone's web page password and says when it reaches the phone", async () => {
+    const { sent } = backend(ADMIN);
+    const dialog = await edit("001565abcdef");
+    expect(dialog.getByText(en["phones.web.untouched"])).toBeInTheDocument();
+    const input = dialog.getByLabelText(en["phones.web.field"]);
+    await userEvent.type(input, "short");
+    await userEvent.click(dialog.getByRole("button", { name: en["common.save"] }));
+    expect(await dialog.findByText(en["phones.web.rule.yealink"])).toBeInTheDocument();
+    expect(sent).toHaveLength(0);
+    await userEvent.click(dialog.getByRole("button", { name: en["phones.web.generate"] }));
+    await waitFor(() => expect(input).toHaveValue("Made-pass-22"));
+    expect(dialog.getByText(en["phones.web.nextProvision"])).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: en["common.save"] }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]?.body).toMatchObject({ web_password: "Made-pass-22" });
+  });
+
+  it("shows, keeps and removes a web page password", async () => {
+    const { sent } = backend(ADMIN, undefined, { source: "phone", set_at: NOW, fetched: false, earlier: true });
+    const dialog = await edit("001565abcdef");
+    expect(dialog.getByTestId("web-password-fetched").textContent).toContain("has not fetched");
+    expect(sent).toHaveLength(0); // shown, and written to the audit log, only on request
+    await userEvent.click(dialog.getByRole("button", { name: en["phones.web.show"] }));
+    await waitFor(() => expect(sent).toContainEqual({ key: "reveal" }));
+    await userEvent.click(dialog.getByRole("button", { name: en["phones.web.remove"] }));
+    expect(dialog.getByText(en["phones.web.removeNote"])).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: en["phones.web.keep"] }));
+    await userEvent.click(dialog.getByRole("button", { name: en["phones.web.remove"] }));
+    await userEvent.click(dialog.getByRole("button", { name: en["common.save"] }));
+    await waitFor(() => expect(sent.at(-1)).toMatchObject({ key: "PUT", body: { web_password: "" } }));
+  });
+
+  it("does not claim that the phone took the password, and keeps other edits apart from it", async () => {
+    const { sent } = backend(ADMIN, undefined, { source: "default", set_at: NOW, fetched: true, earlier: true });
+    const dialog = await edit("001565abcdef");
+    expect(dialog.getByTestId("web-password-fetched").textContent).toContain("cannot see whether");
+    await userEvent.click(dialog.getByRole("button", { name: en["common.save"] }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]?.body).not.toHaveProperty("web_password");
+  });
+
+  it("offers no web page password for other brands", async () => {
+    backend(ADMIN);
+    const dialog = await edit("001ebe123456");
+    expect(dialog.queryByText(en["phones.web.title"])).toBeNull();
+  });
+
+  it("sets the default web page password on the System page", async () => {
+    const { sent } = backend(ADMIN);
+    renderAt("/system");
+    const form = within(await screen.findByTestId("phone-web-default"));
+    expect(form.getByText(en["phones.web.defaultOff"])).toBeInTheDocument();
+    await userEvent.click(form.getByRole("button", { name: en["common.save"] }));
+    expect(sent).toHaveLength(0);
+    await userEvent.type(form.getByLabelText(en["phones.web.field"]), "Default-pass-3");
+    await userEvent.click(form.getByRole("button", { name: en["common.save"] }));
+    await waitFor(() => expect(sent).toContainEqual({ key: "default", body: { password: "Default-pass-3" } }));
+    await userEvent.click(await form.findByRole("button", { name: en["phones.web.off"] }));
+    expect(form.getByText(en["phones.web.offConfirm"])).toBeInTheDocument();
+    await userEvent.click(form.getByRole("button", { name: en["phones.web.off"] }));
+    await waitFor(() => expect(sent).toContainEqual({ key: "default", body: { password: null } }));
+    expect(await form.findByText(en["phones.web.defaultOff"])).toBeInTheDocument();
+  });
+
+  it("checks web page passwords like the API", () => {
+    expect(validWebPassword("abc123", ["grandstream"])).toBe(true);
+    expect(validWebPassword("a".repeat(26), ["grandstream"])).toBe(false);
+    expect(validWebPassword("Abcdef12", ["yealink", "cisco-mpp"])).toBe(true);
+    expect(validWebPassword("abcdef12", ["yealink"])).toBe(false);
+    expect(validWebPassword("Abbbb11c", ["yealink"])).toBe(false);
+    expect(validWebPassword("Abc:def12", ["yealink"])).toBe(false);
+    expect(validWebPassword("Abc def12", ["cisco-mpp"])).toBe(false);
+    expect(validWebPassword("Abcdef12", ["generic"])).toBe(false);
   });
 
   it("is read-only for operators", async () => {
