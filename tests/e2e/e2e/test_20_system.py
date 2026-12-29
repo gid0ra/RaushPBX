@@ -135,6 +135,13 @@ def test_grandstream_fetches_twice(request, pw, admin):
         assert p237(fetch(f"{first}/")) == link  # a phone that still has the old P237
         assert fetch(f"{first}//").status_code == 404
 
+        # Asks at every start; the firmware server is the PBX, which has none.
+        text = fetch(link).text
+        assert "<P238>0</P238>" in text
+        firmware = re.search(r"<P192>(.*)</P192>", text).group(1)
+        assert firmware == link.split("/")[0] + "/fw"
+        assert requests.get(f"http://{firmware}/gxp1600fw.bin", timeout=5).status_code == 404
+
         # The password of its web page: in the next file, then known as fetched; removed again.
         body = {"vendor": "grandstream", "model": "GXP1625", "extension": number}
         web = admin.post("/settings/phones/web-password/generate")["password"]
