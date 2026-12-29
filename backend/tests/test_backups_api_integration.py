@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from pyrage import passphrase as other_age
 
 from rpbx import backup, backup_jobs
+from rpbx.api import backups as api_backups
 from rpbx.crypto import SecretBox
 from rpbx.main import create_app
 from tests.test_auth_integration import PW, _clean, _schema, login  # noqa: F401
@@ -153,3 +154,22 @@ def test_operator_sees_no_backups(client):
     assert backup_jobs.KEEP == 7
     client.post("/api/auth/logout")
     assert client.get("/api/backups").status_code == 401
+
+
+def test_a_backup_that_ends_during_the_request_is_not_final_yet(client, monkeypatch):
+    jobs = client.app.state.backups
+
+    class Job:
+        def done(self):
+            return False
+
+    real = api_backups.pbx_timezone
+
+    async def ends_now(db):  # after the stored result was read
+        jobs._job = None
+        return await real(db)
+
+    monkeypatch.setattr(api_backups, "pbx_timezone", ends_now)
+    jobs._job = Job()
+    assert client.get("/api/backups").json()["running"] is True
+    assert client.get("/api/backups").json()["running"] is False
