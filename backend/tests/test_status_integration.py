@@ -1,11 +1,21 @@
 """Status API against real PostgreSQL + Redis, with fake ARI/AMI sources."""
 
+import asyncio
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import insert, text
 
+from rpbx.db import make_engine
 from rpbx.main import create_app
+from rpbx.models import CallRecord
+from rpbx.server_state import ServerMonitor
 
+from .conftest import TEST_DATABASE_URL
 from .test_extensions_integration import _clean, _schema, as_user  # noqa: F401
+from .test_live_calls_unit import CHANNELS
 from .test_status_unit import CONTACT, QUEUE_EVENTS
 
 pytestmark = pytest.mark.integration
@@ -45,6 +55,11 @@ class FakeContacts:
         if self.fail:
             raise OSError("down")
         return QUEUE_EVENTS
+
+    async def channels(self):
+        if self.fail:
+            raise OSError("down")
+        return CHANNELS
 
     async def pjsip_registrations(self):
         if self.fail:
@@ -214,3 +229,72 @@ def test_queue_status_asterisk_down(client):
     body = admin.get("/api/status/queues").json()
     assert body["asterisk_state"] == "down"
     assert body["items"][0]["members"][0]["state"] == "unknown"
+
+
+def test_live_calls(client):
+    _setup(client, FakeInfo(), FakeContacts([]))
+    items = as_user(client, "oper").get("/api/status/calls").json()["items"]
+    waiting = next(c for c in items if c["state"] == "waiting")
+    assert waiting["place"] == {"kind": "queue", "number": "2200", "name": None}
+    assert waiting["ringing"] == [{"number": "1002", "name": "E1002"}]
+    assert waiting["caller"] == {"number": "09120000001", "name": None}
+    assert waiting["trunk"] == "prov1"
+    talking = next(c for c in items if c["direction"] == "internal")
+    assert (talking["caller"]["name"], talking["other"]["name"]) == ("E1001", "E1002")
+
+
+def test_live_calls_asterisk_down(client):
+    client.app.state.status_contact_source = FakeContacts([], fail=True)
+    body = as_user(client, "oper").get("/api/status/calls").json()
+    assert (body["asterisk_state"], body["items"]) == ("down", [])
+
+
+def test_today_counts_in_the_time_zone_of_the_pbx(client):
+    zone = ZoneInfo("Asia/Tehran")
+    midnight = datetime.now(zone).replace(hour=0, minute=0, second=0, microsecond=0)
+
+    def record(key, start, **more):
+        return {"linkedid": key, "start": start, "rpbx_direction": "inbound"} | more
+
+    records = [
+        record(
+            "a", midnight + timedelta(minutes=1), disposition="ANSWERED", dstchannel="PJSIP/1-1"
+        ),
+        record("b", midnight + timedelta(minutes=59), disposition="NO ANSWER"),
+        record("c", midnight - timedelta(minutes=1), disposition="NO ANSWER"),
+        record("d", midnight + timedelta(hours=1), disposition="ANSWERED"),
+        record("e", midnight, disposition="BUSY", rpbx_direction="outbound"),
+    ]
+
+    async def fill():
+        engine = make_engine(TEST_DATABASE_URL)
+        async with engine.begin() as conn:
+            await conn.execute(text("TRUNCATE cdr"))
+            for r in records:
+                await conn.execute(insert(CallRecord).values(**r))
+        await engine.dispose()
+
+    asyncio.run(fill())
+    body = as_user(client, "oper").get("/api/status/today").json()
+    assert body["timezone"] == "Asia/Tehran"
+    assert body["day"] == midnight.date().isoformat()
+    counts = ("total", "answered", "inbound", "outbound", "internal", "inbound_missed", "unknown")
+    assert [body[k] for k in counts] == [4, 1, 3, 1, 0, 1, 1]
+    assert body["hours"] == [
+        {"hour": 0, "total": 3, "answered": 1, "inbound_missed": 1},
+        {"hour": 1, "total": 1, "answered": 0, "inbound_missed": 0},
+    ]
+
+
+def test_server_state(client, tmp_path):
+    client.app.state.server_monitor = ServerMonitor(str(tmp_path))
+    body = as_user(client, "oper").get("/api/status/server").json()
+    assert 0 <= body["cpu_percent"] <= 100
+    assert 0 < body["memory"]["used"] < body["memory"]["total"]
+    assert body["disk"]["level"] in ("ok", "warning", "critical")
+
+
+def test_server_state_unknown_is_null(client, tmp_path):
+    client.app.state.server_monitor = ServerMonitor("", proc=tmp_path)
+    body = as_user(client, "oper").get("/api/status/server").json()
+    assert (body["cpu_percent"], body["memory"], body["disk"]) == (None, None, None)

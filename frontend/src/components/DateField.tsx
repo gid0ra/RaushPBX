@@ -2,6 +2,7 @@ import { type ComponentProps, type KeyboardEvent, useEffect, useRef, useState } 
 import { useTranslation } from "react-i18next";
 
 import { localDay } from "../api/callRecords";
+import { shamsiDate, shamsiMonth } from "../format";
 import { addDays, addMonths, fromShamsi, monthLength, parseShamsi, toShamsi, weekday } from "../shamsi";
 import { inputClass } from "./Dialog";
 import { Icon } from "./Icon";
@@ -26,14 +27,8 @@ const text = (options: Intl.DateTimeFormatOptions) => {
   return (iso: string) => f.format(new Date(`${iso}T00:00:00Z`));
 };
 const shortDate = text({ year: "numeric", month: "2-digit", day: "2-digit" });
-const dayName = text({ weekday: "long" });
 const dayInitial = text({ weekday: "narrow" });
 const dayNumber = text({ day: "numeric" });
-const monthName = text({ month: "long" });
-const yearNumber = text({ year: "numeric" });
-// Put together here: the order of a full date from Intl is not the one people read.
-const monthTitle = (iso: string) => `${monthName(iso)} ${yearNumber(iso)}`;
-const fullDate = (iso: string) => `${dayName(iso)} ${dayNumber(iso)} ${monthTitle(iso)}`;
 
 /** Type a date (1405/10/8) or choose it from the calendar. */
 function ShamsiField({ value, onChange, ...rest }: Props) {
@@ -148,7 +143,7 @@ function Calendar({ value, onChoose }: { value: string; onChoose: (iso: string) 
           <Icon path="M9 5l7 7-7 7" />
         </button>
         <span aria-live="polite" className="font-semibold">
-          {monthTitle(at)}
+          {shamsiMonth(at)}
         </span>
         <button type="button" className={arrow} aria-label={t("date.nextMonth")} onClick={() => byMonths(1, false)}>
           <Icon path="M15 5l-7 7 7 7" />
@@ -166,7 +161,7 @@ function Calendar({ value, onChoose }: { value: string; onChoose: (iso: string) 
             ref={iso === at ? chosen : undefined}
             type="button"
             tabIndex={iso === at ? 0 : -1}
-            aria-label={fullDate(iso)}
+            aria-label={shamsiDate(iso)}
             aria-pressed={iso === value}
             aria-current={iso === today ? "date" : undefined}
             style={i === 0 ? { gridColumnStart: weekday(first) + 1 } : undefined}

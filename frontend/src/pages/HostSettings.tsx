@@ -4,7 +4,8 @@ import { useTranslation } from "react-i18next";
 import { apiGet, apiPost } from "../api/client";
 import { btn } from "../components/Dialog";
 import { card, ErrorAlert, Ltr } from "../components/Form";
-import { splitUptime } from "./HomePage";
+import { splitUptime } from "./dashboard/ServerPanel";
+import { formatGb } from "../format";
 
 type Host = { available: boolean; commands: string[] };
 type HostInfo = {
@@ -18,14 +19,13 @@ type HostInfo = {
 };
 
 const HOST_ERRORS = ["host.unavailable", "host.command_failed", "auth.forbidden"] as const;
-const GB = 1024 ** 3;
 
 /** Admin: functions on the server itself, through the optional host service. */
 export function HostSettings() {
   const { t, i18n } = useTranslation();
   const host = useQuery({ queryKey: ["host"], queryFn: () => apiGet<Host>("/host") });
   const info = useMutation({ mutationFn: () => apiPost<HostInfo>("/host/info") });
-  const gb = (bytes: number) => (bytes / GB).toLocaleString(i18n.language, { maximumFractionDigits: 1 });
+  const gb = (bytes: number) => formatGb(bytes, i18n.language);
   if (!host.data) return null;
 
   return (

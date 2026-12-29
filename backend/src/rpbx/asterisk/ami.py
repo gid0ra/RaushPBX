@@ -1,7 +1,7 @@
 """Minimal Asterisk Manager Interface client: one connection per call, read-only use.
 
 Used for what ARI does not expose: PJSIP contacts (IP, user agent, round-trip time), trunk
-registrations and call queue status. AMI listens on 127.0.0.1 only
+registrations, call queue status and calls in progress. AMI listens on 127.0.0.1 only
 (asterisk/config/manager.conf.tmpl).
 """
 
@@ -112,6 +112,14 @@ class AmiClient:
         if first.get("Response") == "Error":
             raise AmiError(f"QueueStatus: {first.get('Message', 'error')}")
         return [m for m in messages if m.get("Event") in QUEUE_EVENTS]
+
+    async def channels(self) -> list[Message]:
+        """CoreShowChannel events, one per channel (a call has one for each side)."""
+        messages = await self.action({"Action": "CoreShowChannels"})
+        first = messages[0] if messages else {}
+        if first.get("Response") == "Error":
+            raise AmiError(f"CoreShowChannels: {first.get('Message', 'error')}")
+        return [m for m in messages if m.get("Event") == "CoreShowChannel"]
 
     async def active_calls(self) -> int:
         messages = await self.action({"Action": "CoreStatus"})

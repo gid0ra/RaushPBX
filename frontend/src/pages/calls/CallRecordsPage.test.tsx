@@ -189,17 +189,6 @@ describe("Call records page", () => {
     expect(api.urls.slice(asked).some((u) => u.searchParams.has("extension"))).toBe(false);
   });
 
-  it("shows today's numbers on the dashboard", async () => {
-    backend();
-    fakeApiExtra();
-    renderAt("/");
-    const card = await screen.findByTestId("card-calls");
-    await waitFor(() => expect(card).toHaveTextContent("2"));
-    expect(card).toHaveTextContent("1 answered");
-    expect(card).toHaveTextContent("Outside: 1 in, 1 out");
-    expect(card).toHaveTextContent("1 missed incoming call");
-  });
-
   it("lets an admin change how long records are kept", async () => {
     const api = backend(ADMIN);
     renderAt("/system");
@@ -218,16 +207,3 @@ describe("Call records page", () => {
     expect(api.retention()).toBe(730);
   });
 });
-
-/** The dashboard also polls the live status endpoints; empty answers are enough here. */
-function fakeApiExtra() {
-  const original = globalThis.fetch;
-  const empty = { asterisk_state: "up", error: null, checked_at: null, items: [] };
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const path = new URL(String(input), "http://localhost").pathname;
-    if (path === "/api/status/trunks" || path === "/api/status/extensions") {
-      return new Response(JSON.stringify(empty), { status: 200, headers: { "Content-Type": "application/json" } });
-    }
-    return original(input, init);
-  }) as typeof fetch;
-}

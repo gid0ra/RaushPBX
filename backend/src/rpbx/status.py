@@ -66,7 +66,8 @@ def contact_from_ami(event: dict[str, str]) -> dict[str, Any]:
     }
 
 
-async def _cached(redis: Redis, key: str, ttl: float, produce) -> Any:
+async def cached(redis: Redis, key: str, ttl: float, produce) -> Any:
+    """The value of ``key``, or what ``produce`` returns, kept for ``ttl`` seconds."""
     try:
         raw = await redis.get(key)
         if raw is not None:
@@ -101,7 +102,7 @@ async def asterisk_status(
             "last_reload_at": _parse_time(status.get("last_reload_time")),
         }
 
-    result = dict(await _cached(redis, ASTERISK_KEY, ttl, produce))
+    result = dict(await cached(redis, ASTERISK_KEY, ttl, produce))
     started = result.get("started_at")
     result["uptime_seconds"] = (
         int((datetime.now(UTC) - datetime.fromisoformat(started)).total_seconds())
@@ -124,7 +125,7 @@ async def contacts_status(redis: Redis, source: ContactSource | None, ttl: float
             return {"state": "down", "error": "asterisk.unreachable", "contacts": []}
         return {"state": "up", "error": None, "contacts": [contact_from_ami(e) for e in events]}
 
-    return await _cached(redis, CONTACTS_KEY, ttl, produce)
+    return await cached(redis, CONTACTS_KEY, ttl, produce)
 
 
 ExtensionState = Literal["online", "unreachable", "offline", "disabled", "unknown"]
@@ -167,7 +168,7 @@ async def registrations_status(
             },
         }
 
-    return await _cached(redis, REGISTRATIONS_KEY, ttl, produce)
+    return await cached(redis, REGISTRATIONS_KEY, ttl, produce)
 
 
 TrunkState = Literal[
@@ -269,7 +270,7 @@ async def queues_status(redis: Redis, source: QueueSource | None, ttl: float) ->
             return {"state": "down", "error": "asterisk.unreachable", "queues": {}}
         return {"state": "up", "error": None, "queues": parse_queues(events)}
 
-    return await _cached(redis, QUEUES_KEY, ttl, produce)
+    return await cached(redis, QUEUES_KEY, ttl, produce)
 
 
 MemberState = Literal["available", "ringing", "in_call", "paused", "unavailable", "unknown"]
