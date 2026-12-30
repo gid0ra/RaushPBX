@@ -95,7 +95,7 @@ function PasswordInput({
             onChange={(e) => onChange(e.target.value)}
             {...describedBy(id, error, true)}
           />
-          <button type="button" className={btn.small} disabled={generate.isPending} onClick={() => generate.mutate()}>
+          <button type="button" className={`${btn.small} whitespace-nowrap`} disabled={generate.isPending} onClick={() => generate.mutate()}>
             {t("phones.web.generate")}
           </button>
         </div>

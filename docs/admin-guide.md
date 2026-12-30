@@ -269,7 +269,7 @@ Menu **Reports**, tab **Call records**, for admins and operators. Nobody can cha
 - Filters: days, extension, number (any part of it), direction, result and voice menu. The page refreshes every 5 seconds. Days and times are those of the PBX, whatever the time zone of your computer; its name is below the filters. The same goes for every time in the panel.
 - When you come from a number of a report, a line above the list says which calls are shown; **Remove** takes this extra filter away. The filters are in the address of the page, so a link to it shows the same list.
 - **Download Excel** and **Download CSV** save the filtered list (at most 100,000 calls), with the same times.
-- Records are kept **365 days**; older ones are deleted once a day. An admin can change this on the **System** page (30–3650 days).
+- Records are kept **365 days**; older ones are deleted once a day. An admin can change this under **System** → **Calls and phones** (30–3650 days).
 - The content of calls is not recorded.
 
 ### Sales manager's report
@@ -424,7 +424,7 @@ The same option makes the phone look for new firmware. So that no phone takes fi
 - **New link** makes a new link at once (the old one stops working: enter the new one on the phone). **Remove link** stops provisioning for the phone; it keeps the settings it has.
 - **Show settings file** shows the file with the SIP password (every view is written to the audit log).
 
-**Password of the phone's web page** (Yealink, Grandstream and Cisco multiplatform; user name `admin`): in the phone's form (**New phone** or **Edit**) type a password or press **Generate**. Empty means that RaushPBX does not touch the password the phone has. On the **System** page an optional **default password** can be set for all phones without a password of their own; it is off at first, and a phone's own password always comes before it.
+**Password of the phone's web page** (Yealink, Grandstream and Cisco multiplatform; user name `admin`): in the phone's form (**New phone** or **Edit**) type a password or press **Generate**. Empty means that RaushPBX does not touch the password the phone has. Under **System** → **Calls and phones** an optional **default password** can be set for all phones without a password of their own; it is off at first, and a phone's own password always comes before it.
 
 | Brand | Accepted |
 |---|---|
@@ -510,7 +510,7 @@ After a power cut during an update, the next start finishes it or goes back. At 
 
 A backup is one encrypted file: all settings, users, extensions with their SIP passwords, call records, sounds, voicemail, Cisco firmware and the panel's certificates. After an update from v0.7 run `sudo deploy/prepare-host.sh` once; it makes the backup directory.
 
-**In the panel** (page **System**, card **Backups**, admins only):
+**In the panel** (**System** → **Backups**, admins only):
 
 1. Under **Pass phrase and schedule** enter a pass phrase (at least 12 characters) twice. If you want, turn on **Make backups automatically** and choose the day and time. The time is in the time zone of the phone system. Press **Save**.
 2. **Make a backup now** makes one at once. **Download** it and keep it in another place.
@@ -563,7 +563,7 @@ docker exec -it rpbx_api rpbx-admin restore raushpbx-20270101-030000.tar.gz.age
 | "Too many failed attempts" | Wait 15 minutes or run `set-password`. |
 | Phone does not register | Is the phone in one of the phone networks (section 23)? Is the extension enabled? Number and password exactly as in the panel? Run `docker exec rpbx_asterisk asterisk -rx "pjsip show endpoints"`. |
 | Dashboard says Asterisk is not reachable | `docker ps --filter name=rpbx_asterisk`; `docker logs --tail 50 rpbx_asterisk`. |
-| A change in the panel does not reach the phones | **System** page → **Apply configuration now**, or `docker exec rpbx_api rpbx-admin apply-asterisk`; then `docker logs --tail 50 rpbx_api`. |
+| A change in the panel does not reach the phones | **System** → **Status** → **Apply configuration now**, or `docker exec rpbx_api rpbx-admin apply-asterisk`; then `docker logs --tail 50 rpbx_api`. |
 | Trunk stays "Rejected by the provider" | Username and password exactly as the provider gave them? Some providers need the *Authentication username* or *From user* under Advanced settings. `docker exec rpbx_asterisk asterisk -rx "pjsip show registrations"` |
 | Trunk stays "Not registered" | Can the server reach the provider? Address and port right? `docker logs --tail 50 rpbx_asterisk` |
 | Outside call says the number cannot be dialed | The extension's call permission does not allow that number, or no outbound route matches it. The Asterisk log shows `RaushPBX call denied`. |

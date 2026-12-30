@@ -276,7 +276,7 @@ describe("Phones page", () => {
 
   it("sets the default web page password on the System page", async () => {
     const { sent } = backend(ADMIN);
-    renderAt("/system");
+    renderAt("/system/calls");
     const form = within(await screen.findByTestId("phone-web-default"));
     expect(form.getByText(en["phones.web.defaultOff"])).toBeInTheDocument();
     await userEvent.click(form.getByRole("button", { name: en["common.save"] }));

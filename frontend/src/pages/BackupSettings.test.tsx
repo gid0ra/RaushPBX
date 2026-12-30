@@ -35,7 +35,7 @@ const EMPTY: Backups = {
 };
 const FILE = { name: NAME, size: 2_500_000, created: "2027-01-01T03:00:00Z" };
 
-function open(state: Partial<Backups>, path = "/system", key = "SHA256:first") {
+function open(state: Partial<Backups>, path = "/system/backups", key = "SHA256:first") {
   let current: Backups = { ...EMPTY, ...state };
   const bodies: unknown[] = [];
   const calls = fakeApi({
@@ -235,6 +235,6 @@ describe("Backups", () => {
 
   it("warns on the dashboard until it is solved", async () => {
     open({ problems: ["copy_failed"] }, "/");
-    expect(await screen.findByText(en["dashboard.backupOpen"])).toHaveAttribute("href", "/system");
+    expect(await screen.findByText(en["dashboard.backupOpen"])).toHaveAttribute("href", "/system/backups");
   });
 });

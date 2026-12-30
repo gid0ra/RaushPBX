@@ -59,14 +59,14 @@ describe("Certificate of the panel", () => {
   });
 
   it("only explains while HTTPS is off", async () => {
-    open("/system", { ...LOCAL, https: false });
+    open("/system/network", { ...LOCAL, https: false });
     const c = await card();
     expect(c.getByText(en["system.certificate.off"])).toBeInTheDocument();
     expect(c.queryByRole("button")).toBeNull();
   });
 
   it("offers a new CA after an address change, and asks first", async () => {
-    const { calls } = open("/system", {
+    const { calls } = open("/system/network", {
       ...LOCAL,
       addresses: [],
       device_addresses: ["192.0.2.20"],
@@ -87,7 +87,7 @@ describe("Certificate of the panel", () => {
   });
 
   it("uploads an own certificate, clears the key and goes back", async () => {
-    const { bodies } = open("/system", LOCAL);
+    const { bodies } = open("/system/network", LOCAL);
     const c = await card();
     await userEvent.click(c.getByText(en["system.certificate.ownTitle"]));
     const upload = c.getByRole("button", { name: en["system.certificate.upload"] });

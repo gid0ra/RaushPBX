@@ -38,6 +38,10 @@ PAGES = {
     "reports-hours": "/reports/hours",
     "calls": "/calls",
     "system": "/system",
+    "system-update": "/system/update",
+    "system-network": "/system/network",
+    "system-backups": "/system/backups",
+    "system-calls": "/system/calls",
     "not-found": "/no-such-page",
 }
 VIEWPORTS = {"desktop": {"width": 1366, "height": 900}, "mobile": {"width": 390, "height": 844}}

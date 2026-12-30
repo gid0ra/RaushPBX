@@ -1,4 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { apiGet, apiPost, errorKey } from "../api/client";
@@ -33,7 +34,46 @@ const APPLY_ERRORS = [
   "asterisk.not_configured",
 ] as const;
 
-/** Admin only: Asterisk state and a manual "apply configuration" action. */
+/** The System pages are for admins only. Each one is a tab. */
+function Section({ children }: { children: ReactNode }) {
+  const { t } = useTranslation();
+  return (
+    <section className="space-y-6">
+      <h1 className="text-2xl font-bold">{t("system.title")}</h1>
+      {children}
+    </section>
+  );
+}
+
+export const SystemUpdatePage = () => (
+  <Section>
+    <UpdateSettings />
+  </Section>
+);
+
+/** Who may use the PBX, the address outside, and the certificate of the panel. */
+export const SystemNetworkPage = () => (
+  <Section>
+    <NetworksSettings />
+    <NetworkSettings />
+    <CertificateSettings />
+  </Section>
+);
+
+export const SystemBackupsPage = () => (
+  <Section>
+    <BackupSettings />
+  </Section>
+);
+
+export const SystemCallsPage = () => (
+  <Section>
+    <CallRecordSettings />
+    <PhoneWebPasswordSettings />
+  </Section>
+);
+
+/** Asterisk state, a manual "apply configuration" action and the server. */
 export function SystemPage() {
   const { t, i18n } = useTranslation();
   const status = useQuery({
@@ -50,13 +90,14 @@ export function SystemPage() {
   const a = status.data?.asterisk;
 
   return (
-    <section className="space-y-6">
-      <h1 className="text-2xl font-bold">{t("system.title")}</h1>
+    <Section>
       <dl className={`${card} grid gap-3 p-4 sm:grid-cols-2`}>
         <dt className="text-muted">{t("system.asterisk")}</dt>
         <dd data-testid="asterisk-state">{a ? t(`system.state.${a.state}`) : t("common.loading")}</dd>
         <dt className="text-muted">{t("system.version")}</dt>
-        <dd dir="ltr" className="text-start">{a?.version ?? t("common.unknown")}</dd>
+        <dd>
+          <bdi>{a?.version ?? t("common.unknown")}</bdi>
+        </dd>
         <dt className="text-muted">{t("system.startedAt")}</dt>
         <dd>{fmt(a?.started_at ?? null)}</dd>
         <dt className="text-muted">{t("system.lastReload")}</dt>
@@ -83,14 +124,7 @@ export function SystemPage() {
           </p>
         )}
       </div>
-      <UpdateSettings />
-      <NetworksSettings />
-      <CertificateSettings />
-      <BackupSettings />
-      <NetworkSettings />
-      <CallRecordSettings />
-      <PhoneWebPasswordSettings />
       <HostSettings />
-    </section>
+    </Section>
   );
 }

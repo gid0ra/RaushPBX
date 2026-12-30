@@ -52,7 +52,7 @@ function backend(options: { lockedOut?: boolean; seconds?: number; address?: str
 }
 
 async function openForm() {
-  window.history.pushState({}, "", "/system");
+  window.history.pushState({}, "", "/system/network");
   render(<App queryClient={new QueryClient({ defaultOptions: { queries: { retry: false } } })} />);
   const phone = await screen.findByLabelText(en["system.networks.phone"]);
   const management = screen.getByLabelText(en["system.networks.management"]);

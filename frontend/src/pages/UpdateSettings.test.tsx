@@ -36,7 +36,7 @@ async function open(data: Partial<Update>) {
     },
     "POST /update/check": { status: 202, body: null },
   });
-  window.history.pushState({}, "", "/system");
+  window.history.pushState({}, "", "/system/update");
   render(<App queryClient={new QueryClient({ defaultOptions: { queries: { retry: false } } })} />);
   return { server, calls, card: within(await screen.findByTestId("update")) };
 }

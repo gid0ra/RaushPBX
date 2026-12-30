@@ -31,7 +31,7 @@ function backend(detect: "ok" | "fail" = "ok") {
 }
 
 function renderSystem() {
-  window.history.pushState({}, "", "/system");
+  window.history.pushState({}, "", "/system/network");
   render(<App queryClient={new QueryClient({ defaultOptions: { queries: { retry: false } } })} />);
 }
 
