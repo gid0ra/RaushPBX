@@ -748,4 +748,17 @@ docker compose -p rpbx -f deploy/docker-compose.yml --env-file .env up -d
 
 در **استفاده از گواهی خودتان** گواهی (با زنجیره آن) و کلیدش را با قالب PEM وارد کنید؛ کلید بدون عبارت عبور. سرور هرگز آن را عوض نمی‌کند؛ فقط هشدار می‌دهد وقتی کمتر از ۳۰ روز به انقضا مانده یا نشانی سرور در آن نیست. **استفاده دوباره از گواهی خود سرور** به حالت قبل برمی‌گرداند.
 
+## ۲۶. مجوزها و نام سازندگان
+
+- RaushPBX نرم‌افزار آزاد با مجوز AGPL-3.0-or-later است. لینک **کد منبع** در پنل به کد دقیقاً همان نسخه نصب‌شده می‌رود و لینک **مجوزها** به متن مجوز کتابخانه‌ها و فونت پنل.
+- فهرست همه چیزهای دیگری که RaushPBX استفاده می‌کند در [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) است.
+- پیام‌های فارسی (برنامه v0.10.0) با صدای رایانه‌ای ساخته می‌شوند و کسی آنها را ضبط نکرده است:
+
+| صدا | مدل | داده‌ای که با آن آموزش دیده |
+|---|---|---|
+| آقا | [ganji](https://huggingface.co/rhasspy/piper-voices/tree/b35e8d70c72a6e090b48d2886a80bce91d8a9593/fa/fa_IR/ganji/medium) از صداهای Piper (rhasspy)، نسخه `b35e8d70`، مجوز MIT | tts.datacula.com، با مجوز CC0 فقط به گفته کارت مدل: این سایت دیگر وجود ندارد و مجوز تأیید نشده است |
+| خانم | [Persian VITS TTS](https://huggingface.co/alifthi/persian-TTS/tree/6187d7638c4f22ec8b1ab79a07f7f369ffd94661)، گوینده `mana`، ساخته **Ali Fathi** (<https://github.com/alifthi>)، نسخه `6187d763`، مجوز [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)، تبدیل‌شده به 8 کیلوهرتز | Mana-TTS و GPTInformal-Persian (CC0)، FLEURS و LibriTTS-R (CC BY 4.0)، Persian-Speech-Dataset (MIT) |
+
+اگر پیام‌های صدای خانم را به دیگران می‌دهید، نام Ali Fathi را نگه دارید. لینک و نسخه داده‌ها در THIRD_PARTY_NOTICES.md است.
+
 </div>

@@ -35,6 +35,9 @@ RUN ./configure --with-pjproject-bundled \
          menuselect.makeopts \
     && make -j"$(nproc)" \
     && make install DESTDIR=/opt/asterisk-root \
+    && install -D -m 0644 -t /opt/asterisk-root/usr/share/doc/asterisk COPYING LICENSE CREDITS \
+    && for part in gsm/COPYRIGHT ilbc/LICENSE ilbc/LICENSE_ADDENDUM; do \
+         install -D -m 0644 "codecs/$part" "/opt/asterisk-root/usr/share/doc/asterisk/codecs/$part" || exit 1; done \
     && rm -rf /opt/asterisk-root/usr/include /opt/asterisk-root/var/run
 
 ############################ runtime ############################
