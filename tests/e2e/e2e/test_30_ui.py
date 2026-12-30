@@ -101,6 +101,7 @@ def logout(page: Page, lang="en"):
     menu = page.get_by_role("button", name=t["nav.open"])
     if menu.is_visible():  # small screens: the menu is behind a button
         menu.click()
+    page.get_by_test_id("current-user").click()  # the user menu
     page.get_by_role("button", name=t["auth.logout"]).click()
     page.wait_for_url(re.compile(r"/login"), timeout=10000)
 

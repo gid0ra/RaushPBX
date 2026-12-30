@@ -131,7 +131,7 @@ describe("Setup wizard", () => {
   it("changes the language in the first step", async () => {
     open("/setup");
     await screen.findByLabelText(en["setup.code"]);
-    await userEvent.selectOptions(screen.getAllByLabelText(en["language.label"]).at(-1)!, "fa");
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: en["language.label"] }), "fa");
     expect(await screen.findByLabelText(fa["setup.code"])).toBeInTheDocument();
   });
 

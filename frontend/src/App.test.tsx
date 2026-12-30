@@ -115,7 +115,8 @@ describe("App", () => {
       "GET /health": HEALTH,
     });
     renderApp("/");
-    await userEvent.click(await screen.findByRole("button", { name: en["auth.logout"] }));
+    await userEvent.click(await screen.findByTestId("current-user"));
+    await userEvent.click(screen.getByRole("button", { name: en["auth.logout"] }));
     await waitFor(() =>
       expect(screen.getByRole("heading", { name: en["login.title"] })).toBeInTheDocument(),
     );
@@ -132,7 +133,8 @@ describe("App", () => {
       "GET /health": HEALTH,
     });
     renderApp("/");
-    await userEvent.click(await screen.findByRole("button", { name: en["auth.logout"] }));
+    await userEvent.click(await screen.findByTestId("current-user"));
+    await userEvent.click(screen.getByRole("button", { name: en["auth.logout"] }));
     expect(await screen.findByRole("alert")).toHaveTextContent(en["auth.logoutFailed"]);
     expect(screen.getByTestId("current-user")).toHaveTextContent("admin");
     expect(window.location.pathname).toBe("/");
@@ -141,7 +143,7 @@ describe("App", () => {
   it("switches to Persian: RTL layout, translated text, remembered", async () => {
     fakeApi({ "GET /auth/me": ANON });
     renderApp("/login");
-    await userEvent.selectOptions(await screen.findByLabelText(en["language.label"]), "fa");
+    await userEvent.click(await screen.findByRole("radio", { name: en["language.fa"] }));
     expect(document.documentElement.dir).toBe("rtl");
     expect(document.documentElement.lang).toBe("fa");
     expect(screen.getByRole("heading", { name: fa["login.title"] })).toBeInTheDocument();
