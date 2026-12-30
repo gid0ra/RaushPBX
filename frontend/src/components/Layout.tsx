@@ -12,6 +12,16 @@ import { ThemeToggle } from "./ThemeToggle";
 
 const iconButton = "flex h-11 w-11 shrink-0 items-center justify-center rounded-md hover:bg-key";
 
+/** The AGPL (section 13) asks for it: everybody who uses the panel can get its source. */
+function SourceLink() {
+  const { t } = useTranslation();
+  return (
+    <a href={__SOURCE_URL__} target="_blank" rel="noreferrer" className="px-1 py-1 text-xs text-link underline">
+      {t("nav.source")}
+    </a>
+  );
+}
+
 /**
  * Signed in: the menu at the side, on small screens behind a button. Otherwise (sign-in, first
  * setup) only a bar with the language and the theme. The page keeps its place in the tree, so
@@ -131,6 +141,7 @@ export function Layout() {
               <LanguageSwitcher />
               <ThemeToggle />
             </div>
+            <SourceLink />
             <div className="flex items-center gap-2">
               <span className="min-w-0 flex-1">
                 <span dir="ltr" data-testid="current-user" className="block truncate font-semibold rtl:text-right">
@@ -187,6 +198,11 @@ export function Layout() {
           )}
           <Outlet />
         </main>
+        {!loading && !user && (
+          <footer className="px-4 pb-6 text-center print:hidden">
+            <SourceLink />
+          </footer>
+        )}
       </div>
     </div>
   );

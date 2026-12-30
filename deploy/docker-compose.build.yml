@@ -24,4 +24,6 @@ services:
   web:
     build:
       context: ../frontend
+      args:
+        RPBX_SOURCE_URL: ${RPBX_SOURCE_URL:-}
     image: rpbx/web:dev

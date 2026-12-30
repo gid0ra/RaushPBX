@@ -5,7 +5,9 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY . .
-RUN npm run build
+# Address of the source of this build, for the link in the panel (AGPL); empty: the release.
+ARG RPBX_SOURCE_URL=
+RUN RPBX_SOURCE_URL="$RPBX_SOURCE_URL" npm run build
 
 FROM nginxinc/nginx-unprivileged:1.30-alpine
 # The nginx user may open port 443 (the container gets no other capability).

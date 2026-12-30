@@ -1,5 +1,5 @@
 import { QueryClient } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 
@@ -8,7 +8,7 @@ import { App } from "../App";
 import i18n, { initI18n } from "../i18n";
 import { MENU, menuFor } from "../menu";
 import { PAGE_PERMISSION } from "../permissions";
-import { ADMIN, fakeApi, HEALTH, OPERATOR } from "../test/fakeApi";
+import { ADMIN, ANON, fakeApi, HEALTH, OPERATOR } from "../test/fakeApi";
 
 function open(path: string, user: object) {
   fakeApi({ "GET /auth/me": { status: 200, body: user }, "GET /health": HEALTH });
@@ -42,6 +42,18 @@ describe("Side menu", () => {
     expect(names(await menu())).toEqual([en["nav.reports"], en["nav.extensionsPhones"]]);
     const phones = screen.getByRole("link", { name: en["nav.extensionsPhones"] });
     expect(phones).toHaveAttribute("href", "/phones");
+  });
+
+  it("links to the source of this version, signed in or not (AGPL)", async () => {
+    open("/calls", OPERATOR);
+    await menu();
+    const href = expect.stringMatching(/^https:\/\/github\.com\/gid0ra\/RaushPBX\/tree\/./);
+    expect(screen.getByRole("link", { name: en["nav.source"] })).toHaveAttribute("href", href);
+    cleanup();
+    fakeApi({ "GET /auth/me": ANON, "GET /setup": { status: 200, body: { needed: false, language: null } } });
+    window.history.pushState({}, "", "/login");
+    render(<App queryClient={new QueryClient({ defaultOptions: { queries: { retry: false } } })} />);
+    expect(await screen.findByRole("link", { name: en["nav.source"] })).toHaveAttribute("href", href);
   });
 
   it("marks the entry of the page and switches pages of one entry with tabs", async () => {

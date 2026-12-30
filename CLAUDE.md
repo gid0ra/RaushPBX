@@ -1,6 +1,7 @@
 # CLAUDE.md — RaushPBX
 
-RaushPBX is an open-source PBX built on **Asterisk 24 LTS** (license: GPLv3).
+RaushPBX is an open-source PBX built on **Asterisk 24 LTS** (license: AGPL-3.0-or-later;
+releases before v0.9.0: GPLv3).
 
 Rules for one particular machine or server (dev server, its paths, approvals, deployment) belong in
 `CLAUDE.local.md`, which is git-ignored. Read it too when it exists.

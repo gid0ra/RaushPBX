@@ -11,6 +11,7 @@ SCRIPT = Path(__file__).parents[2] / "deploy/up-from-source.sh"
 
 FAKE = """#!/usr/bin/env bash
 echo "$*" >> "$FAKE_DIR/calls"
+echo "$RPBX_SOURCE_URL" > "$FAKE_DIR/source"
 case "$*" in
   inspect*) [ "$FAKE_RUNNING" = none ] && exit 1; echo "$FAKE_RUNNING" ;;
   *--dry-run*) echo " Container rpbx_api Recreate "; printf '%b' "$FAKE_PLAN" ;;
@@ -57,3 +58,5 @@ def test_asterisk_is_replaced_only_on_request(
     calls = tmp_path / "calls"
     lines = calls.read_text().splitlines() if calls.exists() else []
     assert any(c.endswith("up -d --no-build") for c in lines) == installed
+    if calls.exists():  # the link in the panel (AGPL)
+        assert "https://github.com/gid0ra/RaushPBX/tree/" in (tmp_path / "source").read_text()

@@ -78,6 +78,8 @@ docker exec rpbx_api rpbx-admin setup-code   # then open the panel: the setup wi
 
 ## مجوز
 
-GNU General Public License نسخه ۳ — فایل [LICENSE](LICENSE) را ببینید.
+GNU Affero General Public License نسخه ۳ یا بالاتر (AGPL-3.0-or-later) — فایل [LICENSE](LICENSE) را ببینید. نسخه‌های قبل از v0.9.0 با همان GNU General Public License نسخه ۳ می‌مانند.
+
+هر کس نسخه تغییریافته را از راه شبکه در اختیار دیگران بگذارد، باید کد منبع آن را هم به آن‌ها بدهد (بند ۱۳). پنل به کد منبع نسخه نصب‌شده پیوند دارد؛ سازنده یک نسخه تغییریافته، نشانی خودش را با `RPBX_SOURCE_URL` می‌گذارد.
 
 </div>

@@ -72,4 +72,6 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md) (please do not open a 
 
 ## License
 
-GNU General Public License v3.0 — see [LICENSE](LICENSE).
+GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later) — see [LICENSE](LICENSE). Releases before v0.9.0 stay under the GNU General Public License v3.0.
+
+Whoever runs a changed version for others over a network must offer them its source code (section 13). The panel links to the source of the installed version; a build of a changed version sets its own address with `RPBX_SOURCE_URL`.
