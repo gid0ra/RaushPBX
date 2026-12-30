@@ -69,7 +69,7 @@ export function Layout() {
   }
 
   return (
-    <div className="min-h-screen bg-canvas text-ink lg:flex print:bg-transparent">
+    <div className="min-h-screen bg-canvas text-ink lg:flex print:block print:min-h-0 print:bg-transparent">
       {user && (
         <a
           href="#main"
@@ -181,7 +181,7 @@ export function Layout() {
             {t("auth.logoutFailed")}
           </p>
         )}
-        <main ref={main} id="main" tabIndex={-1} className="mx-auto max-w-7xl px-4 py-6 outline-none lg:px-8">
+        <main ref={main} id="main" tabIndex={-1} className="mx-auto max-w-7xl px-4 py-6 outline-none lg:px-8 print:max-w-none print:p-0">
           {user && current && current.pages.length > 1 && (
             <PageTabs label={t(current.label)} pages={current.pages} />
           )}

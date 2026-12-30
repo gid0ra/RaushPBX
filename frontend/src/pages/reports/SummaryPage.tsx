@@ -49,7 +49,7 @@ export function SummaryPage() {
   const { now, past } = useReports(period);
   return (
     <div className="space-y-5">
-      <ReportHead title={t("reports.title")} period={period} />
+      <ReportHead title={t("reports.title")} period={period} since={now.data?.calls_since} />
       {now.isError && <ErrorAlert error={now.error} known={REPORT_ERRORS} />}
       <Calculating busy={now.isFetching} />
       {now.isPending && <Spinner />}
@@ -66,9 +66,11 @@ function Summary({ report, past, period }: { report: Report; past: Report | unde
   const queuesKnown = coverage(range, report.queues_since);
   const c = report.totals;
   const q = report.queue_totals;
+  // The head of the page says it when nothing can be compared.
+  const compared = coverage(before, report.calls_since) === "all";
   // A part of the period before would look like a smaller number: only a whole one is compared.
   const was = <T,>(since: string | null, value: (r: Report) => T): T | null | undefined =>
-    past && (coverage(before, since) === "all" ? value(past) : null);
+    past && compared ? (coverage(before, since) === "all" ? value(past) : null) : undefined;
   const calls = (value: (r: Report) => string) => ({
     value: known === "none" ? null : value(report),
     before: was(report.calls_since, value),
@@ -121,8 +123,8 @@ function Summary({ report, past, period }: { report: Report; past: Report | unde
           to={callsLink(range, { direction: "outbound" })}
         />
       </Kpis>
-      <div className="grid gap-5 lg:grid-cols-3 print:grid-cols-3">
-        <Panel title={byDay} testId="by-day" className="lg:col-span-2 print:col-span-2">
+      <div className="grid gap-5 lg:grid-cols-3 print:grid-cols-1">
+        <Panel title={byDay} testId="by-day" className="lg:col-span-2 print:order-last print:col-span-1">
           <Columns
             title={byDay}
             first={t(byMonth ? "reports.month" : "reports.day")}
@@ -178,7 +180,7 @@ function Summary({ report, past, period }: { report: Report; past: Report | unde
         title={t("reports.queues")}
         testId="queues"
         side={
-          <Link to={{ pathname: "/reports/queues", search: new URLSearchParams(range).toString() }} className="text-link">
+          <Link to={{ pathname: "/reports/queues", search: new URLSearchParams(range).toString() }} className="text-link print:hidden">
             {t("reports.queuesOpen")}
           </Link>
         }
