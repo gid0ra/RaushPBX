@@ -5,7 +5,7 @@ import { Navigate } from "react-router";
 
 import { SETUP_KEY, setupApi } from "../api/setup";
 import { btn, inputClass } from "../components/Dialog";
-import { describedBy, ErrorAlert, Field, note } from "../components/Form";
+import { card, describedBy, ErrorAlert, Field, note } from "../components/Form";
 import { Spinner } from "../components/Spinner";
 import { LANGUAGES } from "../i18n";
 import { contains, NETWORKS_ERRORS, splitSubnets } from "./NetworksSettings";
@@ -23,6 +23,7 @@ const ERRORS = [
 const STEPS = ["code", "admin", "networks", "time"] as const;
 const USERNAME = /^[a-z0-9][a-z0-9._-]{2,63}$/;
 const MIN_PASSWORD = 12;
+const BOX = `${card} mx-auto max-w-xl space-y-4 p-6 sm:mt-8 sm:p-8`;
 
 /** First start of a new device. Nothing is stored before the last step. */
 export function SetupPage() {
@@ -109,7 +110,7 @@ function Wizard() {
 
   if (finish.isSuccess)
     return (
-      <section className="mx-auto max-w-lg space-y-4">
+      <section className={BOX}>
         <h1 className="text-2xl font-bold">{t("setup.doneTitle")}</h1>
         <p role="status">{t("setup.doneText", { username: username.trim().toLowerCase() })}</p>
         {/* A full page load: the certificate may be a new one now. */}
@@ -121,7 +122,7 @@ function Wizard() {
 
   if (restore)
     return (
-      <section className="mx-auto max-w-lg space-y-4">
+      <section className={BOX}>
         <h1 className="text-2xl font-bold">{t("setup.restore.title")}</h1>
         <SetupRestore code={code} onBack={() => setRestore(false)} />
       </section>
@@ -129,7 +130,7 @@ function Wizard() {
 
   const busy = check.isPending || finish.isPending;
   return (
-    <section className="mx-auto max-w-lg space-y-4">
+    <section className={BOX}>
       <h1 className="text-2xl font-bold">{t("setup.title")}</h1>
       <p className="text-sm text-ink2">
         {t("setup.step", {
@@ -139,6 +140,11 @@ function Wizard() {
         {": "}
         {t(`setup.steps.${name}`)}
       </p>
+      <div aria-hidden="true" className="flex gap-1.5">
+        {STEPS.map((s, i) => (
+          <span key={s} className={`h-1 flex-1 rounded-full ${i <= step ? "bg-accent" : "bg-line"}`} />
+        ))}
+      </div>
       {check.isError && name === "code" && <ErrorAlert error={check.error} known={ERRORS} />}
       {finish.isError && <ErrorAlert error={finish.error} known={ERRORS} />}
       <form key={name} onSubmit={onSubmit} noValidate className="space-y-4">
@@ -161,7 +167,7 @@ function Wizard() {
             <Field id="setup-code" label={t("setup.code")} error={errorOf("code")} help={t("setup.codeHelp")}>
               <input
                 id="setup-code"
-                className={`${inputClass} font-mono uppercase`}
+                className={`${inputClass} uppercase tracking-widest`}
                 dir="ltr"
                 autoComplete="off"
                 spellCheck={false}

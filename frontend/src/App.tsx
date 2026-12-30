@@ -23,7 +23,13 @@ import { SummaryPage } from "./pages/reports/SummaryPage";
 import { VoicemailPage } from "./pages/voicemail/VoicemailPage";
 import { RoutesPage } from "./pages/routes/RoutesPage";
 import { SetupPage } from "./pages/SetupPage";
-import { SystemPage } from "./pages/SystemPage";
+import {
+  SystemBackupsPage,
+  SystemCallsPage,
+  SystemNetworkPage,
+  SystemPage,
+  SystemUpdatePage,
+} from "./pages/SystemPage";
 import { TrunksPage } from "./pages/trunks/TrunksPage";
 import type { PagePath } from "./permissions";
 
@@ -46,6 +52,10 @@ const PAGES: Record<PagePath, () => ReactNode> = {
   "/reports/hours": HoursReportPage,
   "/calls": CallRecordsPage,
   "/system": SystemPage,
+  "/system/update": SystemUpdatePage,
+  "/system/network": SystemNetworkPage,
+  "/system/backups": SystemBackupsPage,
+  "/system/calls": SystemCallsPage,
 };
 
 export function App({ queryClient = new QueryClient() }: { queryClient?: QueryClient }) {

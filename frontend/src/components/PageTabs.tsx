@@ -1,5 +1,6 @@
+import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { NavLink, useSearchParams } from "react-router";
+import { NavLink, useLocation, useSearchParams } from "react-router";
 
 /** Links between pages that belong together. */
 export function PageTabs({ label, pages }: { label: string; pages: { to: string; label: string }[] }) {
@@ -8,8 +9,14 @@ export function PageTabs({ label, pages }: { label: string; pages: { to: string;
   const [params] = useSearchParams();
   const period = new URLSearchParams();
   for (const key of ["from", "to"]) if (params.get(key)) period.set(key, params.get(key)!);
+  // On a phone the open tab may be past the edge.
+  const nav = useRef<HTMLElement>(null);
+  const { pathname } = useLocation();
+  useEffect(() => {
+    nav.current?.querySelector("[aria-current]")?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [pathname]);
   return (
-    <nav aria-label={label} className="mb-6 flex print:hidden gap-1 overflow-x-auto shadow-[inset_0_-1px_0_var(--rp-line)]">
+    <nav ref={nav} aria-label={label} className="mb-6 flex gap-1 print:hidden overflow-x-auto shadow-[inset_0_-1px_0_var(--rp-line)]">
       {pages.map((page) => (
         <NavLink
           key={page.to}

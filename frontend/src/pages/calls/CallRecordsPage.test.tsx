@@ -201,7 +201,7 @@ describe("Call records page", () => {
 
   it("lets an admin change how long records are kept", async () => {
     const api = backend(ADMIN);
-    renderAt("/system");
+    renderAt("/system/calls");
     const input = await screen.findByLabelText(en["system.calls.retention"]);
     expect(input).toHaveValue("365");
     await userEvent.clear(input);

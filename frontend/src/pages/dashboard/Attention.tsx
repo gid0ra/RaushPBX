@@ -128,21 +128,21 @@ export function Attention({
       id: "backup-notice",
       level: "warn",
       text: t("dashboard.backupNotice"),
-      link: { to: "/system", label: "dashboard.backupOpen" },
+      link: { to: "/system/backups", label: "dashboard.backupOpen" },
     });
   if (certificate.data?.https && certificate.data.problems.length)
     items.push({
       id: "certificate-notice",
       level: "warn",
       text: t("dashboard.certificateNotice"),
-      link: { to: "/system", label: "dashboard.certificateOpen" },
+      link: { to: "/system/network", label: "dashboard.certificateOpen" },
     });
   if (update.data?.latest && !update.data.unavailable && !update.data.running)
     items.push({
       id: "update-notice",
       level: "good",
       text: t("dashboard.updateNotice", { version: update.data.latest.version }),
-      link: { to: "/system", label: "dashboard.updateOpen" },
+      link: { to: "/system/update", label: "dashboard.updateOpen" },
     });
   items.sort((a, b) => ORDER[a.level] - ORDER[b.level]);
 

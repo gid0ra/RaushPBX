@@ -8,11 +8,10 @@ import { SETUP_KEY, setupApi } from "../api/setup";
 import { useAuth } from "../auth";
 import { useDeviceLanguage } from "../i18n";
 import { safeNext } from "../safeNext";
-import { note } from "../components/Form";
+import { card, note } from "../components/Form";
 import { btn, inputClass } from "../components/Dialog";
 
 const LOGIN_ERRORS = ["auth.invalid_credentials", "auth.too_many_attempts"] as const;
-
 
 export function LoginPage() {
   const { t } = useTranslation();
@@ -55,7 +54,7 @@ export function LoginPage() {
   }
 
   return (
-    <section className="mx-auto max-w-sm">
+    <section className={`${card} mx-auto mt-4 max-w-md p-6 sm:mt-16 sm:p-8`}>
       <h1 className="mb-6 text-2xl font-bold">{t("login.title")}</h1>
       {expired && !error && (
         <p role="status" className={`${note.warn} mb-4`}>

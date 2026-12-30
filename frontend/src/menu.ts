@@ -76,7 +76,13 @@ export const MENU: { label: string; entries: MenuEntry[] }[] = [
       {
         label: "nav.system",
         icon: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v4M12 18v4M2 12h4M18 12h4",
-        pages: [{ to: "/system", label: "nav.system" }],
+        pages: [
+          { to: "/system", label: "nav.systemStatus" },
+          { to: "/system/update", label: "system.update.title" },
+          { to: "/system/network", label: "nav.systemNetwork" },
+          { to: "/system/backups", label: "system.backup.title" },
+          { to: "/system/calls", label: "nav.systemCalls" },
+        ],
       },
     ],
   },

@@ -38,7 +38,7 @@ def run(page):
     page.get_by_role("link", name=T["login.submit"]).click()
     sign_in(page)
 
-    page.goto(f"{URL}/system")
+    page.goto(f"{URL}/system/backups")
     page.get_by_role("button", name=T["system.backup.restore.button"], exact=True).first.click()
     page.locator("#restore-passphrase").fill(PASSPHRASE)
     check_page(page, "restore-3-panel")

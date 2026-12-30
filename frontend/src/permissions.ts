@@ -17,6 +17,10 @@ export const PAGE_PERMISSION = {
   "/reports/hours": "reports.view",
   "/calls": "reports.view",
   "/system": "system.manage",
+  "/system/update": "system.manage",
+  "/system/network": "system.manage",
+  "/system/backups": "system.manage",
+  "/system/calls": "system.manage",
 } as const;
 
 export type PagePath = keyof typeof PAGE_PERMISSION;
