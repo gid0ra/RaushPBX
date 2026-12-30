@@ -1,6 +1,6 @@
 """The panel in a real browser (Playwright, Chromium): every page in Persian and English,
 light and dark, desktop and mobile; create/edit/delete as admin; read-only operator;
-console errors, untranslated text and right-to-left layout. Plan items 9-11."""
+console errors, untranslated text, right-to-left layout and contrast. Plan items 9-11."""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ from playwright.sync_api import Page, expect, sync_playwright
 
 from e2e import lib
 from e2e.conftest import note
+from e2e.contrast import JS as CONTRAST
 
 pytestmark = pytest.mark.usefixtures("data")
 
@@ -23,6 +24,7 @@ SHOTS = lib.OUT / "screens"
 PAGES = {
     "dashboard": "/",
     "extensions": "/extensions",
+    "extension-panel": "/extensions?n=1900",
     "phones": "/phones",
     "trunks": "/trunks",
     "routes": "/routes",
@@ -137,7 +139,8 @@ def _page_checks(page: Page, lang: str, en: dict, fa: dict) -> dict:
         return out;
     }"""
     )
-    return {"keys": keys, "english": english[:5], **layout}
+    contrast = page.evaluate(CONTRAST)
+    return {"keys": keys, "english": english[:5], "contrast": contrast, **layout}
 
 
 @pytest.fixture(scope="module")
@@ -229,6 +232,17 @@ def test_rtl_layout(request, sweep):
             bad.append(f"{where}: off screen {r['outside'][:2]}")
     bad = sorted(set(bad))
     note(request, f"{len(bad)} findings")
+    assert not bad, " | ".join(bad[:8])
+
+
+@pytest.mark.item(11)
+def test_contrast(request, sweep):
+    """Text is readable on what is behind it: every page, language, theme and size"""
+    bad = sorted(
+        {f"{r['theme']}/{r['vp']}/{r['page']}: {t}" for r in sweep for t in r["contrast"]["found"]}
+    )
+    note(request, f"{sum(r['contrast']['checked'] for r in sweep)} texts, {len(bad)} findings")
+    assert all(r["contrast"]["checked"] > 2 for r in sweep)
     assert not bad, " | ".join(bad[:8])
 
 

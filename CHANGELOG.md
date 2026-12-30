@@ -2,7 +2,7 @@
 
 **English** · [فارسی](CHANGELOG.fa.md)
 
-## Unreleased (v0.9)
+## v0.9.0 (in test, not released yet)
 
 ### Added
 - `deploy/up-from-source.sh` installs a build from source. If only the API or the panel changed, Asterisk keeps running. If Asterisk has to be replaced, nothing is installed until you ask for it (`--restart-asterisk`), and never during a call. The end-to-end test restarts the containers only when asked for by name.
@@ -13,6 +13,7 @@
 - Lists on a phone: each row is a block with the title beside each value, so the buttons are always on the screen.
 - Fixed in Persian: the titles of the number pattern fields of an outbound route stood over the wrong fields; the arrow between trunks pointed the wrong way; office hours started the week on Sunday.
 - Extensions: a panel beside the list with everything about the chosen extension: registered devices, desk phone, outside calls, voicemail, queues and ring groups, report and calls. Edit, password, voicemail PIN and delete are in this panel. Other pages link to it.
+- The end-to-end test measures the contrast of the text on every page, in both languages and themes. The hint text of empty fields was too faint and is darker now.
 - The guide lists the phones that were tested with a real device.
 
 ### Changed
