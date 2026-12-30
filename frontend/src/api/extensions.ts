@@ -90,6 +90,7 @@ export const extensionsApi = {
     if (search) q.set("search", search);
     return apiGet<ExtensionPage>(`/extensions?${q}`);
   },
+  get: (number: string) => apiGet<Extension>(`/extensions/${enc(number)}`),
   status: () => apiGet<ExtensionStatusList>("/status/extensions"),
   create: (body: ExtensionInput & { number: string; password?: string }) =>
     apiPost<Extension & { password: string }>("/extensions", body),

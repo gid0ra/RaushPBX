@@ -114,6 +114,7 @@ Extension states: **Online** (registered and answering), **Not responding** (reg
 Menu **Extensions**. Numbers are **1000–1999**.
 
 - **New extension**: number and name. Leave the password empty to get a strong one. The password is shown once after saving; copy it into the phone.
+- **Click a row** to see everything about the extension beside the list (on a phone, over the page): what is registered and from which address, its desk phone, what it may call, voicemail with its messages, the queues and ring groups it belongs to, and links to its report and its calls. The buttons below are in this panel; operators see it without them.
 - **Password**: shows the current SIP password (every view is written to the audit log). **New password** creates a new one; the phone stops working until you enter the new password.
 - **Edit**: change the name or turn the extension off. A disabled extension cannot register. Voicemail is turned on here too (section 17).
 - **Delete**: removes the extension; its phone stops working.

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
 
 import {
   formatDuration,
@@ -12,7 +13,7 @@ import {
 import { useAuth } from "../../auth";
 import { ConfirmDelete } from "../../components/ConfirmDelete";
 import { btn } from "../../components/Dialog";
-import { EmptyNote, ErrorAlert, Ltr, rowClass, tableWrap, theadClass } from "../../components/Form";
+import { EmptyNote, ErrorAlert, rowClass, tableWrap, theadClass } from "../../components/Form";
 import { Spinner } from "../../components/Spinner";
 import { formatTime } from "../../format";
 
@@ -55,7 +56,9 @@ export function VoicemailPage() {
               {mailboxes.data?.map((box) => (
                 <tr key={box.number} className={rowClass} data-testid={`mailbox-${box.number}`}>
                   <td className="p-3">
-                    <Ltr className="font-mono">{box.number}</Ltr>
+                    <Link to={`/extensions?n=${box.number}`} className="font-semibold text-link">
+                      <bdi dir="ltr">{box.number}</bdi>
+                    </Link>
                   </td>
                   <td className="p-3">{box.display_name}</td>
                   <td className={`p-3 ${box.new > 0 ? "font-semibold text-info" : ""}`}>

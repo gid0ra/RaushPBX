@@ -5,12 +5,21 @@ import { errorKey } from "../../api/client";
 import { type Extension, EXTENSION_ERRORS, extensionsApi } from "../../api/extensions";
 import { btn, Dialog } from "../../components/Dialog";
 
-export function DeleteDialog({ extension, onClose }: { extension: Extension; onClose: () => void }) {
+export function DeleteDialog({
+  extension,
+  onClose,
+  onDeleted,
+}: {
+  extension: Extension;
+  onClose: () => void;
+  onDeleted: () => void;
+}) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const remove = useMutation({
     mutationFn: () => extensionsApi.remove(extension.number),
     onSuccess: () => {
+      onDeleted();
       void queryClient.invalidateQueries({ queryKey: ["extensions"] });
       onClose();
     },

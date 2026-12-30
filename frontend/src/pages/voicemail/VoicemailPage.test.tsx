@@ -96,13 +96,14 @@ describe("Voicemail page", () => {
   it("edits voicemail and its PIN on an extension, and shows the PIN", async () => {
     const { sent } = backend(ADMIN);
     renderAt("/extensions");
-    const row = await screen.findByTestId("ext-1001");
-    await userEvent.click(within(row).getByRole("button", { name: en["extensions.pin"] }));
+    await userEvent.click(await screen.findByTestId("ext-1001"));
+    const panel = await screen.findByTestId("ext-panel");
+    await userEvent.click(within(panel).getByRole("button", { name: en["extensions.pin"] }));
     let dialog = await screen.findByRole("dialog");
     expect(await within(dialog).findByText("5831")).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole("button", { name: en["common.done"] }));
 
-    await userEvent.click(within(row).getByRole("button", { name: en["common.edit"] }));
+    await userEvent.click(within(panel).getByRole("button", { name: en["common.edit"] }));
     dialog = await screen.findByRole("dialog");
     const pin = within(dialog).getByLabelText(en["extensions.form.pin"]);
     await userEvent.type(pin, "1234");

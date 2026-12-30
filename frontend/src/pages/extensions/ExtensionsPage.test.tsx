@@ -68,6 +68,19 @@ function backend(me: object, initial: Ext[] = [ext("1001", "Reception"), ext("10
         })),
       },
     }),
+    "GET /extensions/1030": () => ({ status: 200, body: db.get("1030") }),
+    "GET /phones": {
+      status: 200,
+      body: [{ mac: "001122334455", vendor: "yealink", model: "T46U", extension: "1001", label: "", fetched_at: null }],
+    },
+    "GET /queues": {
+      status: 200,
+      body: [
+        { number: "2200", name: "Sales", members: ["1001"] },
+        { number: "2201", name: "Support", members: ["1002"] },
+      ],
+    },
+    "GET /ring-groups": { status: 200, body: [] },
     "POST /extensions": (init) => {
       const body = JSON.parse(String(init?.body));
       if (db.has(body.number)) return { status: 409, body: { error: { code: "extension.exists" } } };
@@ -111,6 +124,12 @@ function backend(me: object, initial: Ext[] = [ext("1001", "Reception"), ext("10
 
 let importErrors = false;
 
+/** Opens the panel of an extension from the list. */
+async function openPanel(number: string) {
+  await userEvent.click(await screen.findByTestId(`ext-${number}`));
+  return screen.findByTestId("ext-panel");
+}
+
 function renderAt(path: string) {
   window.history.pushState({}, "", path);
   return render(<App queryClient={new QueryClient({ defaultOptions: { queries: { retry: false } } })} />);
@@ -142,7 +161,7 @@ describe("Extensions page", () => {
     renderAt("/extensions");
     const row = await screen.findByTestId("ext-1002");
     expect(row).toHaveTextContent(en["permission.national"]);
-    await userEvent.click(within(row).getByRole("button", { name: en["common.edit"] }));
+    await userEvent.click(within(await openPanel("1002")).getByRole("button", { name: en["common.edit"] }));
     const dialog = await screen.findByRole("dialog");
     await userEvent.selectOptions(within(dialog).getByLabelText(en["extensions.form.permission"]), "international");
     const cid = within(dialog).getByLabelText(en["extensions.form.callerId"]);
@@ -154,6 +173,36 @@ describe("Extensions page", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: en["common.save"] }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(db.get("1002")).toMatchObject({ call_permission: "international", outbound_caller_id: "02155550002" });
+  });
+
+  it("shows what is known about one extension, also when a link names it", async () => {
+    const many = Array.from({ length: 30 }, (_, i) => ext(String(1001 + i), `User ${i}`));
+    backend(OPERATOR, many);
+    renderAt("/extensions?n=1030");
+    // Not on the first page of the list.
+    const far = await screen.findByTestId("ext-panel");
+    await waitFor(() => expect(far).toHaveTextContent("User 29"));
+    expect(far).toHaveTextContent(en["extensions.panel.nothing"]);
+
+    const panel = await openPanel("1001");
+    expect(window.location.search).toBe("?n=1001");
+    expect(within(panel).getByRole("heading", { level: 2 })).toHaveFocus();
+    expect(panel).toHaveTextContent("192.168.1.50:5060");
+    expect(panel).toHaveTextContent("3 ms");
+    await waitFor(() => expect(panel).toHaveTextContent("T46U"));
+    expect(panel).toHaveTextContent("00:11:22:33:44:55");
+    expect(within(panel).getByRole("link", { name: "Sales" })).toHaveAttribute("href", "/queues");
+    expect(panel).toHaveTextContent(en["extensions.panel.none"]);
+    expect(within(panel).getByRole("link", { name: en["extensions.panel.report"] })).toHaveAttribute(
+      "href",
+      "/reports/extensions?n=1001",
+    );
+    for (const name of [en["common.edit"], en["common.delete"], en["extensions.password"]])
+      expect(within(panel).queryByRole("button", { name })).not.toBeInTheDocument();
+
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByTestId("ext-panel")).not.toBeInTheDocument();
+    expect(within(screen.getByTestId("ext-1001")).getByRole("button")).toHaveFocus();
   });
 
   it("searches", async () => {
@@ -200,9 +249,7 @@ describe("Extensions page", () => {
   it("admin edits, reveals, regenerates and deletes", async () => {
     const { db, calls } = backend(ADMIN);
     renderAt("/extensions");
-    const row2 = await screen.findByTestId("ext-1002");
-
-    await userEvent.click(within(row2).getByRole("button", { name: en["common.edit"] }));
+    await userEvent.click(within(await openPanel("1002")).getByRole("button", { name: en["common.edit"] }));
     const name = within(screen.getByRole("dialog")).getByLabelText(en["extensions.name"]);
     await userEvent.clear(name);
     await userEvent.type(name, "Sales team");
@@ -211,7 +258,7 @@ describe("Extensions page", () => {
     expect(db.get("1002")?.display_name).toBe("Sales team");
 
     await userEvent.click(
-      within(screen.getByTestId("ext-1001")).getByRole("button", { name: en["extensions.password"] }),
+      within(await openPanel("1001")).getByRole("button", { name: en["extensions.password"] }),
     );
     expect(await screen.findByTestId("secret")).toHaveTextContent("RevealedPass1234567");
     await userEvent.click(screen.getByRole("button", { name: en["extensions.regenerate"] }));
@@ -222,11 +269,12 @@ describe("Extensions page", () => {
     await userEvent.click(screen.getByRole("button", { name: en["common.done"] }));
 
     await userEvent.click(
-      within(screen.getByTestId("ext-1002")).getByRole("button", { name: en["common.delete"] }),
+      within(await openPanel("1002")).getByRole("button", { name: en["common.delete"] }),
     );
     await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: en["common.delete"] }));
     await waitFor(() => expect(screen.queryByTestId("ext-1002")).not.toBeInTheDocument());
     expect(db.has("1002")).toBe(false);
+    expect(screen.queryByTestId("ext-panel")).not.toBeInTheDocument();
   });
 
   it("imports CSV only after a clean dry run", async () => {
