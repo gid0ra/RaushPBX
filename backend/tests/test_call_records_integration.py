@@ -235,6 +235,8 @@ def test_summary(client):
         "inbound_missed": 1,
         "unknown": 0,
         "service": 0,
+        "inbound_answered": 0,
+        "outbound_answered": 1,
     }
 
 

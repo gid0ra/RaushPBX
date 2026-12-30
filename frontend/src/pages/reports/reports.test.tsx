@@ -1,0 +1,254 @@
+import { QueryClient } from "@tanstack/react-query";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it } from "vitest";
+
+import en from "../../../locales/en.json";
+import { App } from "../../App";
+import { pbxToday, setPbxZone } from "../../format";
+import i18n, { initI18n } from "../../i18n";
+import { ADMIN, fakeApi, HEALTH, OPERATOR } from "../../test/fakeApi";
+import { coverage, dayCount, periodBefore, presetRange } from "./period";
+
+const COUNTS = {
+  total: 0, answered: 0, inbound: 0, outbound: 0, internal: 0, inbound_missed: 0,
+  unknown: 0, service: 0, inbound_answered: 0, outbound_answered: 0,
+};
+const QUEUE = {
+  entered: 10, answered: 8, abandoned: 1, left: 1, unfinished: 0, refused: 2,
+  in_target: 6, wait_average: 14, wait_longest: 75,
+};
+
+function report(first: string, last: string, since: { calls: string | null; queues: string | null }) {
+  const now = first === "2026-12-21";
+  return {
+    first,
+    last,
+    totals: { ...COUNTS, total: 20, inbound: 16, inbound_answered: now ? 12 : 8, inbound_missed: now ? 4 : 8, outbound: 4 },
+    days: [
+      { ...COUNTS, date: first },
+      { ...COUNTS, date: last, inbound: 16, inbound_answered: 12, inbound_missed: 4 },
+    ],
+    hours: [{ ...COUNTS, weekday: 1, hour: 10, inbound: 16, inbound_answered: 12, inbound_missed: 4 }],
+    extensions: [{ number: "1001", name: "Sara", made: 4, made_answered: 3, received: 5, missed: 2, talk: 3900 }],
+    lost: { queue: 2, menu: 1, ring: 1, voicemail: 0, refused: 0 },
+    queue_totals: QUEUE,
+    queues: [
+      { ...QUEUE, number: "2200", name: "Sales" },
+      { ...QUEUE, number: "2201", name: "Support" },
+    ],
+    target: 20,
+    calls_since: since.calls,
+    queues_since: since.queues,
+  };
+}
+
+function backend(
+  user = OPERATOR,
+  since: { calls: string | null; queues: string | null } = { calls: "2026-01-01T00:00:00Z", queues: "2026-01-01T00:00:00Z" },
+) {
+  const saved: number[] = [];
+  const ok = (body: unknown) => ({ status: 200, body });
+  const calls = fakeApi({
+    "GET /auth/me": ok(user),
+    "GET /health": HEALTH,
+    "GET /reports/calls": (_i, url) => ok(report(url.searchParams.get("from")!, url.searchParams.get("to")!, since)),
+    "GET /reports/queues/2200": ok({
+      number: "2200",
+      name: "Sales",
+      target: 20,
+      queues_since: since.queues,
+      totals: QUEUE,
+      hours: [{ ...QUEUE, hour: 10 }],
+      waits: [
+        { start: 0, end: 10, answered: 5, abandoned: 0, left: 0 },
+        { start: 60, end: null, answered: 3, abandoned: 1, left: 1 },
+      ],
+      members: [{ number: "1001", name: "Sara", answered: 8, not_picked_up: 3, talk: 800 }],
+    }),
+    "GET /reports/extensions/1001": ok({
+      number: "1001", name: "Sara", calls_since: since.calls, made: 4, made_answered: 3, received: 5, missed: 2,
+      not_taken: 3, talk: 3900, talk_average: 487,
+      results: [{ direction: "outbound", result: "busy", count: 4 }],
+      sources: [{ number: "2200", name: "Sales", count: 4 }, { number: "", name: "", count: 1 }],
+      days: [{ date: "2026-12-21", made: 4, received: 5, talk: 3900 }],
+    }),
+    "PUT /settings/reports": (init) => {
+      saved.push(JSON.parse(String(init?.body)).answer_target);
+      return ok({ answer_target: saved.at(-1) });
+    },
+    "GET /cdr": ok({ items: [], total: 0, page: 1, page_size: 50 }),
+    "GET /cdr/summary": ok(COUNTS),
+    "GET /extensions": ok([]),
+    "GET /trunks": ok([]),
+  });
+  return { calls, saved };
+}
+
+function open(path: string) {
+  window.history.pushState({}, "", path);
+  render(<App queryClient={new QueryClient({ defaultOptions: { queries: { retry: false } } })} />);
+}
+
+const WEEK = "from=2026-12-21&to=2026-12-27";
+/** Where a number leads, without the period. */
+function filterOf(link: HTMLElement) {
+  const url = new URL(link.getAttribute("href")!, "http://localhost");
+  expect(url.pathname).toBe("/calls");
+  expect(url.searchParams.get("counted")).toBe("true");
+  return Object.fromEntries([...url.searchParams].filter(([k]) => !["from", "to", "counted"].includes(k)));
+}
+
+describe("Period of a report", () => {
+  it("knows the months of the language", () => {
+    // 29 December 2026 = 8 Dey 1405.
+    expect(presetRange("month", "en", "2026-12-29")).toEqual({ from: "2026-12-01", to: "2026-12-29" });
+    expect(presetRange("month", "fa", "2026-12-29")).toEqual({ from: "2026-12-22", to: "2026-12-29" });
+    expect(presetRange("lastMonth", "en", "2026-01-15")).toEqual({ from: "2025-12-01", to: "2025-12-31" });
+    expect(presetRange("lastMonth", "fa", "2026-12-29")).toEqual({ from: "2026-11-22", to: "2026-12-21" });
+    expect(presetRange("week", "fa", "2026-12-29")).toEqual({ from: "2026-12-23", to: "2026-12-29" });
+  });
+
+  it("compares with as many days right before", () => {
+    const week = { from: "2026-12-21", to: "2026-12-27" };
+    expect(periodBefore(week)).toEqual({ from: "2026-12-14", to: "2026-12-20" });
+    expect(dayCount(periodBefore(week))).toBe(7);
+  });
+
+  it("tells what is stored, by the day at the PBX", () => {
+    setPbxZone("Asia/Tehran");
+    const week = { from: "2026-12-21", to: "2026-12-27" };
+    expect(coverage(week, "2026-12-20T21:00:00Z")).toBe("all");
+    expect(coverage(week, "2026-12-21T21:00:00Z")).toBe("part");
+    expect(coverage(week, "2026-12-27T21:00:00Z")).toBe("none");
+    expect(coverage(week, null)).toBe("none");
+  });
+});
+
+describe("Sales manager's report", () => {
+  beforeEach(async () => {
+    await initI18n();
+    await act(() => i18n.changeLanguage("en"));
+  });
+
+  it("compares with the period before, and every number leads to its calls", async () => {
+    backend();
+    open(`/reports?${WEEK}`);
+    const rate = await screen.findByTestId("kpi-rate");
+    expect(rate).toHaveTextContent("75%");
+    await waitFor(() => expect(rate).toHaveTextContent(/before: .?50%/));
+    const link = (id: string) => within(screen.getByTestId(id)).getAllByRole("link");
+    expect(filterOf(link("kpi-inbound")[0])).toEqual({ direction: "inbound" });
+    expect(filterOf(link("kpi-missed")[0])).toEqual({ lost: "any" });
+    expect(filterOf(link("kpi-target")[0])).toEqual({ queue: "any", queue_result: "answered", wait_to: "20" });
+    // The places add up to the missed calls.
+    expect(link("lost").map((a) => Number(a.textContent)).reduce((a, b) => a + b)).toBe(4);
+    expect(filterOf(link("share-menu")[0])).toEqual({ lost: "menu" });
+    expect(filterOf(link("queue-2200")[4])).toEqual({ queue: "2200", queue_result: "left" });
+    expect(screen.getByTestId("queue-any")).toHaveTextContent("8 (80%)");
+    const excel = screen.getByRole("link", { name: en["reports.excel"] });
+    expect(excel).toHaveAttribute("href", `/api/reports/calls.xlsx?${WEEK}&lang=en`);
+  });
+
+  it("says no data, not 0, where nothing is stored", async () => {
+    backend(OPERATOR, { calls: "2026-12-23T08:00:00Z", queues: null });
+    open(`/reports?${WEEK}`);
+    const wait = await screen.findByTestId("kpi-wait");
+    expect(wait).toHaveTextContent(en["reports.noData"]);
+    expect(screen.getByTestId("queues")).toHaveTextContent(en["reports.noData"]);
+    expect(screen.getByTestId("kpi-inbound")).toHaveTextContent("16");
+    await waitFor(() => expect(screen.getByTestId("kpi-inbound")).toHaveTextContent(/before: .?No data/));
+    expect(screen.getByText(/stored since December 23, 2026/)).toBeInTheDocument();
+    expect(screen.getByTestId("row-2026-12-21")).toHaveTextContent(en["reports.noData"]);
+    expect(screen.getByTestId("row-2026-12-27")).not.toHaveTextContent(en["reports.noData"]);
+  });
+
+  it("keeps the period when the tab changes, and starts with the last 7 days", async () => {
+    const { calls } = backend();
+    open("/reports");
+    await screen.findByTestId("kpi-rate");
+    expect(calls.some((c) => c.startsWith("GET /reports/calls?") && c.endsWith(`to=${pbxToday()}`))).toBe(true);
+    await userEvent.selectOptions(screen.getByLabelText(en["reports.preset"]), "yesterday");
+    const day = presetRange("yesterday", "en").from;
+    await waitFor(() => expect(window.location.search).toBe(`?from=${day}&to=${day}`));
+    await userEvent.click(screen.getByRole("link", { name: en["nav.reportHours"] }));
+    expect(window.location.pathname + window.location.search).toBe(`/reports/hours?from=${day}&to=${day}`);
+  });
+
+  it("shows one queue with its members; only admins set the target", async () => {
+    const { saved } = backend(ADMIN);
+    open(`/reports/queues?${WEEK}&n=2200`);
+    const member = await screen.findByTestId("member-1001");
+    expect(member).toHaveTextContent("Sara (1001)");
+    expect(member).toHaveTextContent("1:40");
+    const links = within(member).getAllByRole("link");
+    expect(filterOf(links[0])).toEqual({ queue: "2200", member: "1001" });
+    expect(filterOf(links[1])).toEqual({ queue: "2200", member: "1001", member_result: "not-picked-up" });
+    const long = within(screen.getByTestId("row-w60")).getAllByRole("link");
+    expect(filterOf(long[1])).toEqual({ queue: "2200", queue_result: "abandoned", wait_from: "60" });
+
+    const input = screen.getByLabelText(en["reports.target"]);
+    await userEvent.clear(input);
+    await userEvent.type(input, "3");
+    expect(screen.getByText(en["errors.report.invalid_target"])).toBeInTheDocument();
+    await userEvent.type(input, "0");
+    await userEvent.click(screen.getByRole("button", { name: en["common.save"] }));
+    await waitFor(() => expect(saved).toEqual([30]));
+  });
+
+  it("does not offer the target to operators", async () => {
+    backend(OPERATOR);
+    open(`/reports/queues?${WEEK}`);
+    await screen.findByTestId("queue-2200");
+    expect(screen.queryByLabelText(en["reports.target"])).not.toBeInTheDocument();
+  });
+
+  it("shows one extension: where calls came from and how its own calls ended", async () => {
+    backend();
+    open(`/reports/extensions?${WEEK}&n=1001`);
+    expect(await screen.findByTestId("kpi-talk")).toHaveTextContent("1 h 5 min");
+    const link = (id: string) => filterOf(within(screen.getByTestId(id)).getByRole("link"));
+    expect(link("share-2200")).toEqual({ extension: "1001", role: "received", via: "2200" });
+    expect(link("share-direct")).toEqual({ extension: "1001", role: "received", via: "direct" });
+    expect(link("share-busy")).toEqual({ extension: "1001", role: "made", direction: "outbound", result: "busy" });
+    expect(link("kpi-not-taken")).toEqual({ extension: "1001", role: "not-taken" });
+  });
+
+  it("shows the week with links, for the chosen kind of call", async () => {
+    backend();
+    open(`/reports/hours?${WEEK}`);
+    const cell = await screen.findByTestId("cell-1-10");
+    expect(cell).toHaveTextContent("16");
+    await userEvent.selectOptions(screen.getByLabelText(en["reports.measure"]), "inbound_missed");
+    expect(cell).toHaveTextContent("4");
+    expect(filterOf(within(cell).getByRole("link"))).toEqual({ lost: "any", weekday: "1", hour: "10" });
+  });
+
+  it("the call list takes the filters of the link, names them and can drop them", async () => {
+    const { calls } = backend();
+    open(`/calls?${WEEK}&counted=true&queue=2200&queue_result=abandoned&wait_from=60&nonsense=1`);
+    const only = await screen.findByTestId("calls-only");
+    expect(only).toHaveTextContent("in queue 2200, hung up while waiting, waited 60 seconds or more");
+    const list = calls.find((c) => c.startsWith("GET /cdr?"))!;
+    for (const part of ["first_day=2026-12-21", "last_day=2026-12-27", "queue=2200", "wait_from=60", "counted=true"])
+      expect(list).toContain(part);
+    expect(list).not.toContain("nonsense");
+    await userEvent.click(within(only).getByRole("button", { name: en["calls.only.remove"] }));
+    await waitFor(() => expect(window.location.search).toBe(`?${WEEK}`));
+    expect(screen.queryByTestId("calls-only")).not.toBeInTheDocument();
+  });
+
+  it("opens the tables and uses the light theme on paper", async () => {
+    backend();
+    open(`/reports?${WEEK}`);
+    const table = (await screen.findByTestId("by-day")).querySelector("details")!;
+    document.documentElement.classList.add("dark");
+    window.dispatchEvent(new Event("beforeprint"));
+    expect(table.open).toBe(true);
+    expect(document.documentElement).not.toHaveClass("dark");
+    window.dispatchEvent(new Event("afterprint"));
+    expect(table.open).toBe(false);
+    expect(document.documentElement).toHaveClass("dark");
+    document.documentElement.classList.remove("dark");
+  });
+});

@@ -4,7 +4,7 @@ from collections.abc import Iterator
 from datetime import date, datetime
 from typing import Annotated, BinaryIO, Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Path, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,15 +12,19 @@ from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 
 from rpbx import excel, reports
-from rpbx.auth.deps import require
+from rpbx.audit import audit
+from rpbx.auth.deps import client_ip, require
 from rpbx.call_settings import pbx_timezone
 from rpbx.deps import get_session as get_db
-from rpbx.models import User
+from rpbx.models import AppSetting, User
 
 router = APIRouter(prefix="/reports", tags=["reports"])
+settings_router = APIRouter(prefix="/settings/reports", tags=["settings"])
 
 Db = Annotated[AsyncSession, Depends(get_db)]
 Viewer = Annotated[User, Depends(require("reports.view"))]
+Admin = Annotated[User, Depends(require("system.manage"))]
+Direction = Literal["internal", "outbound", "inbound"]
 Language = Annotated[Literal["en", "fa"], Query(description="Language of the headings")]
 
 
@@ -44,6 +48,8 @@ class Counts(BaseModel):
     inbound_missed: int = Field(description="Incoming calls no person took (without unknown)")
     unknown: int = Field(description="Taken by the PBX; not known whether a person answered")
     service: int = Field(description="Calls to the PBX itself: 600, *97, *77; in no other count")
+    inbound_answered: int
+    outbound_answered: int
 
 
 class DayCounts(Counts):
@@ -65,15 +71,31 @@ class ExtensionCounts(BaseModel):
     talk: int = Field(description="Seconds, calls made and taken")
 
 
-class QueueCounts(BaseModel):
-    number: str
-    name: str = Field(description="Empty when the queue does not exist any more")
-    entered: int
+class LostCounts(BaseModel):
+    """Where the missed incoming calls ended; the sum is ``inbound_missed``."""
+
+    queue: int = Field(description="Hung up in a queue, or sent on from there without an answer")
+    menu: int = Field(description="Hung up in a voice menu")
+    ring: int = Field(description="Nobody picked up")
+    voicemail: int
+    refused: int = Field(description="No route, all lines busy, not allowed")
+
+
+class QueueNumbers(BaseModel):
+    entered: int = Field(description="answered + abandoned + left + unfinished")
     answered: int
     abandoned: int = Field(description="The caller hung up while waiting")
     left: int = Field(description="Sent on without an answer: waited too long, or nobody there")
+    unfinished: int = Field(description="No end in the queue log, e.g. Asterisk was restarted")
+    refused: int = Field(description="Could not join: queue full or nobody there; not in entered")
+    in_target: int = Field(description="Answered after less than target seconds")
     wait_average: int | None = Field(description="Seconds until an answer; empty without one")
     wait_longest: int | None = Field(description="Seconds, all callers")
+
+
+class QueueCounts(QueueNumbers):
+    number: str
+    name: str = Field(description="Empty when the queue does not exist any more")
 
 
 class ReportOut(BaseModel):
@@ -86,7 +108,13 @@ class ReportOut(BaseModel):
     days: list[DayCounts]
     hours: list[HourCounts] = Field(description="Only hours with calls")
     extensions: list[ExtensionCounts]
+    lost: LostCounts
+    queue_totals: QueueNumbers = Field(description="Each call once, also after several queues")
     queues: list[QueueCounts]
+    target: int = Field(description="Seconds; the setting for in_target")
+    calls_since: datetime | None = Field(
+        description="The first call record; nothing is known about the time before"
+    )
     queues_since: datetime | None = Field(
         description="Queue events are stored from this time on; empty = none yet"
     )
@@ -105,9 +133,130 @@ async def call_report(db: Db, _user: Viewer, period: Period) -> ReportOut:
         days=[DayCounts(**d) for d in report.days],
         hours=[HourCounts(**h) for h in report.hours],
         extensions=[ExtensionCounts(**e) for e in report.extensions],
+        lost=LostCounts(**report.lost),
+        queue_totals=QueueNumbers(**report.queue_totals),
         queues=[QueueCounts(**q) for q in report.queues],
+        target=report.target,
+        calls_since=report.calls_since,
         queues_since=report.queues_since,
     )
+
+
+class QueueHour(QueueNumbers):
+    hour: int
+
+
+class WaitStep(BaseModel):
+    start: int = Field(description="Seconds waited, included")
+    end: int | None = Field(description="Not included; empty = no end")
+    answered: int
+    abandoned: int
+    left: int
+
+
+class MemberCounts(BaseModel):
+    number: str
+    name: str
+    answered: int
+    not_picked_up: int = Field(
+        description="Calls that rang here until the time was over and that this member never took"
+    )
+    talk: int = Field(description="Seconds, calls of this queue")
+
+
+class QueueReport(BaseModel):
+    number: str
+    name: str
+    target: int
+    queues_since: datetime | None
+    totals: QueueNumbers
+    hours: list[QueueHour] = Field(description="Hour of the day; only hours with calls")
+    waits: list[WaitStep]
+    members: list[MemberCounts]
+
+
+class MadeResult(BaseModel):
+    direction: Direction
+    result: str
+    count: int
+
+
+class Source(BaseModel):
+    number: str = Field(description="Queue or ring group the call came through; empty = direct")
+    name: str
+    count: int
+
+
+class ExtensionDay(BaseModel):
+    date: date
+    made: int
+    received: int
+    talk: int
+
+
+class ExtensionReport(BaseModel):
+    number: str
+    name: str
+    calls_since: datetime | None
+    made: int
+    made_answered: int
+    received: int
+    missed: int = Field(description="Rang here and nobody took it")
+    not_taken: int = Field(description="missed, and calls a colleague took")
+    talk: int
+    talk_average: int | None
+    results: list[MadeResult]
+    sources: list[Source]
+    days: list[ExtensionDay]
+
+
+class ReportSettings(BaseModel):
+    answer_target: int = Field(
+        description=f"Seconds in a queue that count as answered in time "
+        f"({reports.TARGET_MIN}-{reports.TARGET_MAX})"
+    )
+
+
+Number = Annotated[str, Path(pattern=r"^[0-9]{1,8}$")]
+
+
+@router.get("/queues/{number}", response_model=QueueReport, summary="One queue in a period")
+async def queue_report(db: Db, _user: Viewer, period: Period, number: Number) -> QueueReport:
+    return QueueReport(**await reports.queue_detail(db, period, number))
+
+
+@router.get(
+    "/extensions/{number}", response_model=ExtensionReport, summary="One extension in a period"
+)
+async def extension_report(
+    db: Db, _user: Viewer, period: Period, number: Number
+) -> ExtensionReport:
+    return ExtensionReport(**await reports.extension_detail(db, period, number))
+
+
+@settings_router.get("", response_model=ReportSettings, summary="Report settings")
+async def get_settings(db: Db, _user: Viewer) -> ReportSettings:
+    return ReportSettings(answer_target=await reports.answer_target(db))
+
+
+@settings_router.put("", response_model=ReportSettings, summary="Change report settings (admin)")
+async def put_settings(
+    body: ReportSettings, request: Request, db: Db, user: Admin
+) -> ReportSettings:
+    seconds = reports.validate_target(body.answer_target)
+    old = await reports.answer_target(db)
+    if seconds != old:
+        await db.merge(AppSetting(key=reports.TARGET_KEY, value=seconds))
+        audit(
+            db,
+            "settings.update",
+            actor=user,
+            target="reports",
+            ip=client_ip(request),
+            details={"answer_target": {"from": old, "to": seconds}},
+        )
+        await db.commit()
+    return ReportSettings(answer_target=seconds)
 
 
 def excel_response(file: BinaryIO, name: str) -> StreamingResponse:
@@ -128,5 +277,10 @@ async def call_report_file(
     db: Db, _user: Viewer, period: Period, lang: Language = "en"
 ) -> StreamingResponse:
     report = await reports.build(db, period)
-    file = await run_in_threadpool(excel.report_file, report, lang)
+    before = await reports.build(db, period.before)
+    members = {
+        q["number"]: (await reports.queue_detail(db, period, q["number"]))["members"]
+        for q in report.queues
+    }
+    file = await run_in_threadpool(excel.report_file, report, before, members, lang)
     return excel_response(file, f"report-{period.first}-{period.last}.xlsx")

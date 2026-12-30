@@ -87,7 +87,7 @@ This works the same in Windows PowerShell, macOS and Linux. Then open **http://1
 | Show, copy or renew SIP passwords; export with passwords | ✓ | |
 | Trunk and route lists, trunk status, call settings (read-only) | ✓ | ✓ |
 | Create, edit, delete trunks and routes; show trunk passwords; change call settings and permissions | ✓ | |
-| Call records: list, filters, CSV download | ✓ | ✓ |
+| Reports and call records: read, filters, Excel, CSV, print | ✓ | ✓ |
 | Sounds (listen), voice menus, office hours, ring groups, queues (read-only) | ✓ | ✓ |
 | Voicemail: mailboxes and message counts | ✓ | ✓ |
 | Voicemail: listen to and delete messages; show or renew voicemail PINs | ✓ | |
@@ -253,7 +253,7 @@ Emergency numbers always work. A call that is not allowed is refused with an ann
 
 ## 11. Call records
 
-Menu **Call records**, for admins and operators. Nobody can change or delete a record in the panel.
+Menu **Reports**, tab **Call records**, for admins and operators. Nobody can change or delete a record in the panel.
 
 - Asterisk writes a record for every call into the database, also for calls that were not answered, were busy, failed or were refused. It uses its own database user, which can only add records.
 - Each row is one call: time, direction (internal, outgoing, incoming), from, to, voice menus, extension, trunk, result and talk time. When several trunks were tried, the result shows the number of attempts.
@@ -266,9 +266,42 @@ Menu **Call records**, for admins and operators. Nobody can change or delete a r
 - **PBX service** is a call to the PBX itself, such as the echo test (600) or voicemail (`*97`). **Unknown** means the PBX took the call and nothing recorded says whether a person answered; it does not count as answered.
 - Calls to the PBX itself are in the list, but not in "calls today", the answered calls or any other count; they are shown apart.
 - Filters: days, extension, number (any part of it), direction, result and voice menu. The page refreshes every 5 seconds. Days and times are those of the PBX, whatever the time zone of your computer; its name is below the filters. The same goes for every time in the panel.
-- **Download CSV** saves the filtered list (at most 100,000 calls), with the same times.
+- When you come from a number of a report, a line above the list says which calls are shown; **Remove** takes this extra filter away. The filters are in the address of the page, so a link to it shows the same list.
+- **Download Excel** and **Download CSV** save the filtered list (at most 100,000 calls), with the same times.
 - Records are kept **365 days**; older ones are deleted once a day. An admin can change this on the **System** page (30–3650 days).
 - The content of calls is not recorded.
+
+### Sales manager's report
+
+Menu **Reports**: **Summary**, **Queues**, **Extensions** and **Hours**. Choose a period at the top (at most 366 days); the tabs keep it. In Persian, "this month" and "last month" are Shamsi months. Every number is compared with the period before: as many days, right before the first one. Nearly every number is a link to the list of exactly the calls it counts; averages and talk times are not.
+
+**No data** is not zero: it means nothing was stored about that time. Calls are known from the first call record on, and what happens in queues only from the day it is stored (v0.9). When the period before is not stored completely, there is nothing to compare with.
+
+What the numbers mean:
+
+| Number | Counted |
+|---|---|
+| **Incoming calls** | Calls from outside, one each, whatever they passed. Calls to the PBX itself (600, `*97`, `*77`) are in no number of the report. |
+| **Answered** (rate) | Incoming calls a person took ÷ incoming calls whose result is known. Hearing a voice menu, the music of a queue or a mailbox is not an answer. |
+| **Missed** | Incoming calls no person took. The same as the sum of **Where were calls lost?** |
+| **Where were calls lost?** | The last place a missed call reached: a queue, a voice menu, a phone or ring group nobody picked up, voicemail (also when no message was left), or refused by the PBX (no route, all lines busy). |
+| **Entered** (queue) | Calls that joined the queue. A call that passed two queues is in both rows, and once in **All queues**. |
+| **Hung up waiting** | The caller hung up before anybody answered. |
+| **Left without answer** | The longest waiting time was over, or no member was there, and the call went on to the queue's fallback. |
+| **Could not join** | The queue was full or had no member; not part of **Entered**. |
+| **End not known** | The call entered, but its end was not stored, for example because Asterisk stopped. |
+| **Average wait** | From joining the queue to its end there, for all calls that entered. |
+| **Answered under 20 s** | Of the calls answered in the queue, those that waited less than this. An admin sets the time below the **Queues** page (5–600 seconds); it applies to everybody and to old periods too. |
+| **Rang, not picked up** (member) | Calls that rang at this member until the ringing time was over. When a colleague was faster, or the member took the same call later, it does not count. |
+| **Calls taken** (extension) | Calls answered at this extension. |
+| **Not taken here** | Calls that reached this extension and were not answered there, also when a colleague took them. |
+| **Nobody took it** | Of these, the calls nobody answered at all. |
+| **Calls made** | Calls to outside and to colleagues, with their results below. |
+| **Where calls came from** | The last queue or ring group before the extension; **Direct** when there was none. |
+| **Talk time** | From the answer by a person to the end; waiting and voice menus are not in it. |
+
+- **Download Excel** saves the whole period: summary with the period before, days, hours, extensions, queues and members, with Shamsi and Gregorian dates.
+- **Print or PDF** prints the page without the menu and filters, always in light colours, with the table of every chart. Choose "Save as PDF" in the print window for a file.
 
 ## 12. Sounds
 

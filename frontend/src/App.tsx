@@ -16,6 +16,10 @@ import { NotFoundPage } from "./pages/NotFoundPage";
 import { QueuesPage } from "./pages/queues/QueuesPage";
 import { RingGroupsPage } from "./pages/queues/RingGroupsPage";
 import { PhonesPage } from "./pages/phones/PhonesPage";
+import { ExtensionReportPage } from "./pages/reports/ExtensionReportPage";
+import { HoursReportPage } from "./pages/reports/HoursReportPage";
+import { QueueReportPage } from "./pages/reports/QueueReportPage";
+import { SummaryPage } from "./pages/reports/SummaryPage";
 import { VoicemailPage } from "./pages/voicemail/VoicemailPage";
 import { RoutesPage } from "./pages/routes/RoutesPage";
 import { SetupPage } from "./pages/SetupPage";
@@ -36,6 +40,10 @@ const PAGES: Record<PagePath, () => ReactNode> = {
   "/phones": PhonesPage,
   "/voicemail": VoicemailPage,
   "/hours": SchedulesPage,
+  "/reports": SummaryPage,
+  "/reports/queues": QueueReportPage,
+  "/reports/extensions": ExtensionReportPage,
+  "/reports/hours": HoursReportPage,
   "/calls": CallRecordsPage,
   "/system": SystemPage,
 };

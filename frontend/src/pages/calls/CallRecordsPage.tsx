@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useSearchParams } from "react-router";
 
 import {
   type Call,
@@ -11,7 +12,8 @@ import {
   CDR_ERRORS,
   DIRECTIONS,
   type Direction,
-  emptyFilters,
+  filtersAddress,
+  filtersFrom,
   EXTENSION_FILTER,
   formatSeconds,
   NUMBER_FILTER,
@@ -27,6 +29,7 @@ import {
   ErrorAlert,
   Field,
   Ltr,
+  note,
   rowClass,
   tableWrap,
   theadClass,
@@ -79,11 +82,18 @@ function isValid(f: CallFilters): boolean {
 /** Call records: filters, table and CSV download. Read-only for every role. */
 export function CallRecordsPage() {
   const { t, i18n } = useTranslation();
-  const [form, setForm] = useState<CallFilters>(() => emptyFilters());
+  const [params, setParams] = useSearchParams();
+  const [form, setForm] = useState<CallFilters>(() => filtersFrom(params));
   const { extensionError, numberError, rangeError } = filterErrors(form);
   // Typing in a field waits a moment; with an invalid filter the last list stays.
   const filters = useDebounced(form, 300);
   const enabled = isValid(filters);
+  const address = filtersAddress(filters).toString();
+  useEffect(() => {
+    if (enabled) setParams(address, { replace: true });
+    // Only when a filter changed: setParams is a new function after every change of the address.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [address, enabled]);
 
   const key = JSON.stringify(filters);
   const [paging, setPaging] = useState({ key, page: 1 });
@@ -135,6 +145,11 @@ export function CallRecordsPage() {
         {enabled && (
           <a href={exportUrl} download className={btn.secondary}>
             {t("calls.export")}
+          </a>
+        )}
+        {enabled && (
+          <a href={callRecordsApi.excelUrl(filters, i18n.language)} download className={btn.secondary}>
+            {t("calls.exportExcel")}
           </a>
         )}
       </div>
@@ -218,6 +233,8 @@ export function CallRecordsPage() {
         </p>
       </form>
 
+      <OnlyNote filters={form} onRemove={() => set("only", {})} />
+
       {s && (
         <p className="text-sm text-ink2" data-testid="cdr-summary">
           {t("calls.summary", {
@@ -278,6 +295,42 @@ export function CallRecordsPage() {
   );
 }
 
+/** In words: the filters that came with a number of a report. */
+function OnlyNote({ filters, onRemove }: { filters: CallFilters; onRemove: () => void }) {
+  const { t, i18n } = useTranslation();
+  const o = filters.only;
+  const num = (v: string | undefined) => Number(v).toLocaleString(i18n.language);
+  const queue = !o.queue || o.queue === "any" ? "" : o.queue;
+  const parts = [
+    o.role && t(`calls.only.role.${o.role}`, { extension: filters.extension }),
+    o.via && (o.via === "direct" ? t("calls.only.direct") : t("calls.only.via", { number: o.via })),
+    o.lost && t(`calls.only.lost.${o.lost}`),
+    o.queue && (queue ? t("calls.only.queue", { number: queue }) : t("calls.only.anyQueue")),
+    o.queue_result && t(`calls.only.result.${o.queue_result}`),
+    o.member &&
+      t(o.member_result === "not-picked-up" ? "calls.only.memberRang" : "calls.only.member", { number: o.member }),
+    o.wait_from && Number(o.wait_from) > 0 && t("calls.only.waitFrom", { s: num(o.wait_from) }),
+    o.wait_to && t("calls.only.waitTo", { s: num(o.wait_to) }),
+    o.weekday &&
+      // 1 January 2024 was a Monday.
+      new Date(Date.UTC(2024, 0, Number(o.weekday))).toLocaleDateString(i18n.language, {
+        weekday: "long",
+        timeZone: "UTC",
+      }),
+    o.hour && t("calls.only.hour", { hour: num(o.hour), next: num(String(Number(o.hour) + 1)) }),
+    o.counted && t("calls.only.counted"),
+  ].filter(Boolean);
+  if (!parts.length) return null;
+  return (
+    <div className={`${note.info} flex flex-wrap items-center gap-3`} data-testid="calls-only">
+      <p className="me-auto">{t("calls.only", { what: parts.join(t("calls.only.separator")) })}</p>
+      <button type="button" className={btn.small} onClick={onRemove}>
+        {t("calls.only.remove")}
+      </button>
+    </div>
+  );
+}
+
 /** "Main menu (1) → 1001": the menus with the keys pressed, then the extension reached. */
 export function MenuPath({ call, menuNames }: { call: Call; menuNames: Map<string, string> }) {
   const { t } = useTranslation();
@@ -308,7 +361,9 @@ function CallRow({
   const talk = call.result === "answered" ? formatSeconds(call.talk) : NONE;
   // More than one record: several trunks tried, or several phones rung (groups, voicemail).
   const attempts =
-    call.records > 1 ? t(call.trunk ? "calls.trunkAttempts" : "calls.attempts", { count: call.records }) : null;
+    call.records > 1
+      ? t(call.direction === "outbound" ? "calls.trunkAttempts" : "calls.attempts", { count: call.records })
+      : null;
   return (
     <tr className={rowClass} data-testid={`call-${call.id}`}>
       <td className="p-3 whitespace-nowrap">{when}</td>

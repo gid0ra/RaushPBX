@@ -20,12 +20,26 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import Integer, Select, Text, and_, case, cast, delete, func, or_, select
+from sqlalchemy import Integer, Select, and_, case, cast, delete, func, literal, or_, select, true
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from rpbx import queue_calls
+from rpbx.call_expr import (
+    SERVICE,
+    answer_expr,
+    call_key_expr,
+    rank_expr,
+    result_expr,
+    rung_extension_expr,
+    talk_expr,
+    target_expr,
+)
 from rpbx.errors import AppError
+from rpbx.menus import MENU_MAX, MENU_MIN
 from rpbx.models import AppSetting, CallRecord, QueueEvent
+from rpbx.queues import QUEUE_MAX, QUEUE_MIN
+from rpbx.ring_groups import GROUP_MIN
 
 log = logging.getLogger(__name__)
 
@@ -36,6 +50,13 @@ DIRECTIONS = ("internal", "outbound", "inbound")
 RESULTS = ("answered", "no-answer", "busy", "failed", "voicemail", "service", "unknown", "denied",
            "limit", "no-route", "invalid")  # fmt: skip
 TRUNK_PREFIX = "trunk-"
+# A call that reached an extension's phone (or its number) and was not taken there or elsewhere.
+MISSED = ("no-answer", "busy", "failed", "voicemail")
+# Where an incoming call that no person took was lost: hung up in a queue or a voice menu, nobody
+# picked up, a voicemail box, or refused by the PBX (no route, all lines busy, ...).
+LOST = ("queue", "menu", "ring", "voicemail", "refused")
+# What an extension did with a call. missed: nobody took it; not-taken: also when a colleague did.
+ROLES = ("made", "received", "missed", "not-taken")
 
 RETENTION_KEY = "cdr.retention_days"
 RETENTION_DEFAULT = 365
@@ -55,6 +76,15 @@ class CallFilter:
     direction: str | None = None
     result: str | None = None
     menu: str | None = None
+    # The rest is for the numbers of the reports: each leads to the list of its own calls.
+    counted: bool = False  # without calls to the PBX itself
+    lost: str | None = None  # one of LOST, or "any"
+    role: str | None = None  # what ``extension`` did, one of ROLES (or "any")
+    via: str | None = None  # the last group or queue on the way; "direct" = none
+    weekday: int | None = None  # 1 = Monday, in ``zone``
+    hour: int | None = None
+    zone: str = "UTC"
+    queue: queue_calls.QueueFilter | None = None
 
 
 @dataclass(frozen=True)
@@ -98,95 +128,91 @@ def _aware(value: datetime | None) -> datetime | None:
     return value
 
 
-_ANSWERED = CallRecord.disposition == "ANSWERED"
-_PICKED_UP = and_(
-    _ANSWERED, func.coalesce(CallRecord.dstchannel, "") != "", CallRecord.rpbx_result.is_(None)
-)
-_SERVICE = and_(
-    CallRecord.rpbx_direction == "internal",
-    or_(CallRecord.rpbx_to == "600", CallRecord.rpbx_to.startswith("*")),
-)
+def _last_step(path):
+    """The number of the last menu, group or queue on the way of a call ("" = none)."""
+    return func.split_part(func.split_part(func.coalesce(path, ""), "/", -1), ":", 1)
 
 
-def _result_expr():
+def _between(number, first: int, last: int):
+    return and_(func.length(number) == 4, number >= str(first), number <= str(last))
+
+
+def _via_expr(path):
+    step = _last_step(path)
+    return case((_between(step, GROUP_MIN, QUEUE_MAX), step), else_="")
+
+
+def _lost_expr(c):
+    step = _last_step(c.menu_path)
     return case(
-        (_PICKED_UP, "answered"),
-        (CallRecord.rpbx_result.is_not(None), CallRecord.rpbx_result),
-        (and_(_ANSWERED, _SERVICE), "service"),
-        # Only a menu, group or queue took the call: no phone is in the record.
-        (and_(_ANSWERED, func.coalesce(CallRecord.rpbx_ivr, "") != ""), "no-answer"),
-        (_ANSWERED, "unknown"),
-        (CallRecord.disposition == "NO ANSWER", "no-answer"),
-        (CallRecord.disposition == "BUSY", "busy"),
-        else_="failed",
+        (or_(c.direction != "inbound", c.service, c.result.in_(("answered", "unknown"))), None),
+        (c.result == "voicemail", "voicemail"),
+        (c.result.not_in(MISSED), "refused"),
+        (_between(step, QUEUE_MIN, QUEUE_MAX), "queue"),
+        (_between(step, MENU_MIN, MENU_MAX), "menu"),
+        else_="ring",
     )
 
 
-def _rank_expr():
-    """Which record of a call tells its result: the lowest."""
-    return case(
-        (_PICKED_UP, 0),
-        (CallRecord.rpbx_result.is_not(None), 1),
-        (and_(_ANSWERED, _SERVICE), 2),
-        (~_ANSWERED, 3),
-        else_=4,
+def period_where(start_from: datetime | None, start_to: datetime | None) -> list:
+    where = [CallRecord.rpbx_direction.is_not(None)]
+    if start_from:
+        where.append(CallRecord.start >= _aware(start_from))
+    if start_to:
+        where.append(CallRecord.start < _aware(start_to))
+    return where
+
+
+def calls_of(extension: str, where: list) -> Select:
+    """Keys of all calls this extension made or that reached it, also without an answer."""
+    return select(call_key_expr()).where(
+        *where, or_(CallRecord.rpbx_from == extension, target_expr() == extension)
     )
 
 
-def _answer_expr():
-    """When a person (or voicemail) picked up; nothing for calls nobody took."""
-    picked_up = func.to_timestamp(CallRecord.rpbx_picked_up)
-    return case(
-        # A record after a transfer still has the time of the first pick-up: the later one counts.
-        (_PICKED_UP, func.greatest(CallRecord.answer, picked_up)),
-        (or_(_result_expr().in_(("no-answer", "unknown")), ~_ANSWERED), None),
-        else_=CallRecord.answer,
-    )
-
-
-def _talk_expr():
-    since_pick_up = cast(func.extract("epoch", CallRecord.end - _answer_expr()), Integer)
-    return case(
-        (_answer_expr().is_(None), 0),
-        (
-            and_(_PICKED_UP, CallRecord.rpbx_picked_up.is_not(None)),
-            func.greatest(func.coalesce(since_pick_up, 0), 0),
-        ),
-        else_=func.coalesce(CallRecord.billsec, 0),
-    )
-
-
-def call_key_expr():
-    """The records of one call have the same value here."""
-    return func.coalesce(CallRecord.linkedid, CallRecord.uniqueid, cast(CallRecord.id, Text))
-
-
-def rung_extension_expr():
-    """The extension whose phone was called: from the channel PJSIP/<number>-... (nothing for a
-    trunk). Without a regular expression: those took most of the time of a report."""
-    name = func.split_part(func.split_part(CallRecord.dstchannel, "/", 2), "-", 1)
-    is_number = and_(name != "", func.translate(name, "0123456789", "") == "")
-    return case((and_(CallRecord.dstchannel.startswith("PJSIP/"), is_number), name))
+def _role_where(c, role: str, extension: str):
+    if role == "any":
+        return true()
+    if role == "made":
+        return and_(
+            c.from_number == extension, c.direction.in_(("internal", "outbound")), ~c.service
+        )
+    took = and_(c.rung == extension, c.result == "answered")
+    to_us = c.direction.in_(("internal", "inbound"))
+    if role == "received":
+        return and_(to_us, took)
+    lost = c.result.in_(MISSED)
+    if role == "not-taken":
+        lost = or_(lost, and_(c.result == "answered", c.rung.is_distinct_from(extension)))
+    return and_(to_us, ~c.service, lost, c.reached)
 
 
 def calls_query(f: CallFilter) -> Select:
-    """One row per call (columns of ``Call`` plus call_end, call_key and rung), filtered, newest
-    first."""
+    """One row per call (columns of ``Call`` plus call_end, call_key, rung, service, via, lost
+    and reached: the call came to the extension of ``role``),
+    filtered, newest first."""
     call_key = call_key_expr()
-    where = [CallRecord.rpbx_direction.is_not(None)]
-    if f.start_from:
-        where.append(CallRecord.start >= _aware(f.start_from))
-    if f.start_to:
-        where.append(CallRecord.start < _aware(f.start_to))
+    where = period_where(f.start_from, f.start_to)
+    keys = []
+    reached = literal(False)
+    if f.role and f.extension:
+        keys.append(call_key.in_(calls_of(f.extension, where)))
+        ours = and_(
+            target_expr() == f.extension,
+            CallRecord.rpbx_direction.in_(("internal", "inbound")),
+        )
+        reached = func.bool_or(func.coalesce(ours, False)).over(partition_by=call_key)
+    if f.queue:
+        keys.append(call_key.in_(queue_calls.keys(f.queue, where, f.start_from, f.start_to)))
     ranked = (
         select(
             CallRecord.id,
             call_key.label("call_key"),
             rung_extension_expr().label("rung"),
             func.min(CallRecord.start).over(partition_by=call_key).label("start"),
-            _answer_expr().label("answer"),
+            answer_expr().label("answer"),
             func.max(CallRecord.end).over(partition_by=call_key).label("call_end"),
-            _talk_expr().label("talk"),
+            talk_expr().label("talk"),
             CallRecord.rpbx_direction.label("direction"),
             func.coalesce(CallRecord.rpbx_from, "").label("from_number"),
             func.coalesce(CallRecord.rpbx_to, "").label("to_number"),
@@ -195,9 +221,10 @@ def calls_query(f: CallFilter) -> Select:
                 func.nullif(CallRecord.rpbx_extension, ""), rung_extension_expr(), ""
             ).label("extension"),
             func.coalesce(CallRecord.rpbx_trunk, "").label("trunk"),
-            _result_expr().label("result"),
-            func.coalesce(_SERVICE, False).label("service"),
+            result_expr().label("result"),
+            func.coalesce(SERVICE, False).label("service"),
             func.count().over(partition_by=call_key).label("records"),
+            reached.label("reached"),
             func.first_value(CallRecord.rpbx_ivr)
             .over(
                 partition_by=call_key,
@@ -208,25 +235,42 @@ def calls_query(f: CallFilter) -> Select:
             .over(
                 partition_by=call_key,
                 order_by=(
-                    _rank_expr(),
-                    _talk_expr().desc(),
+                    rank_expr(),
+                    talk_expr().desc(),
                     CallRecord.id.desc(),
                 ),
             )
             .label("rn"),
         )
-        .where(*where)
+        .where(*where, *keys)
         .subquery()
     )
-    c = ranked.c
-    query = select(ranked).where(c.rn == 1)
+    calls = select(
+        ranked, _via_expr(ranked.c.menu_path).label("via"), _lost_expr(ranked.c).label("lost")
+    )
+    calls = calls.where(ranked.c.rn == 1).subquery()
+    c = calls.c
+    query = select(calls)
+    if f.counted:
+        query = query.where(~c.service)
+    if f.lost:
+        query = query.where(c.lost.is_not(None) if f.lost == "any" else c.lost == f.lost)
+    if f.via:
+        query = query.where(c.via == ("" if f.via == "direct" else f.via))
+    local = func.timezone(f.zone, c.start)
+    if f.weekday is not None:
+        query = query.where(func.extract("isodow", local) == f.weekday)
+    if f.hour is not None:
+        query = query.where(func.extract("hour", local) == f.hour)
     if f.direction:
         query = query.where(c.direction == f.direction)
     if f.result == "service":
         query = query.where(c.service)  # also a refused *77
     elif f.result:
         query = query.where(c.result == f.result, ~c.service)
-    if f.extension:
+    if f.extension and f.role:
+        query = query.where(_role_where(c, f.role, f.extension))
+    elif f.extension:
         query = query.where(
             or_(
                 c.extension == f.extension, c.from_number == f.extension, c.to_number == f.extension
@@ -282,7 +326,7 @@ async def all_calls(db: AsyncSession, f: CallFilter, limit: int) -> list[Call]:
 
 
 COUNTS = ("total", "answered", "inbound", "outbound", "internal", "inbound_missed", "unknown",
-          "service")  # fmt: skip
+          "service", "inbound_answered", "outbound_answered")  # fmt: skip
 
 
 def count_columns(c) -> list:
@@ -300,6 +344,8 @@ def count_columns(c) -> list:
         ),
         func.count().filter(real, c.result == "unknown"),
         func.count().filter(c.service),
+        func.count().filter(real, c.direction == "inbound", c.result == "answered"),
+        func.count().filter(real, c.direction == "outbound", c.result == "answered"),
     ]
 
 

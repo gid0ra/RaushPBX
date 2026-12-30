@@ -7,6 +7,8 @@
 ### Added
 - `deploy/up-from-source.sh` installs a build from source. If only the API or the panel changed, Asterisk keeps running. If Asterisk has to be replaced, nothing is installed until you ask for it (`--restart-asterisk`), and never during a call. The end-to-end test restarts the containers only when asked for by name.
 - The password of a phone's own web page can be set from the panel (Yealink, Grandstream, Cisco multiplatform): one for each phone, typed or generated, and an optional default for all phones (off at first). It reaches the phone at its next provisioning; the panel shows whether the phone has fetched its file since the last change. Stored encrypted, admins only, audited.
+- Sales manager's report (menu **Reports**): summary, each queue, each extension and the hours of the week, compared with the period before, with "No data" where nothing was stored. Waiting times, answers within a target time (20 seconds, can be changed), how each queue member did, where missed calls were lost and the results of outgoing calls. Every number leads to the list of the same calls. Excel, and print or PDF. The guide says what each number means.
+- The call list: Excel download, and its filters are in the address of the page.
 - The guide lists the phones that were tested with a real device.
 
 ### Changed

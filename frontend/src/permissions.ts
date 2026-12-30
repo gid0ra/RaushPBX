@@ -11,6 +11,10 @@ export const PAGE_PERMISSION = {
   "/voicemail": "voicemail.view",
   "/sounds": "sounds.view",
   "/hours": "hours.view",
+  "/reports": "reports.view",
+  "/reports/queues": "reports.view",
+  "/reports/extensions": "reports.view",
+  "/reports/hours": "reports.view",
   "/calls": "reports.view",
   "/system": "system.manage",
 } as const;

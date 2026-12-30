@@ -83,6 +83,12 @@ def test_a_month_opens_in_two_seconds(settings):
 
         month = "from=2026-10-01&to=2026-10-31"
         window = "from=2026-10-01T00:00:00%2B03:30&to=2026-11-01T00:00:00%2B03:30"
+        details = [
+            seconds(f"/api/reports/queues/2201?{month}"),
+            seconds(f"/api/reports/extensions/1005?{month}"),
+        ]
+        for where in ("lost=any", "queue=2201&queue_result=answered", "extension=1005&role=missed"):
+            seconds(f"/api/cdr?{window}&counted=true&{where}")
         first = seconds(f"/api/reports/calls?{month}")
         again = seconds(f"/api/reports/calls?{month}")
         body = admin.get(f"/api/reports/calls?{month}").json()
@@ -93,4 +99,4 @@ def test_a_month_opens_in_two_seconds(settings):
         seconds(f"/api/cdr?{window}")
         seconds(f"/api/cdr/export.xlsx?{window}&lang=fa")
         seconds("/api/reports/calls?from=2026-01-01&to=2026-12-31")
-        assert max(first, again) < 2
+        assert max(first, again, *details) < 2

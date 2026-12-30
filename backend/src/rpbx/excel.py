@@ -18,7 +18,7 @@ import xlsxwriter
 
 from rpbx import shamsi
 from rpbx.call_records import Call, MenuStep
-from rpbx.reports import COUNTS, EXTENSION_COUNTS, Report
+from rpbx.reports import COUNTS, EXTENSION_COUNTS, QUEUE_COUNTS, Report
 
 MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 LANGUAGES = ("en", "fa")
@@ -138,13 +138,74 @@ def calls_file(calls: Iterable[Call], zone: str, language: str) -> BinaryIO:
     return _file(language, fill)
 
 
-QUEUE_COLUMNS = ("entered", "answered", "abandoned", "left", "wait_average", "wait_longest")
+MEMBER_COLUMNS = ("answered", "not_picked_up", "talk")
 
 
-def report_file(report: Report, language: str) -> BinaryIO:
+def _summary(book: _Book, report: Report, before: Report) -> Iterable[list]:
+    """The main numbers next to those of the period before; empty where nothing was stored."""
+
+    def numbers(r: Report) -> dict[str, int | None]:
+        """Empty when the records begin after the first day: a part would look too small."""
+
+        def known(since: datetime | None) -> bool:
+            return since is not None and since.astimezone(ZoneInfo(r.period.zone)).date() <= (
+                r.period.first
+            )
+
+        calls = {k: r.totals[k] for k in COUNTS} | {f"lost_{k}": n for k, n in r.lost.items()}
+        queues = {f"queue_{k}": r.queue_totals.get(k) for k in QUEUE_COUNTS}
+        if not known(r.calls_since):
+            calls = dict.fromkeys(calls)
+        if not known(r.queues_since):
+            queues = dict.fromkeys(queues)
+        return calls | queues
+
+    period = numbers(report)
+    if any(report.totals.values()):  # the first days of a new PBX: show what there is
+        period |= report.totals | {f"lost_{k}": n for k, n in report.lost.items()}
+    if report.queue_totals["entered"]:
+        period |= {f"queue_{k}": n for k, n in report.queue_totals.items()}
+    previous = numbers(before)
+    for key, value in period.items():
+        group, _, name = key.partition("_") if key.startswith("queue_") else ("", "", key)
+        label = book.texts[f"col.{name}"]
+        if group:
+            label = f"{book.texts['report.queues']}: {label}"
+        no_data = book.texts["noData"]
+        yield [
+            label,
+            no_data if value is None and not _is_wait(name) else value,
+            no_data if previous[key] is None and not _is_wait(name) else previous[key],
+        ]
+
+
+def _is_wait(name: str) -> bool:
+    """Empty when nobody was answered, not only when nothing was stored."""
+    return name.startswith("wait_")
+
+
+def report_file(
+    report: Report, before: Report, members: dict[str, list[dict]], language: str
+) -> BinaryIO:
     counts = [(key, 12) for key in COUNTS]
 
+    def day_text(day: date) -> str:
+        return shamsi.text(day) if language == "fa" else day.isoformat()
+
+    def dates(r: Report) -> str:
+        return f"{day_text(r.period.first)} - {day_text(r.period.last)}"
+
     def fill(book: _Book) -> None:
+        book.sheet(
+            "report.summary",
+            [("measure", 44), ("period", 26), ("before", 26)],
+            [
+                [book.texts["report.dates"], dates(report), dates(before)],
+                [book.texts["report.zone"], report.period.zone, before.period.zone],
+                [book.texts["report.target"], report.target, before.target],
+                *_summary(book, report, before),
+            ],
+        )
         book.sheet(
             "report.days",
             [("date", 14), ("dateShamsi", 14), *counts],
@@ -168,8 +229,17 @@ def report_file(report: Report, language: str) -> BinaryIO:
         )
         book.sheet(
             "report.queues",
-            [("number", 10), ("name", 24), *((k, 14) for k in QUEUE_COLUMNS)],
-            ([q["number"], q["name"], *(q[k] for k in QUEUE_COLUMNS)] for q in report.queues),
+            [("number", 10), ("name", 24), *((k, 14) for k in QUEUE_COUNTS)],
+            ([q["number"], q["name"], *(q[k] for k in QUEUE_COUNTS)] for q in report.queues),
+        )
+        book.sheet(
+            "report.members",
+            [("queue", 10), ("number", 10), ("name", 24), *((k, 14) for k in MEMBER_COLUMNS)],
+            (
+                [queue, m["number"], m["name"], *(m[k] for k in MEMBER_COLUMNS)]
+                for queue, rows in members.items()
+                for m in rows
+            ),
         )
 
     return _file(language, fill)
