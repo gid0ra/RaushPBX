@@ -49,6 +49,7 @@ describe("Side menu", () => {
     await menu();
     const href = expect.stringMatching(/^https:\/\/github\.com\/gid0ra\/RaushPBX\/tree\/./);
     expect(screen.getByRole("link", { name: en["nav.source"] })).toHaveAttribute("href", href);
+    expect(screen.getByRole("link", { name: en["nav.licenses"] })).toHaveAttribute("href", "/licenses.txt");
     cleanup();
     fakeApi({ "GET /auth/me": ANON, "GET /setup": { status: 200, body: { needed: false, language: null } } });
     window.history.pushState({}, "", "/login");

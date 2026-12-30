@@ -12,13 +12,20 @@ import { ThemeToggle } from "./ThemeToggle";
 
 const iconButton = "flex h-11 w-11 shrink-0 items-center justify-center rounded-md hover:bg-key";
 
-/** The AGPL (section 13) asks for it: everybody who uses the panel can get its source. */
-function SourceLink() {
+/** The AGPL (section 13) asks for the first one: everybody who uses the panel can get its source. */
+function LegalLinks() {
   const { t } = useTranslation();
+  const link = "px-1 py-1 text-xs text-link underline";
   return (
-    <a href={__SOURCE_URL__} target="_blank" rel="noreferrer" className="px-1 py-1 text-xs text-link underline">
-      {t("nav.source")}
-    </a>
+    <span className="flex flex-wrap justify-center gap-x-2">
+      <a href={__SOURCE_URL__} target="_blank" rel="noreferrer" className={link}>
+        {t("nav.source")}
+      </a>
+      {/* Made by licenses.mjs. */}
+      <a href="/licenses.txt" target="_blank" rel="noreferrer" className={link}>
+        {t("nav.licenses")}
+      </a>
+    </span>
   );
 }
 
@@ -141,7 +148,7 @@ export function Layout() {
               <LanguageSwitcher />
               <ThemeToggle />
             </div>
-            <SourceLink />
+            <LegalLinks />
             <div className="flex items-center gap-2">
               <span className="min-w-0 flex-1">
                 <span dir="ltr" data-testid="current-user" className="block truncate font-semibold rtl:text-right">
@@ -200,7 +207,7 @@ export function Layout() {
         </main>
         {!loading && !user && (
           <footer className="px-4 pb-6 text-center print:hidden">
-            <SourceLink />
+            <LegalLinks />
           </footer>
         )}
       </div>
