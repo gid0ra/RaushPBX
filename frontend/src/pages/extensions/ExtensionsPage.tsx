@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useSearchParams } from "react-router";
 
 import { errorKey } from "../../api/client";
 import {
@@ -8,7 +9,6 @@ import {
   EXPORT_WITH_SECRETS_URL,
   type Extension,
   EXTENSION_ERRORS,
-  type ExtensionState,
   type ExtensionStatus,
   extensionsApi,
   TEMPLATE_URL,
@@ -18,6 +18,7 @@ import { btn, inputClass } from "../../components/Dialog";
 import { ImportDialog } from "../../components/ImportDialog";
 import { Spinner } from "../../components/Spinner";
 import { DeleteDialog } from "./DeleteDialog";
+import { ExtensionPanel, STATE_DOT, stateOf } from "./ExtensionPanel";
 import { ExtensionFormDialog } from "./ExtensionFormDialog";
 import { PinDialog } from "./PinDialog";
 import { SecretDialog } from "./SecretDialog";
@@ -25,8 +26,10 @@ import { Dot, EmptyNote, rowClass, tableWrap, theadClass } from "../../component
 
 export const PAGE_SIZE = 25;
 const EXTENSIONS_KEY = ["extensions"] as const;
+const EXTENSION = /^\d{1,8}$/;
 
-type Open =
+/** The dialog that is open. */
+export type Open =
   | { kind: "create" }
   | { kind: "edit"; extension: Extension }
   | { kind: "delete"; extension: Extension }
@@ -34,14 +37,6 @@ type Open =
   | { kind: "pin"; number: string }
   | { kind: "import" }
   | null;
-
-const STATE_DOT: Record<ExtensionState, string> = {
-  online: "bg-good",
-  unreachable: "bg-warn",
-  offline: "bg-off",
-  disabled: "bg-off",
-  unknown: "bg-off",
-};
 
 function useDebounced(value: string, ms: number): string {
   const [debounced, setDebounced] = useState(value);
@@ -83,6 +78,16 @@ export function ExtensionsPage() {
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const close = () => setOpen(null);
 
+  // The chosen extension is in the address, so other pages can link to it.
+  const [params, setParams] = useSearchParams();
+  const wanted = params.get("n") ?? "";
+  const number = EXTENSION.test(wanted) ? wanted : "";
+  const select = (n: string) => setParams(n ? { n } : {}, { replace: true });
+  function deselect() {
+    document.getElementById(`ext-open-${number}`)?.focus();
+    select("");
+  }
+
   return (
     <section className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
@@ -121,68 +126,81 @@ export function ExtensionsPage() {
         />
       </div>
 
-      {list.isError && (
-        <p role="alert" className="text-bad">
-          {t(errorKey(list.error, EXTENSION_ERRORS))}
-        </p>
-      )}
-      {list.isPending ? (
-        <Spinner />
-      ) : list.data && list.data.items.length === 0 ? (
-        <EmptyNote>
-          {search ? t("extensions.noMatch") : t("extensions.empty")}
-        </EmptyNote>
-      ) : (
-        <div className={tableWrap}>
-          <table className="w-full text-sm">
-            <thead className={theadClass}>
-              <tr>
-                <th className="p-3 text-start">{t("extensions.number")}</th>
-                <th className="p-3 text-start">{t("extensions.name")}</th>
-                <th className="p-3 text-start">{t("extensions.status")}</th>
-                <th className="p-3 text-start">{t("extensions.device")}</th>
-                <th className="p-3 text-start">{t("extensions.form.permission")}</th>
-                <th className="p-3 text-start">{t("extensions.voicemail")}</th>
-                {canManage && <th className="p-3 text-end">{t("extensions.actions")}</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {list.data?.items.map((ext) => (
-                <Row
-                  key={ext.number}
-                  ext={ext}
-                  status={statusByNumber.get(ext.number)}
-                  canManage={canManage}
-                  onOpen={setOpen}
-                />
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <div className="flex items-start gap-5">
+        <div className="min-w-0 flex-1 space-y-4">
+          {list.isError && (
+            <p role="alert" className="text-bad">
+              {t(errorKey(list.error, EXTENSION_ERRORS))}
+            </p>
+          )}
+          {list.isPending ? (
+            <Spinner />
+          ) : list.data && list.data.items.length === 0 ? (
+            <EmptyNote>
+              {search ? t("extensions.noMatch") : t("extensions.empty")}
+            </EmptyNote>
+          ) : (
+            <div className={tableWrap}>
+              <table className="w-full text-sm">
+                <thead className={theadClass}>
+                  <tr>
+                    <th className="p-3 text-start">{t("extensions.number")}</th>
+                    <th className="p-3 text-start">{t("extensions.name")}</th>
+                    <th className="p-3 text-start">{t("extensions.status")}</th>
+                    <th className="p-3 text-start max-sm:hidden">{t("extensions.device")}</th>
+                    <th className="p-3 text-start max-sm:hidden">{t("extensions.form.permission")}</th>
+                    <th className="p-3 text-start max-sm:hidden">{t("extensions.voicemail")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {list.data?.items.map((ext) => (
+                    <Row
+                      key={ext.number}
+                      ext={ext}
+                      status={statusByNumber.get(ext.number)}
+                      selected={ext.number === number}
+                      onSelect={() => select(ext.number)}
+                    />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
 
-      {total > PAGE_SIZE && (
-        <nav aria-label={t("extensions.paging")} className="flex items-center justify-center gap-3">
-          <button
-            type="button"
-            className={btn.small}
-            disabled={page <= 1}
-            onClick={() => setPage(page - 1)}
-          >
-            {t("common.previous")}
-          </button>
-          <span>{t("extensions.pageOf", { page, pages })}</span>
-          <button
-            type="button"
-            className={btn.small}
-            disabled={page >= pages}
-            onClick={() => setPage(page + 1)}
-          >
-            {t("common.next")}
-          </button>
-        </nav>
-      )}
-      <p className="text-sm text-muted">{t("extensions.total", { count: total })}</p>
+          {total > PAGE_SIZE && (
+            <nav aria-label={t("extensions.paging")} className="flex items-center justify-center gap-3">
+              <button
+                type="button"
+                className={btn.small}
+                disabled={page <= 1}
+                onClick={() => setPage(page - 1)}
+              >
+                {t("common.previous")}
+              </button>
+              <span>{t("extensions.pageOf", { page, pages })}</span>
+              <button
+                type="button"
+                className={btn.small}
+                disabled={page >= pages}
+                onClick={() => setPage(page + 1)}
+              >
+                {t("common.next")}
+              </button>
+            </nav>
+          )}
+          <p className="text-sm text-muted">{t("extensions.total", { count: total })}</p>
+        </div>
+        {number && (
+          <ExtensionPanel
+            key={number}
+            number={number}
+            listed={list.data?.items.find((x) => x.number === number)}
+            status={statusByNumber.get(number)}
+            onOpen={setOpen}
+            onClose={deselect}
+          />
+        )}
+      </div>
 
       {open?.kind === "create" && (
         <ExtensionFormDialog
@@ -191,7 +209,7 @@ export function ExtensionsPage() {
         />
       )}
       {open?.kind === "edit" && <ExtensionFormDialog extension={open.extension} onClose={close} />}
-      {open?.kind === "delete" && <DeleteDialog extension={open.extension} onClose={close} />}
+      {open?.kind === "delete" && <DeleteDialog extension={open.extension} onClose={close} onDeleted={() => select("")} />}
       {open?.kind === "secret" && (
         <SecretDialog number={open.number} initial={open.initial} onClose={close} />
       )}
@@ -213,22 +231,35 @@ export function ExtensionsPage() {
 function Row({
   ext,
   status,
-  canManage,
-  onOpen,
+  selected,
+  onSelect,
 }: {
   ext: Extension;
   status: ExtensionStatus | undefined;
-  canManage: boolean;
-  onOpen: (open: Open) => void;
+  selected: boolean;
+  onSelect: () => void;
 }) {
   const { t } = useTranslation();
-  const state: ExtensionState = !ext.enabled ? "disabled" : (status?.state ?? "unknown");
+  const state = stateOf(ext, status);
   const contact = status?.contacts[0];
   return (
-    <tr className={rowClass} data-testid={`ext-${ext.number}`}>
-      <td className="p-3 font-mono" dir="ltr">
-        <span className="block text-start">{ext.number}</span>
-      </td>
+    // The button is for the keyboard and screen readers; with a mouse the whole row works.
+    <tr
+      className={`${rowClass} cursor-pointer ${selected ? "bg-sel text-on-sel" : "hover:bg-key"}`}
+      data-testid={`ext-${ext.number}`}
+      onClick={onSelect}
+    >
+      <th scope="row" className="p-3 text-start font-semibold">
+        <button
+          type="button"
+          id={`ext-open-${ext.number}`}
+          aria-pressed={selected}
+          aria-label={t("extensions.show", { number: ext.number, name: ext.display_name })}
+          className="cursor-pointer underline-offset-4 hover:underline"
+        >
+          <bdi dir="ltr">{ext.number}</bdi>
+        </button>
+      </th>
       <td className="p-3">{ext.display_name}</td>
       <td className="p-3">
         <span className="inline-flex items-center gap-2">
@@ -236,43 +267,15 @@ function Row({
           {t(`extensions.state.${state}`)}
         </span>
       </td>
-      <td className="p-3 text-ink2">
+      <td className="p-3 max-sm:hidden">
         {contact ? (
           <span dir="ltr" className="block text-start">
-            {[contact.ip, contact.user_agent].filter(Boolean).join(" · ")}
+            {contact.user_agent || contact.ip}
           </span>
         ) : null}
       </td>
-      <td className="p-3">{ext.call_permission ? t(`permission.${ext.call_permission}`) : null}</td>
-      <td className="p-3">{ext.voicemail ? t("extensions.voicemailOn") : null}</td>
-      {canManage && (
-        <td className="p-3">
-          <div className="flex justify-end gap-2">
-            <button type="button" className={btn.small} onClick={() => onOpen({ kind: "edit", extension: ext })}>
-              {t("common.edit")}
-            </button>
-            <button
-              type="button"
-              className={btn.small}
-              onClick={() => onOpen({ kind: "secret", number: ext.number })}
-            >
-              {t("extensions.password")}
-            </button>
-            {ext.voicemail && (
-              <button type="button" className={btn.small} onClick={() => onOpen({ kind: "pin", number: ext.number })}>
-                {t("extensions.pin")}
-              </button>
-            )}
-            <button
-              type="button"
-              className={btn.small}
-              onClick={() => onOpen({ kind: "delete", extension: ext })}
-            >
-              {t("common.delete")}
-            </button>
-          </div>
-        </td>
-      )}
+      <td className="p-3 max-sm:hidden">{ext.call_permission ? t(`permission.${ext.call_permission}`) : null}</td>
+      <td className="p-3 max-sm:hidden">{ext.voicemail ? t("extensions.voicemailOn") : null}</td>
     </tr>
   );
 }

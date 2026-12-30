@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
 
 import { type Extension, extensionsApi } from "../../api/extensions";
 import {
@@ -105,9 +106,9 @@ export function PhonesPage() {
                   <td className="p-3">
                     {phone.extension ? (
                       <>
-                        <span className="me-2 font-mono">
+                        <Link to={`/extensions?n=${phone.extension}`} className="me-2 font-semibold text-link">
                           <bdi dir="ltr">{phone.extension}</bdi>
-                        </span>
+                        </Link>
                         {names.get(phone.extension)}
                       </>
                     ) : (

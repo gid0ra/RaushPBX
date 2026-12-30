@@ -17,7 +17,8 @@ export const pbxZone = (): string => zone ?? (Intl.DateTimeFormat().resolvedOpti
 
 /** A moment in the PBX's time zone (Shamsi in Persian). */
 export function formatTime(value: string | number, language: string, options: Intl.DateTimeFormatOptions = {}): string {
-  return new Date(value).toLocaleString(language, { ...options, timeZone: zone });
+  const text = new Date(value).toLocaleString(language, { ...options, timeZone: zone });
+  return language === "fa" ? text.replace(", ", "، ") : text;
 }
 
 /** The day it is at the PBX, as YYYY-MM-DD. */
