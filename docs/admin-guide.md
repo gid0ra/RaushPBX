@@ -304,7 +304,7 @@ What the numbers mean:
 | **Talk time** | From the answer by a person to the end; waiting and voice menus are not in it. |
 
 - **Download Excel** saves the whole period: summary with the period before, days, hours, extensions, queues and members, with Shamsi and Gregorian dates.
-- **Print or PDF** prints the page without the menu and filters, always in light colours, with the table of every chart. Choose "Save as PDF" in the print window for a file.
+- **Print or PDF** prints the page without the menu and filters, always in light colours, with the table of every chart. Choose "Save as PDF" in the print window for a file; its name says which report, queue or extension and which period.
 
 ## 12. Sounds
 

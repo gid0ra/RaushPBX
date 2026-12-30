@@ -47,10 +47,16 @@ export function ExtensionReportPage() {
   ]);
   if (number && !names.has(number)) names.set(number, "");
   const failed = now.isError ? now : one;
+  const name = names.get(number) || (one.data?.number === number ? one.data.name : "");
+  const title = !number
+    ? t("reports.extensions")
+    : name && name !== number
+      ? t("reports.extensionNamed", { number, name })
+      : t("reports.extensionNumber", { number });
 
   return (
     <div className="space-y-5">
-      <ReportHead title={t("reports.extensions")} period={period}>
+      <ReportHead title={title} period={period} since={!!number && now.data?.calls_since}>
         <Field id="report-extension" label={t("reports.extension")}>
           <select
             id="report-extension"
@@ -158,7 +164,7 @@ function OneExtension({
     callsLink(r, { extension: e.number, ...filter });
   const kpi = (value: (x: ExtensionReport) => string) => ({
     value: known === "none" ? null : value(e),
-    before: past && (coverage(before, e.calls_since) === "all" ? value(past) : null),
+    before: past && coverage(before, e.calls_since) === "all" ? value(past) : undefined,
   });
   const firstDay = e.calls_since && pbxToday(new Date(e.calls_since));
   const today = pbxToday();
@@ -188,7 +194,8 @@ function OneExtension({
         <Kpi testId="kpi-talk" title={t("reports.talk")} {...kpi((x) => hours(x.talk))} />
         <Kpi testId="kpi-talk-average" title={t("reports.talkAverage")} {...kpi((x) => time(x.talk_average))} />
       </Kpis>
-      <Panel title={byDay} testId="talk-days">
+      <div className="flex flex-col gap-5">
+      <Panel title={byDay} testId="talk-days" className="print:order-last">
         <Columns
           title={byDay}
           first={t(byMonth ? "reports.month" : "reports.day")}
@@ -244,7 +251,8 @@ function OneExtension({
           ))}
         </div>
       )}
-      <p>
+      </div>
+      <p className="print:hidden">
         <Link to={link()} className="text-link">
           {t("reports.extensionCalls")}
         </Link>

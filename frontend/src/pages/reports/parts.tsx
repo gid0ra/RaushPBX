@@ -8,7 +8,7 @@ import { DateField } from "../../components/DateField";
 import { btn, inputClass } from "../../components/Dialog";
 import { card, describedBy, Field } from "../../components/Form";
 import { pbxZone } from "../../format";
-import { dayCount, MAX_DAYS, type PeriodState, type Preset, presetRange, PRESETS } from "./period";
+import { coverage, dayCount, MAX_DAYS, type PeriodState, type Preset, presetRange, PRESETS } from "./period";
 import { useNumbers } from "./numbers";
 
 export const NONE = "–";
@@ -31,10 +31,15 @@ export function Calls({ to, n, children }: { to: string; n: number; children?: R
 export function ReportHead({
   title,
   period,
+  since,
   children,
 }: {
+  /** With number and name of the queue or extension: it is also the name of the PDF file. */
   title: string;
   period: PeriodState;
+  /** From when on the compared numbers are stored; undefined while it loads, false = the page
+   * compares nothing. */
+  since: string | null | undefined | false;
   /** More filters, such as the queue. */
   children?: ReactNode;
 }) {
@@ -58,6 +63,15 @@ export function ReportHead({
   }
   const toAria = describedBy("report-to", error);
   usePrintLook();
+  const past = since === false || since === undefined ? "all" : coverage(before, since);
+  // The browser offers the title of the page as the name of the PDF file.
+  const fileName = `${title} ${t("reports.period", { from: day(range.from), to: day(range.to) })}`;
+  useEffect(() => {
+    document.title = fileName;
+    return () => {
+      document.title = t("app.name");
+    };
+  }, [fileName, t]);
 
   return (
     <header className="space-y-4">
@@ -112,9 +126,14 @@ export function ReportHead({
         </Field>
         {children}
       </form>
-      <p className="text-[0.8125rem] text-muted">
-        {t("reports.before", { from: day(before.from), to: day(before.to) })}
-      </p>
+      {since !== false && (
+        <p className="text-[0.8125rem] text-muted" data-testid="compared">
+          {t(past === "all" ? "reports.before" : past === "part" ? "reports.beforePart" : "reports.beforeNone", {
+            from: day(before.from),
+            to: day(before.to),
+          })}
+        </p>
+      )}
     </header>
   );
 }
@@ -164,7 +183,8 @@ export function Kpi({
   title: string;
   /** null = nothing is stored about it: "no data", never 0. */
   value: string | null;
-  /** The same number in the period before; undefined while it loads. */
+  /** The same number in the period before; undefined while it loads, or when the head of the page
+   * says that there is nothing to compare with. */
   before: string | null | undefined;
   to?: string;
   note?: string;
@@ -174,7 +194,7 @@ export function Kpi({
   return (
     <div data-testid={testId} className="bg-panel px-4 py-4">
       <h2 className="text-muted">{title}</h2>
-      <p className="text-2xl leading-snug font-bold">
+      <p className="text-2xl leading-snug font-bold print:text-lg">
         {value === null ? (
           <span className="text-base font-normal text-muted">{t("reports.noData")}</span>
         ) : to ? (
@@ -234,10 +254,11 @@ export function Columns({
   if (!bars.some((b) => sum(b) > 0))
     return <p className="text-muted">{bars.some((b) => b.values) ? empty : t("reports.noData")}</p>;
   return (
-    <>
+    // On paper the table stands beside the chart, so that both fit on one page.
+    <div className="space-y-3 print:grid print:grid-cols-[3fr_2fr] print:items-start print:gap-8 print:space-y-0">
       <figure className="space-y-3">
         {series.length > 1 && <Legend series={series} />}
-        <div aria-hidden="true" className="flex items-end gap-px overflow-x-auto px-1 pt-1 sm:gap-1 print:gap-px">
+        <div aria-hidden="true" className="flex items-end gap-px overflow-x-auto px-1 pt-1 sm:gap-1 print:gap-px print:overflow-visible">
           {bars.map((b) => (
             <div
               key={b.key}
@@ -266,7 +287,7 @@ export function Columns({
         </div>
       </figure>
       <TableBelow title={title} first={first} series={series} bars={bars} show={show} />
-    </>
+    </div>
   );
 }
 
@@ -302,7 +323,7 @@ function TableBelow({
       <summary className="w-fit cursor-pointer py-1 text-link print:hidden">{t("reports.asTable")}</summary>
       <Table caption={title} head={[first, ...series.map((s) => s.label)]}>
         {bars.map((b) => (
-          <tr key={b.key} className="border-t border-line" data-testid={`row-${b.key}`}>
+          <tr key={b.key} className={`border-t border-line ${b.values ? "" : "print:hidden"}`} data-testid={`row-${b.key}`}>
             <th scope="row" className="p-2 text-start font-normal">
               {b.label}
             </th>
@@ -337,7 +358,7 @@ export function Table({
   children: ReactNode;
 }) {
   return (
-    <div className="overflow-x-auto">
+    <div className="overflow-x-auto print:overflow-visible">
       <table className="w-full">
         <caption className="sr-only">{caption}</caption>
         <thead className="text-ink2">
@@ -369,7 +390,6 @@ export function Shares({
 }) {
   const { num, percent } = useNumbers();
   const total = rows.reduce((a, r) => a + r.n, 0);
-  const most = Math.max(1, ...rows.map((r) => r.n));
   if (!total) return <p className="text-muted">{empty}</p>;
   return (
     <ul aria-label={title} className="space-y-2.5">
@@ -381,7 +401,7 @@ export function Shares({
             <span className="text-muted">({percent(r.n, total)})</span>
           </span>
           <span aria-hidden="true" className="col-span-full h-2 overflow-hidden rounded-xs bg-key">
-            <span className={`block h-full rounded-xs ${fill}`} style={{ width: `${(r.n / most) * 100}%` }} />
+            <span className={`block h-full rounded-xs ${fill}`} style={{ width: `${(r.n / total) * 100}%` }} />
           </span>
         </li>
       ))}

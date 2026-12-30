@@ -30,7 +30,7 @@ export function HoursReportPage() {
   const [measure, setMeasure] = useState<Measure>("inbound");
   return (
     <div className="space-y-5">
-      <ReportHead title={t("reports.hours")} period={period}>
+      <ReportHead title={t("reports.hoursTitle", { what: t(`reports.measure.${measure}`) })} period={period} since={false}>
         <Field id="report-measure" label={t("reports.measure")}>
           <select
             id="report-measure"
@@ -75,7 +75,7 @@ function Hours({ report, period, measure }: { report: Report; period: PeriodStat
     <>
       {known === "part" && report.calls_since && <SinceNote since={report.calls_since} text="reports.callsSince" />}
       <Panel title={t("reports.week", { what: t(`reports.measure.${measure}`) })} testId="week">
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto print:overflow-visible">
           <table className="w-full border-separate border-spacing-0.5 text-center">
             <caption className="sr-only">{t("reports.weekCaption")}</caption>
             <thead>

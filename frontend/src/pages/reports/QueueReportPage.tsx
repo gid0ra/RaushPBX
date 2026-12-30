@@ -37,10 +37,16 @@ export function QueueReportPage() {
   });
   const queues = now.data?.queues ?? [];
   const failed = now.isError ? now : one;
+  const name = [one.data, ...queues].find((q) => q?.number === number)?.name;
+  const title = !number
+    ? t("reports.queues")
+    : name && name !== number
+      ? t("reports.queueNamed", { number, name })
+      : t("reports.queueNumber", { number });
 
   return (
     <div className="space-y-5">
-      <ReportHead title={t("reports.queues")} period={period}>
+      <ReportHead title={title} period={period} since={!!number && now.data?.queues_since}>
         <Field id="report-queue" label={t("reports.queue")}>
           <select id="report-queue" className={inputClass} value={number} onChange={(e) => setNumber(e.target.value)}>
             <option value="">{t("reports.allQueues")}</option>
@@ -78,7 +84,7 @@ function OneQueue({ queue, past, period }: { queue: QueueReport; past: QueueRepo
   const link = (filter: Record<string, string | number> = {}) => callsLink(range, { queue: queue.number, ...filter });
   const kpi = (value: (n: QueueNumbers) => string) => ({
     value: known === "none" ? null : value(q),
-    before: past && (coverage(before, queue.queues_since) === "all" ? value(past.totals) : null),
+    before: past && coverage(before, queue.queues_since) === "all" ? value(past.totals) : undefined,
   });
   const lost = (n: QueueNumbers) => n.abandoned;
   const outcomes = [
@@ -137,7 +143,7 @@ function OneQueue({ queue, past, period }: { queue: QueueReport; past: QueueRepo
           )}
         </p>
       )}
-      <div className="grid gap-5 lg:grid-cols-2 print:grid-cols-2">
+      <div className="grid gap-5 lg:grid-cols-2 print:grid-cols-1">
         <Panel title={t("reports.queueHours")} testId="queue-hours">
           <Columns
             title={t("reports.queueHours")}
