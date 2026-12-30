@@ -7,13 +7,14 @@ import { extensionsApi } from "../../api/extensions";
 import { useAuth } from "../../auth";
 import { inputClass } from "../../components/Dialog";
 import { ErrorAlert, Field } from "../../components/Form";
+import { Calculating } from "../../components/Calculating";
 import { Spinner } from "../../components/Spinner";
 import { pbxToday } from "../../format";
 import { Panel } from "../dashboard/parts";
 import { useNumbers } from "./numbers";
 import { Calls, Columns, Kpi, Kpis, ReportHead, Shares, Table } from "./parts";
-import { callsLink, coverage, type PeriodState, usePeriod } from "./period";
-import { SinceNote, useReports } from "./SummaryPage";
+import { buckets, callsLink, coverage, type PeriodState, usePeriod } from "./period";
+import { KEEP, SinceNote, useReports } from "./SummaryPage";
 
 export function ExtensionReportPage() {
   const { t } = useTranslation();
@@ -23,13 +24,15 @@ export function ExtensionReportPage() {
   const { now } = useReports(period);
   const one = useQuery({
     queryKey: ["reports", "extension", number, range],
-    queryFn: () => reportsApi.extension(number, range),
+    queryFn: ({ signal }) => reportsApi.extension(number, range, signal),
+    ...KEEP,
     placeholderData: keepPreviousData,
     enabled: !!number,
   });
   const past = useQuery({
     queryKey: ["reports", "extension", number, before],
-    queryFn: () => reportsApi.extension(number, before),
+    queryFn: ({ signal }) => reportsApi.extension(number, before, signal),
+    ...KEEP,
     enabled: !!number,
   });
   // Also extensions without a call can be chosen.
@@ -65,6 +68,7 @@ export function ExtensionReportPage() {
         </Field>
       </ReportHead>
       {failed.isError && <ErrorAlert error={failed.error} known={REPORT_ERRORS} />}
+      <Calculating busy={now.isFetching || one.isFetching} />
       {(now.isPending || (number && one.isPending)) && <Spinner />}
       {!number && now.data && <AllExtensions report={now.data} period={period} names={names} />}
       {number && one.data?.number === number && <OneExtension extension={one.data} past={past.data} period={period} />}
@@ -146,8 +150,8 @@ function OneExtension({
   past: ExtensionReport | undefined;
   period: PeriodState;
 }) {
-  const { t } = useTranslation();
-  const { num, time, hours, day, dayOfMonth } = useNumbers();
+  const { t, i18n } = useTranslation();
+  const { num, time, hours, barLabel, barTick } = useNumbers();
   const { range, before } = period;
   const known = coverage(range, e.calls_since);
   const link = (filter: Record<string, string> = {}, r = range) =>
@@ -158,7 +162,9 @@ function OneExtension({
   });
   const firstDay = e.calls_since && pbxToday(new Date(e.calls_since));
   const today = pbxToday();
-  const every = Math.ceil(e.days.length / 16);
+  const bars = buckets(e.days, i18n.language);
+  const byMonth = !!bars[0]?.month;
+  const byDay = t(byMonth ? "reports.talkByMonth" : "reports.talkByDay");
 
   return (
     <>
@@ -182,19 +188,22 @@ function OneExtension({
         <Kpi testId="kpi-talk" title={t("reports.talk")} {...kpi((x) => hours(x.talk))} />
         <Kpi testId="kpi-talk-average" title={t("reports.talkAverage")} {...kpi((x) => time(x.talk_average))} />
       </Kpis>
-      <Panel title={t("reports.talkByDay")} testId="talk-days">
+      <Panel title={byDay} testId="talk-days">
         <Columns
-          title={t("reports.talkByDay")}
-          first={t("reports.day")}
+          title={byDay}
+          first={t(byMonth ? "reports.month" : "reports.day")}
           empty={t("reports.noCalls")}
           format={time}
           series={[{ label: t("reports.talk"), fill: "bg-chart1" }]}
-          bars={e.days.map((d, i) => ({
-            key: d.date,
-            tick: i % every === 0 ? dayOfMonth(d.date) : "",
-            label: day(d.date, { weekday: "long", day: "numeric", month: "long" }),
-            values: !firstDay || d.date < firstDay || d.date > today ? null : [d.talk],
-          }))}
+          bars={bars.map((b, i) => {
+            const days = b.days.filter((d) => firstDay && d.date >= firstDay && d.date <= today);
+            return {
+              key: b.from,
+              tick: barTick(b, i, bars.length),
+              label: barLabel(b),
+              values: days.length ? [days.reduce((all, d) => all + d.talk, 0)] : null,
+            };
+          })}
         />
       </Panel>
       {known !== "none" && (

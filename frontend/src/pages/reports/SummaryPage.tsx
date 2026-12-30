@@ -4,22 +4,32 @@ import { Link } from "react-router";
 
 import { type Counts, LOST, type Report, REPORT_ERRORS, reportsApi } from "../../api/reports";
 import { ErrorAlert, note } from "../../components/Form";
+import { Calculating } from "../../components/Calculating";
 import { Spinner } from "../../components/Spinner";
 import { pbxToday } from "../../format";
 import { Panel } from "../dashboard/parts";
 import { useNumbers } from "./numbers";
-import { callsLink, coverage, type PeriodState, usePeriod } from "./period";
+import { buckets, callsLink, coverage, type PeriodState, usePeriod } from "./period";
 import { Columns, Kpi, Kpis, ReportHead, Shares } from "./parts";
 import { QueueTable } from "./QueueTable";
+
+/** A long period takes seconds to work out: going from page to page or window to window does not
+ * ask again within this time. */
+export const KEEP = { staleTime: 60_000, refetchOnWindowFocus: false } as const;
 
 /** The report of the period, and of the period before for comparison. */
 export function useReports({ range, before }: PeriodState) {
   const now = useQuery({
     queryKey: ["reports", "calls", range],
-    queryFn: () => reportsApi.calls(range),
+    queryFn: ({ signal }) => reportsApi.calls(range, signal),
     placeholderData: keepPreviousData,
+    ...KEEP,
   });
-  const past = useQuery({ queryKey: ["reports", "calls", before], queryFn: () => reportsApi.calls(before) });
+  const past = useQuery({
+    queryKey: ["reports", "calls", before],
+    queryFn: ({ signal }) => reportsApi.calls(before, signal),
+    ...KEEP,
+  });
   return { now, past };
 }
 
@@ -41,6 +51,7 @@ export function SummaryPage() {
     <div className="space-y-5">
       <ReportHead title={t("reports.title")} period={period} />
       {now.isError && <ErrorAlert error={now.error} known={REPORT_ERRORS} />}
+      <Calculating busy={now.isFetching} />
       {now.isPending && <Spinner />}
       {now.data && <Summary report={now.data} past={past.data} period={period} />}
     </div>
@@ -48,8 +59,8 @@ export function SummaryPage() {
 }
 
 function Summary({ report, past, period }: { report: Report; past: Report | undefined; period: PeriodState }) {
-  const { t } = useTranslation();
-  const { num, percent, time, day, dayOfMonth } = useNumbers();
+  const { t, i18n } = useTranslation();
+  const { num, percent, time, barLabel, barTick } = useNumbers();
   const { range, before } = period;
   const known = coverage(range, report.calls_since);
   const queuesKnown = coverage(range, report.queues_since);
@@ -68,7 +79,9 @@ function Summary({ report, past, period }: { report: Report; past: Report | unde
   });
   const firstDay = report.calls_since && pbxToday(new Date(report.calls_since));
   const today = pbxToday();
-  const every = Math.ceil(report.days.length / 16);
+  const bars = buckets(report.days, i18n.language);
+  const byMonth = !!bars[0]?.month;
+  const byDay = t(byMonth ? "reports.inboundByMonth" : "reports.inboundByDay");
   const unknown = report.days.some((d) => d.inbound > d.inbound_answered + d.inbound_missed);
 
   return (
@@ -109,30 +122,34 @@ function Summary({ report, past, period }: { report: Report; past: Report | unde
         />
       </Kpis>
       <div className="grid gap-5 lg:grid-cols-3 print:grid-cols-3">
-        <Panel title={t("reports.inboundByDay")} testId="by-day" className="lg:col-span-2 print:col-span-2">
+        <Panel title={byDay} testId="by-day" className="lg:col-span-2 print:col-span-2">
           <Columns
-            title={t("reports.inboundByDay")}
-            first={t("reports.day")}
+            title={byDay}
+            first={t(byMonth ? "reports.month" : "reports.day")}
             empty={t("reports.noCalls")}
             series={[
               { label: t("reports.answered"), fill: "bg-chart1" },
               { label: t("reports.missed"), fill: "bg-chart3 chart-stripes" },
               ...(unknown ? [{ label: t("calls.result.unknown"), fill: "bg-off" }] : []),
             ]}
-            bars={report.days.map((d, i) => {
-              const one = { from: d.date, to: d.date };
+            bars={bars.map((b, i) => {
+              const days = b.days.filter((d) => firstDay && d.date >= firstDay && d.date <= today);
+              const sum = (n: (d: (typeof days)[number]) => number) => days.reduce((all, d) => all + n(d), 0);
               return {
-                key: d.date,
-                tick: i % every === 0 ? dayOfMonth(d.date) : "",
-                label: day(d.date, { weekday: "long", day: "numeric", month: "long" }),
-                values:
-                  !firstDay || d.date < firstDay || d.date > today
-                    ? null
-                    : [d.inbound_answered, d.inbound_missed, d.inbound - d.inbound_answered - d.inbound_missed],
+                key: b.from,
+                tick: barTick(b, i, bars.length),
+                label: barLabel(b),
+                values: days.length
+                  ? [
+                      sum((d) => d.inbound_answered),
+                      sum((d) => d.inbound_missed),
+                      sum((d) => d.inbound - d.inbound_answered - d.inbound_missed),
+                    ]
+                  : null,
                 links: [
-                  callsLink(one, { direction: "inbound", result: "answered" }),
-                  callsLink(one, { lost: "any" }),
-                  callsLink(one, { direction: "inbound", result: "unknown" }),
+                  callsLink(b, { direction: "inbound", result: "answered" }),
+                  callsLink(b, { lost: "any" }),
+                  callsLink(b, { direction: "inbound", result: "unknown" }),
                 ],
               };
             })}

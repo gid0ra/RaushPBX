@@ -1,6 +1,9 @@
 """Provisioning server helpers (no database)."""
 
-from rpbx import phones, provisioning, refusals
+import re
+from pathlib import Path
+
+from rpbx import phones, provisioning, refusals, tftp
 
 
 def test_token():
@@ -90,3 +93,36 @@ def test_refusals_are_reported_with_a_limit():
     allowed = sum(limit.allows(f"f{i}", f"192.0.2.{i % 250}", "path", 1) for i in range(5000))
     assert allowed == refusals.PER_MINUTE == len(limit._seen)
     assert limit.allows("later", "192.0.2.1", "path", 62)
+
+
+def test_every_reason_is_sorted():
+    """A new reason to refuse a phone must be put into TELLING, or into the noise here."""
+    noise = {"outside_networks", "too_many_requests", "other_path", "malformed", "no_firmware"}
+    noise |= {"read_only", "octet_only", "not_found"}
+    used = set()
+    for module in (provisioning, tftp):
+        source = Path(module.__file__).read_text(encoding="utf-8")
+        used |= set(
+            re.findall(
+                r'(?:Refused\(|refuse\(request, [^"]*?|_refused\([^()]*?, )"([a-z_]+)"', source
+            )
+        )
+    assert len(used) > 15 and used <= refusals.TELLING | noise, used - refusals.TELLING - noise
+    # The settings of a phone (AppError of rpbx.phones) are refused after the link was right.
+    assert {"phone.no_extension", "phone.no_server_address"} <= refusals.TELLING
+
+
+def test_noise_does_not_hide_other_refusals(caplog):
+    limit = refusals.RefusalLimit("test")
+    many = [limit.allows(f"f{i}", "192.0.2.1", "unknown_link", 1) for i in range(100)]
+    assert sum(many) == refusals.PER_ADDRESS
+    assert limit.allows("f", "192.0.2.2", "unknown_link", 2)  # another address
+    # Refused addresses are counted on their own.
+    for i in range(1000):
+        limit.allows(f"f{i}", f"198.51.100.{i % 250}", "outside_networks", 3)
+    # Nor do writes over TFTP with ever new file names: one report for each address.
+    assert sum(limit.allows(f"w{i}", "192.0.2.9", "read_only", 65) for i in range(50)) == 1
+    assert limit.allows("f", "192.0.2.3", "other_mac", 65)
+    limit.allows("f", "192.0.2.3", "other_mac", 70)
+    left_out = [r.args[1] for r in caplog.records if "not logged" in r.message]
+    assert len(left_out) == 2 and left_out[0] == 1 and sum(left_out) > 100

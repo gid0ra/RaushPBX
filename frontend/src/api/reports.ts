@@ -77,6 +77,8 @@ export const REPORT_ERRORS = [
   "report.invalid_period",
   "report.period_too_long",
   "report.invalid_target",
+  "report.busy",
+  "report.too_slow",
   "auth.forbidden",
 ] as const;
 
@@ -84,9 +86,11 @@ export type Range = { from: string; to: string };
 const query = (r: Range) => new URLSearchParams(r).toString();
 
 export const reportsApi = {
-  calls: (r: Range) => apiGet<Report>(`/reports/calls?${query(r)}`),
-  queue: (number: string, r: Range) => apiGet<QueueReport>(`/reports/queues/${number}?${query(r)}`),
-  extension: (number: string, r: Range) => apiGet<ExtensionReport>(`/reports/extensions/${number}?${query(r)}`),
+  calls: (r: Range, signal?: AbortSignal) => apiGet<Report>(`/reports/calls?${query(r)}`, signal),
+  queue: (number: string, r: Range, signal?: AbortSignal) =>
+    apiGet<QueueReport>(`/reports/queues/${number}?${query(r)}`, signal),
+  extension: (number: string, r: Range, signal?: AbortSignal) =>
+    apiGet<ExtensionReport>(`/reports/extensions/${number}?${query(r)}`, signal),
   excelUrl: (r: Range, language: string) =>
     `/api/reports/calls.xlsx?${query(r)}&lang=${language === "fa" ? "fa" : "en"}`,
   saveTarget: (seconds: number) =>

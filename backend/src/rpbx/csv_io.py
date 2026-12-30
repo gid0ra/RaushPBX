@@ -2,6 +2,7 @@
 
 import csv
 import io
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 from rpbx.errors import AppError
@@ -113,7 +114,7 @@ def safe_cell(value: str) -> str:
     return "'" + value if value.startswith(FORMULA_PREFIXES) else value
 
 
-def render(rows: list[list[str]], header: list[str]) -> str:
+def render(rows: Iterable[list[str]], header: list[str]) -> str:
     out = io.StringIO()
     out.write("\ufeff")  # BOM so spreadsheet apps detect UTF-8 (Persian names)
     writer = csv.writer(out, lineterminator="\r\n")

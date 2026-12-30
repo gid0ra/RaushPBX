@@ -6,13 +6,14 @@ import { type QueueNumbers, type QueueReport, REPORT_ERRORS, reportsApi } from "
 import { useAuth } from "../../auth";
 import { btn, inputClass } from "../../components/Dialog";
 import { ErrorAlert, Field } from "../../components/Form";
+import { Calculating } from "../../components/Calculating";
 import { Spinner } from "../../components/Spinner";
 import { Panel } from "../dashboard/parts";
 import { useNumbers } from "./numbers";
 import { Calls, Columns, Kpi, Kpis, NONE, ReportHead, Table } from "./parts";
 import { callsLink, coverage, type PeriodState, usePeriod } from "./period";
 import { QueueTable } from "./QueueTable";
-import { SinceNote, useReports } from "./SummaryPage";
+import { KEEP, SinceNote, useReports } from "./SummaryPage";
 
 export function QueueReportPage() {
   const { t } = useTranslation();
@@ -23,13 +24,15 @@ export function QueueReportPage() {
   const { now } = useReports(period);
   const one = useQuery({
     queryKey: ["reports", "queue", number, range],
-    queryFn: () => reportsApi.queue(number, range),
+    queryFn: ({ signal }) => reportsApi.queue(number, range, signal),
+    ...KEEP,
     placeholderData: keepPreviousData,
     enabled: !!number,
   });
   const past = useQuery({
     queryKey: ["reports", "queue", number, before],
-    queryFn: () => reportsApi.queue(number, before),
+    queryFn: ({ signal }) => reportsApi.queue(number, before, signal),
+    ...KEEP,
     enabled: !!number,
   });
   const queues = now.data?.queues ?? [];
@@ -51,6 +54,7 @@ export function QueueReportPage() {
         </Field>
       </ReportHead>
       {failed.isError && <ErrorAlert error={failed.error} known={REPORT_ERRORS} />}
+      <Calculating busy={now.isFetching || one.isFetching} />
       {(now.isPending || (number && one.isPending)) && <Spinner />}
       {!number && now.data && (
         <Panel title={t("reports.queues")} testId="queues">

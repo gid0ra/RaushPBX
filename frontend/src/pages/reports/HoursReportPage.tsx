@@ -5,6 +5,7 @@ import { Link } from "react-router";
 import { type HourCounts, type Report, REPORT_ERRORS } from "../../api/reports";
 import { inputClass } from "../../components/Dialog";
 import { ErrorAlert, Field } from "../../components/Form";
+import { Calculating } from "../../components/Calculating";
 import { Spinner } from "../../components/Spinner";
 import { Panel } from "../dashboard/parts";
 import { useNumbers } from "./numbers";
@@ -46,6 +47,7 @@ export function HoursReportPage() {
         </Field>
       </ReportHead>
       {now.isError && <ErrorAlert error={now.error} known={REPORT_ERRORS} />}
+      <Calculating busy={now.isFetching} />
       {now.isPending && <Spinner />}
       {now.data && <Hours report={now.data} period={period} measure={measure} />}
     </div>

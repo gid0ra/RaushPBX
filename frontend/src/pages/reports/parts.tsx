@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 
 import { type Range, reportsApi } from "../../api/reports";
+import { DownloadButton } from "../../components/Calculating";
 import { DateField } from "../../components/DateField";
 import { btn, inputClass } from "../../components/Dialog";
 import { card, describedBy, Field } from "../../components/Form";
@@ -68,9 +69,11 @@ export function ReportHead({
             <bdi dir="ltr">{pbxZone()}</bdi>
           </p>
         </div>
-        <a href={reportsApi.excelUrl(range, i18n.language)} download className={`${btn.secondary} print:hidden`}>
-          {t("reports.excel")}
-        </a>
+        <DownloadButton
+          url={reportsApi.excelUrl(range, i18n.language)}
+          name={`report-${range.from}-${range.to}.xlsx`}
+          label={t("reports.excel")}
+        />
         <button type="button" className={`${btn.secondary} print:hidden`} onClick={() => window.print()}>
           {t("reports.print")}
         </button>
@@ -234,7 +237,7 @@ export function Columns({
     <>
       <figure className="space-y-3">
         {series.length > 1 && <Legend series={series} />}
-        <div aria-hidden="true" className="flex items-end gap-px overflow-x-auto pt-1 sm:gap-1 print:gap-px">
+        <div aria-hidden="true" className="flex items-end gap-px overflow-x-auto px-1 pt-1 sm:gap-1 print:gap-px">
           {bars.map((b) => (
             <div
               key={b.key}
