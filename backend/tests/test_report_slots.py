@@ -1,6 +1,7 @@
 """Heavy questions about calls: few at once, the rest waits without a database connection."""
 
 import asyncio
+import time
 from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -149,3 +150,25 @@ def test_all_questions_of_a_request_have_one_time_limit(monkeypatch):
     with pytest.raises(AppError) as error:
         asyncio.run(run())
     assert error.value.code == "report.too_slow"
+
+
+def test_the_slot_is_kept_until_the_thread_has_ended(monkeypatch):
+    monkeypatch.setattr(report_slots, "TIMEOUT_SECONDS", 0.02)
+    ended = []
+
+    def work():
+        time.sleep(0.2)
+        ended.append(True)
+
+    async def run():
+        slots = ReportSlots(4)
+        try:
+            async with slots.use(Browser(), Db(), 1, True):
+                await report_slots.in_thread(work)
+        finally:
+            assert ended and not slots.long.locked()
+
+    with pytest.raises(AppError) as error:
+        asyncio.run(run())
+    assert error.value.code == "report.too_slow"
+    assert asyncio.run(report_slots.in_thread(lambda x: x + 1, 1)) == 2

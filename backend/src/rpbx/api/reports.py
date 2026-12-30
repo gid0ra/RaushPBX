@@ -9,7 +9,6 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.background import BackgroundTask
-from starlette.concurrency import run_in_threadpool
 
 from rpbx import excel, reports
 from rpbx.audit import audit
@@ -17,7 +16,7 @@ from rpbx.auth.deps import client_ip, require
 from rpbx.call_settings import pbx_timezone
 from rpbx.deps import get_session as get_db
 from rpbx.models import AppSetting, User
-from rpbx.report_slots import UseSlot
+from rpbx.report_slots import UseSlot, in_thread
 
 router = APIRouter(prefix="/reports", tags=["reports"])
 settings_router = APIRouter(prefix="/settings/reports", tags=["settings"])
@@ -290,5 +289,5 @@ async def call_report_file(
             for q in report.queues
         }
         await db.commit()  # the file needs no connection
-        file = await run_in_threadpool(excel.report_file, report, before, members, lang)
+        file = await in_thread(excel.report_file, report, before, members, lang)
     return excel_response(file, f"report-{period.first}-{period.last}.xlsx")

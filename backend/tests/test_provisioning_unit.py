@@ -1,6 +1,9 @@
 """Provisioning server helpers (no database)."""
 
-from rpbx import phones, provisioning, refusals
+import re
+from pathlib import Path
+
+from rpbx import phones, provisioning, refusals, tftp
 
 
 def test_token():
@@ -90,6 +93,21 @@ def test_refusals_are_reported_with_a_limit():
     allowed = sum(limit.allows(f"f{i}", f"192.0.2.{i % 250}", "path", 1) for i in range(5000))
     assert allowed == refusals.PER_MINUTE == len(limit._seen)
     assert limit.allows("later", "192.0.2.1", "path", 62)
+
+
+def test_every_reason_is_sorted():
+    """A new reason to refuse a phone must be put into TELLING, or into the noise here."""
+    noise = {"outside_networks", "too_many_requests", "other_path", "malformed", "no_firmware"}
+    noise |= {"read_only", "octet_only", "not_found"}
+    used = set()
+    for module in (provisioning, tftp):
+        source = Path(module.__file__).read_text(encoding="utf-8")
+        used |= set(
+            re.findall(r'(?:Refused\(|refuse\(request, [^"]*?|_refused\([^()]*?, )"([a-z_]+)"', source)
+        )
+    assert len(used) > 15 and used <= refusals.TELLING | noise, used - refusals.TELLING - noise
+    # The settings of a phone (AppError of rpbx.phones) are refused after the link was right.
+    assert {"phone.no_extension", "phone.no_server_address"} <= refusals.TELLING
 
 
 def test_noise_does_not_hide_other_refusals(caplog):

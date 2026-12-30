@@ -9,7 +9,6 @@ from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
-from starlette.concurrency import run_in_threadpool
 
 from rpbx import call_records as cr
 from rpbx import csv_io, excel
@@ -21,7 +20,7 @@ from rpbx.deps import get_session as get_db
 from rpbx.errors import AppError
 from rpbx.models import AppSetting, User
 from rpbx.queue_calls import QueueFilter
-from rpbx.report_slots import UseSlot
+from rpbx.report_slots import UseSlot, in_thread
 
 router = APIRouter(prefix="/cdr", tags=["call records"])
 settings_router = APIRouter(prefix="/settings/call-records", tags=["settings"])
@@ -276,7 +275,7 @@ async def export_calls(
     async with slot(f.start_from, f.start_to):
         calls = await cr.all_calls(db, f, EXPORT_LIMIT)
         await db.commit()  # the file needs no connection
-        content = await run_in_threadpool(render, calls)
+        content = await in_thread(render, calls)
     return Response(
         content=content,
         media_type="text/csv; charset=utf-8",
@@ -294,7 +293,7 @@ async def export_calls_excel(
     async with slot(f.start_from, f.start_to):
         calls = await cr.all_calls(db, f, EXPORT_LIMIT)
         await db.commit()  # the file needs no connection
-        file = await run_in_threadpool(excel.calls_file, calls, zone, lang)
+        file = await in_thread(excel.calls_file, calls, zone, lang)
     return excel_response(file, "call-records.xlsx")
 
 

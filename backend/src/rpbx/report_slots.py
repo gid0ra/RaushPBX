@@ -10,7 +10,7 @@ import asyncio
 import os
 from collections import Counter
 from collections.abc import AsyncIterator, Callable
-from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from contextlib import AbstractAsyncContextManager, asynccontextmanager, suppress
 from datetime import datetime, timedelta
 from typing import Annotated
 
@@ -18,6 +18,7 @@ from fastapi import Depends, Request
 from sqlalchemy import func, select
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
 
 from rpbx.auth.deps import current_user
 from rpbx.deps import get_session
@@ -29,6 +30,21 @@ WAITING = 20  # requests in line, of everybody
 PER_USER = 6  # requests of one user, waiting or running: a page asks for up to four
 TIMEOUT_SECONDS = 120  # for one request in its slot, all questions and its file together
 _CANCELED = "57014"  # SQLSTATE query_canceled
+
+
+async def in_thread[**P, T](work: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
+    """Runs ``work`` in a thread. A thread cannot be stopped: when the time is over or the request
+    is cancelled, this still waits for its end, so that the slot is not given away before."""
+    task = asyncio.ensure_future(run_in_threadpool(work, *args, **kwargs))
+    try:
+        return await asyncio.shield(task)
+    except asyncio.CancelledError:
+        while not task.done():
+            with suppress(asyncio.CancelledError):
+                await asyncio.wait({task})
+        if not task.cancelled():
+            task.exception()  # nobody else asks for it
+        raise
 
 
 def _busy() -> AppError:
