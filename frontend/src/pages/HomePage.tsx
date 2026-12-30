@@ -242,7 +242,7 @@ export function HomePage() {
                 {q.members.map((m) => (
                   <li key={m.number} data-testid={`queue-member-${q.number}-${m.number}`} className="flex items-center gap-2">
                     <Dot className={MEMBER_DOT[m.state]} />
-                    <span className="font-mono" dir="ltr">
+                    <span dir="ltr">
                       {m.number}
                     </span>
                     {m.display_name && <span className="truncate">{m.display_name}</span>}

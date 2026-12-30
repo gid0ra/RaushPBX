@@ -38,7 +38,7 @@ export function useMemberText(extensions: Extension[]) {
 }
 
 export function RingGroupsPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { can } = useAuth();
   const canManage = can("groups.manage");
   const queryClient = useQueryClient();
@@ -70,7 +70,7 @@ export function RingGroupsPage() {
         <EmptyNote>{t("groups.empty")}</EmptyNote>
       ) : (
         <div className={tableWrap}>
-          <table className="w-full text-sm">
+          <table className="stack w-full text-sm">
             <thead className={theadClass}>
               <tr>
                 <th className="p-3 text-start">{t("groups.field.number")}</th>
@@ -84,18 +84,18 @@ export function RingGroupsPage() {
             <tbody>
               {groups.data?.map((group) => (
                 <tr key={group.number} className={rowClass} data-testid={`group-${group.number}`}>
-                  <td className="p-3">
-                    <Ltr className="font-mono">{group.number}</Ltr>
+                  <td data-label={t("groups.field.number")} className="p-3">
+                    <Ltr className="font-semibold">{group.number}</Ltr>
                   </td>
-                  <td className="p-3">{group.name}</td>
-                  <td className="p-3">{memberText(group.members)}</td>
-                  <td className="p-3">
+                  <td data-label={t("groups.field.name")} className="p-3">{group.name}</td>
+                  <td data-label={t("groups.field.members")} className="p-3">{memberText(group.members)}</td>
+                  <td data-label={t("groups.field.strategy")} className="p-3">
                     {t(`groups.strategy.${group.strategy}`)}
                     <span className="block text-xs text-muted">
-                      {t(group.strategy === "hunt" ? "groups.ringTimeEach" : "groups.ringTimeAll", { n: group.ring_time })}
+                      {t(group.strategy === "hunt" ? "groups.ringTimeEach" : "groups.ringTimeAll", { n: group.ring_time.toLocaleString(i18n.language) })}
                     </span>
                   </td>
-                  <td className="p-3">{destLabel(group.fallback)}</td>
+                  <td data-label={t("groups.field.fallback")} className="p-3">{destLabel(group.fallback)}</td>
                   {canManage && (
                     <td className="p-3">
                       <div className="flex justify-end gap-2">

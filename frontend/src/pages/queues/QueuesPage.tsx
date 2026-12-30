@@ -27,7 +27,7 @@ import { useMemberText } from "./RingGroupsPage";
 type Open = { kind: "create" } | { kind: "edit"; queue: Queue } | { kind: "delete"; queue: Queue } | null;
 
 export function QueuesPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { can } = useAuth();
   const canManage = can("queues.manage");
   const queryClient = useQueryClient();
@@ -59,7 +59,7 @@ export function QueuesPage() {
         <EmptyNote>{t("queues.empty")}</EmptyNote>
       ) : (
         <div className={tableWrap}>
-          <table className="w-full text-sm">
+          <table className="stack w-full text-sm">
             <thead className={theadClass}>
               <tr>
                 <th className="p-3 text-start">{t("queues.field.number")}</th>
@@ -74,14 +74,14 @@ export function QueuesPage() {
             <tbody>
               {queues.data?.map((queue) => (
                 <tr key={queue.number} className={rowClass} data-testid={`queue-${queue.number}`}>
-                  <td className="p-3">
-                    <Ltr className="font-mono">{queue.number}</Ltr>
+                  <td data-label={t("queues.field.number")} className="p-3">
+                    <Ltr className="font-semibold">{queue.number}</Ltr>
                   </td>
-                  <td className="p-3">{queue.name}</td>
-                  <td className="p-3">{memberText(queue.members)}</td>
-                  <td className="p-3">{t(`queues.strategy.${queue.strategy}`)}</td>
-                  <td className="p-3">{t("queues.seconds", { n: queue.max_wait })}</td>
-                  <td className="p-3">{destLabel(queue.fallback)}</td>
+                  <td data-label={t("queues.field.name")} className="p-3">{queue.name}</td>
+                  <td data-label={t("queues.field.members")} className="p-3">{memberText(queue.members)}</td>
+                  <td data-label={t("queues.field.strategy")} className="p-3">{t(`queues.strategy.${queue.strategy}`)}</td>
+                  <td data-label={t("queues.field.maxWait")} className="p-3">{t("queues.seconds", { n: queue.max_wait.toLocaleString(i18n.language) })}</td>
+                  <td data-label={t("queues.field.fallback")} className="p-3">{destLabel(queue.fallback)}</td>
                   {canManage && (
                     <td className="p-3">
                       <div className="flex justify-end gap-2">

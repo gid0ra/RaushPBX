@@ -84,11 +84,12 @@ export const tableWrap = `overflow-x-auto ${card}`;
 export const theadClass = "bg-canvas text-ink2";
 export const rowClass = "border-t border-line";
 
-/** Numbers and SIP values read left to right, also in Persian. */
+/** Numbers and SIP values on a line of their own: they read left to right, also in Persian, and
+ * stay on the side where the page starts. */
 export function Ltr({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
-    <span dir="ltr" className={`block text-start ${className}`}>
-      {children}
+    <span className={`block ${className}`}>
+      <bdi dir="ltr">{children}</bdi>
     </span>
   );
 }

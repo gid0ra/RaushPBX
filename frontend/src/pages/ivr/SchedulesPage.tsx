@@ -63,7 +63,7 @@ export function SchedulesPage() {
         <EmptyNote>{t("hours.empty")}</EmptyNote>
       ) : (
         <div className={tableWrap}>
-          <table className="w-full text-sm">
+          <table className="stack w-full text-sm">
             <thead className={theadClass}>
               <tr>
                 <th className="p-3 text-start">{t("hours.field.name")}</th>
@@ -76,12 +76,12 @@ export function SchedulesPage() {
             <tbody>
               {schedules.data?.map((s) => (
                 <tr key={s.id} className={rowClass} data-testid={`schedule-${s.id}`}>
-                  <td className="p-3">{s.name}</td>
-                  <td className="p-3">
+                  <td data-label={t("hours.field.name")} className="p-3">{s.name}</td>
+                  <td data-label={t("hours.field.ranges")} className="p-3">
                     <RangesText ranges={s.ranges} />
                   </td>
-                  <td className="p-3">{t("hours.holidayCount", { count: s.holidays.length })}</td>
-                  <td className="p-3">
+                  <td data-label={t("hours.field.holidays")} className="p-3">{t("hours.holidayCount", { count: s.holidays.length })}</td>
+                  <td data-label={t("hours.field.now")} className="p-3">
                     <span
                       className={`rounded px-2 py-0.5 text-xs ${
                         s.open_now
@@ -134,7 +134,7 @@ export function RangesText({ ranges }: { ranges: TimeRange[] }) {
     <ul className="space-y-0.5">
       {ranges.map((r, i) => (
         <li key={i}>
-          {`${r.days.map((d) => t(`hours.day.${d}`)).join(t("hours.daySeparator"))} `}
+          {`${DAYS.filter((d) => r.days.includes(d)).map((d) => t(`hours.day.${d}`)).join(t("hours.daySeparator"))} `}
           <span dir="ltr">{`${r.start}–${r.end}`}</span>
         </li>
       ))}

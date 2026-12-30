@@ -9,6 +9,8 @@
 - The password of a phone's own web page can be set from the panel (Yealink, Grandstream, Cisco multiplatform): one for each phone, typed or generated, and an optional default for all phones (off at first). It reaches the phone at its next provisioning; the panel shows whether the phone has fetched its file since the last change. Stored encrypted, admins only, audited.
 - Sales manager's report (menu **Reports**): summary, each queue, each extension and the hours of the week, compared with the period before, with "No data" where nothing was stored. Waiting times, answers within a target time (20 seconds, can be changed), how each queue member did, where missed calls were lost and the results of outgoing calls. Every number leads to the list of the same calls. Excel, and print or PDF. The guide says what each number means.
 - The call list: Excel download, and its filters are in the address of the page.
+- Lists on a phone: each row is a block with the title beside each value, so the buttons are always on the screen.
+- Fixed in Persian: the titles of the number pattern fields of an outbound route stood over the wrong fields; the arrow between trunks pointed the wrong way; office hours started the week on Sunday.
 - Extensions: a panel beside the list with everything about the chosen extension: registered devices, desk phone, outside calls, voicemail, queues and ring groups, report and calls. Edit, password, voicemail PIN and delete are in this panel. Other pages link to it.
 - The guide lists the phones that were tested with a real device.
 

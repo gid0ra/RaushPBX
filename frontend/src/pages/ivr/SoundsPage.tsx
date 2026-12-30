@@ -77,7 +77,7 @@ export function SoundsPage() {
         <EmptyNote>{t("sounds.empty")}</EmptyNote>
       ) : (
         <div className={tableWrap}>
-          <table className="w-full text-sm">
+          <table className="stack w-full text-sm">
             <thead className={theadClass}>
               <tr>
                 <th className="p-3 text-start">{t("sounds.field.label")}</th>
@@ -90,12 +90,12 @@ export function SoundsPage() {
             <tbody>
               {sounds.data?.map((sound) => (
                 <tr key={sound.id} className={rowClass} data-testid={`sound-${sound.id}`}>
-                  <td className="p-3">{sound.label}</td>
-                  <td className="p-3" dir="ltr">
+                  <td data-label={t("sounds.field.label")} className="p-3">{sound.label}</td>
+                  <td data-label={t("sounds.field.duration")} className="p-3">
                     {sound.duration_ms == null ? t("sounds.noAudio") : formatDuration(sound.duration_ms)}
                   </td>
-                  <td className="p-3">{sound.source ? t(`sounds.source.${sound.source}`) : ""}</td>
-                  <td className="p-3">
+                  <td data-label={t("sounds.field.source")} className="p-3">{sound.source ? t(`sounds.source.${sound.source}`) : ""}</td>
+                  <td data-label={t("sounds.field.play")} className="p-3">
                     {sound.duration_ms != null && (
                       <audio
                         controls

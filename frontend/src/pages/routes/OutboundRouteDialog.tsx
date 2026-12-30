@@ -15,7 +15,7 @@ import { btn, Dialog, inputClass } from "../../components/Dialog";
 import { describedBy, ErrorAlert, Field } from "../../components/Form";
 
 const EMPTY_PATTERN: Pattern = { prefix: "9", match: "X.", prepend: "" };
-const small = "block w-full rounded-md border border-ctl bg-panel px-2 py-1 font-mono";
+const small = "block w-full rounded-md border border-ctl bg-panel px-2 py-1";
 
 /** Create (no `route`) or edit an outbound route. */
 export function OutboundRouteDialog({
@@ -121,15 +121,15 @@ export function OutboundRouteDialog({
         <fieldset className="space-y-2">
           <legend className="text-sm font-medium">{t("routes.field.patterns")}</legend>
           <p className="text-sm text-muted">{t("routes.form.patternsHelp")}</p>
-          <div className="grid grid-cols-[1fr_1fr_1fr_auto] gap-2 text-xs text-muted">
-            <span>{t("routes.field.prefix")}</span>
-            <span>{t("routes.field.match")}</span>
-            <span>{t("routes.field.prepend")}</span>
+          <div className="grid grid-cols-[1fr_1fr_1fr_2rem] text-start gap-2 text-xs text-muted" dir="ltr">
+            <bdi>{t("routes.field.prefix")}</bdi>
+            <bdi>{t("routes.field.match")}</bdi>
+            <bdi>{t("routes.field.prepend")}</bdi>
             <span />
           </div>
           {patterns.map((p, i) => (
             <div key={i} className="space-y-1">
-              <div className="grid grid-cols-[1fr_1fr_1fr_auto] gap-2" dir="ltr">
+              <div className="grid grid-cols-[1fr_1fr_1fr_2rem] gap-2" dir="ltr">
                 {PATTERN_FIELDS.map((key) => (
                   <input
                     key={key}

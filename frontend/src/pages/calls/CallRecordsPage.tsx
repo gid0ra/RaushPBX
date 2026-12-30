@@ -368,16 +368,16 @@ function CallRow({
     <tr className={rowClass} data-testid={`call-${call.id}`}>
       <td className="p-3 whitespace-nowrap">{when}</td>
       <td className="p-3">{t(`calls.direction.${call.direction}`)}</td>
-      <td className="p-3 font-mono">
+      <td className="p-3">
         <Ltr>{call.from_number || NONE}</Ltr>
       </td>
-      <td className="p-3 font-mono">
+      <td className="p-3">
         <Ltr>{call.to_number || NONE}</Ltr>
       </td>
       <td className="p-3" data-testid={`call-${call.id}-menus`}>
         <MenuPath call={call} menuNames={menuNames} />
       </td>
-      <td className="p-3 font-mono">
+      <td className="p-3">
         <Ltr>{call.extension || NONE}</Ltr>
       </td>
       <td className="p-3">{trunk}</td>
@@ -385,7 +385,7 @@ function CallRow({
         {t(`calls.result.${call.result}`)}
         {attempts && <span className="block text-xs text-muted">{attempts}</span>}
       </td>
-      <td className="p-3 font-mono">
+      <td className="p-3">
         <Ltr>{talk}</Ltr>
       </td>
     </tr>

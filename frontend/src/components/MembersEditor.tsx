@@ -50,7 +50,7 @@ export function MembersEditor({
           {members.map((m, i) => (
             <li key={m} className="flex flex-wrap items-center gap-2 text-sm" data-testid={`${id}-${m}`}>
               <span className="w-6 text-end text-muted">{(i + 1).toLocaleString(i18n.language)}.</span>
-              <span className="font-mono" dir="ltr">
+              <span className="font-semibold" dir="ltr">
                 {m}
               </span>
               <span className="me-auto">{nameOf(m)}</span>
