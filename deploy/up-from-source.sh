@@ -22,6 +22,11 @@ compose() {
     --env-file .env "$@"
 }
 
+# The panel links to the source of what is installed (AGPL). Set RPBX_SOURCE_URL for a fork.
+if [ -z "${RPBX_SOURCE_URL:-}" ] && commit="$(git rev-parse HEAD 2>/dev/null)"; then
+  export RPBX_SOURCE_URL="https://github.com/gid0ra/RaushPBX/tree/$commit"
+fi
+
 compose build
 
 if [ "$(docker inspect rpbx_asterisk --format '{{.State.Running}}' 2>/dev/null || true)" = true ]; then

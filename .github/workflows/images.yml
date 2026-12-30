@@ -65,13 +65,15 @@ jobs:
           context: ${{ matrix.context }}
           platforms: linux/amd64
           push: true
+          # Only the web image uses it: the panel links to its source (AGPL).
+          build-args: ${{ matrix.name == 'web' && format('RPBX_SOURCE_URL=https://github.com/{0}/tree/{1}', github.repository, github.sha) || '' }}
           tags: ${{ env.PREFIX }}-${{ matrix.name }}:${{ needs.version.outputs.version }}
           labels: |
             org.opencontainers.image.title=RaushPBX ${{ matrix.name }}
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.version=${{ needs.version.outputs.version }}
-            org.opencontainers.image.licenses=GPL-3.0-or-later
+            org.opencontainers.image.licenses=AGPL-3.0-or-later
           # The same cache as the CI job that builds this image, read only.
           cache-from: type=gha,scope=${{ matrix.name }}
       # Says who built this digest: this workflow, from this ref. deploy/release/maintain.py checks it

@@ -5,6 +5,7 @@
 ## v0.9.0 (in test, not released yet)
 
 ### Added
+- The link **Source code** in the menu and on the sign-in page leads to the source of exactly the installed version.
 - `deploy/up-from-source.sh` installs a build from source. If only the API or the panel changed, Asterisk keeps running. If Asterisk has to be replaced, nothing is installed until you ask for it (`--restart-asterisk`), and never during a call. The end-to-end test restarts the containers only when asked for by name.
 - The password of a phone's own web page can be set from the panel (Yealink, Grandstream, Cisco multiplatform): one for each phone, typed or generated, and an optional default for all phones (off at first). It reaches the phone at its next provisioning; the panel shows whether the phone has fetched its file since the last change. Stored encrypted, admins only, audited.
 - Sales manager's report (menu **Reports**): summary, each queue, each extension and the hours of the week, compared with the period before, with "No data" where nothing was stored. Waiting times, answers within a target time (20 seconds, can be changed), how each queue member did, where missed calls were lost and the results of outgoing calls. Every number leads to the list of the same calls. Excel, and print or PDF. The guide says what each number means.
@@ -20,6 +21,7 @@
 - The guide lists the phones that were tested with a real device.
 
 ### Changed
+- **New license:** from this version on, RaushPBX is under the GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later). Earlier versions stay under the GPLv3. For an installation of your own nothing changes; whoever offers a changed version to others over a network must give them its source code.
 - New look, step 1: one set of colours, spacing and font (Vazirmatn in every language) for the light and the dark theme, defined in `frontend/src/index.css` only. A test checks the contrast of both themes and that no page uses a colour of its own.
 - The API gives the panel the list of what the user may do (`/api/auth/me`, `permissions`), and asks for one of these permissions on every route. The menu, the pages and the buttons follow this list, not the name of the role. The two roles can do the same as before.
 - The menu is at the side of the panel, in groups; on a phone or tablet it opens with a button. Pages that belong together (such as extensions and phones) share an entry and are switched with tabs. No page was removed and all addresses stay the same.
