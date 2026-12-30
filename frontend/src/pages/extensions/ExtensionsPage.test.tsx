@@ -201,7 +201,7 @@ describe("Extensions page", () => {
       expect(within(panel).queryByRole("button", { name })).not.toBeInTheDocument();
 
     await userEvent.keyboard("{Escape}");
-    expect(screen.queryByTestId("ext-panel")).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByTestId("ext-panel")).not.toBeInTheDocument());
     expect(within(screen.getByTestId("ext-1001")).getByRole("button")).toHaveFocus();
   });
 
@@ -274,7 +274,8 @@ describe("Extensions page", () => {
     await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: en["common.delete"] }));
     await waitFor(() => expect(screen.queryByTestId("ext-1002")).not.toBeInTheDocument());
     expect(db.has("1002")).toBe(false);
-    expect(screen.queryByTestId("ext-panel")).not.toBeInTheDocument();
+    // The router changes the address a moment later.
+    await waitFor(() => expect(screen.queryByTestId("ext-panel")).not.toBeInTheDocument());
   });
 
   it("imports CSV only after a clean dry run", async () => {

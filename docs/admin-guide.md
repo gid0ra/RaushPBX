@@ -476,7 +476,7 @@ sudo ./deploy/prepare-host.sh  # adds data directories that new versions need
 docker compose -p rpbx -f deploy/docker-compose.yml --env-file .env up -d
 ```
 
-Version 0.8.0 needs `sudo ./deploy/prepare-host.sh` once, for the directories of backups and certificates. All data and settings stay. HTTPS (section 25), the host service (section 24) and the firewall (section 22) stay off until you turn them on. Version 0.7.1 adds TFTP for Cisco 79xx phones (UDP 69 on the LAN, in `rpbx_prov`) and the folder `RPBX_DATA_DIR/tftp` for their firmware; run `sudo ./deploy/prepare-host.sh` once (or the update creates the folder itself). Version 0.7 adds the container `rpbx_prov` (phone provisioning, port 8485 on the LAN); nothing else to do. Version 0.6 needs `sudo ./deploy/prepare-host.sh` once: it gives the voicemail directory the rights the API needs to play and delete messages. Version 0.5 needs nothing new: the update builds the new Asterisk image with queues and music on hold. Version 0.4 needs two new data directories for sounds (`asterisk/sounds`, `asterisk/recordings`); `prepare-host.sh` makes them. Version 0.3 needs `RPBX_CDR_DB_PASSWORD` (call records); `gen-secrets.sh` adds it. From 0.3 on, the database asks for a password also from programs on the server itself (`deploy/postgres/pg_hba.conf`).
+Version 0.9.0 needs nothing new; data and settings stay. Reports show waiting times and who answered in a queue only for calls after this update. Version 0.8.0 needs `sudo ./deploy/prepare-host.sh` once, for the directories of backups and certificates. All data and settings stay. HTTPS (section 25), the host service (section 24) and the firewall (section 22) stay off until you turn them on. Version 0.7.1 adds TFTP for Cisco 79xx phones (UDP 69 on the LAN, in `rpbx_prov`) and the folder `RPBX_DATA_DIR/tftp` for their firmware; run `sudo ./deploy/prepare-host.sh` once (or the update creates the folder itself). Version 0.7 adds the container `rpbx_prov` (phone provisioning, port 8485 on the LAN); nothing else to do. Version 0.6 needs `sudo ./deploy/prepare-host.sh` once: it gives the voicemail directory the rights the API needs to play and delete messages. Version 0.5 needs nothing new: the update builds the new Asterisk image with queues and music on hold. Version 0.4 needs two new data directories for sounds (`asterisk/sounds`, `asterisk/recordings`); `prepare-host.sh` makes them. Version 0.3 needs `RPBX_CDR_DB_PASSWORD` (call records); `gen-secrets.sh` adds it. From 0.3 on, the database asks for a password also from programs on the server itself (`deploy/postgres/pg_hba.conf`).
 
 **Signed updates with automatic rollback.** With the host service (section 24) an installation without a Git checkout can update itself. The folder with `.env` and `deploy/` must be in a place that only root can change, for example `/opt/raushpbx`, and `docker` and `minisign` must be installed.
 
@@ -495,7 +495,7 @@ The same on the server:
 
 ```bash
 sudo python3 -I /usr/local/lib/rpbx/rpbx_update.py check           # is there a new release?
-sudo python3 -I /usr/local/lib/rpbx/rpbx_update.py install 0.8.1
+sudo python3 -I /usr/local/lib/rpbx/rpbx_update.py install 0.9.0
 journalctl -u rpbx-update                                          # what it did
 ```
 

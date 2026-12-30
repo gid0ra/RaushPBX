@@ -2,7 +2,7 @@
 
 **English** · [فارسی](architecture.fa.md)
 
-State of version **v0.8.0**.
+State of version **v0.9.0**.
 
 ## Containers
 
@@ -155,12 +155,12 @@ The public address set in the panel is appended to the UDP transport as `externa
 
 ## Frontend
 
-React, Vite, TypeScript, Tailwind CSS, TanStack Query, React Router, i18next. Translations are in `frontend/locales/{en,fa}.json` with language-neutral keys; Persian switches the page to right-to-left. An ESLint rule rejects UI text without a translation key, and a test checks that both languages have the same keys.
+React, Vite, TypeScript, Tailwind CSS, TanStack Query, React Router, i18next. Translations are in `frontend/locales/{en,fa}.json` with language-neutral keys; Persian switches the page to right-to-left. An ESLint rule rejects UI text without a translation key, and a test checks that both languages have the same keys. Colours, spacing and font are variables in `frontend/src/index.css`, for the light and the dark theme; `look.test.ts` checks their contrast in pairs and refuses a fixed colour in a page. `menu.ts` holds the menu, `permissions.ts` what each page needs; pages of one menu entry are tabs with their own address. Tables with the class `stack` turn into blocks on a phone, with the title from `data-label`.
 
 ## Tests and CI
 
-GitHub Actions on every pull request: shell and Compose checks, translation key parity, Ruff and pytest with real PostgreSQL and Redis, an Asterisk build with a smoke test (boot, dialplan, ARI and AMI on loopback, config reload), and frontend lint, tests and image build.
+GitHub Actions on every pull request: shell and Compose checks, translation key parity, Ruff and pytest with real PostgreSQL and Redis, an Asterisk build with a smoke test (boot, dialplan, ARI and AMI on loopback, config reload), and frontend lint, tests and image build. `tests/e2e/run.sh ui` opens every page on a real server in both languages, both themes, desktop and phone, and checks translation, layout, console errors and the contrast of the text really shown. `tests/update/device.sh` updates a real 0.8.0 in the test lab.
 
-## Not in v0.8.0
+## Not in v0.9.0
 
 Call recording, voicemail by email, voice prompts in Persian, provisioning over HTTPS, Cisco firmware (the admin supplies it).

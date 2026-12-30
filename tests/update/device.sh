@@ -2,14 +2,15 @@
 # The updater on a real system. Runs as root INSIDE the test lab's virtual machine (tests/vmlab),
 # never anywhere else: it pretends to be ghcr.io and GitHub, and it cuts the power.
 #
-#   device.sh prepare            install release 0.8.0 in /opt/raushpbx and publish the others:
-#                                0.8.1 good (new database schema), 0.8.2 broken (its panel does
-#                                not start), 0.8.3 good
+#   device.sh prepare            install the real 0.8.0 in /opt/raushpbx and publish the others:
+#                                0.9.0 this checkout, 0.9.1 good (new database schema),
+#                                0.9.2 broken (its panel does not start), 0.9.3 good
 #   device.sh update VERSION     one update, then show the result
 #   device.sh cut STEP VERSION   start an update and reset the machine in this step
 #   device.sh result             what is running (one line)
 #
-# Needs the images rpbx/api:wt, rpbx/web:wt and rpbx/asterisk:24.0.0, and a checkout around it.
+# Needs the images rpbx/api:wt, rpbx/web:wt (this checkout), rpbx/api:080, rpbx/web:080 (branch
+# release/0.8) and rpbx/asterisk:24.0.0, and a checkout around it.
 set -euo pipefail
 [ "$(hostname)" = rpbx-lab ] || { echo "only in the test lab" >&2; exit 1; }
 repo="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -30,18 +31,22 @@ migration() {  # NUMBER BEFORE
 }
 
 release() {  # VERSION [broken]
-  local v="$1" n
+  local v="$1" n from=wt head
+  [ "${v%.*}" != 0.8 ] || from=080
+  # The lab's own schema changes come after the last real one.
+  head="$(docker run --rm --entrypoint python "rpbx/api:$from" -c \
+    'import os, rpbx; print(max(f[:4] for f in os.listdir(os.path.dirname(rpbx.__file__) + "/migrations/versions") if f[0] == "0"))')"
   mkdir -p "$site/v$v"
   : > "$site/v$v/images.txt"
   {
     echo "USER root"
     echo "RUN sed -i 's/^Version: .*/Version: $v/' /usr/local/lib/python3.12/site-packages/rpbx-*.dist-info/METADATA"
     n="${v##*.}"
-    [ "$n" -lt 1 ] || migration 0020 0019
-    [ "$n" -lt 2 ] || migration 0021 0020
+    [ "$n" -lt 1 ] || migration lab1 "$head"
+    [ "$n" -lt 2 ] || migration lab2 lab1
     echo "USER rpbx"
-  } | image api "$v" rpbx/api:wt
-  if [ -n "${2:-}" ]; then echo 'ENTRYPOINT ["false"]'; else echo "LABEL v=$v"; fi | image web "$v" rpbx/web:wt
+  } | image api "$v" "rpbx/api:$from"
+  if [ -n "${2:-}" ]; then echo 'ENTRYPOINT ["false"]'; else echo "LABEL v=$v"; fi | image web "$v" "rpbx/web:$from"
   echo "LABEL v=$v" | image asterisk "$v" rpbx/asterisk:24.0.0
   rm -rf "$site/tree"
   mkdir "$site/tree"
@@ -98,10 +103,11 @@ keys = {n: maintain.public_key(site / f"{n}.pub") for n in ("primary", "spare")}
 (site / "keys-1.json").write_bytes(maintain.make_keys(1, keys))
 PY
   release 0.8.0
-  release 0.8.1
-  release 0.8.2 broken
-  release 0.8.3
-  docker images --format '{{.Repository}}:{{.Tag}}' | grep -E "^$hub-.*:0\.8\.[123]$" | xargs docker rmi >/dev/null
+  release 0.9.0
+  release 0.9.1
+  release 0.9.2 broken
+  release 0.9.3
+  docker images --format '{{.Repository}}:{{.Tag}}' | grep -E "^$hub-.*:0\.9\.[0-3]$" | xargs docker rmi >/dev/null
 
   # A device without a checkout: only the deploy files of 0.8.0.
   tar xzf "$site/v0.8.0/deploy.tar.gz" -C "$home"
@@ -147,6 +153,8 @@ print(json.dumps({
     "state": status.get("state"), "error": status.get("error"), "installed": status.get("installed"),
     "health": health,
     "schema": run(*sql, "SELECT version_num FROM alembic_version"),
+    "rows": {t: run(*sql, f"SELECT count(*), md5(string_agg({c}, ',' ORDER BY {c})) FROM {t}")
+             for t, c in (("extensions", "number || display_name || secret_enc"), ("trunks", "name || host || coalesce(secret_enc, '')"), ("users", "username || password_hash"))},
     "databases": run(*sql, "SELECT datname FROM pg_database WHERE datname LIKE 'rpbx%'").split(),
     "containers": run("docker", "ps", "--filter", "name=rpbx_", "--format", "{{.Image}} {{.Status}}").count("(healthy)"),
     "left": sorted(p.name for p in pathlib.Path("/var/lib/rpbx-update").iterdir() if p.name != ".lock") + sorted(p.name for p in home.iterdir() if p.name not in (".env", ".env.example", "deploy")),
