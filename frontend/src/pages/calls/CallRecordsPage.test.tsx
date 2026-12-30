@@ -166,14 +166,20 @@ describe("Call records page", () => {
     const today = pbxToday();
     expect(api.urls[0].searchParams.get("first_day")).toBe(today);
     expect(api.urls[0].searchParams.get("last_day")).toBe(today);
-    const link = screen.getByRole("link", { name: en["calls.export"] });
-    const href = new URL(link.getAttribute("href") ?? "", "http://localhost");
-    expect(href.pathname).toBe("/api/cdr/export.csv");
-    expect(href.searchParams.get("first_day")).toBe(today);
+    expect(screen.getByRole("button", { name: en["calls.export"] })).toBeEnabled();
+    expect(screen.getByText(en["calls.refreshNote"])).toBeInTheDocument();
     expect(screen.getByRole("search")).toHaveTextContent("Asia/Tehran");
     // The menu has the page; operators cannot change anything here.
     expect(screen.getByRole("link", { name: en["nav.reports"] })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: en["common.save"] })).not.toBeInTheDocument();
+  });
+
+  it("does not ask again and again for a long period", async () => {
+    backend();
+    renderAt("/calls?from=2026-01-01&to=2026-12-31");
+    await screen.findByTestId("call-7");
+    expect(screen.getByText(en["calls.noRefresh"])).toBeInTheDocument();
+    expect(screen.queryByText(en["calls.refreshNote"])).not.toBeInTheDocument();
   });
 
   it("filters, and does not ask the server with an invalid filter", async () => {

@@ -37,6 +37,27 @@ export function presetRange(preset: Preset, language: string, today = pbxToday()
 
 export const dayCount = (r: Range) => Math.round((Date.parse(r.to) - Date.parse(r.from)) / 86_400_000) + 1;
 
+/** A chart of more days than this shows months. */
+const DAY_BARS = 92;
+
+export type Bucket<T> = Range & { month: boolean; days: T[] };
+
+/** The bars of a chart: each day, or the months of a long period (Shamsi months in Persian). */
+export function buckets<T extends { date: string }>(days: T[], language: string): Bucket<T>[] {
+  if (days.length <= DAY_BARS) return days.map((d) => ({ from: d.date, to: d.date, month: false, days: [d] }));
+  const all: Bucket<T>[] = [];
+  let start = "";
+  for (const d of days) {
+    const its = monthStart(d.date, 0, language);
+    if (its !== start) all.push({ from: d.date, to: d.date, month: true, days: [] });
+    start = its;
+    const bucket = all[all.length - 1];
+    bucket.to = d.date;
+    bucket.days.push(d);
+  }
+  return all;
+}
+
 /** As many days, right before. */
 export function periodBefore(r: Range): Range {
   return { from: addDays(r.from, -dayCount(r)), to: addDays(r.from, -1) };

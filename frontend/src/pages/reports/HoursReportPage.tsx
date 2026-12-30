@@ -5,6 +5,7 @@ import { Link } from "react-router";
 import { type HourCounts, type Report, REPORT_ERRORS } from "../../api/reports";
 import { inputClass } from "../../components/Dialog";
 import { ErrorAlert, Field } from "../../components/Form";
+import { Calculating } from "../../components/Calculating";
 import { Spinner } from "../../components/Spinner";
 import { Panel } from "../dashboard/parts";
 import { useNumbers } from "./numbers";
@@ -29,7 +30,7 @@ export function HoursReportPage() {
   const [measure, setMeasure] = useState<Measure>("inbound");
   return (
     <div className="space-y-5">
-      <ReportHead title={t("reports.hours")} period={period}>
+      <ReportHead title={t("reports.hoursTitle", { what: t(`reports.measure.${measure}`) })} period={period} since={false}>
         <Field id="report-measure" label={t("reports.measure")}>
           <select
             id="report-measure"
@@ -46,6 +47,7 @@ export function HoursReportPage() {
         </Field>
       </ReportHead>
       {now.isError && <ErrorAlert error={now.error} known={REPORT_ERRORS} />}
+      <Calculating busy={now.isFetching} />
       {now.isPending && <Spinner />}
       {now.data && <Hours report={now.data} period={period} measure={measure} />}
     </div>
@@ -73,7 +75,7 @@ function Hours({ report, period, measure }: { report: Report; period: PeriodStat
     <>
       {known === "part" && report.calls_since && <SinceNote since={report.calls_since} text="reports.callsSince" />}
       <Panel title={t("reports.week", { what: t(`reports.measure.${measure}`) })} testId="week">
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto print:overflow-visible">
           <table className="w-full border-separate border-spacing-0.5 text-center">
             <caption className="sr-only">{t("reports.weekCaption")}</caption>
             <thead>

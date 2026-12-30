@@ -22,6 +22,7 @@ async function request<T>(
   path: string,
   body?: unknown,
   headers: Record<string, string> = {},
+  signal?: AbortSignal,
 ): Promise<T> {
   let resp: Response;
   // A form or a file goes as it is.
@@ -36,6 +37,7 @@ async function request<T>(
         ...headers,
       },
       body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
+      signal,
     });
   } catch {
     throw new ApiError(0, "network", "network error");
@@ -51,7 +53,8 @@ async function request<T>(
   return data as T;
 }
 
-export const apiGet = <T>(path: string) => request<T>("GET", path);
+/** With a signal the request ends when nobody waits for it any more. */
+export const apiGet = <T>(path: string, signal?: AbortSignal) => request<T>("GET", path, undefined, {}, signal);
 export const apiPost = <T>(path: string, body?: unknown, headers?: Record<string, string>) =>
   request<T>("POST", path, body, headers);
 export const apiPatch = <T>(path: string, body: unknown) => request<T>("PATCH", path, body);

@@ -17,10 +17,12 @@ export function useNumbers() {
     const [h, m, s] = [Math.floor(seconds / 3600), Math.floor((seconds % 3600) / 60), seconds % 60];
     return h ? `${num(h)}:${two(m)}:${two(s)}` : `${num(m)}:${two(s)}`;
   };
-  /** "3 h 20 min" for sums, where seconds say little. */
+  /** "3 h 20 min" for sums, where seconds say little; "45 s" under a minute. */
   const hours = (seconds: number) =>
-    seconds < 3600
-      ? t("reports.minutes", { m: num(Math.round(seconds / 60)) })
+    seconds < 60
+      ? t("reports.secondsOnly", { s: num(seconds) })
+      : seconds < 3600
+      ? t("reports.minutes", { m: num(Math.floor(seconds / 60)) })
       : t("reports.hoursMinutes", {
           h: num(Math.floor(seconds / 3600)),
           m: num(Math.floor((seconds % 3600) / 60)),
@@ -42,5 +44,20 @@ export function useNumbers() {
   };
   const dayOfMonth = (iso: string) =>
     new Date(`${iso}T00:00:00Z`).toLocaleDateString(locale, { day: "numeric", timeZone: "UTC" });
-  return { num, percent, time, hours, day, dayOfMonth };
+  /** "Dey 1405", or "Dey" alone under a bar. */
+  const month = (iso: string, short = false) => {
+    const name = new Date(`${iso}T00:00:00Z`).toLocaleDateString(locale, {
+      month: short && language !== "fa" ? "short" : "long",
+      timeZone: "UTC",
+    });
+    if (short) return name;
+    const year = language === "fa" ? (toShamsi(iso)?.year ?? 0) : Number(iso.slice(0, 4));
+    return `${name} ${year.toLocaleString(language, { useGrouping: false })}`;
+  };
+  /** Name of a bar of a chart (see ``buckets``), and the short one under it. */
+  const barLabel = (b: { from: string; month: boolean }) =>
+    b.month ? month(b.from) : day(b.from, { weekday: "long", day: "numeric", month: "long" });
+  const barTick = (b: { from: string; month: boolean }, i: number, bars: number) =>
+    b.month ? month(b.from, true) : i % Math.ceil(bars / 16) === 0 ? dayOfMonth(b.from) : "";
+  return { num, percent, time, hours, day, barLabel, barTick };
 }

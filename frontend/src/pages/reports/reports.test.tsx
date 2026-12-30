@@ -1,5 +1,5 @@
 import { QueryClient } from "@tanstack/react-query";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 
@@ -8,7 +8,8 @@ import { App } from "../../App";
 import { pbxToday, setPbxZone } from "../../format";
 import i18n, { initI18n } from "../../i18n";
 import { ADMIN, fakeApi, HEALTH, OPERATOR } from "../../test/fakeApi";
-import { coverage, dayCount, periodBefore, presetRange } from "./period";
+import { useNumbers } from "./numbers";
+import { buckets, coverage, dayCount, periodBefore, presetRange } from "./period";
 
 const COUNTS = {
   total: 0, answered: 0, inbound: 0, outbound: 0, internal: 0, inbound_missed: 0,
@@ -100,6 +101,25 @@ function filterOf(link: HTMLElement) {
 }
 
 describe("Period of a report", () => {
+  it("shows the months of a long period in charts", () => {
+    const days = (from: string, n: number) =>
+      Array.from({ length: n }, (_, i) => ({
+        date: new Date(Date.parse(from) + i * 86_400_000).toISOString().slice(0, 10),
+      }));
+    expect(buckets(days("2026-01-01", 92), "en")).toHaveLength(92);
+    const months = buckets(days("2026-01-15", 100), "en");
+    expect(months.map((b) => [b.from, b.to, b.days.length])).toEqual([
+      ["2026-01-15", "2026-01-31", 17],
+      ["2026-02-01", "2026-02-28", 28],
+      ["2026-03-01", "2026-03-31", 31],
+      ["2026-04-01", "2026-04-24", 24],
+    ]);
+    // 21 March 2026 = 1 Farvardin 1405.
+    expect(buckets(days("2026-03-20", 100), "fa").map((b) => b.from)).toEqual([
+      "2026-03-20", "2026-03-21", "2026-04-21", "2026-05-22", "2026-06-22",
+    ]);
+  });
+
   it("knows the months of the language", () => {
     // 29 December 2026 = 8 Dey 1405.
     expect(presetRange("month", "en", "2026-12-29")).toEqual({ from: "2026-12-01", to: "2026-12-29" });
@@ -125,6 +145,15 @@ describe("Period of a report", () => {
   });
 });
 
+describe("Numbers of a report", () => {
+  it("shows less than a minute in seconds", async () => {
+    await initI18n();
+    await act(() => i18n.changeLanguage("en"));
+    const { result } = renderHook(() => useNumbers());
+    expect([0, 45, 60, 3599, 3900].map(result.current.hours)).toEqual(["0 s", "45 s", "1 min", "59 min", "1 h 5 min"]);
+  });
+});
+
 describe("Sales manager's report", () => {
   beforeEach(async () => {
     await initI18n();
@@ -146,8 +175,13 @@ describe("Sales manager's report", () => {
     expect(filterOf(link("share-menu")[0])).toEqual({ lost: "menu" });
     expect(filterOf(link("queue-2200")[4])).toEqual({ queue: "2200", queue_result: "left" });
     expect(screen.getByTestId("queue-any")).toHaveTextContent("8 (80%)");
-    const excel = screen.getByRole("link", { name: en["reports.excel"] });
-    expect(excel).toHaveAttribute("href", `/api/reports/calls.xlsx?${WEEK}&lang=en`);
+  });
+
+  it("asks for the Excel file of the period shown", async () => {
+    const calls = backend().calls;
+    open(`/reports?${WEEK}`);
+    await userEvent.click(await screen.findByRole("button", { name: en["reports.excel"] }));
+    expect(calls).toContain(`GET /reports/calls.xlsx?${WEEK}&lang=en`);
   });
 
   it("says no data, not 0, where nothing is stored", async () => {
@@ -157,7 +191,9 @@ describe("Sales manager's report", () => {
     expect(wait).toHaveTextContent(en["reports.noData"]);
     expect(screen.getByTestId("queues")).toHaveTextContent(en["reports.noData"]);
     expect(screen.getByTestId("kpi-inbound")).toHaveTextContent("16");
-    await waitFor(() => expect(screen.getByTestId("kpi-inbound")).toHaveTextContent(/before: .?No data/));
+    // Said once, not under every number.
+    expect(screen.getByTestId("compared")).toHaveTextContent(/^Nothing to compare with/);
+    expect(screen.queryByText(/^before:/)).not.toBeInTheDocument();
     expect(screen.getByText(/stored since December 23, 2026/)).toBeInTheDocument();
     expect(screen.getByTestId("row-2026-12-21")).toHaveTextContent(en["reports.noData"]);
     expect(screen.getByTestId("row-2026-12-27")).not.toHaveTextContent(en["reports.noData"]);
@@ -207,6 +243,14 @@ describe("Sales manager's report", () => {
     backend();
     open(`/reports/extensions?${WEEK}&n=1001`);
     expect(await screen.findByTestId("kpi-talk")).toHaveTextContent("1 h 5 min");
+    // Also the name of the PDF file.
+    const title = screen.getByRole("heading", { level: 1 }).textContent!;
+    expect(title).toMatch(/^Extension 1001 – ./);
+    expect(document.title).toBe(`${title} December 21, 2026 to December 27, 2026`);
+    // A bar is as long as the share beside it.
+    const share = screen.getByTestId("share-direct");
+    const [bar] = share.querySelectorAll<HTMLElement>("[style]");
+    expect(share).toHaveTextContent(`(${Math.round(parseFloat(bar.style.width))}%)`);
     const link = (id: string) => filterOf(within(screen.getByTestId(id)).getByRole("link"));
     expect(link("share-2200")).toEqual({ extension: "1001", role: "received", via: "2200" });
     expect(link("share-direct")).toEqual({ extension: "1001", role: "received", via: "direct" });

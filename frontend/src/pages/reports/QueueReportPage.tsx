@@ -6,13 +6,14 @@ import { type QueueNumbers, type QueueReport, REPORT_ERRORS, reportsApi } from "
 import { useAuth } from "../../auth";
 import { btn, inputClass } from "../../components/Dialog";
 import { ErrorAlert, Field } from "../../components/Form";
+import { Calculating } from "../../components/Calculating";
 import { Spinner } from "../../components/Spinner";
 import { Panel } from "../dashboard/parts";
 import { useNumbers } from "./numbers";
 import { Calls, Columns, Kpi, Kpis, NONE, ReportHead, Table } from "./parts";
 import { callsLink, coverage, type PeriodState, usePeriod } from "./period";
 import { QueueTable } from "./QueueTable";
-import { SinceNote, useReports } from "./SummaryPage";
+import { KEEP, SinceNote, useReports } from "./SummaryPage";
 
 export function QueueReportPage() {
   const { t } = useTranslation();
@@ -23,21 +24,29 @@ export function QueueReportPage() {
   const { now } = useReports(period);
   const one = useQuery({
     queryKey: ["reports", "queue", number, range],
-    queryFn: () => reportsApi.queue(number, range),
+    queryFn: ({ signal }) => reportsApi.queue(number, range, signal),
+    ...KEEP,
     placeholderData: keepPreviousData,
     enabled: !!number,
   });
   const past = useQuery({
     queryKey: ["reports", "queue", number, before],
-    queryFn: () => reportsApi.queue(number, before),
+    queryFn: ({ signal }) => reportsApi.queue(number, before, signal),
+    ...KEEP,
     enabled: !!number,
   });
   const queues = now.data?.queues ?? [];
   const failed = now.isError ? now : one;
+  const name = [one.data, ...queues].find((q) => q?.number === number)?.name;
+  const title = !number
+    ? t("reports.queues")
+    : name && name !== number
+      ? t("reports.queueNamed", { number, name })
+      : t("reports.queueNumber", { number });
 
   return (
     <div className="space-y-5">
-      <ReportHead title={t("reports.queues")} period={period}>
+      <ReportHead title={title} period={period} since={!!number && now.data?.queues_since}>
         <Field id="report-queue" label={t("reports.queue")}>
           <select id="report-queue" className={inputClass} value={number} onChange={(e) => setNumber(e.target.value)}>
             <option value="">{t("reports.allQueues")}</option>
@@ -51,6 +60,7 @@ export function QueueReportPage() {
         </Field>
       </ReportHead>
       {failed.isError && <ErrorAlert error={failed.error} known={REPORT_ERRORS} />}
+      <Calculating busy={now.isFetching || one.isFetching} />
       {(now.isPending || (number && one.isPending)) && <Spinner />}
       {!number && now.data && (
         <Panel title={t("reports.queues")} testId="queues">
@@ -74,7 +84,7 @@ function OneQueue({ queue, past, period }: { queue: QueueReport; past: QueueRepo
   const link = (filter: Record<string, string | number> = {}) => callsLink(range, { queue: queue.number, ...filter });
   const kpi = (value: (n: QueueNumbers) => string) => ({
     value: known === "none" ? null : value(q),
-    before: past && (coverage(before, queue.queues_since) === "all" ? value(past.totals) : null),
+    before: past && coverage(before, queue.queues_since) === "all" ? value(past.totals) : undefined,
   });
   const lost = (n: QueueNumbers) => n.abandoned;
   const outcomes = [
@@ -133,7 +143,7 @@ function OneQueue({ queue, past, period }: { queue: QueueReport; past: QueueRepo
           )}
         </p>
       )}
-      <div className="grid gap-5 lg:grid-cols-2 print:grid-cols-2">
+      <div className="grid gap-5 lg:grid-cols-2 print:grid-cols-1">
         <Panel title={t("reports.queueHours")} testId="queue-hours">
           <Columns
             title={t("reports.queueHours")}

@@ -9,7 +9,6 @@ from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
-from starlette.concurrency import run_in_threadpool
 
 from rpbx import call_records as cr
 from rpbx import csv_io, excel
@@ -21,6 +20,7 @@ from rpbx.deps import get_session as get_db
 from rpbx.errors import AppError
 from rpbx.models import AppSetting, User
 from rpbx.queue_calls import QueueFilter
+from rpbx.report_slots import UseSlot, in_thread
 
 router = APIRouter(prefix="/cdr", tags=["call records"])
 settings_router = APIRouter(prefix="/settings/call-records", tags=["settings"])
@@ -196,10 +196,12 @@ async def list_calls(
     db: Db,
     _user: Viewer,
     f: Filter,
+    slot: UseSlot,
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=200)] = 50,
 ) -> CallPage:
-    calls, total = await cr.list_calls(db, f, page, page_size)
+    async with slot(f.start_from, f.start_to):
+        calls, total = await cr.list_calls(db, f, page, page_size)
     return CallPage(
         items=[CallOut.model_validate(c, from_attributes=True) for c in calls],
         total=total,
@@ -209,8 +211,9 @@ async def list_calls(
 
 
 @router.get("/summary", response_model=Counts, summary="Call counts for the filter")
-async def call_summary(db: Db, _user: Viewer, f: Filter) -> Counts:
-    return Counts(**await cr.summary(db, f))
+async def call_summary(db: Db, _user: Viewer, f: Filter, slot: UseSlot) -> Counts:
+    async with slot(f.start_from, f.start_to):
+        return Counts(**await cr.summary(db, f))
 
 
 CSV_HEADER = [
@@ -234,6 +237,7 @@ async def export_calls(
     db: Db,
     _user: Viewer,
     f: Filter,
+    slot: UseSlot,
     tz: Annotated[
         str | None,
         Query(max_length=64, description="Time zone for the times; otherwise that of the PBX"),
@@ -248,26 +252,32 @@ async def export_calls(
     def when(value: datetime | None) -> str:
         return value.astimezone(zone).isoformat(timespec="seconds") if value else ""
 
-    calls = await cr.all_calls(db, f, EXPORT_LIMIT)
-    rows = [
-        [
-            when(c.start),
-            when(c.answer),
-            when(c.end),
-            c.direction,
-            c.from_number,
-            c.to_number,
-            c.extension,
-            c.trunk,
-            c.result,
-            str(c.duration),
-            str(c.talk),
-            excel.menu_text(c.menus),
-        ]
-        for c in calls
-    ]
+    def render(calls: list[cr.Call]) -> bytes:
+        rows = (
+            [
+                when(c.start),
+                when(c.answer),
+                when(c.end),
+                c.direction,
+                c.from_number,
+                c.to_number,
+                c.extension,
+                c.trunk,
+                c.result,
+                str(c.duration),
+                str(c.talk),
+                excel.menu_text(c.menus),
+            ]
+            for c in calls
+        )
+        return csv_io.render(rows, CSV_HEADER).encode("utf-8")
+
+    async with slot(f.start_from, f.start_to):
+        calls = await cr.all_calls(db, f, EXPORT_LIMIT)
+        await db.commit()  # the file needs no connection
+        content = await in_thread(render, calls)
     return Response(
-        content=csv_io.render(rows, CSV_HEADER).encode("utf-8"),
+        content=content,
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": 'attachment; filename="call-records.csv"'},
     )
@@ -277,11 +287,13 @@ async def export_calls(
     "/export.xlsx", summary=f"Download the filtered calls as an Excel file (at most {EXPORT_LIMIT})"
 )
 async def export_calls_excel(
-    db: Db, _user: Viewer, f: Filter, lang: Language = "en"
+    db: Db, _user: Viewer, f: Filter, slot: UseSlot, lang: Language = "en"
 ) -> StreamingResponse:
     zone = await pbx_timezone(db)
-    calls = await cr.all_calls(db, f, EXPORT_LIMIT)
-    file = await run_in_threadpool(excel.calls_file, calls, zone, lang)
+    async with slot(f.start_from, f.start_to):
+        calls = await cr.all_calls(db, f, EXPORT_LIMIT)
+        await db.commit()  # the file needs no connection
+        file = await in_thread(excel.calls_file, calls, zone, lang)
     return excel_response(file, "call-records.xlsx")
 
 
