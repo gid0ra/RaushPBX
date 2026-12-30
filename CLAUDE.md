@@ -74,6 +74,15 @@ Rules for one particular machine or server (dev server, its paths, approvals, de
 
 ## Product decisions
 
+- Public, free and open-source software, not only for one company. All features are free now;
+  some add-ons or services may be paid later.
+- No company name, number, network or working method in code, texts or defaults.
+- Country, language, time zone, calendar, week start, currency, tax and phone number format are
+  settings. Iran and Persian are one complete choice, not the only mode.
+- CRM, call center and survey are modules, switched on and off in settings; off never deletes data.
+- A new installation must make sense to someone who does not know VoIP. Secure defaults.
+- No data leaves the user's server without their clear permission.
+- Merge no outside code until the owner has decided about a CLA.
 - Roles: `admin` = everything; `operator` = **read-only** (no secrets).
 - SIP passwords: stored **encrypted** (key `RPBX_SECRET_KEY` in `.env`); admin may reveal them,
   every reveal is written to the audit log.
