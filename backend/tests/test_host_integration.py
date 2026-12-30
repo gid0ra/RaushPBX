@@ -131,6 +131,7 @@ def test_update_page(host, client):
         "check_failed",
     )
     assert _audit() == []  # the page asks every few seconds
+    assert data["auto_check"] is None  # also from a host service that does not know it yet
 
     # What is not newer than the running version is not offered.
     status["latest"] = {"version": "0.0.1", "notes": ""}
@@ -143,6 +144,9 @@ def test_update_page(host, client):
     assert seen[-1]["args"] == {"version": "99.0.1", "user": seen[-1]["user"]}
     assert client.post("/api/update/check").status_code == 202
     assert [e[2] for e in _audit()] == ["update.install", "update.check"]
+    replies["update.auto"] = {"ok": True, "result": {}}
+    assert client.post("/api/update/auto", json={"enabled": True}).status_code == 204
+    assert seen[-1]["args"] == {"enabled": True} and _audit()[-1][2] == "update.auto"
     for bad in ("99.0", "99.0.1; id", "../99.0.1"):
         assert client.post("/api/update/install", json={"version": bad}).status_code == 422
 
@@ -160,6 +164,7 @@ def test_operator_may_not_update(host, client):
     assert client.get("/api/update").status_code == 403
     assert client.post("/api/update/install", json={"version": "99.0.1"}).status_code == 403
     assert client.post("/api/update/check").status_code == 403
+    assert client.post("/api/update/auto", json={"enabled": True}).status_code == 403
     assert host[1] == []
 
 

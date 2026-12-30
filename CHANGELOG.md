@@ -23,6 +23,7 @@
 
 ### Changed
 - **New license:** from this version on, RaushPBX is under the GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later). Earlier versions stay under the GPLv3. For an installation of your own nothing changes; whoever offers a changed version to others over a network must give them its source code.
+- The server looks for a new version at GitHub only after an admin has agreed: the setup wizard asks, and **System** → **Update** changes it. **Existing installations: this is off after the update until an admin decides.** While it is off, the panel reminds to look for security updates by hand.
 - New look, step 1: one set of colours, spacing and font (Vazirmatn in every language) for the light and the dark theme, defined in `frontend/src/index.css` only. A test checks the contrast of both themes and that no page uses a colour of its own.
 - The API gives the panel the list of what the user may do (`/api/auth/me`, `permissions`), and asks for one of these permissions on every route. The menu, the pages and the buttons follow this list, not the name of the role. The two roles can do the same as before.
 - The menu is at the side of the panel, in groups; on a phone or tablet it opens with a button. Pages that belong together (such as extensions and phones) share an entry and are switched with tabs. No page was removed and all addresses stay the same.

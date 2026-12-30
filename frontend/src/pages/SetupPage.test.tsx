@@ -12,7 +12,7 @@ import { contains } from "./NetworksSettings";
 
 const PW = "a-long-password";
 
-function open(path: string, state = { needed: true, language: null as string | null }) {
+function open(path: string, state = { needed: true, language: null as string | null }, can_check_updates = true) {
   const bodies: Record<string, unknown>[] = [];
   let refuse = true;
   const calls = fakeApi({
@@ -22,7 +22,7 @@ function open(path: string, state = { needed: true, language: null as string | n
       JSON.parse(String(init?.body)).code === "ABCD-EFGH"
         ? {
             status: 200,
-            body: { phone: ["192.0.2.0/24"], management: ["192.0.2.0/24"], your_address: "192.0.2.7" },
+            body: { phone: ["192.0.2.0/24"], management: ["192.0.2.0/24"], your_address: "192.0.2.7", can_check_updates },
           }
         : { status: 403, body: { error: { code: "setup.wrong_code" } } },
     "POST /setup": (init) => {
@@ -91,7 +91,12 @@ describe("Setup wizard", () => {
     const zone = screen.getByLabelText(en["hours.timezone"]);
     await userEvent.clear(zone);
     await userEvent.type(zone, "Asia/Tehran");
+    await next();
     const finish = screen.getByRole("button", { name: en["setup.finish"] });
+    await userEvent.click(finish);
+    expect(screen.getByRole("alert")).toHaveTextContent(en["setup.updates.required"]);
+    expect(bodies).toHaveLength(0);
+    await userEvent.click(screen.getByRole("radio", { name: en["setup.updates.no"] }));
     await userEvent.click(finish);
     expect(await screen.findByRole("alert")).toHaveTextContent(en["errors.settings.invalid_timezone"]);
     await userEvent.click(finish);
@@ -105,8 +110,22 @@ describe("Setup wizard", () => {
       phone: ["192.0.2.0/24", "198.51.100.0/24"],
       management: ["192.0.2.0/24"],
       timezone: "Asia/Tehran",
+      update_check: false,
     });
     expect(calls.filter((c) => c === "POST /setup")).toHaveLength(2);
+  });
+
+  it("does not ask about updates where the server cannot look for them", async () => {
+    const { bodies } = open("/setup", undefined, false);
+    await userEvent.type(await screen.findByLabelText(en["setup.code"]), "ABCD-EFGH");
+    await next();
+    await userEvent.type(await screen.findByLabelText(en["login.password"]), PW);
+    await userEvent.type(screen.getByLabelText(en["setup.passwordAgain"]), PW);
+    await next();
+    await next();
+    await userEvent.click(screen.getByRole("button", { name: en["setup.finish"] }));
+    await screen.findByRole("alert");
+    expect(bodies[0]).toMatchObject({ update_check: null });
   });
 
   it("changes the language in the first step", async () => {

@@ -42,7 +42,15 @@ class UpdateOut(BaseModel):
     checked: float | None = Field(description="When a new release was looked for (Unix time)")
     check_error: str | None
     latest: ReleaseOut | None = Field(description="A release newer than the running version")
+    auto_check: bool | None = Field(
+        description="The server looks for a new release at GitHub once a day; null: nobody was "
+        "asked yet, so it does not"
+    )
     active_calls: int | None = Field(description="Calls that an update would end; null: unknown")
+
+
+class AutoIn(BaseModel):
+    enabled: bool
 
 
 class InstallIn(BaseModel):
@@ -78,6 +86,7 @@ async def get_update(request: Request, _user: Admin) -> UpdateOut:
         unavailable=answer.get("unavailable"),
         running=bool(answer.get("requested")) or status.get("state") in RUNNING,
         latest=latest,
+        auto_check=answer.get("auto_check"),
         active_calls=await _active_calls(request),
         **{k: status.get(k) for k in ("state", "target", "error", "detail", "checked",
                                       "check_error")},
@@ -88,6 +97,12 @@ async def get_update(request: Request, _user: Admin) -> UpdateOut:
 async def check(request: Request, db: Db, user: Admin) -> None:
     settings = request.app.state.settings
     await hostd.run(db, settings, "update.check", {}, actor=user, ip=client_ip(request))
+
+
+@router.post("/auto", status_code=204, summary="Daily look for a release (admin; audited)")
+async def auto(request: Request, body: AutoIn, db: Db, user: Admin) -> None:
+    settings, args = request.app.state.settings, {"enabled": body.enabled}
+    await hostd.run(db, settings, "update.auto", args, actor=user, ip=client_ip(request))
 
 
 @router.post("/install", status_code=202, summary="Install a release (admin; audited)")

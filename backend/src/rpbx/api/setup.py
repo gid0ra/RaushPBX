@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from rpbx import backup, backup_jobs, networks, setup, tls
+from rpbx import backup, backup_jobs, hostd, networks, setup, tls
 from rpbx.api.asterisk import request_apply
 from rpbx.api.networks import Subnets
 from rpbx.audit import audit
@@ -18,6 +18,7 @@ from rpbx.auth import ratelimit
 from rpbx.auth.deps import client_ip
 from rpbx.auth.passwords import MIN_PANEL_PASSWORD_LENGTH, hash_password
 from rpbx.call_settings import TIMEZONE_KEY
+from rpbx.config import Settings
 from rpbx.deps import get_session as get_db
 from rpbx.errors import AppError
 from rpbx.models import AppSetting, Role, User
@@ -56,6 +57,7 @@ class Suggestions(BaseModel):
     phone: list[str]
     management: list[str]
     your_address: str | None = Field(description="null on the server itself or through a tunnel")
+    can_check_updates: bool = Field(description="Ask whether to look for new releases every day")
 
 
 class SetupIn(BaseModel):
@@ -66,6 +68,9 @@ class SetupIn(BaseModel):
     phone: Subnets
     management: Subnets
     timezone: str = Field(max_length=64, examples=["Asia/Tehran"])
+    update_check: bool | None = Field(
+        default=None, description="Look for new releases at GitHub every day; null: not asked"
+    )
 
 
 async def _check_code(request: Request, db: AsyncSession, code: str) -> None:
@@ -133,7 +138,16 @@ async def check(body: CodeIn, request: Request, db: Db) -> Suggestions:
         phone=networks.as_strings(await networks.phone_networks(db, settings)),
         management=networks.as_strings(await networks.confirmed_management_networks(db, settings)),
         your_address=None if networks.is_local(address) else address,
+        can_check_updates=await _can_check_updates(settings),
     )
+
+
+async def _can_check_updates(settings: Settings) -> bool:
+    """Not without the updater, and not with a host service that is too old for the question."""
+    known = await hostd.commands(settings) or []
+    if "update.auto" not in known:
+        return False
+    return (await hostd.update_status(settings)).get("unavailable") is None
 
 
 @router.post("", status_code=204, summary="Finish the setup: creates the admin, closes the wizard")
@@ -185,6 +199,12 @@ async def finish(body: SetupIn, request: Request, db: Db, tasks: BackgroundTasks
     await db.commit()
     request_apply(request)
     settings = request.app.state.settings
+    if body.update_check is not None:
+        args = {"enabled": body.update_check}
+        try:
+            await hostd.run(db, settings, "update.auto", args, actor=user, ip=address)
+        except AppError as exc:  # stays off; the panel asks again
+            log.warning("daily look for a release was not set: %s", exc.message)
     if settings.panel_https and settings.tls_dir:
         tasks.add_task(_certificate, Path(settings.tls_dir), await tls.identity(db, settings))
 

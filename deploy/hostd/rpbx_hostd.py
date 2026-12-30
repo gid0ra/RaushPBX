@@ -100,7 +100,30 @@ def update_status() -> dict[str, Any]:
     except (OSError, ValueError):
         status = {}
     waiting = (SOCKET_DIR / "update-request.json").exists()
-    return {"unavailable": _update_missing(), "requested": waiting, "status": status}
+    return {
+        "unavailable": _update_missing(),
+        "requested": waiting,
+        "status": status,
+        "auto_check": _auto_check(),
+    }
+
+
+def _auto_check() -> bool | None:
+    """May the daily timer ask GitHub for a new release? None: nobody was asked yet, so no."""
+    try:
+        value = json.loads((SOCKET_DIR / "update-auto-check.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return value if isinstance(value, bool) else None
+
+
+def update_auto(enabled: bool) -> dict[str, Any]:
+    if reason := _update_missing():
+        raise Refused("update_unavailable", reason)
+    part = SOCKET_DIR / f".update-auto-check.{threading.get_ident()}"
+    part.write_text(json.dumps(enabled), encoding="utf-8")
+    os.replace(part, SOCKET_DIR / "update-auto-check.json")
+    return {}
 
 
 def _request_update(wish: dict[str, Any]) -> dict[str, Any]:
@@ -138,6 +161,7 @@ COMMANDS: dict[str, Command] = {
     "host.info": Command(host_info),
     "update.status": Command(update_status),
     "update.check": Command(update_check),
+    "update.auto": Command(update_auto, {"enabled": lambda v: isinstance(v, bool)}),
     "update.install": Command(
         update_install,
         {

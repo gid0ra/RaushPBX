@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { type Update, UPDATE_KEY, updateApi } from "../api/update";
+import { checkedByHand, RELEASES_URL, type Update, UPDATE_KEY, updateApi } from "../api/update";
 import { btn, Dialog } from "../components/Dialog";
 import { card, ErrorAlert, Ltr, note } from "../components/Form";
 import { formatTime } from "../format";
@@ -41,6 +41,7 @@ export function UpdateSettings() {
   });
   const refresh = () => queryClient.invalidateQueries({ queryKey: UPDATE_KEY });
   const check = useMutation({ mutationFn: updateApi.check, onSuccess: refresh });
+  const auto = useMutation({ mutationFn: updateApi.auto, onSuccess: refresh });
   const first = useRef<string | null>(null);
   const data = query.data;
 
@@ -105,7 +106,43 @@ export function UpdateSettings() {
             )}
           </div>
           {check.isError && <ErrorAlert error={check.error} known={ERRORS} />}
+          <section aria-label={t("system.update.auto.title")} className="space-y-2 border-t border-line pt-3">
+            <h3 className="font-semibold">{t("system.update.auto.title")}</h3>
+            <p>{t(`system.update.auto.${data.auto_check === null ? "unasked" : data.auto_check ? "on" : "off"}`)}</p>
+            <p className="text-sm text-ink2">{t("system.update.auto.explain")}</p>
+            <div className="flex flex-wrap gap-2">
+              {data.auto_check !== true && (
+                <button
+                  type="button"
+                  className={btn.secondary}
+                  disabled={auto.isPending}
+                  onClick={() => auto.mutate(true)}
+                >
+                  {t("system.update.auto.turnOn")}
+                </button>
+              )}
+              {data.auto_check !== false && (
+                <button
+                  type="button"
+                  className={btn.secondary}
+                  disabled={auto.isPending}
+                  onClick={() => auto.mutate(false)}
+                >
+                  {t(`system.update.auto.${data.auto_check ? "turnOff" : "keepOff"}`)}
+                </button>
+              )}
+            </div>
+            {auto.isError && <ErrorAlert error={auto.error} known={ERRORS} />}
+          </section>
         </>
+      )}
+      {!data.running && checkedByHand(data) && (
+        <p data-testid="update-by-hand" className={`${note.warn} text-sm`}>
+          {t("system.update.byHand")}{" "}
+          <a href={RELEASES_URL} target="_blank" rel="noreferrer" className="font-semibold underline">
+            {t("system.update.releases")}
+          </a>
+        </p>
       )}
       {asking && data.latest && (
         <InstallDialog version={data.latest.version} onClose={() => setAsking(false)} onStarted={refresh} />

@@ -45,7 +45,7 @@ Show the one-time setup code on the server:
 docker exec rpbx_api rpbx-admin setup-code
 ```
 
-Then open the panel (section 4). A new installation shows the setup wizard: language, setup code, admin account, phone networks and management networks (section 23), time zone. Nothing is stored before the last step. To take over another server, choose **Restore from a backup** after the code (section 20). Give the server a fixed address first, or reserve its address in your router's DHCP settings. The code exists so that nobody else on your network can take over a new server; after 5 wrong codes an address must wait 15 minutes. The wizard is closed for good once any user exists.
+Then open the panel (section 4). A new installation shows the setup wizard: language, setup code, admin account, phone networks and management networks (section 23), time zone, and whether to look for new versions once a day (only with the host service). Nothing is stored before the last step. To take over another server, choose **Restore from a backup** after the code (section 20). Give the server a fixed address first, or reserve its address in your router's DHCP settings. The code exists so that nobody else on your network can take over a new server; after 5 wrong codes an address must wait 15 minutes. The wizard is closed for good once any user exists.
 
 Without the wizard, on the server (prints a random password once):
 
@@ -491,7 +491,7 @@ curl -fL https://github.com/gid0ra/RaushPBX/releases/latest/download/deploy.tar.
 sudo deploy/hostd/install.sh
 ```
 
-**System** → **Update** then shows a new release and its notes, and the dashboard says so. The server looks for one once a day; nothing installs by itself. **Install** warns when calls are active. The page follows the update while the panel restarts, and shows the reason if the version before came back.
+**System** → **Update** then shows a new release and its notes, and the dashboard says so. The server looks for one once a day **only if you agree**: the setup wizard asks, and the page **Update** turns it on or off. For this it connects to GitHub, which sees the address of the server; no data of the phone system is sent. Installations from before v0.9.0 are off until an admin decides. While it is off, or where updates from the panel do not work, the panel reminds you to look for security updates by hand (**Check now**, or the [releases](https://github.com/gid0ra/RaushPBX/releases)). Nothing installs by itself. **Install** warns when calls are active. The page follows the update while the panel restarts, and shows the reason if the version before came back.
 
 The same on the server:
 

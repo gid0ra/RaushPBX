@@ -1,7 +1,7 @@
 import { apiGet, apiPost } from "./client";
 
 export type SetupState = { needed: boolean; language: string | null; restoring: boolean; restore_error: string | null };
-export type Suggestions = { phone: string[]; management: string[]; your_address: string | null };
+export type Suggestions = { phone: string[]; management: string[]; your_address: string | null; can_check_updates: boolean };
 export type SetupInput = {
   code: string;
   language: string;
@@ -10,6 +10,7 @@ export type SetupInput = {
   phone: string[];
   management: string[];
   timezone: string;
+  update_check: boolean | null;
 };
 
 export const SETUP_KEY = ["setup"];
