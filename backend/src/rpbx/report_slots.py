@@ -27,12 +27,16 @@ from rpbx.models import User
 SHORT_DAYS = 93  # a longer period, or one without an end, is a long question
 WAITING = 20  # requests in line, of everybody
 PER_USER = 6  # requests of one user, waiting or running: a page asks for up to four
-TIMEOUT_SECONDS = 120  # the database gives up on one question after this time
+TIMEOUT_SECONDS = 120  # for one request in its slot, all questions and its file together
 _CANCELED = "57014"  # SQLSTATE query_canceled
 
 
 def _busy() -> AppError:
     return AppError(503, "report.busy", "Too many reports at the same time", {"Retry-After": "10"})
+
+
+def _too_slow() -> AppError:
+    return AppError(503, "report.too_slow", "The report took too long")
 
 
 class ReportSlots:
@@ -65,12 +69,15 @@ class ReportSlots:
             try:
                 if await _gone(request):
                     raise _busy()  # nobody reads this answer
-                await self._prepare(db)
-                yield
+                async with asyncio.timeout(TIMEOUT_SECONDS):
+                    await self._prepare(db)
+                    yield
+            except TimeoutError as exc:
+                raise _too_slow() from exc
             except DBAPIError as exc:
                 if getattr(exc.orig, "sqlstate", None) != _CANCELED:
                     raise
-                raise AppError(503, "report.too_slow", "The report took too long") from exc
+                raise _too_slow() from exc
             finally:
                 gate.release()
         finally:
@@ -108,7 +115,8 @@ async def _slot(
     db: Annotated[AsyncSession, Depends(get_session)],
     user: Annotated[User, Depends(current_user)],
 ) -> Slot:
-    """``async with slot(start, end):`` around the questions about the calls of a period."""
+    """``async with slot(start, end):`` around the questions about the calls of a period, and
+    around writing the file with the answers: that is work for a processor too."""
     slots: ReportSlots = request.app.state.report_slots
     return lambda start, end: slots.use(request, db, user.id, is_long(start, end))
 

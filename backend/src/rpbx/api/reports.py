@@ -289,5 +289,6 @@ async def call_report_file(
             q["number"]: (await reports.queue_detail(db, period, q["number"]))["members"]
             for q in report.queues
         }
-    file = await run_in_threadpool(excel.report_file, report, before, members, lang)
+        await db.commit()  # the file needs no connection
+        file = await run_in_threadpool(excel.report_file, report, before, members, lang)
     return excel_response(file, f"report-{period.first}-{period.last}.xlsx")

@@ -10,11 +10,24 @@ log = logging.getLogger(__name__)
 REPEAT_SECONDS = 60  # the same refusal is reported once in this time
 PER_MINUTE = 30  # and all refusals of one kind together at most this often
 PER_ADDRESS = 12  # so that one address cannot use up what is reported about the others
-# Refusals that anybody can cause without knowing anything. They are counted on their own, so that
-# they cannot hide somebody who tries links or asks for the file of another phone.
-NOISE = frozenset(
-    {"outside_networks", "too_many_requests", "other_path", "malformed", "no_firmware"}
+# Refusals about a link, a phone or an extension. Every other reason is noise that anybody can
+# cause without knowing anything; it is counted on its own, so that it cannot hide these.
+TELLING = frozenset(
+    {
+        "unknown_link",
+        "link_ended",
+        "other_file",
+        "other_mac",
+        "not_rendered",
+        "unknown_phone",
+        "other_model",
+        "closed",
+        "extension_changed",
+        "other_address",
+    }
 )
+# The sender makes up the file name, and it says nothing about what was tried.
+ANY_NAME = frozenset({"read_only", "octet_only"})
 MAX_PATH = 120
 
 # The part of a link that is secret, also when it is cut off or stands in the wrong place.
@@ -42,8 +55,8 @@ class RefusalLimit:
         now = time.monotonic() if now is None else now
         self._seen = {k: t for k, t in self._seen.items() if now - t < REPEAT_SECONDS}
         self._tell(now)
-        noise = reason in NOISE
-        key = (noise, ip, name, reason)
+        noise = reason not in TELLING
+        key = (noise, ip, "" if reason in ANY_NAME else name, reason)
         if key in self._seen:
             return False
         same = [k for k in self._seen if k[0] == noise]

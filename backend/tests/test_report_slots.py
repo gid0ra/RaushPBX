@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy.exc import DBAPIError
 
+from rpbx import report_slots
 from rpbx.errors import AppError
 from rpbx.report_slots import PER_USER, SHORT_DAYS, WAITING, ReportSlots, is_long
 
@@ -131,3 +132,20 @@ def test_a_question_that_takes_too_long_is_an_error_with_a_name():
     assert error.value.code == "report.too_slow"
     with pytest.raises(DBAPIError):
         asyncio.run(run("08006"))
+
+
+def test_all_questions_of_a_request_have_one_time_limit(monkeypatch):
+    monkeypatch.setattr(report_slots, "TIMEOUT_SECONDS", 0.05)
+
+    async def run():
+        slots = ReportSlots(4)
+        try:
+            async with slots.use(Browser(), Db(), 1, True):
+                for _ in range(20):  # each one is short
+                    await asyncio.sleep(0.01)
+        finally:
+            assert not slots.long.locked() and not slots.users
+
+    with pytest.raises(AppError) as error:
+        asyncio.run(run())
+    assert error.value.code == "report.too_slow"

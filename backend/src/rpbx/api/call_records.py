@@ -253,27 +253,32 @@ async def export_calls(
     def when(value: datetime | None) -> str:
         return value.astimezone(zone).isoformat(timespec="seconds") if value else ""
 
+    def render(calls: list[cr.Call]) -> bytes:
+        rows = (
+            [
+                when(c.start),
+                when(c.answer),
+                when(c.end),
+                c.direction,
+                c.from_number,
+                c.to_number,
+                c.extension,
+                c.trunk,
+                c.result,
+                str(c.duration),
+                str(c.talk),
+                excel.menu_text(c.menus),
+            ]
+            for c in calls
+        )
+        return csv_io.render(rows, CSV_HEADER).encode("utf-8")
+
     async with slot(f.start_from, f.start_to):
         calls = await cr.all_calls(db, f, EXPORT_LIMIT)
-    rows = [
-        [
-            when(c.start),
-            when(c.answer),
-            when(c.end),
-            c.direction,
-            c.from_number,
-            c.to_number,
-            c.extension,
-            c.trunk,
-            c.result,
-            str(c.duration),
-            str(c.talk),
-            excel.menu_text(c.menus),
-        ]
-        for c in calls
-    ]
+        await db.commit()  # the file needs no connection
+        content = await run_in_threadpool(render, calls)
     return Response(
-        content=csv_io.render(rows, CSV_HEADER).encode("utf-8"),
+        content=content,
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": 'attachment; filename="call-records.csv"'},
     )
@@ -288,7 +293,8 @@ async def export_calls_excel(
     zone = await pbx_timezone(db)
     async with slot(f.start_from, f.start_to):
         calls = await cr.all_calls(db, f, EXPORT_LIMIT)
-    file = await run_in_threadpool(excel.calls_file, calls, zone, lang)
+        await db.commit()  # the file needs no connection
+        file = await run_in_threadpool(excel.calls_file, calls, zone, lang)
     return excel_response(file, "call-records.xlsx")
 
 

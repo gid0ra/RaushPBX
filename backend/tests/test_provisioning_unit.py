@@ -100,7 +100,9 @@ def test_noise_does_not_hide_other_refusals(caplog):
     # Refused addresses are counted on their own.
     for i in range(1000):
         limit.allows(f"f{i}", f"198.51.100.{i % 250}", "outside_networks", 3)
-    assert limit.allows("f", "192.0.2.3", "other_mac", 4)
+    # Nor do writes over TFTP with ever new file names: one report for each address.
+    assert sum(limit.allows(f"w{i}", "192.0.2.9", "read_only", 65) for i in range(50)) == 1
+    assert limit.allows("f", "192.0.2.3", "other_mac", 65)
     limit.allows("f", "192.0.2.3", "other_mac", 70)
     left_out = [r.args[1] for r in caplog.records if "not logged" in r.message]
     assert len(left_out) == 2 and left_out[0] == 1 and sum(left_out) > 100
