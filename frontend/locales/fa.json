@@ -974,6 +974,7 @@
   "routes.settings.maxInvalid": "عددی از ۱ تا ۱۰۰۰، یا خالی.",
   "routes.settings.saved": "ذخیره شد.",
   "routes.settings.title": "تنظیمات تماس",
+  "routes.thenTrunk": " ← ",
   "routes.title": "مسیرهای تماس",
   "setup.back": "قبلی",
   "setup.code": "کد راه‌اندازی",

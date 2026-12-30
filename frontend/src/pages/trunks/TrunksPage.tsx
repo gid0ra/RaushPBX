@@ -39,7 +39,7 @@ export function TrunkStateLabel({ state }: { state: TrunkState }) {
 }
 
 export function TrunksPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { can } = useAuth();
   const canManage = can("trunks.manage");
   const queryClient = useQueryClient();
@@ -69,7 +69,7 @@ export function TrunksPage() {
         <EmptyNote>{t("trunks.empty")}</EmptyNote>
       ) : (
         <div className={tableWrap}>
-          <table className="w-full text-sm">
+          <table className="stack w-full text-sm">
             <thead className={theadClass}>
               <tr>
                 <th className="p-3 text-start">{t("trunks.field.label")}</th>
@@ -83,18 +83,18 @@ export function TrunksPage() {
             <tbody>
               {list.data?.map((trunk) => (
                 <tr key={trunk.name} className={rowClass} data-testid={`trunk-${trunk.name}`}>
-                  <td className="p-3">
+                  <td data-label={t("trunks.field.label")} className="p-3">
                     <span className="block font-medium">{trunk.label}</span>
-                    <Ltr className="font-mono text-xs text-muted">{trunk.name}</Ltr>
+                    <Ltr className="text-xs text-muted">{trunk.name}</Ltr>
                   </td>
-                  <td className="p-3">{t(`trunks.type.${trunk.type}`)}</td>
-                  <td className="p-3">
-                    <Ltr className="font-mono">{`${trunk.host}:${trunk.port}`}</Ltr>
+                  <td data-label={t("trunks.field.type")} className="p-3">{t(`trunks.type.${trunk.type}`)}</td>
+                  <td data-label={t("trunks.field.host")} className="p-3">
+                    <Ltr>{`${trunk.host}:${trunk.port}`}</Ltr>
                   </td>
-                  <td className="p-3">
+                  <td data-label={t("trunks.status")} className="p-3">
                     <TrunkStateLabel state={trunk.enabled ? stateOf(trunk.name) : "disabled"} />
                   </td>
-                  <td className="p-3">{trunk.max_channels ?? t("trunks.noLimit")}</td>
+                  <td data-label={t("trunks.field.max_channels")} className="p-3">{trunk.max_channels?.toLocaleString(i18n.language) ?? t("trunks.noLimit")}</td>
                   {canManage && (
                     <td className="p-3">
                       <div className="flex justify-end gap-2">

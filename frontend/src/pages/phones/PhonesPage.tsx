@@ -81,7 +81,7 @@ export function PhonesPage() {
         <EmptyNote>{t("phones.empty")}</EmptyNote>
       ) : (
         <div className={tableWrap}>
-          <table className="w-full text-sm">
+          <table className="stack w-full text-sm">
             <thead className={theadClass}>
               <tr>
                 <th className="p-3 text-start">{t("phones.field.mac")}</th>
@@ -96,14 +96,14 @@ export function PhonesPage() {
             <tbody>
               {phones.data?.map((phone) => (
                 <tr key={phone.mac} className={rowClass} data-testid={`phone-${phone.mac}`}>
-                  <td className="p-3">
+                  <td data-label={t("phones.field.mac")} className="p-3">
                     <Ltr className="font-mono">{formatMac(phone.mac)}</Ltr>
                   </td>
-                  <td className="p-3">{t(`phones.vendor.${phone.vendor}`)}</td>
-                  <td className="p-3">
+                  <td data-label={t("phones.field.vendor")} className="p-3">{t(`phones.vendor.${phone.vendor}`)}</td>
+                  <td data-label={t("phones.field.model")} className="p-3">
                     <Ltr>{phone.model}</Ltr>
                   </td>
-                  <td className="p-3">
+                  <td data-label={t("phones.field.extension")} className="p-3">
                     {phone.extension ? (
                       <>
                         <Link to={`/extensions?n=${phone.extension}`} className="me-2 font-semibold text-link">
@@ -115,12 +115,12 @@ export function PhonesPage() {
                       <span className="text-muted">{t("phones.unassigned")}</span>
                     )}
                   </td>
-                  <td className="p-3">{phone.label}</td>
-                  <td className="p-3">
+                  <td data-label={t("phones.field.label")} className="p-3">{phone.label}</td>
+                  <td data-label={t("phones.field.fetched")} className="p-3">
                     {phone.fetched_at ? (
                       <>
                         {formatTime(phone.fetched_at, i18n.language, SHORT_TIME)}
-                        <span className="ms-2 font-mono text-muted">
+                        <span className="ms-2 text-muted">
                           <bdi dir="ltr">{phone.fetched_ip}</bdi>
                         </span>
                       </>

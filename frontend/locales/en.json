@@ -974,6 +974,7 @@
   "routes.settings.maxInvalid": "A number from 1 to 1000, or empty.",
   "routes.settings.saved": "Saved.",
   "routes.settings.title": "Call settings",
+  "routes.thenTrunk": " → ",
   "routes.title": "Call routes",
   "setup.back": "Back",
   "setup.code": "Setup code",

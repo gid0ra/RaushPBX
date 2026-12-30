@@ -44,7 +44,7 @@ type Open =
   | null;
 
 export function RoutesPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { can } = useAuth();
   const canManage = can("routes.manage");
   const queryClient = useQueryClient();
@@ -91,7 +91,7 @@ export function RoutesPage() {
           <EmptyNote>{t("routes.empty")}</EmptyNote>
         ) : (
           <div className={tableWrap}>
-            <table className="w-full text-sm">
+            <table className="stack w-full text-sm">
               <thead className={theadClass}>
                 <tr>
                   <th className="p-3 text-start">{t("routes.field.position")}</th>
@@ -105,17 +105,19 @@ export function RoutesPage() {
               <tbody>
                 {outbound.data?.map((route) => (
                   <tr key={route.name} className={rowClass} data-testid={`route-${route.name}`}>
-                    <td className="p-3">{route.position}</td>
-                    <td className="p-3">{route.label}</td>
-                    <td className="p-3">
-                      {route.patterns.map((p, i) => (
-                        <Ltr key={i} className="font-mono">
-                          {`${p.prefix ? `${p.prefix} + ` : ""}${p.match}${p.prepend ? ` → ${p.prepend}…` : ""}`}
-                        </Ltr>
-                      ))}
+                    <td data-label={t("routes.field.position")} className="p-3">{route.position.toLocaleString(i18n.language)}</td>
+                    <td data-label={t("trunks.field.label")} className="p-3">{route.label}</td>
+                    <td data-label={t("routes.field.patterns")} className="p-3">
+                      <div>
+                        {route.patterns.map((p, i) => (
+                          <Ltr key={i}>
+                            {`${p.prefix ? `${p.prefix} + ` : ""}${p.match}${p.prepend ? ` → ${p.prepend}…` : ""}`}
+                          </Ltr>
+                        ))}
+                      </div>
                     </td>
-                    <td className="p-3">{route.trunks.map(trunkLabel).join(" → ")}</td>
-                    <td className="p-3">{route.enabled ? t("routes.active") : t("routes.inactive")}</td>
+                    <td data-label={t("routes.field.trunks")} className="p-3">{route.trunks.map(trunkLabel).join(t("routes.thenTrunk"))}</td>
+                    <td data-label={t("trunks.status")} className="p-3">{route.enabled ? t("routes.active") : t("routes.inactive")}</td>
                     {canManage && (
                       <td className="p-3">
                         <div className="flex justify-end gap-2">
@@ -158,7 +160,7 @@ export function RoutesPage() {
           <EmptyNote>{t("inbound.empty")}</EmptyNote>
         ) : (
           <div className={tableWrap}>
-            <table className="w-full text-sm">
+            <table className="stack w-full text-sm">
               <thead className={theadClass}>
                 <tr>
                   <th className="p-3 text-start">{t("inbound.field.did")}</th>
@@ -172,12 +174,12 @@ export function RoutesPage() {
               <tbody>
                 {inbound.data?.map((route) => (
                   <tr key={route.did} className={rowClass} data-testid={`inbound-${route.did}`}>
-                    <td className="p-3">
-                      <Ltr className="font-mono">{route.did}</Ltr>
+                    <td data-label={t("inbound.field.did")} className="p-3">
+                      <Ltr className="font-semibold">{route.did}</Ltr>
                     </td>
-                    <td className="p-3">{route.label}</td>
-                    <td className="p-3">{destLabel(route.destination)}</td>
-                    <td className="p-3">
+                    <td data-label={t("trunks.field.label")} className="p-3">{route.label}</td>
+                    <td data-label={t("inbound.field.destination")} className="p-3">{destLabel(route.destination)}</td>
+                    <td data-label={t("inbound.field.schedule")} className="p-3">
                       {route.schedule_id == null
                         ? t("inbound.form.alwaysOpen")
                         : t("inbound.closedGoesTo", {
@@ -185,7 +187,7 @@ export function RoutesPage() {
                             dest: destLabel(route.closed_destination),
                           })}
                     </td>
-                    <td className="p-3">{route.enabled ? t("routes.active") : t("routes.inactive")}</td>
+                    <td data-label={t("trunks.status")} className="p-3">{route.enabled ? t("routes.active") : t("routes.inactive")}</td>
                     {canManage && (
                       <td className="p-3">
                         <div className="flex justify-end gap-2">

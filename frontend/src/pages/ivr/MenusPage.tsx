@@ -59,7 +59,7 @@ export function MenusPage() {
         <EmptyNote>{t("menus.empty")}</EmptyNote>
       ) : (
         <div className={tableWrap}>
-          <table className="w-full text-sm">
+          <table className="stack w-full text-sm">
             <thead className={theadClass}>
               <tr>
                 <th className="p-3 text-start">{t("menus.field.number")}</th>
@@ -73,16 +73,16 @@ export function MenusPage() {
             <tbody>
               {menus.data?.map((menu) => (
                 <tr key={menu.number} className={rowClass} data-testid={`menu-${menu.number}`}>
-                  <td className="p-3">
-                    <Ltr className="font-mono">{menu.number}</Ltr>
+                  <td data-label={t("menus.field.number")} className="p-3">
+                    <Ltr className="font-semibold">{menu.number}</Ltr>
                   </td>
-                  <td className="p-3">{menu.name}</td>
-                  <td className="p-3">{soundLabel(menu.greeting_sound_id) || t("menus.noGreeting")}</td>
-                  <td className="p-3">
+                  <td data-label={t("menus.field.name")} className="p-3">{menu.name}</td>
+                  <td data-label={t("menus.field.greeting")} className="p-3">{soundLabel(menu.greeting_sound_id) || t("menus.noGreeting")}</td>
+                  <td data-label={t("menus.field.keys")} className="p-3">
                     <ul className="space-y-0.5">
                       {menu.options.map((o) => (
                         <li key={o.key}>
-                          <span className="me-1 inline-block min-w-4 font-mono font-semibold">
+                          <span className="me-1 inline-block min-w-4 font-semibold">
                             <bdi dir="ltr">{o.key}</bdi>
                           </span>
                           {destLabel(o)}
@@ -91,7 +91,7 @@ export function MenusPage() {
                       {menu.direct_dial && <li>{t("menus.directDialOn")}</li>}
                     </ul>
                   </td>
-                  <td className="p-3">{destLabel(menu.fallback)}</td>
+                  <td data-label={t("menus.field.fallback")} className="p-3">{destLabel(menu.fallback)}</td>
                   {canManage && (
                     <td className="p-3">
                       <div className="flex justify-end gap-2">
@@ -272,7 +272,7 @@ function MenuDialog({
                 <select
                   id={`menu-key-${i}`}
                   dir="ltr"
-                  className={`${inputClass} w-20 font-mono`}
+                  className={`${inputClass} w-20`}
                   value={o.key}
                   onChange={(e) => setOption(i, { ...o, key: e.target.value })}
                 >

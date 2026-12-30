@@ -42,7 +42,7 @@ export function VoicemailPage() {
         <EmptyNote>{t("voicemail.empty")}</EmptyNote>
       ) : (
         <div className={tableWrap}>
-          <table className="w-full text-sm">
+          <table className="stack w-full text-sm">
             <thead className={theadClass}>
               <tr>
                 <th className="p-3 text-start">{t("extensions.number")}</th>
@@ -55,16 +55,16 @@ export function VoicemailPage() {
             <tbody>
               {mailboxes.data?.map((box) => (
                 <tr key={box.number} className={rowClass} data-testid={`mailbox-${box.number}`}>
-                  <td className="p-3">
+                  <td data-label={t("extensions.number")} className="p-3">
                     <Link to={`/extensions?n=${box.number}`} className="font-semibold text-link">
                       <bdi dir="ltr">{box.number}</bdi>
                     </Link>
                   </td>
-                  <td className="p-3">{box.display_name}</td>
-                  <td className={`p-3 ${box.new > 0 ? "font-semibold text-info" : ""}`}>
+                  <td data-label={t("extensions.name")} className="p-3">{box.display_name}</td>
+                  <td data-label={t("voicemail.new")} className={`p-3 ${box.new > 0 ? "font-semibold text-info" : ""}`}>
                     {num(box.new)}
                   </td>
-                  <td className="p-3">{num(box.old)}</td>
+                  <td data-label={t("voicemail.old")} className="p-3">{num(box.old)}</td>
                   {canManage && (
                     <td className="p-3">
                       <div className="flex justify-end">
@@ -119,7 +119,7 @@ function Messages({ mailbox }: { mailbox: Mailbox }) {
         <EmptyNote>{t("voicemail.noMessages")}</EmptyNote>
       ) : (
         <div className={tableWrap}>
-          <table className="w-full text-sm">
+          <table className="stack w-full text-sm">
             <thead className={theadClass}>
               <tr>
                 <th className="p-3 text-start">{t("voicemail.received")}</th>
@@ -133,8 +133,8 @@ function Messages({ mailbox }: { mailbox: Mailbox }) {
             <tbody>
               {messages.data?.map((msg) => (
                 <tr key={msg.id} className={rowClass} data-testid={`message-${msg.id}`}>
-                  <td className="p-3">{when(msg.received_at)}</td>
-                  <td className="p-3">
+                  <td data-label={t("voicemail.received")} className="p-3">{when(msg.received_at)}</td>
+                  <td data-label={t("voicemail.from")} className="p-3">
                     {msg.caller_number || msg.caller_name ? (
                       <>
                         {msg.caller_name && <span className="me-2">{msg.caller_name}</span>}
@@ -148,13 +148,13 @@ function Messages({ mailbox }: { mailbox: Mailbox }) {
                       t("voicemail.unknownCaller")
                     )}
                   </td>
-                  <td className="p-3">
+                  <td data-label={t("voicemail.length")} className="p-3">
                     <span dir="ltr">{formatDuration(msg.duration_seconds)}</span>
                   </td>
-                  <td className={`p-3 ${msg.folder === "new" ? "font-semibold text-info" : ""}`}>
+                  <td data-label={t("voicemail.status")} className={`p-3 ${msg.folder === "new" ? "font-semibold text-info" : ""}`}>
                     {t(`voicemail.folder.${msg.folder}`)}
                   </td>
-                  <td className="p-3">
+                  <td data-label={t("voicemail.listen")} className="p-3">
                     <audio
                       controls
                       preload="none"
