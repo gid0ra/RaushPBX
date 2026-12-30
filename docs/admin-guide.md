@@ -675,3 +675,16 @@ docker compose -p rpbx -f deploy/docker-compose.yml --env-file .env up -d
 **Your own certificate**
 
 Under **Use your own certificate** paste a certificate (with its chain) and its key, both in PEM format, the key without a pass phrase. The server never replaces it; it only warns when it expires within 30 days or does not contain the server's address. **Use the server's own certificate again** goes back.
+
+## 26. Licenses and credits
+
+- RaushPBX is free software under the AGPL-3.0-or-later. **Source code** in the panel leads to the source of exactly the installed version, **Licenses** to the license texts of the panel's libraries and font.
+- Everything else that RaushPBX uses is listed in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
+- Persian prompts (planned for v0.10.0) are spoken by a computer voice, no person recorded them:
+
+| Voice | Model | Data it was trained on |
+|---|---|---|
+| Man | [ganji](https://huggingface.co/rhasspy/piper-voices/tree/b35e8d70c72a6e090b48d2886a80bce91d8a9593/fa/fa_IR/ganji/medium), Piper voices (rhasspy), revision `b35e8d70`, MIT | tts.datacula.com, CC0 by the model card only: the site is gone, so this is not confirmed |
+| Woman | [Persian VITS TTS](https://huggingface.co/alifthi/persian-TTS/tree/6187d7638c4f22ec8b1ab79a07f7f369ffd94661), speaker `mana`, created by **Ali Fathi** (<https://github.com/alifthi>), revision `6187d763`, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), converted to 8 kHz | Mana-TTS and GPTInformal-Persian (CC0), FLEURS and LibriTTS-R (CC BY 4.0), Persian-Speech-Dataset (MIT) |
+
+If you pass the woman's prompts on, keep the credit to Ali Fathi. Links and versions of the data are in THIRD_PARTY_NOTICES.md.

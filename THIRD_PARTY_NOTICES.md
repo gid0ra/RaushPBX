@@ -32,7 +32,9 @@ RaushPBX itself is under AGPL-3.0-or-later ([LICENSE](LICENSE)). It uses the par
 
 ## Persian prompts (planned for v0.10.0, not in any image yet)
 
-Made with a computer voice: [Piper](https://github.com/OHF-Voice/piper1-gpl) (GPL-3.0-or-later), used as a tool only and not shipped.
+Made with a computer voice: [Piper](https://github.com/OHF-Voice/piper1-gpl) (GPL-3.0-or-later), used as a tool only and not shipped. There are two voices: a man (`ganji`) and a woman (`mana`).
+
+### Man: ganji
 
 | | |
 |---|---|
@@ -68,3 +70,30 @@ The voices it was trained from, by their own cards: `amir` (CC0), and before it 
 
 - The site of the data, tts.datacula.com, does not exist any more. That the data of `ganji` is CC0 is stated only by the `MODEL_CARD`. A [copy of the site from 2025-01-19](http://web.archive.org/web/20250119224818/https://tts.datacula.com/) is in the Internet Archive; it has not been read yet.
 - The data of `amir` was [published by its makers](https://huggingface.co/datasets/SadeghK/datacula-pertts-amir) under Apache-2.0, not CC0. Both licenses allow this use; Apache-2.0 asks for its text and notices to be passed on, so the package of prompts has to carry them.
+
+### Woman: mana
+
+> Persian VITS TTS, created by **Ali Fathi** (<https://github.com/alifthi>), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The prompts were made with this model and converted to 8 kHz for telephony.
+
+This credit is a condition of the license: it stays wherever the prompts go.
+
+| | |
+|---|---|
+| Voice | speaker 3, `mana` |
+| Source | [alifthi/persian-TTS](https://huggingface.co/alifthi/persian-TTS/tree/6187d7638c4f22ec8b1ab79a07f7f369ffd94661), revision `6187d7638c4f22ec8b1ab79a07f7f369ffd94661` (2026-11-21) |
+| Model file | `onnx/model.onnx`, SHA-256 `1485d0360f92045b8a682cdfefa9d072cec604399f9e4585edaa2dcf5b77130b` |
+| License of the model | CC-BY-4.0 |
+| Checked on | 2026-12-30 |
+
+What it was trained on, by its model card. The license is also the one on the page of each dataset; the revision is the current one on the day of the check, because the model card names none.
+
+| Data | Maker | License | Revision |
+|---|---|---|---|
+| [Mana-TTS](https://huggingface.co/datasets/MahtaFetrat/Mana-TTS) | Mahta Fetrat Qharabagh, Zahra Dehghanian, Hamid R. Rabiee | CC0-1.0 | `698f7f7bfe7a8fc665e9c4c0ca9eea7e0d49f64f` |
+| [GPTInformal-Persian](https://huggingface.co/datasets/MahtaFetrat/GPTInformal-Persian) | MahtaFetrat (Hugging Face) | CC0-1.0 | `52d7933c616c7e74373c501a92803eecc89486c9` |
+| [FLEURS](https://huggingface.co/datasets/google/fleurs) | Conneau et al., Google | CC-BY-4.0 | `70bb2e84b976b7e960aa89f1c648e09c59f894dd` |
+| [Persian-Speech-Dataset](https://huggingface.co/datasets/SeyedAli/Persian-Speech-Dataset) | SeyedAli (Hugging Face) | MIT | `83fee315eca9d3073576760bb96a12785bf2d911` |
+| [Piper `_base_model`](https://huggingface.co/datasets/rhasspy/piper-checkpoints), the starting point | rhasspy | MIT | `b18a8fea65d1e6b6519648456cabeff5d76ab8de` |
+| [LibriTTS-R](https://www.openslr.org/141/), data of the starting point | Koizumi et al., after LibriTTS by Zen et al. | CC-BY-4.0 | |
+
+**Not confirmed:** the licenses above are what the makers state. Whether the speakers agreed to a computer voice was not found out.
