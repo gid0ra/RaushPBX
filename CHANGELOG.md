@@ -13,6 +13,8 @@
 - Lists on a phone: each row is a block with the title beside each value, so the buttons are always on the screen.
 - Fixed in Persian: the titles of the number pattern fields of an outbound route stood over the wrong fields; the arrow between trunks pointed the wrong way; office hours started the week on Sunday.
 - Extensions: a panel beside the list with everything about the chosen extension: registered devices, desk phone, outside calls, voicemail, queues and ring groups, report and calls. Edit, password, voicemail PIN and delete are in this panel. Other pages link to it.
+- Reports and call lists of a long period: the panel says "Calculating…", only a few long reports run at the same time and the others wait for their turn, so that pages, phones and calls are not slowed down. The call list refreshes by itself for up to 31 days only. Charts of more than 92 days show months.
+- Refused requests of phones: one address, or many refused addresses, can no longer hide the others from the event log.
 - The end-to-end test measures the contrast of the text on every page, in both languages and themes. The hint text of empty fields was too faint and is darker now.
 - The guide lists the phones that were tested with a real device.
 

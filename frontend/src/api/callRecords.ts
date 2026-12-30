@@ -77,7 +77,7 @@ export const ONLY = [
 ] as const;
 export type Only = Partial<Record<(typeof ONLY)[number], string>>;
 
-export const CDR_ERRORS = ["cdr.invalid_retention", "cdr.invalid_timezone", "cdr.invalid_filter", "auth.forbidden"] as const;
+export const CDR_ERRORS = ["cdr.invalid_retention", "cdr.invalid_timezone", "cdr.invalid_filter", "report.busy", "report.too_slow", "auth.forbidden"] as const;
 
 export const EXTENSION_FILTER = /^[0-9]{1,8}$/;
 export const NUMBER_FILTER = /^\+?[0-9]{1,32}$/;
@@ -129,13 +129,14 @@ export function filterParams(f: CallFilters): URLSearchParams {
 }
 
 export const callRecordsApi = {
-  list: (f: CallFilters, page: number, pageSize: number) => {
+  list: (f: CallFilters, page: number, pageSize: number, signal?: AbortSignal) => {
     const q = filterParams(f);
     q.set("page", String(page));
     q.set("page_size", String(pageSize));
-    return apiGet<CallPage>(`/cdr?${q}`);
+    return apiGet<CallPage>(`/cdr?${q}`, signal);
   },
-  summary: (f: CallFilters) => apiGet<CallSummary>(`/cdr/summary?${filterParams(f)}`),
+  summary: (f: CallFilters, signal?: AbortSignal) =>
+    apiGet<CallSummary>(`/cdr/summary?${filterParams(f)}`, signal),
   exportUrl: (f: CallFilters) => `/api/cdr/export.csv?${filterParams(f)}`,
   excelUrl: (f: CallFilters, language: string) =>
     `/api/cdr/export.xlsx?${filterParams(f)}&lang=${language === "fa" ? "fa" : "en"}`,

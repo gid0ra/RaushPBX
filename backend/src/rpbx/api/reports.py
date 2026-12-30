@@ -17,6 +17,7 @@ from rpbx.auth.deps import client_ip, require
 from rpbx.call_settings import pbx_timezone
 from rpbx.deps import get_session as get_db
 from rpbx.models import AppSetting, User
+from rpbx.report_slots import UseSlot
 
 router = APIRouter(prefix="/reports", tags=["reports"])
 settings_router = APIRouter(prefix="/settings/reports", tags=["settings"])
@@ -121,8 +122,9 @@ class ReportOut(BaseModel):
 
 
 @router.get("/calls", response_model=ReportOut, summary="Totals of a period")
-async def call_report(db: Db, _user: Viewer, period: Period) -> ReportOut:
-    report = await reports.build(db, period)
+async def call_report(db: Db, _user: Viewer, period: Period, slot: UseSlot) -> ReportOut:
+    async with slot(period.start, period.end):
+        report = await reports.build(db, period)
     return ReportOut(
         first=period.first,
         last=period.last,
@@ -221,17 +223,21 @@ Number = Annotated[str, Path(pattern=r"^[0-9]{1,8}$")]
 
 
 @router.get("/queues/{number}", response_model=QueueReport, summary="One queue in a period")
-async def queue_report(db: Db, _user: Viewer, period: Period, number: Number) -> QueueReport:
-    return QueueReport(**await reports.queue_detail(db, period, number))
+async def queue_report(
+    db: Db, _user: Viewer, period: Period, number: Number, slot: UseSlot
+) -> QueueReport:
+    async with slot(period.start, period.end):
+        return QueueReport(**await reports.queue_detail(db, period, number))
 
 
 @router.get(
     "/extensions/{number}", response_model=ExtensionReport, summary="One extension in a period"
 )
 async def extension_report(
-    db: Db, _user: Viewer, period: Period, number: Number
+    db: Db, _user: Viewer, period: Period, number: Number, slot: UseSlot
 ) -> ExtensionReport:
-    return ExtensionReport(**await reports.extension_detail(db, period, number))
+    async with slot(period.start, period.end):
+        return ExtensionReport(**await reports.extension_detail(db, period, number))
 
 
 @settings_router.get("", response_model=ReportSettings, summary="Report settings")
@@ -274,13 +280,14 @@ def excel_response(file: BinaryIO, name: str) -> StreamingResponse:
 
 @router.get("/calls.xlsx", summary="Download the totals of a period as an Excel file")
 async def call_report_file(
-    db: Db, _user: Viewer, period: Period, lang: Language = "en"
+    db: Db, _user: Viewer, period: Period, slot: UseSlot, lang: Language = "en"
 ) -> StreamingResponse:
-    report = await reports.build(db, period)
-    before = await reports.build(db, period.before)
-    members = {
-        q["number"]: (await reports.queue_detail(db, period, q["number"]))["members"]
-        for q in report.queues
-    }
+    async with slot(period.start, period.end):
+        report = await reports.build(db, period)
+        before = await reports.build(db, period.before)
+        members = {
+            q["number"]: (await reports.queue_detail(db, period, q["number"]))["members"]
+            for q in report.queues
+        }
     file = await run_in_threadpool(excel.report_file, report, before, members, lang)
     return excel_response(file, f"report-{period.first}-{period.last}.xlsx")

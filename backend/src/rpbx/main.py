@@ -51,6 +51,7 @@ from rpbx.errors import install_error_handlers
 from rpbx.firewall import refresh_loop
 from rpbx.log import configure_logging
 from rpbx.networks import expiry_loop
+from rpbx.report_slots import ReportSlots
 from rpbx.server_state import ServerMonitor
 from rpbx.sounds import import_loop
 from rpbx.tls import certificate_loop
@@ -67,6 +68,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.engine = make_engine(settings.database_url)
         app.state.sessionmaker = make_sessionmaker(app.state.engine)
         app.state.redis = aioredis.from_url(settings.redis_url, decode_responses=True)
+        app.state.report_slots = ReportSlots()
         app.state.applier = None
         # Live status sources (#10); left as None when their passwords are not configured.
         app.state.status_info_source = (

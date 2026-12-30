@@ -90,3 +90,17 @@ def test_refusals_are_reported_with_a_limit():
     allowed = sum(limit.allows(f"f{i}", f"192.0.2.{i % 250}", "path", 1) for i in range(5000))
     assert allowed == refusals.PER_MINUTE == len(limit._seen)
     assert limit.allows("later", "192.0.2.1", "path", 62)
+
+
+def test_noise_does_not_hide_other_refusals(caplog):
+    limit = refusals.RefusalLimit("test")
+    many = [limit.allows(f"f{i}", "192.0.2.1", "unknown_link", 1) for i in range(100)]
+    assert sum(many) == refusals.PER_ADDRESS
+    assert limit.allows("f", "192.0.2.2", "unknown_link", 2)  # another address
+    # Refused addresses are counted on their own.
+    for i in range(1000):
+        limit.allows(f"f{i}", f"198.51.100.{i % 250}", "outside_networks", 3)
+    assert limit.allows("f", "192.0.2.3", "other_mac", 4)
+    limit.allows("f", "192.0.2.3", "other_mac", 70)
+    left_out = [r.args[1] for r in caplog.records if "not logged" in r.message]
+    assert len(left_out) == 2 and left_out[0] == 1 and sum(left_out) > 100

@@ -20,6 +20,7 @@ import {
 } from "../../api/callRecords";
 import { menusApi } from "../../api/ivr";
 import { trunksApi } from "../../api/trunks";
+import { Calculating, DownloadButton } from "../../components/Calculating";
 import { DateField } from "../../components/DateField";
 import { btn, inputClass } from "../../components/Dialog";
 import {
@@ -36,11 +37,13 @@ import {
 } from "../../components/Form";
 import { useGroupsAndQueues } from "../../components/DestinationPicker";
 import { Spinner } from "../../components/Spinner";
-import { formatTime, pbxZone } from "../../format";
+import { formatTime, pbxToday, pbxZone } from "../../format";
 
 export const PAGE_SIZE = 50;
 /** New calls show up within this time (acceptance: "within seconds"). */
 export const REFRESH_MS = 5_000;
+/** A longer period is not asked again and again: with many calls that keeps the server busy. */
+const REFRESH_DAYS = 31;
 const NONE = "–";
 
 const RESULT_CLASS: Record<CallResult, string> = {
@@ -79,6 +82,12 @@ function isValid(f: CallFilters): boolean {
   return !e.extensionError && !e.numberError && !e.rangeError;
 }
 
+function refreshes(f: CallFilters): boolean {
+  if (!f.dayFrom) return false;
+  const last = f.dayTo || pbxToday();
+  return Date.parse(last) - Date.parse(f.dayFrom) < REFRESH_DAYS * 86_400_000;
+}
+
 /** Call records: filters, table and CSV download. Read-only for every role. */
 export function CallRecordsPage() {
   const { t, i18n } = useTranslation();
@@ -100,18 +109,21 @@ export function CallRecordsPage() {
   const page = paging.key === key ? paging.page : 1;
   const setPage = (p: number) => setPaging({ key, page: p });
 
+  const fresh = refreshes(filters);
   const list = useQuery({
     queryKey: ["cdr", "list", filters, page],
-    queryFn: () => callRecordsApi.list(filters, page, PAGE_SIZE),
+    queryFn: ({ signal }) => callRecordsApi.list(filters, page, PAGE_SIZE, signal),
     placeholderData: keepPreviousData,
-    refetchInterval: REFRESH_MS,
+    refetchInterval: fresh && REFRESH_MS,
+    refetchOnWindowFocus: fresh,
     enabled,
   });
   const summary = useQuery({
     queryKey: ["cdr", "summary", filters],
-    queryFn: () => callRecordsApi.summary(filters),
+    queryFn: ({ signal }) => callRecordsApi.summary(filters, signal),
     placeholderData: keepPreviousData,
-    refetchInterval: REFRESH_MS,
+    refetchInterval: fresh && REFRESH_MS,
+    refetchOnWindowFocus: fresh,
     enabled,
   });
   const trunks = useQuery({ queryKey: ["trunks", "list"], queryFn: trunksApi.list });
@@ -143,14 +155,14 @@ export function CallRecordsPage() {
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="me-auto text-2xl font-bold">{t("calls.title")}</h1>
         {enabled && (
-          <a href={exportUrl} download className={btn.secondary}>
-            {t("calls.export")}
-          </a>
+          <DownloadButton url={exportUrl} name="call-records.csv" label={t("calls.export")} />
         )}
         {enabled && (
-          <a href={callRecordsApi.excelUrl(filters, i18n.language)} download className={btn.secondary}>
-            {t("calls.exportExcel")}
-          </a>
+          <DownloadButton
+            url={callRecordsApi.excelUrl(filters, i18n.language)}
+            name="call-records.xlsx"
+            label={t("calls.exportExcel")}
+          />
         )}
       </div>
 
@@ -249,6 +261,7 @@ export function CallRecordsPage() {
         </p>
       )}
 
+      <Calculating busy={list.isPending || list.isPlaceholderData} />
       {list.isError && <ErrorAlert error={list.error} known={CDR_ERRORS} />}
       {list.isPending ? (
         <Spinner />
@@ -290,7 +303,7 @@ export function CallRecordsPage() {
           </button>
         </nav>
       )}
-      <p className="text-xs text-muted">{t("calls.refreshNote")}</p>
+      <p className="text-xs text-muted">{t(fresh ? "calls.refreshNote" : "calls.noRefresh")}</p>
     </section>
   );
 }

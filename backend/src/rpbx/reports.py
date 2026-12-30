@@ -235,17 +235,8 @@ async def _queues(db: AsyncSession, period: Period, target: int) -> tuple[dict, 
     return totals, [q | {"name": names.get(q["number"], "")} for q in queues]
 
 
-async def _tune(db: AsyncSession) -> None:
-    """For this transaction: sort a month of calls in memory, and do not compile the statement
-    first (JIT), which took longer than it saved."""
-    await db.execute(
-        select(func.set_config("work_mem", "128MB", True), func.set_config("jit", "off", True))
-    )
-
-
 async def queue_detail(db: AsyncSession, period: Period, number: str) -> dict:
     """One queue: its counts, per hour of the day, the waiting times, and its members."""
-    await _tune(db)
     target = await answer_target(db)
     raw = _visits(period, number).subquery()
     visit = select(
@@ -319,7 +310,6 @@ async def queue_detail(db: AsyncSession, period: Period, number: str) -> dict:
 
 async def extension_detail(db: AsyncSession, period: Period, number: str) -> dict:
     """One extension: calls taken by where they came from, results of calls made, per day."""
-    await _tune(db)
     f = CallFilter(
         start_from=period.start, start_to=period.end, extension=number, role="any", counted=True
     )
@@ -419,7 +409,6 @@ async def _names(db: AsyncSession, model) -> dict[str, str]:
 
 
 async def build(db: AsyncSession, period: Period) -> Report:
-    await _tune(db)
     days = {d.isoformat(): dict.fromkeys(COUNTS, 0) for d in period.days}
     totals = dict.fromkeys(COUNTS, 0)
     hours, extensions = [], []

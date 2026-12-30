@@ -8,7 +8,13 @@ import time
 log = logging.getLogger(__name__)
 
 REPEAT_SECONDS = 60  # the same refusal is reported once in this time
-PER_MINUTE = 30  # and all refusals of one server together at most this often
+PER_MINUTE = 30  # and all refusals of one kind together at most this often
+PER_ADDRESS = 12  # so that one address cannot use up what is reported about the others
+# Refusals that anybody can cause without knowing anything. They are counted on their own, so that
+# they cannot hide somebody who tries links or asks for the file of another phone.
+NOISE = frozenset(
+    {"outside_networks", "too_many_requests", "other_path", "malformed", "no_firmware"}
+)
 MAX_PATH = 120
 
 # The part of a link that is secret, also when it is cut off or stands in the wrong place.
@@ -23,26 +29,33 @@ def hidden_path(path: str) -> str:
 
 
 class RefusalLimit:
-    """In memory; the number of remembered refusals is bounded by the limit per minute."""
+    """In memory; the number of remembered refusals is bounded by the limits per minute."""
 
     def __init__(self, server: str) -> None:
         self.server = server
-        self._seen: dict[tuple[str, str, str], float] = {}
-        self._times: list[float] = []
-        self._dropped = False
+        # (kind, address, name, reason) -> time of the report
+        self._seen: dict[tuple[bool, str, str, str], float] = {}
+        self._dropped = 0
+        self._told = -REPEAT_SECONDS
 
     def allows(self, name: str, ip: str, reason: str, now: float | None = None) -> bool:
         now = time.monotonic() if now is None else now
         self._seen = {k: t for k, t in self._seen.items() if now - t < REPEAT_SECONDS}
-        self._times = [t for t in self._times if now - t < 60]
-        if (name, ip, reason) in self._seen:
+        self._tell(now)
+        noise = reason in NOISE
+        key = (noise, ip, name, reason)
+        if key in self._seen:
             return False
-        if len(self._times) >= PER_MINUTE:
-            if not self._dropped:
-                log.warning("%s: too many refused requests, not all are logged", self.server)
-            self._dropped = True
+        same = [k for k in self._seen if k[0] == noise]
+        if len(same) >= PER_MINUTE or sum(k[1] == ip for k in same) >= PER_ADDRESS:
+            self._dropped += 1
+            self._tell(now)
             return False
-        self._dropped = False
-        self._seen[(name, ip, reason)] = now
-        self._times.append(now)
+        self._seen[key] = now
         return True
+
+    def _tell(self, now: float) -> None:
+        """Says at most once a minute how many refusals were left out."""
+        if self._dropped and now - self._told >= REPEAT_SECONDS:
+            log.warning("%s: %d refused requests were not logged", self.server, self._dropped)
+            self._dropped, self._told = 0, now

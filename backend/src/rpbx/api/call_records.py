@@ -21,6 +21,7 @@ from rpbx.deps import get_session as get_db
 from rpbx.errors import AppError
 from rpbx.models import AppSetting, User
 from rpbx.queue_calls import QueueFilter
+from rpbx.report_slots import UseSlot
 
 router = APIRouter(prefix="/cdr", tags=["call records"])
 settings_router = APIRouter(prefix="/settings/call-records", tags=["settings"])
@@ -196,10 +197,12 @@ async def list_calls(
     db: Db,
     _user: Viewer,
     f: Filter,
+    slot: UseSlot,
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=200)] = 50,
 ) -> CallPage:
-    calls, total = await cr.list_calls(db, f, page, page_size)
+    async with slot(f.start_from, f.start_to):
+        calls, total = await cr.list_calls(db, f, page, page_size)
     return CallPage(
         items=[CallOut.model_validate(c, from_attributes=True) for c in calls],
         total=total,
@@ -209,8 +212,9 @@ async def list_calls(
 
 
 @router.get("/summary", response_model=Counts, summary="Call counts for the filter")
-async def call_summary(db: Db, _user: Viewer, f: Filter) -> Counts:
-    return Counts(**await cr.summary(db, f))
+async def call_summary(db: Db, _user: Viewer, f: Filter, slot: UseSlot) -> Counts:
+    async with slot(f.start_from, f.start_to):
+        return Counts(**await cr.summary(db, f))
 
 
 CSV_HEADER = [
@@ -234,6 +238,7 @@ async def export_calls(
     db: Db,
     _user: Viewer,
     f: Filter,
+    slot: UseSlot,
     tz: Annotated[
         str | None,
         Query(max_length=64, description="Time zone for the times; otherwise that of the PBX"),
@@ -248,7 +253,8 @@ async def export_calls(
     def when(value: datetime | None) -> str:
         return value.astimezone(zone).isoformat(timespec="seconds") if value else ""
 
-    calls = await cr.all_calls(db, f, EXPORT_LIMIT)
+    async with slot(f.start_from, f.start_to):
+        calls = await cr.all_calls(db, f, EXPORT_LIMIT)
     rows = [
         [
             when(c.start),
@@ -277,10 +283,11 @@ async def export_calls(
     "/export.xlsx", summary=f"Download the filtered calls as an Excel file (at most {EXPORT_LIMIT})"
 )
 async def export_calls_excel(
-    db: Db, _user: Viewer, f: Filter, lang: Language = "en"
+    db: Db, _user: Viewer, f: Filter, slot: UseSlot, lang: Language = "en"
 ) -> StreamingResponse:
     zone = await pbx_timezone(db)
-    calls = await cr.all_calls(db, f, EXPORT_LIMIT)
+    async with slot(f.start_from, f.start_to):
+        calls = await cr.all_calls(db, f, EXPORT_LIMIT)
     file = await run_in_threadpool(excel.calls_file, calls, zone, lang)
     return excel_response(file, "call-records.xlsx")
 
