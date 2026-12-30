@@ -103,7 +103,9 @@ def test_every_reason_is_sorted():
     for module in (provisioning, tftp):
         source = Path(module.__file__).read_text(encoding="utf-8")
         used |= set(
-            re.findall(r'(?:Refused\(|refuse\(request, [^"]*?|_refused\([^()]*?, )"([a-z_]+)"', source)
+            re.findall(
+                r'(?:Refused\(|refuse\(request, [^"]*?|_refused\([^()]*?, )"([a-z_]+)"', source
+            )
         )
     assert len(used) > 15 and used <= refusals.TELLING | noise, used - refusals.TELLING - noise
     # The settings of a phone (AppError of rpbx.phones) are refused after the link was right.
