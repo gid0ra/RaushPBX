@@ -11,6 +11,7 @@ from rpbx.db import make_engine
 from rpbx.main import create_app
 from tests.conftest import TEST_DATABASE_URL
 from tests.test_auth_integration import PW, _reset, _schema, login  # noqa: F401
+from tests.test_host_integration import host  # noqa: F401
 
 pytestmark = pytest.mark.integration
 
@@ -74,7 +75,12 @@ def test_whole_setup(client, settings):
     stored = sql("SELECT value FROM app_settings WHERE key = 'setup.code'")[0][0]
     assert code.replace("-", "") not in str(stored)
     found = client.post("/api/setup/check", json={"code": code.lower()}).json()
-    assert found == {"phone": [LAN], "management": [LAN], "your_address": "192.0.2.7"}
+    assert found == {
+        "phone": [LAN],
+        "management": [LAN],
+        "your_address": "192.0.2.7",
+        "can_check_updates": False,
+    }
     r = client.post("/api/setup", json=body(code))
     assert r.status_code == 204, r.text
     assert client.get("/api/setup").json() == {
@@ -140,3 +146,23 @@ def test_other_networks_cannot_even_ask(client):
 def test_existing_installation_never_sees_it(client, settings):
     admin_cli(settings, "create-user", "first", "--role", "operator")
     assert client.get("/api/setup").json()["needed"] is False
+
+
+@pytest.mark.parametrize("answer", [True, False, None])
+def test_daily_look_for_releases_is_asked(host, client, settings, answer):  # noqa: F811
+    replies, seen = host
+    code = admin_cli(settings, "setup-code")
+    check = lambda: client.post("/api/setup/check", json={"code": code}).json()  # noqa: E731
+    assert check()["can_check_updates"] is False  # an older host service
+    replies["hello"]["result"]["commands"].append("update.auto")
+    status = {"unavailable": "no_keys", "requested": False, "status": {}, "auto_check": None}
+    replies["update.status"] = {"ok": True, "result": status}
+    assert check()["can_check_updates"] is False
+    status["unavailable"] = None
+    assert check()["can_check_updates"] is True
+
+    replies["update.auto"] = {"ok": False, "error": {"code": "failed", "message": "disk"}}
+    r = client.post("/api/setup", json=body(code, update_check=answer))
+    assert r.status_code == 204  # the device is set up, also when this did not work
+    sent = [s["args"] for s in seen if s["command"] == "update.auto"]
+    assert sent == ([] if answer is None else [{"enabled": answer}])

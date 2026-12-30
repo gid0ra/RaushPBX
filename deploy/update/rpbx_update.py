@@ -243,6 +243,16 @@ class Updater:
             return
         self.report(checked=time.time(), check_error=error, latest=latest)
 
+    def auto_check(self) -> None:
+        """The daily timer. It connects to GitHub, so only after an admin has agreed (rpbx-hostd
+        writes the answer of the panel)."""
+        try:
+            allowed = json.loads((self.panel / "update-auto-check.json").read_text("utf-8")) is True
+        except (OSError, ValueError):
+            allowed = False
+        if allowed:
+            self.check()
+
     # ------------------------------------------------------------------ one update
     def install(self, version: str, user: str) -> None:
         if not _VERSION.fullmatch(version):
@@ -566,6 +576,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("run")
     sub.add_parser("check")
+    sub.add_parser("auto-check", help="the daily timer: only if it is turned on in the panel")
     sub.add_parser("install").add_argument("version")
     args = parser.parse_args(argv)
     updater = Updater(json.loads(CONFIG.read_text(encoding="utf-8")), Host())
@@ -586,6 +597,8 @@ def main(argv: list[str] | None = None) -> int:
                 updater.resume()
                 if args.command == "check":
                     updater.check()
+                elif args.command == "auto-check":
+                    updater.auto_check()
                 else:
                     updater.install(args.version, "root")
         except Problem as exc:

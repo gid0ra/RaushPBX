@@ -383,6 +383,21 @@ def test_check_for_a_release(host):
     assert status(host)["latest"] is None
 
 
+def test_daily_check_only_after_a_yes(host):
+    host.files["latest"] = json.dumps({"tag_name": "v0.9.0", "body": "News"}).encode()
+    fetched, fetch = [], host.fetch
+    host.fetch = lambda url, limit: fetched.append(url) or fetch(url, limit)
+    answer = host.home.parent / "data/hostd/update-auto-check.json"
+    for text in (None, "false", "null", '"true"', "1", "{"):
+        if text is not None:
+            answer.write_text(text)
+        updater(host).auto_check()
+        assert not fetched, text
+    answer.write_text("true")
+    updater(host).auto_check()
+    assert fetched and status(host)["latest"]["version"] == NEW
+
+
 def test_request_of_the_panel(host):
     request = host.home.parent / "data/hostd/update-request.json"
     request.write_text(json.dumps({"action": "install", "version": NEW, "user": "nima"}))

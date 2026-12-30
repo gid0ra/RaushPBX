@@ -21,6 +21,7 @@ const IDLE: Update = {
   checked: 1_800_000_000,
   check_error: null,
   latest: { version: "0.8.1", notes: "Better calls" },
+  auto_check: true,
   active_calls: 0,
 };
 
@@ -35,6 +36,7 @@ async function open(data: Partial<Update>) {
       return { status: 202, body: null };
     },
     "POST /update/check": { status: 202, body: null },
+    "POST /update/auto": { status: 204 },
   });
   window.history.pushState({}, "", "/system/update");
   render(<App queryClient={new QueryClient({ defaultOptions: { queries: { retry: false } } })} />);
@@ -98,6 +100,27 @@ describe("Update page", () => {
     expect(card.getByText(en["system.update.unavailable.managed_by_git"])).toBeInTheDocument();
     expect(card.queryByRole("button")).toBeNull();
   });
+
+  it("looks for releases every day only after a yes, and reminds to do it by hand", async () => {
+    const { server, calls, card } = await open({ auto_check: null, latest: null });
+    expect(card.getByText(en["system.update.auto.unasked"])).toBeInTheDocument();
+    expect(card.getByTestId("update-by-hand")).toBeInTheDocument();
+    server.now = { ...IDLE, latest: null };
+    await userEvent.click(card.getByRole("button", { name: en["system.update.auto.turnOn"] }));
+    expect(await card.findByText(en["system.update.auto.on"])).toBeInTheDocument();
+    expect(calls).toContain("POST /update/auto");
+    expect(card.queryByTestId("update-by-hand")).toBeNull();
+  });
+
+  it.each([{ auto_check: false }, { auto_check: null, unavailable: "managed_by_git" }])(
+    "the dashboard reminds as well: %o",
+    async (data) => {
+      const { card } = await open({ ...data, latest: null });
+      expect(card.getByTestId("update-by-hand")).toBeInTheDocument();
+      await userEvent.click(screen.getAllByRole("link", { name: en["nav.dashboard"] })[0]);
+      expect(await screen.findByTestId("update-by-hand")).toHaveTextContent(en["dashboard.updateByHand"]);
+    },
+  );
 
   it("tells the admin on the dashboard", async () => {
     await open({});

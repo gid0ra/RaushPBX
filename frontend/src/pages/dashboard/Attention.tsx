@@ -8,7 +8,7 @@ import type { ExtensionStatus } from "../../api/extensions";
 import { formatWait, type QueueStatus } from "../../api/queues";
 import type { ServerState, Status } from "../../api/status";
 import type { TrunkStatus } from "../../api/trunks";
-import { UPDATE_KEY, updateApi } from "../../api/update";
+import { checkedByHand, UPDATE_KEY, updateApi } from "../../api/update";
 import { useAuth } from "../../auth";
 import { Dot } from "../../components/Form";
 import { formatGb } from "../../format";
@@ -142,6 +142,13 @@ export function Attention({
       id: "update-notice",
       level: "good",
       text: t("dashboard.updateNotice", { version: update.data.latest.version }),
+      link: { to: "/system/update", label: "dashboard.updateOpen" },
+    });
+  else if (update.data && !update.data.running && checkedByHand(update.data))
+    items.push({
+      id: "update-by-hand",
+      level: "warn",
+      text: t("dashboard.updateByHand"),
       link: { to: "/system/update", label: "dashboard.updateOpen" },
     });
   items.sort((a, b) => ORDER[a.level] - ORDER[b.level]);

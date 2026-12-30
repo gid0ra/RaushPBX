@@ -141,7 +141,13 @@ def test_update_requests(serve, tmp_path, monkeypatch):
     assert send(request("update.check"))["error"]["code"] == "busy"  # the first one stays
     (tmp_path / "update-status.json").write_text('{"state": "done"}')
     result = send(request("update.status"))["result"]
-    assert result == {"unavailable": None, "requested": True, "status": {"state": "done"}}
+    assert result == {"unavailable": None, "requested": True, "status": {"state": "done"}, "auto_check": None}
+
+    for value in ("yes", 1, None):
+        assert send(request("update.auto", {"enabled": value}))["error"]["code"] == "bad_arguments"
+    for value in (True, False):
+        assert send(request("update.auto", {"enabled": value}))["ok"]
+        assert send(request("update.status"))["result"]["auto_check"] is value
 
 
 def test_firewall_refresh_only_with_a_firewall(serve, tmp_path, monkeypatch):

@@ -20,7 +20,7 @@ const ERRORS = [
   "settings.invalid_timezone",
   "auth.too_many_attempts",
 ] as const;
-const STEPS = ["code", "admin", "networks", "time"] as const;
+const STEPS = ["code", "admin", "networks", "time", "updates"] as const;
 const USERNAME = /^[a-z0-9][a-z0-9._-]{2,63}$/;
 const MIN_PASSWORD = 12;
 const BOX = `${card} mx-auto max-w-xl space-y-4 p-6 sm:mt-8 sm:p-8`;
@@ -45,7 +45,7 @@ function Wizard() {
   const [phone, setPhone] = useState("");
   const [management, setManagement] = useState("");
   const [timezone, setTimezone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
-  const name = STEPS[step];
+  const [updates, setUpdates] = useState<boolean | null>(null);
 
   const check = useMutation({
     mutationFn: () => setupApi.check(code),
@@ -55,6 +55,10 @@ function Wizard() {
       go(1);
     },
   });
+  // The question about updates only where the server can look for them.
+  const steps = STEPS.filter((s) => s !== "updates" || check.data?.can_check_updates);
+  const name = steps[step];
+  const last = step > 0 && step === steps.length - 1;
   const finish = useMutation({
     mutationFn: () =>
       setupApi.finish({
@@ -65,6 +69,7 @@ function Wizard() {
         phone: splitSubnets(phone),
         management: splitSubnets(management),
         timezone: timezone.trim(),
+        update_check: updates,
       }),
   });
 
@@ -82,8 +87,9 @@ function Wizard() {
     phone: splitSubnets(phone).length ? undefined : "errors.network.empty",
     management: splitSubnets(management).length ? undefined : "errors.network.empty",
     timezone: timezone.trim() ? undefined : "errors.settings.invalid_timezone",
+    updates: updates === null ? "setup.updates.required" : undefined,
   };
-  const fields = { code: ["code"], admin: ["username", "password", "again"], networks: ["phone", "management"], time: ["timezone"] };
+  const fields = { code: ["code"], admin: ["username", "password", "again"], networks: ["phone", "management"], time: ["timezone"], updates: ["updates"] };
   const errorOf = (field: string) => (touched ? problems[field] : undefined);
   const ariaOf = (field: string, help = false) => describedBy(`setup-${field}`, errorOf(field), help);
   const aria = {
@@ -104,7 +110,7 @@ function Wizard() {
     setTouched(true);
     if (fields[name].some((f) => problems[f]) || (name === "networks" && lockout)) return;
     if (name === "code") check.mutate();
-    else if (name === "time") finish.mutate();
+    else if (last) finish.mutate();
     else go(step + 1);
   }
 
@@ -135,13 +141,13 @@ function Wizard() {
       <p className="text-sm text-ink2">
         {t("setup.step", {
           n: (step + 1).toLocaleString(i18n.language),
-          of: STEPS.length.toLocaleString(i18n.language),
+          of: steps.length.toLocaleString(i18n.language),
         })}
         {": "}
         {t(`setup.steps.${name}`)}
       </p>
       <div aria-hidden="true" className="flex gap-1.5">
-        {STEPS.map((s, i) => (
+        {steps.map((s, i) => (
           <span key={s} className={`h-1 flex-1 rounded-full ${i <= step ? "bg-accent" : "bg-line"}`} />
         ))}
       </div>
@@ -296,6 +302,29 @@ function Wizard() {
             />
           </Field>
         )}
+        {name === "updates" && (
+          <fieldset className="space-y-3" aria-describedby="setup-updates-error">
+            <legend className="font-semibold">{t("setup.updates.question")}</legend>
+            <p className="text-sm">{t("system.update.auto.explain")}</p>
+            {([true, false] as const).map((answer) => (
+              <label key={String(answer)} className="flex min-h-11 items-center gap-2">
+                <input
+                  type="radio"
+                  name="setup-updates"
+                  checked={updates === answer}
+                  onChange={() => setUpdates(answer)}
+                />
+                {t(answer ? "setup.updates.yes" : "setup.updates.no")}
+              </label>
+            ))}
+            {touched && updates === null && (
+              <p id="setup-updates-error" role="alert" className="text-sm text-bad">
+                {t("setup.updates.required")}
+              </p>
+            )}
+            <p className="text-sm text-ink2">{t("setup.updates.later")}</p>
+          </fieldset>
+        )}
         <div className="flex justify-between gap-2">
           {step > 0 ? (
             <button type="button" className={btn.secondary} disabled={busy} onClick={() => go(step - 1)}>
@@ -305,7 +334,7 @@ function Wizard() {
             <span />
           )}
           <button type="submit" className={btn.primary} disabled={busy}>
-            {busy ? t("common.saving") : t(name === "time" ? "setup.finish" : "common.next")}
+            {busy ? t("common.saving") : t(last ? "setup.finish" : "common.next")}
           </button>
         </div>
       </form>
