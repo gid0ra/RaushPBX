@@ -1,33 +1,19 @@
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Link, Outlet, useLocation, useNavigate } from "react-router";
 
 import { useAuth } from "../auth";
 import { menuFor } from "../menu";
 import { PAGE_PERMISSION } from "../permissions";
+import { About, LegalLinks } from "./About";
 import { Brand, Icon } from "./Icon";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 import { PageTabs } from "./PageTabs";
 import { ThemeToggle } from "./ThemeToggle";
+import { UserMenu } from "./UserMenu";
 
 const iconButton = "flex h-11 w-11 shrink-0 items-center justify-center rounded-md hover:bg-key";
-
-/** The AGPL (section 13) asks for the first one: everybody who uses the panel can get its source. */
-function LegalLinks() {
-  const { t } = useTranslation();
-  const link = "px-1 py-1 text-xs text-link underline";
-  return (
-    <span className="flex flex-wrap justify-center gap-x-2">
-      <a href={__SOURCE_URL__} target="_blank" rel="noreferrer" className={link}>
-        {t("nav.source")}
-      </a>
-      {/* Made by licenses.mjs. */}
-      <a href="/licenses.txt" target="_blank" rel="noreferrer" className={link}>
-        {t("nav.licenses")}
-      </a>
-    </span>
-  );
-}
 
 /**
  * Signed in: the menu at the side, on small screens behind a button. Otherwise (sign-in, first
@@ -40,6 +26,7 @@ export function Layout() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
+  const [about, setAbout] = useState(false);
   const [logoutFailed, setLogoutFailed] = useState(false);
   const openButton = useRef<HTMLButtonElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
@@ -48,6 +35,12 @@ export function Layout() {
   const groups = menuFor((page) => can(PAGE_PERMISSION[page]));
   const current = groups.flatMap((g) => g.entries).find((e) => e.pages.some((p) => p.to === pathname));
 
+  /** The page behind the open menu takes no focus, so it is closed first. */
+  function closeMenu(next: HTMLElement | null = openButton.current) {
+    flushSync(() => setOpen(false));
+    next?.focus();
+  }
+
   // The open menu on a small screen: Escape closes it, and so does a screen that became wide.
   useEffect(() => {
     if (!open) return;
@@ -55,9 +48,7 @@ export function Layout() {
     const wide = window.matchMedia?.("(min-width: 64rem)");
     const close = () => setOpen(false);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      close();
-      openButton.current?.focus();
+      if (e.key === "Escape") closeMenu();
     };
     document.addEventListener("keydown", onKey);
     wide?.addEventListener?.("change", close);
@@ -67,10 +58,6 @@ export function Layout() {
     };
   }, [open]);
 
-  function closeMenu() {
-    setOpen(false);
-    openButton.current?.focus();
-  }
 
   async function onLogout() {
     setLogoutFailed(false);
@@ -99,11 +86,11 @@ export function Layout() {
           {t("nav.skip")}
         </a>
       )}
-      {user && open && <div className="fixed inset-0 z-30 bg-scrim lg:hidden" onClick={closeMenu} />}
+      {user && open && <div className="fixed inset-0 z-30 bg-scrim lg:hidden" onClick={() => closeMenu()} />}
       {user && (
         <aside
           id="side-menu"
-          className={`${open ? "flex" : "hidden"} fixed inset-y-0 start-0 z-40 w-72 max-w-[85vw] flex-col print:hidden! gap-4 overflow-y-auto border-e border-line bg-side px-3 pb-4 pt-5 lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-58 lg:shrink-0`}
+          className={`${open ? "flex" : "hidden"} fixed inset-y-0 start-0 z-40 w-72 max-w-[85vw] flex-col print:hidden! gap-4 border-e border-line bg-side px-3 pb-3 pt-5 lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-58 lg:shrink-0`}
         >
           <div className="flex min-h-9 items-center justify-between ps-2.5">
             <Brand name={t("app.name")} />
@@ -112,12 +99,13 @@ export function Layout() {
               type="button"
               className={`${iconButton} lg:hidden`}
               aria-label={t("nav.close")}
-              onClick={closeMenu}
+              onClick={() => closeMenu()}
             >
               <Icon path="M6 6l12 12M18 6L6 18" />
             </button>
           </div>
-          <nav aria-label={t("nav.main")} className="flex flex-col gap-4">
+          {/* The padding leaves room for the focus ring. */}
+          <nav aria-label={t("nav.main")} className="-m-1 flex min-h-0 flex-col gap-4 overflow-y-auto p-1">
             {groups.map((group) => (
               <div key={group.label} role="group" aria-label={t(group.label)} className="flex flex-col gap-0.5">
                 <span aria-hidden="true" className="px-2.5 pb-0.5 text-xs text-faint">
@@ -129,8 +117,7 @@ export function Layout() {
                     to={entry.pages[0].to}
                     aria-current={entry.label === current?.label ? "page" : undefined}
                     onClick={() => {
-                      if (open) main.current?.focus();
-                      setOpen(false);
+                      if (open) closeMenu(main.current);
                     }}
                     className={`flex min-h-11 items-center gap-2.5 rounded-md px-2.5 lg:min-h-9.5 ${
                       entry.label === current?.label ? "bg-sel font-semibold text-on-sel" : "text-ink2 hover:bg-key"
@@ -143,28 +130,14 @@ export function Layout() {
               </div>
             ))}
           </nav>
-          <div className="mt-auto flex flex-col gap-3 border-t border-line px-1 pt-4">
-            <div className="flex flex-wrap items-center gap-2">
-              <LanguageSwitcher />
-              <ThemeToggle />
-            </div>
-            <LegalLinks />
-            <div className="flex items-center gap-2">
-              <span className="min-w-0 flex-1">
-                <span dir="ltr" data-testid="current-user" className="block truncate font-semibold rtl:text-right">
-                  {user.username}
-                </span>
-                <span className="block text-xs text-faint">{t(`role.${user.role}`)}</span>
-              </span>
-              <button
-                type="button"
-                onClick={onLogout}
-                className="min-h-11 shrink-0 rounded-md border border-ctl px-3 text-sm hover:bg-key lg:min-h-9"
-              >
-                {t("auth.logout")}
-              </button>
-            </div>
-          </div>
+          <UserMenu
+            user={user}
+            onAbout={() => {
+              if (open) closeMenu();
+              setAbout(true);
+            }}
+            onLogout={onLogout}
+          />
         </aside>
       )}
       <div className="min-w-0 flex-1" inert={open}>
@@ -205,6 +178,7 @@ export function Layout() {
           )}
           <Outlet />
         </main>
+        {user && about && <About onClose={() => setAbout(false)} />}
         {!loading && !user && (
           <footer className="px-4 pb-6 text-center print:hidden">
             <LegalLinks />

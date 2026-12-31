@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import en from "../../locales/en.json";
 import { App } from "../App";
 import i18n, { initI18n } from "../i18n";
+import { LanguageSwitcher } from "./LanguageSwitcher";
 import { MENU, menuFor } from "../menu";
 import { PAGE_PERMISSION } from "../permissions";
 import { ADMIN, ANON, fakeApi, HEALTH, OPERATOR } from "../test/fakeApi";
@@ -46,15 +47,72 @@ describe("Side menu", () => {
 
   it("links to the source of this version, signed in or not (AGPL)", async () => {
     open("/calls", OPERATOR);
-    await menu();
+    await userEvent.click(await screen.findByTestId("current-user"));
+    await userEvent.click(screen.getByRole("button", { name: en["about.title"] }));
+    const about = screen.getByRole("dialog", { name: en["about.title"] });
+    expect(about).toHaveTextContent(__VERSION__);
     const href = expect.stringMatching(/^https:\/\/github\.com\/gid0ra\/RaushPBX\/tree\/./);
-    expect(screen.getByRole("link", { name: en["nav.source"] })).toHaveAttribute("href", href);
-    expect(screen.getByRole("link", { name: en["nav.licenses"] })).toHaveAttribute("href", "/licenses.txt");
+    expect(within(about).getByRole("link", { name: en["about.source"] })).toHaveAttribute("href", href);
+    expect(within(about).getByRole("link", { name: en["about.licenses"] })).toHaveAttribute("href", "/licenses.txt");
+    expect(within(about).getByRole("link", { name: en["about.guide"] })).toHaveAttribute(
+      "href",
+      `${__SOURCE_URL__}/docs/admin-guide.md`,
+    );
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("button", { name: /User menu/ })).toHaveFocus();
     cleanup();
     fakeApi({ "GET /auth/me": ANON, "GET /setup": { status: 200, body: { needed: false, language: null } } });
     window.history.pushState({}, "", "/login");
     render(<App queryClient={new QueryClient({ defaultOptions: { queries: { retry: false } } })} />);
     expect(await screen.findByRole("link", { name: en["nav.source"] })).toHaveAttribute("href", href);
+  });
+
+  it("has a user menu that works with the keyboard and closes with Escape or a click outside", async () => {
+    open("/", OPERATOR);
+    const button = await screen.findByRole("button", { name: /User menu/ });
+    expect(button).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("button", { name: en["auth.logout"] })).toBeNull();
+    button.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(button).toHaveAttribute("aria-expanded", "true");
+    await userEvent.tab();
+    expect(screen.getByRole("radio", { name: en["theme.system"] })).toHaveFocus();
+    await userEvent.tab();
+    expect(screen.getByRole("radio", { name: en["language.en"] })).toHaveFocus();
+    await userEvent.tab();
+    expect(screen.getByRole("button", { name: en["about.title"] })).toHaveFocus();
+    await userEvent.tab();
+    expect(screen.getByRole("button", { name: en["auth.logout"] })).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    expect(button).toHaveAttribute("aria-expanded", "false");
+    expect(button).toHaveFocus();
+    await userEvent.click(button);
+    await userEvent.click(screen.getByRole("main"));
+    expect(button).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("on a small screen Escape closes the user menu first, then the side menu", async () => {
+    open("/", OPERATOR);
+    await menu();
+    const side = screen.getByRole("button", { name: en["nav.open"] });
+    await userEvent.click(side);
+    await userEvent.click(screen.getByTestId("current-user"));
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("button", { name: en["auth.logout"] })).toBeNull();
+    expect(side).toHaveAttribute("aria-expanded", "true");
+    await userEvent.keyboard("{Escape}");
+    expect(side).toHaveAttribute("aria-expanded", "false");
+    expect(side).toHaveFocus();
+  });
+
+  it("offers up to three languages side by side, more as a list", () => {
+    const some = (n: number) => ["en", "fa", "de", "fr"].slice(0, n).map((code) => ({ code }));
+    const { rerender } = render(<LanguageSwitcher languages={some(3)} />);
+    expect(screen.getAllByRole("radio")).toHaveLength(3);
+    rerender(<LanguageSwitcher languages={some(4)} />);
+    expect(screen.getByRole("combobox", { name: en["language.label"] })).toBeInTheDocument();
+    expect(screen.queryByRole("radio")).toBeNull();
   });
 
   it("marks the entry of the page and switches pages of one entry with tabs", async () => {

@@ -232,7 +232,14 @@ body {
   }
 }
 
-:focus-visible {
-  outline: 2px solid var(--rp-accent);
-  outline-offset: 2px;
+/* In a layer, so an element can have its own (outline-none, -outline-offset-2). */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--rp-accent);
+    outline-offset: 2px;
+  }
+}
+/* The mouse or a finger was used last (focusRing.ts). */
+[data-pointer] :focus-visible {
+  outline: none;
 }

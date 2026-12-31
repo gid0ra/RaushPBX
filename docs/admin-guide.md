@@ -74,7 +74,7 @@ ssh -L 8480:127.0.0.1:8480 user@server
 This works the same in Windows PowerShell, macOS and Linux. Then open **http://127.0.0.1:8480** in your browser and sign in. To open the panel on your network without a tunnel, see section 25.
 
 - The menu is at the side; on a phone or tablet it opens with the button at the top. Pages that belong together (such as extensions and phones) share an entry and are switched with tabs. The menu shows only what you may open.
-- Language (English / فارسی) and theme (system / light / dark) are at the bottom of the menu; the browser remembers them.
+- The last row of the menu is the **user menu**: appearance (auto / light / dark), language (English / فارسی), **About RaushPBX** (version, license, source code, guide) and sign out. The browser remembers appearance and language.
 - After 5 wrong passwords the account is locked for 15 minutes. An admin can unlock it at once with `set-password`.
 - A session ends after 8 hours without use, and after 24 hours at most.
 
@@ -678,7 +678,7 @@ Under **Use your own certificate** paste a certificate (with its chain) and its 
 
 ## 26. Licenses and credits
 
-- RaushPBX is free software under the AGPL-3.0-or-later. **Source code** in the panel leads to the source of exactly the installed version, **Licenses** to the license texts of the panel's libraries and font.
+- RaushPBX is free software under the AGPL-3.0-or-later. **About RaushPBX** in the user menu leads to the source code of exactly the installed version (also on the sign-in page) and to the license texts of the panel's libraries and font.
 - Everything else that RaushPBX uses is listed in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 - Persian prompts (planned for v0.10.0) are spoken by a computer voice, no person recorded them:
 

@@ -23,7 +23,7 @@ export function PageTabs({ label, pages }: { label: string; pages: { to: string;
           to={{ pathname: page.to, search: period.toString() }}
           end
           className={({ isActive }) =>
-            `flex min-h-11 items-center whitespace-nowrap border-b-2 px-4 ${
+            `flex min-h-11 items-center whitespace-nowrap border-b-2 px-4 -outline-offset-2 ${
               isActive ? "border-accent font-semibold text-ink" : "border-transparent text-ink2 hover:text-ink"
             }`
           }
