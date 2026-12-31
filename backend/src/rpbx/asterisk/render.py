@@ -50,6 +50,8 @@ class RenderedExtension:
     # The extension's phone is a Cisco 79xx: it sends from a random port but wants answers on
     # the port in its Via and Contact (5060), so no force_rport / rewrite_contact for it.
     fixed_port: bool = False
+    # False: a second call to the extension gets "busy" while it is in a call.
+    call_waiting: bool = True
 
     def __post_init__(self) -> None:
         # The API validates these on input; check again so a bad row can never inject config.
@@ -79,6 +81,13 @@ class RenderedExtension:
 
 
 TRUNK_PREFIX = "trunk-"
+
+
+# How a caller hears that an extension with call waiting off is in a call: the sentence of the
+# voice, the English prompts of Asterisk, or only the busy tone (a voice without the sentence).
+BUSY_SOUNDS = ("sentence", "english", "none")
+# Option of Dial and Queue, see [rpbx-one-call] in the template.
+_ONE_CALL = "b(rpbx-one-call^s^1(${CHANNEL}))"
 
 
 @dataclass(frozen=True)
@@ -426,6 +435,7 @@ def render(
     timezone: str = "UTC",
     language: str = "en",
     busy_sentence: bool = False,
+    busy_sound: str = "english",
     say: Say = Say(),  # noqa: B008 - frozen
 ) -> dict[str, str]:
     """Return {file name: content} for all generated files, sorted for stable output.
@@ -439,7 +449,8 @@ def render(
     hours (an inbound route may only use one of them), ``groups`` ring groups, ``queues`` call
     queues. ``phone_networks`` are the IPv4 subnets SIP is accepted from (besides the providers).
     ``timezone`` is used for the time of a voicemail message. ``busy_sentence``: the
-    voice has "all agents are busy" (rpbx.queue_voice). ``language`` is the language code of every
+    voice has "all agents are busy" (rpbx.queue_voice). ``busy_sound`` is
+    one of BUSY_SOUNDS. ``language`` is the language code of every
     call and ``say`` how numbers are spoken (rpbx.voices).
     """
     if max_outbound is not None and not (
@@ -450,6 +461,8 @@ def render(
         raise ValueError(f"invalid time zone {timezone!r}")
     if not _LANGUAGE_RE.fullmatch(language):
         raise ValueError(f"invalid language {language!r}")
+    if busy_sound not in BUSY_SOUNDS:
+        raise ValueError(f"invalid busy sound {busy_sound!r}")
     if inbound_default is not None:
         if not isinstance(inbound_default, RenderedDest) or inbound_default.type == "repeat":
             raise ValueError("invalid default destination for inbound calls")
@@ -464,6 +477,7 @@ def render(
         if i.schedule is not None and i.schedule not in known:
             raise ValueError(f"inbound number {i.did}: office hours {i.schedule} are missing")
     rows = sorted(extensions, key=lambda e: int(e.number))
+    single = [e for e in rows if not e.call_waiting]
     queue_rows = sorted(queues, key=lambda q: int(q.number))
     trunk_rows = sorted(trunks, key=lambda t: t.name)
     addresses = {ipaddress.IPv4Address(ip) for ip in acl_permits}
@@ -492,6 +506,10 @@ def render(
             queues=queue_rows,
             queue_fallback="|".join(f"^{s}$" for s in QUEUE_FALLBACK_STATUSES),
             busy_sentence=busy_sentence,
+            single=single,
+            single_numbers={e.number for e in single},
+            one_call=_ONE_CALL,
+            busy_sound=busy_sound,
             queue_refused="|".join(f"^{s}$" for s in QUEUE_REFUSED_STATUSES),
             language=language,
         ),

@@ -71,5 +71,18 @@ def test_bad_encoding_and_size():
 
 def test_export_neutralises_formulas_and_has_bom():
     out = csv_io.render([["1001", "=HYPERLINK(1)", "", "true"]], csv_io.COLUMNS)
-    assert out.startswith("\ufeffnumber,display_name,password,enabled\r\n")
+    assert out.startswith("\ufeffnumber,display_name,password,enabled,call_waiting\r\n")
     assert "'=HYPERLINK(1)" in out
+
+
+def test_call_waiting_column():
+    head = "number,display_name,call_waiting\n"
+    result = csv_io.parse(head + "1001,A,OFF\n1002,B,\n1003,C,on\n", 1000, 1999)
+    assert [r.call_waiting for r in result.rows] == ["off", "default", "on"]
+    # Files without the column, as made by earlier versions.
+    old = csv_io.parse("number,display_name\n1001,A\n", 1000, 1999)
+    assert old.rows[0].call_waiting == "default"
+    bad = csv_io.parse(head + "1001,A,maybe\n", 1000, 1999)
+    assert [(e.field, e.code) for e in bad.errors] == [
+        ("call_waiting", "extension.invalid_call_waiting")
+    ]

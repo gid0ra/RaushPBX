@@ -106,6 +106,7 @@ async def import_extensions(
                 display_name=r.display_name,
                 secret_enc=box.encrypt(r.password or new_sip_password()),
                 enabled=r.enabled,
+                call_waiting=r.call_waiting,
             )
         )
     audit(
@@ -138,6 +139,7 @@ async def export_extensions(
             e.display_name,
             box.decrypt(e.secret_enc) if include_secrets else "",
             "true" if e.enabled else "false",
+            e.call_waiting,
         ]
         for e in exts
     ]

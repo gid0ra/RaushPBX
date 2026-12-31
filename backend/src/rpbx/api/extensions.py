@@ -18,6 +18,7 @@ from rpbx.extensions import (
     SIP_PASSWORD_LENGTH,
     new_sip_password,
     new_voicemail_pin,
+    validate_call_waiting,
     validate_display_name,
     validate_number,
     validate_sip_password,
@@ -41,6 +42,7 @@ class ExtensionOut(BaseModel):
     display_name: str
     call_permission: str = "national"
     outbound_caller_id: str | None = None
+    call_waiting: str = "default"
     enabled: bool
     voicemail: bool = False
     created_at: datetime
@@ -72,6 +74,11 @@ class ExtensionCreate(BaseModel):
         max_length=16,
         description="internal, local, mobile, national or international",
     )
+    call_waiting: str = Field(
+        default="default",
+        max_length=16,
+        description="A second call during a call: default (the call settings), on or off",
+    )
     enabled: bool = True
     voicemail: bool = False
     voicemail_pin: str | None = Field(
@@ -87,6 +94,7 @@ class ExtensionUpdate(BaseModel):
         default=None, max_length=24, description='Send "" to remove'
     )
     call_permission: str | None = Field(default=None, max_length=16)
+    call_waiting: str | None = Field(default=None, max_length=16)
     voicemail: bool | None = None
     voicemail_pin: str | None = Field(default=None, max_length=8)
 
@@ -160,6 +168,7 @@ async def create_extension(
             body.outbound_caller_id, "extension.invalid_caller_id"
         ),
         call_permission=validate_permission(body.call_permission),
+        call_waiting=validate_call_waiting(body.call_waiting),
         enabled=body.enabled,
         voicemail=body.voicemail,
     )
@@ -212,6 +221,12 @@ async def update_extension(
             details["call_permission"] = {"from": ext.call_permission, "to": permission}
             ext.call_permission = permission
             changed.append("call_permission")
+    if body.call_waiting is not None:
+        waiting = validate_call_waiting(body.call_waiting)
+        if waiting != ext.call_waiting:
+            details["call_waiting"] = {"from": ext.call_waiting, "to": waiting}
+            ext.call_waiting = waiting
+            changed.append("call_waiting")
     if body.voicemail_pin is not None:
         pin = validate_voicemail_pin(body.voicemail_pin, number)
         ext.voicemail_pin_enc = box(request).encrypt(pin)

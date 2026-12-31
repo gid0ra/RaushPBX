@@ -2,12 +2,17 @@ import type { ImportReport } from "../components/ImportDialog";
 import { apiDelete, apiGet, apiPatch, apiPost } from "./client";
 import type { Permission } from "./trunks";
 
+/** A second call while the extension is in one; "default" follows the call settings. */
+export const CALL_WAITING = ["default", "on", "off"] as const;
+export type CallWaiting = (typeof CALL_WAITING)[number];
+
 export type Extension = {
   number: string;
   display_name: string;
   enabled: boolean;
   call_permission: Permission;
   outbound_caller_id: string | null;
+  call_waiting: CallWaiting;
   voicemail: boolean;
   created_at: string;
   updated_at: string;
@@ -18,6 +23,7 @@ export type ExtensionInput = {
   enabled: boolean;
   call_permission: Permission;
   outbound_caller_id: string | null;
+  call_waiting: CallWaiting;
   voicemail: boolean;
   /** New voicemail PIN; left out = keep (or generate when voicemail is turned on). */
   voicemail_pin?: string;
@@ -67,6 +73,7 @@ export const EXTENSION_ERRORS = [
   "extension.invalid_name",
   "extension.weak_password",
   "extension.invalid_call_permission",
+  "extension.invalid_call_waiting",
   "extension.invalid_caller_id",
   "extension.invalid_voicemail_pin",
   "extension.trivial_voicemail_pin",

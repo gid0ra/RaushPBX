@@ -95,6 +95,8 @@ export type CallSettings = {
   max_outbound_calls: number | null;
   inbound_default: Destination;
   timezone: string;
+  /** An extension in a call gets a second one, unless the extension says otherwise. */
+  call_waiting: boolean;
 };
 
 export const TRUNK_TYPES: TrunkType[] = ["registration", "ip"];

@@ -17,6 +17,7 @@ Scenarios (the test provider is tests/trunksim on 127.0.0.1:5090, account 9000):
   voicemail        as trunk, extension 1098 with voicemail (PIN 1234), 1099 without;
                    02155550009 -> voicemail of 1098
   networks         as cisco, phone networks 127.0.1.0/24 and 127.0.2.0/24 only
+  waiting          as trunk, extensions 1097, 1098 and 1099; 1099 has call waiting off
   cisco   as trunk, extension 1096 used by a Cisco 79xx phone (no force_rport), 1097 not
 """
 
@@ -165,6 +166,13 @@ def main() -> None:
             RenderedExtension("1099", "Smoke 1099", "Smoke1099Password-123"),
         ]
         inbound = [RenderedInbound("02155550009", RenderedDest("voicemail", "1098"))]
+    elif scenario == "waiting":
+        exts = [
+            RenderedExtension(
+                n, f"Smoke {n}", f"Smoke{n}Password-123", call_waiting=n != "1099"
+            )
+            for n in ("1097", "1098", "1099")
+        ]
     elif scenario in ("cisco", "networks"):
         exts = [
             RenderedExtension("1096", "Smoke Cisco", "Smoke1096Password", fixed_port=True),

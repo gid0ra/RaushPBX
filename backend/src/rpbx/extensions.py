@@ -31,6 +31,20 @@ def validate_number(number: str, minimum: int, maximum: int) -> str:
     return number
 
 
+CALL_WAITING = ("default", "on", "off")
+
+
+def validate_call_waiting(value: str) -> str:
+    value = value.strip().lower()
+    if value not in CALL_WAITING:
+        raise AppError(
+            422,
+            "extension.invalid_call_waiting",
+            f"Call waiting: one of {', '.join(CALL_WAITING)}",
+        )
+    return value
+
+
 def validate_display_name(name: str) -> str:
     name = " ".join(name.split())
     if not 1 <= len(name) <= 64 or any(c in FORBIDDEN_NAME_CHARS for c in name):

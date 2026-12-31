@@ -259,3 +259,33 @@ def test_public_address_is_applied(client, gen_dir):
     assert wait_for(lambda: "external_media_address = 203.0.113.7" in pjsip())
     admin.put("/api/settings/network", json={"public_address": ""})
     assert wait_for(lambda: "external_media_address" not in pjsip())
+
+
+def test_call_waiting(client, gen_dir):
+    admin = as_user(client, "admin")
+    for number in ("1001", "1002"):
+        body = {"number": number, "display_name": f"E{number}"}
+        assert admin.post("/api/extensions", json=body).json()["call_waiting"] == "default"
+
+    def marked(expected):
+        path = gen_dir / "pjsip_rpbx.conf"
+        text = path.read_text() if path.exists() else ""
+        numbers = {n for n in ("1001", "1002") if f"GROUP(rpbx-ext)={n}\n" in text}
+        return "[1002]" in text and numbers == expected
+
+    assert admin.get("/api/settings/calls").json()["call_waiting"] is True
+    assert wait_for(lambda: marked(set()))
+    off = admin.patch("/api/extensions/1001", json={"call_waiting": "off"})
+    assert off.json()["call_waiting"] == "off"
+    assert wait_for(lambda: marked({"1001"}))
+    # The default of the system; an extension can still say otherwise.
+    assert admin.put("/api/settings/calls", json={"call_waiting": False}).status_code == 200
+    assert wait_for(lambda: marked({"1001", "1002"}))
+    admin.patch("/api/extensions/1001", json={"call_waiting": "on"})
+    assert wait_for(lambda: marked({"1002"}))
+    # Other changes of the settings leave it alone.
+    kept = admin.put("/api/settings/calls", json={"max_outbound_calls": 3}).json()
+    assert kept["call_waiting"] is False
+    bad = admin.patch("/api/extensions/1001", json={"call_waiting": "x"})
+    assert bad.status_code == 422
+    assert bad.json()["error"]["code"] == "extension.invalid_call_waiting"

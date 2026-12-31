@@ -16,6 +16,7 @@ type Ext = {
   enabled: boolean;
   call_permission: string;
   outbound_caller_id: string | null;
+  call_waiting: string;
   created_at: string;
   updated_at: string;
 };
@@ -28,6 +29,7 @@ function ext(number: string, name: string, enabled = true): Ext {
     enabled,
     call_permission: "national",
     outbound_caller_id: null,
+    call_waiting: "default",
     created_at: now,
     updated_at: now,
   };
@@ -154,6 +156,20 @@ describe("Extensions page", () => {
     expect(screen.queryByRole("button", { name: en["common.delete"] })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: en["extensions.exportSecrets"] })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: en["extensions.export"] })).toBeInTheDocument();
+  });
+
+  it("switches the second call off for one extension", async () => {
+    const { db } = backend(ADMIN);
+    renderAt("/extensions");
+    await screen.findByTestId("ext-1002");
+    const panel = await openPanel("1002");
+    expect(panel).toHaveTextContent(en["callWaiting.default"]);
+    await userEvent.click(within(panel).getByRole("button", { name: en["common.edit"] }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.selectOptions(within(dialog).getByLabelText(en["extensions.form.callWaiting"]), "off");
+    await userEvent.click(within(dialog).getByRole("button", { name: en["common.save"] }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(db.get("1002")).toMatchObject({ call_waiting: "off" });
   });
 
   it("edits the call permission and the outside caller ID", async () => {

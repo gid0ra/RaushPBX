@@ -8,6 +8,9 @@ auth = {{ e.number }}
 aors = {{ e.number }}
 callerid = "{{ e.display_name }}" <{{ e.number }}>
 set_var = RPBX_PERM={{ e.call_permission }}
+{% if not e.call_waiting %}
+set_var = GROUP(rpbx-ext)={{ e.number }}
+{% endif %}
 {% if language != "en" %}
 language = {{ language }}
 {% endif %}

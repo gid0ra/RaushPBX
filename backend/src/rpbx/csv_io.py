@@ -6,9 +6,14 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 from rpbx.errors import AppError
-from rpbx.extensions import validate_display_name, validate_number, validate_sip_password
+from rpbx.extensions import (
+    validate_call_waiting,
+    validate_display_name,
+    validate_number,
+    validate_sip_password,
+)
 
-COLUMNS = ["number", "display_name", "password", "enabled"]
+COLUMNS = ["number", "display_name", "password", "enabled", "call_waiting"]
 REQUIRED = {"number", "display_name"}
 MAX_ROWS = 2000
 MAX_BYTES = 1_000_000
@@ -33,6 +38,7 @@ class ParsedRow:
     display_name: str
     password: str | None
     enabled: bool
+    call_waiting: str = "default"
 
 
 @dataclass
@@ -89,6 +95,10 @@ def parse(text: str, ext_min: int, ext_max: int) -> ParseResult:
             row_errors.append(
                 RowError(i, "enabled", "csv.invalid_boolean", "enabled must be true or false")
             )
+        # Files made before v0.10 do not have this column.
+        waiting = check(
+            "call_waiting", validate_call_waiting, values.get("call_waiting") or "default"
+        )
         if number and number in seen:
             row_errors.append(
                 RowError(
@@ -105,7 +115,7 @@ def parse(text: str, ext_min: int, ext_max: int) -> ParseResult:
             result.errors.extend(row_errors)
         else:
             result.rows.append(
-                ParsedRow(i, number, name, password, enabled_raw not in FALSE)  # type: ignore[arg-type]
+                ParsedRow(i, number, name, password, enabled_raw not in FALSE, waiting)  # type: ignore[arg-type]
             )
     return result
 
@@ -124,6 +134,6 @@ def render(rows: Iterable[list[str]], header: list[str]) -> str:
 
 
 TEMPLATE = render(
-    [["1001", "Reception", "", "true"], ["1002", "Sales", "", "true"]],
+    [["1001", "Reception", "", "true", "default"], ["1002", "Sales", "", "true", "default"]],
     COLUMNS,
 )

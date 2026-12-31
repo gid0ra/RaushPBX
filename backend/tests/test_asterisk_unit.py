@@ -1277,3 +1277,57 @@ def test_voicemail_time_zone():
 def test_render_rejects_bad_voicemail_pin(pin):
     with pytest.raises(ValueError, match="voicemail PIN"):
         RenderedExtension("1010", "Reception", PW_A, voicemail_pin=pin)
+
+
+def test_call_waiting_off():
+    exts = [
+        RenderedExtension("1001", "A", PW_A),
+        RenderedExtension("1002", "B", PW_B, call_waiting=False),
+        RenderedExtension("1003", "C", PW_B, call_waiting=False, voicemail_pin="1234"),
+    ]
+    hangup = RenderedDest("hangup")
+    groups = [
+        RenderedGroup("2100", ("1001", "1002"), "ringall", 20, hangup),
+        RenderedGroup("2101", ("1001", "1002"), "hunt", 20, hangup),
+        RenderedGroup("2102", ("1001",), "ringall", 20, hangup),
+    ]
+    queues = [
+        RenderedQueue(n, members, "ringall", 20, 300, 0, 0, music, "off", hangup)
+        for n, members, music in (("2200", ("1002",), False), ("2201", ("1001",), False))
+    ]
+    out = render(exts, groups=groups, queues=queues)
+    # Every channel of the extension carries the mark, also in calls the phone makes.
+    assert out[PJSIP_FILE].count("set_var = GROUP(rpbx-ext)=") == 2
+    assert "set_var = GROUP(rpbx-ext)=1002\n" in out[PJSIP_FILE]
+    plan = out[DIALPLAN_FILE]
+    check = "b(rpbx-one-call^s^1(${CHANNEL}))"
+    for line in (
+        f"Dial(PJSIP/1002,30,{check}U(rpbx-picked-up))",
+        f"Dial(PJSIP/1001&PJSIP/1002,20,{check}U(rpbx-picked-up))",
+        f"Dial(PJSIP/1002,20,{check}U(rpbx-picked-up))",
+        f"Queue(rpbx-2200,r{check},,,300,,rpbx-picked-up)",
+        # Nothing changes for the others.
+        "Dial(PJSIP/1001,30,U(rpbx-picked-up))",
+        "Dial(PJSIP/1001,20,U(rpbx-picked-up))",
+        "Queue(rpbx-2201,r,,,300,,rpbx-picked-up)",
+    ):
+        assert f" same => n,{line}\n" in plan
+    # Busy: the sentence and the busy tone without an answer, or the mailbox.
+    busy = plan[plan.index("[rpbx-busy]") :].split("\n\n")[0]
+    assert "exten => 1002,1," in busy and "Answer" not in busy
+    assert "exten => 1001,1," not in busy and "exten => 1003,1," not in busy
+    assert (
+        "Playback(vm-extension&digits/1&digits/0&digits/0&digits/2&vm-isonphone,noanswer)" in busy
+    )
+    assert plan.count("]?rpbx-busy,1002,1)") == 1
+    assert "Playback(rpbx-busy,noanswer)" in render(exts, busy_sound="sentence")[DIALPLAN_FILE]
+    silent = render(exts, busy_sound="none")[DIALPLAN_FILE]
+    assert "isonphone" not in silent and "Playback(rpbx-busy" not in silent
+    with pytest.raises(ValueError, match="busy sound"):
+        render(exts, busy_sound="x")
+
+
+def test_call_waiting_on_changes_nothing():
+    out = render([RenderedExtension("1001", "A", PW_A)])
+    assert "rpbx-ext)" not in out[PJSIP_FILE]
+    assert "rpbx-one-call" not in out[DIALPLAN_FILE] and "rpbx-busy" not in out[DIALPLAN_FILE]

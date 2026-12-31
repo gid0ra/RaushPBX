@@ -267,6 +267,7 @@ function CallSettingsForm({
   const queryClient = useQueryClient();
   const [max, setMax] = useState(initial.max_outbound_calls == null ? "" : String(initial.max_outbound_calls));
   const [fallback, setFallback] = useState<Destination>(initial.inbound_default);
+  const [waiting, setWaiting] = useState(initial.call_waiting);
   const [saved, setSaved] = useState(false);
   const maxError = validateMaxOutbound(max) ? undefined : "routes.settings.maxInvalid";
   const fallbackError = destinationComplete(fallback) ? undefined : "destination.needed";
@@ -275,6 +276,7 @@ function CallSettingsForm({
       callSettingsApi.update({
         max_outbound_calls: max.trim() ? Number(max) : null,
         inbound_default: cleanDest(fallback),
+        call_waiting: waiting,
       }),
     onSuccess: (data) => {
       queryClient.setQueryData(["routes", "settings"], data);
@@ -325,6 +327,21 @@ function CallSettingsForm({
           />
           <p className="text-sm text-muted">{t("routes.settings.defaultHelp")}</p>
         </div>
+      </div>
+      <div>
+        <label className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            checked={waiting}
+            disabled={readOnly}
+            onChange={(e) => setWaiting(e.target.checked)}
+            aria-describedby="settings-waiting-help"
+          />
+          <span>{t("routes.settings.callWaiting")}</span>
+        </label>
+        <p id="settings-waiting-help" className="text-sm text-muted">
+          {t("routes.settings.callWaitingHelp")}
+        </p>
       </div>
       {!readOnly && (
         <div className="flex justify-end">

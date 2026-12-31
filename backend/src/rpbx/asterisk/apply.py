@@ -38,7 +38,12 @@ from rpbx.asterisk.render import (
     render,
 )
 from rpbx.audit import audit
-from rpbx.call_settings import inbound_default, max_outbound_calls, pbx_timezone
+from rpbx.call_settings import (
+    call_waiting_default,
+    inbound_default,
+    max_outbound_calls,
+    pbx_timezone,
+)
 from rpbx.config import Settings
 from rpbx.crypto import SecretBox
 from rpbx.models import (
@@ -398,6 +403,7 @@ class Applier:
                     )
                 ).all()
             )
+            waiting = await call_waiting_default(db)
             exts = [
                 RenderedExtension(
                     number=e.number,
@@ -411,6 +417,7 @@ class Applier:
                         else None
                     ),
                     fixed_port=e.number in fixed_port,
+                    call_waiting=waiting if e.call_waiting == "default" else e.call_waiting == "on",
                 )
                 for e in rows
             ]
@@ -515,7 +522,9 @@ class Applier:
                 if armed and armed.extension in enabled_numbers
                 else None
             )
-        voice, say, busy_sentence = await asyncio.to_thread(self._voice, voice, packages)
+        voice, say, busy_sentence, busy_sound = await asyncio.to_thread(
+            self._voice, voice, packages
+        )
         permits: set[str] = set()
         for t in trunks:
             try:
@@ -543,18 +552,19 @@ class Applier:
             timezone=tz,
             language=voice.channel_language,
             busy_sentence=busy_sentence,
+            busy_sound=busy_sound,
             say=say,
         )
         return contents, expected, len(trunks)
 
     def _voice(
         self, voice: voices.Voice, packages: tuple[voices.Voice, ...]
-    ) -> tuple[voices.Voice, voices.Say, bool]:
-        """The folders and rules Asterisk needs for the chosen voice, and whether it can say that
-        all agents are busy. All installed voices get theirs: a call that began before a change
-        goes on with the former one."""
+    ) -> tuple[voices.Voice, voices.Say, bool, str]:
+        """The folders and rules Asterisk needs for the chosen voice, whether it can say that all
+        agents are busy, and how it says that an extension is (render.BUSY_SOUNDS). All installed
+        voices get theirs: a call that began before a change goes on with the former one."""
         if not self.settings.sounds_dir:
-            return voices.ENGLISH_VOICE, voices.Say(), False
+            return voices.ENGLISH_VOICE, voices.Say(), False, "english"
         directory = Path(self.settings.sounds_dir)
         rules = voices.english_rules(self.settings)
         own_voices.tidy_published(directory, packages)
@@ -576,9 +586,13 @@ class Applier:
                 numbers.add(v.id)
             if prompt_files.publish_first(directory, v, english_dir):
                 busy.add(v.id)
-        if voice.language == "en":
-            return voice, voices.Say(), voice.id in busy
-        return voice, voices.say_rules(folders, numbers, rules), voice.id in busy
+        in_english = voice.language == "en"
+        sound = "english" if in_english else "none"
+        published = directory / voices.FOLDER / voice.folder_name / f"{prompt_files.BUSY}.wav"
+        if voice.folder and published.is_file():
+            sound = "sentence"
+        say = voices.Say() if in_english else voices.say_rules(folders, numbers, rules)
+        return voice, say, voice.id in busy, sound
 
     async def _audit(self, actor: User | str, action: str, details: dict) -> None:
         async with self.sessionmaker() as db:
