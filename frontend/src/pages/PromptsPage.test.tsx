@@ -147,6 +147,40 @@ it("adds a voice, checks a ZIP file and uses it only when told to", async () => 
   expect(calls).toContain("POST /prompts/zips/abc/use");
 });
 
+it("records on a phone and shows the sound when it has arrived", async () => {
+  let arrived = false;
+  const calls = open({
+    "GET /extensions": { status: 200, body: { items: [{ number: "1001", display_name: "Desk", enabled: true }], total: 1 } },
+    "POST /prompts/files/xx-a/1/recording": {
+      status: 201,
+      body: { token: "abc", extension: "1001", until: "2030-01-01T10:00:00Z" },
+    },
+    "GET /prompts/pending/abc": () => ({
+      status: 200,
+      body: arrived ? { token: "abc", before: report(), after: report() } : null,
+    }),
+    "DELETE /prompts/pending/abc": { status: 204 },
+  });
+  await userEvent.click(await screen.findByRole("button", { name: "Replace: First words" }));
+  const dialog = within(screen.getByRole("dialog"));
+  await userEvent.click(dialog.getByRole("radio", { name: en["promptList.source.phone"] }));
+  await dialog.findByRole("option", { name: "1001 · Desk" });
+  await userEvent.click(dialog.getByRole("button", { name: en["promptList.phone.start"] }));
+  expect(await dialog.findByText(/Waiting for extension 1001/)).toBeInTheDocument();
+  arrived = true;
+  expect(await dialog.findByRole("button", { name: en["promptList.use"] }, { timeout: 4000 })).toBeEnabled();
+  await userEvent.click(dialog.getByRole("button", { name: en["common.cancel"] }));
+  expect(calls).toContain("DELETE /prompts/pending/abc");
+});
+
+it("says why the microphone cannot be used", async () => {
+  open();
+  await userEvent.click(await screen.findByRole("button", { name: "Replace: First words" }));
+  await userEvent.click(screen.getByRole("radio", { name: en["promptList.source.microphone"] }));
+  expect(screen.getByText(en["promptList.mic.insecure"])).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: en["promptList.mic.start"] })).toBeNull();
+});
+
 it("goes back to the version before", async () => {
   const calls = open({ "POST /prompts/files/xx-a/3/previous": { status: 204 } });
   await userEvent.click(await screen.findByRole("button", { name: en["promptList.previous"] }));

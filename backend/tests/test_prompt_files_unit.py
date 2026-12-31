@@ -96,10 +96,12 @@ def test_replace_and_go_back(tmp_path):
 
 
 def test_a_sound_waits_until_it_is_confirmed(tmp_path):
-    token, folder = prompt_files.new_pending(tmp_path)
+    token, folder = prompt_files.expect(tmp_path, "v", NAME, None)
+    assert prompt_files.arrived(tmp_path, token) is None
     sound = recording(quiet(500), tone(400), quiet(500))
     prompt_files.write_wav(folder / "before.wav", recordings.to_pcm(sound))
-    waiting = prompt_files.fill_pending(tmp_path, token, "v", NAME, None)
+    waiting = prompt_files.fill_pending(tmp_path, token)
+    assert prompt_files.arrived(tmp_path, token) == waiting
     assert waiting.before.duration_ms == 1400 and waiting.after.duration_ms == 500
     assert prompt_files.own_files(tmp_path, "v") == {}
     assert prompt_files.confirm(tmp_path, token, prepared=True) == ("v", NAME)
@@ -108,6 +110,18 @@ def test_a_sound_waits_until_it_is_confirmed(tmp_path):
         with pytest.raises(AppError) as exc:
             prompt_files.pending(tmp_path, gone)
         assert exc.value.code == "prompts.pending_gone"
+
+
+def test_an_expected_sound_that_cannot_be_used(tmp_path):
+    token, _ = prompt_files.expect(tmp_path, "v", NAME, None)
+    prompt_files.fail_pending(tmp_path, token, "prompts.too_long")
+    assert prompt_files.arrived(tmp_path, token) == "prompts.too_long"
+    with pytest.raises(AppError):
+        prompt_files.confirm(tmp_path, token, prepared=True)
+    prompt_files.cancel(tmp_path, token)
+    prompt_files.fail_pending(tmp_path, token, "x")  # cancelled meanwhile: nothing comes back
+    with pytest.raises(AppError):
+        prompt_files.arrived(tmp_path, token)
 
 
 def test_sounds_nobody_confirms_are_removed(tmp_path):

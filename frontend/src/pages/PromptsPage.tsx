@@ -1,24 +1,23 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { formatDuration, MAX_UPLOAD_BYTES } from "../api/ivr";
 import {
-  type PendingSound,
   type Prompt,
   PROMPT_FILE_ERRORS,
   type PromptArea,
   promptFilesApi,
-  type SoundReport,
 } from "../api/promptFiles";
 import { type Prompts, PROMPTS_KEY, promptsApi } from "../api/prompts";
 import { OWN_VOICE_ERRORS, ownVoicesApi } from "../api/ownVoices";
+import { DownloadButton } from "../components/Calculating";
 import { ConfirmDelete } from "../components/ConfirmDelete";
-import { btn, Dialog, inputClass } from "../components/Dialog";
+import { btn, inputClass } from "../components/Dialog";
 import { LANGUAGES } from "../i18n";
-import { describedBy, EmptyNote, ErrorAlert, Field, note, rowClass, tableWrap, theadClass } from "../components/Form";
+import { EmptyNote, ErrorAlert, Field, note, rowClass, tableWrap, theadClass } from "../components/Form";
 import { Spinner } from "../components/Spinner";
 import { AddVoiceDialog, ZipDialog } from "./OwnVoices";
+import { ReplaceDialog } from "./ReplacePrompt";
 
 const AREAS: PromptArea[] = ["calls", "test", "queue", "voicemail", "numbers", "dates", "survey"];
 const SHOW = ["all", "replaced", "missing"] as const;
@@ -60,6 +59,7 @@ function PromptList({ current }: { current: Prompts }) {
   const chosenName = chosen?.names[i18n.language] ?? chosen?.names.en ?? "";
   const origin = [chosen?.source, chosen?.license].filter(Boolean).join(" · ");
   const languages = [...new Set([...LANGUAGES.map((l) => l.code), ...current.voices.map((v) => v.language)])];
+  const sheetUrl = promptFilesApi.sheetUrl(voice, i18n.language, show === "missing");
   const reload = () => queryClient.invalidateQueries({ queryKey: PROMPTS_KEY });
   const missing = data?.prompts.filter((p) => p.state === "missing").length ?? 0;
   const wanted = search.trim().toLowerCase();
@@ -135,6 +135,7 @@ function PromptList({ current }: { current: Prompts }) {
           </>
         )}
       </div>
+      {data && <DownloadButton url={sheetUrl} name={`recording-sheet-${data.language}.xlsx`} label={t("promptList.sheet")} />}
       {chosen?.computer && <p className="text-sm text-ink2">{t("promptList.computer")}</p>}
       {origin && (
         <p dir="auto" className="text-sm text-ink2">
@@ -319,149 +320,4 @@ function usePlayer() {
   }
 
   return { playing, failed, stop, toggle, props: { ref, onEnded: () => setPlaying(null) } };
-}
-
-/** Choose a file, hear it as it came and prepared, then use one of the two. */
-function ReplaceDialog({
-  voice,
-  language,
-  prompt,
-  onDone,
-  onClose,
-}: {
-  voice: string;
-  language?: string;
-  prompt: Prompt;
-  onDone: () => void;
-  onClose: () => void;
-}) {
-  const { t } = useTranslation();
-  const [file, setFile] = useState<File | null>(null);
-  const [touched, setTouched] = useState(false);
-  const [prepared, setPrepared] = useState(true);
-  const fileError = !file ? "sounds.form.fileNeeded" : file.size > MAX_UPLOAD_BYTES ? "sounds.form.tooLarge" : undefined;
-  const upload = useMutation({ mutationFn: () => promptFilesApi.upload(voice, prompt.no, file as File) });
-  const pending = upload.data;
-  const urls = pending && {
-    before: promptFilesApi.pendingUrl(pending.token, "before"),
-    after: promptFilesApi.pendingUrl(pending.token, "after"),
-  };
-  const use = useMutation({
-    mutationFn: (sound: PendingSound) => promptFilesApi.use(sound.token, prepared),
-    onSuccess: () => {
-      onDone();
-      onClose();
-    },
-  });
-
-  function close() {
-    // Not used: the server need not keep it. It removes it later anyway.
-    if (pending) void promptFilesApi.cancel(pending.token).catch(() => undefined);
-    onClose();
-  }
-
-  function onSubmit(e: FormEvent) {
-    e.preventDefault();
-    if (pending) {
-      use.mutate(pending);
-      return;
-    }
-    setTouched(true);
-    if (!fileError) upload.mutate();
-  }
-
-  const shownError = touched ? fileError : undefined;
-  const aria = describedBy("prompt-file", shownError, true);
-  return (
-    <Dialog title={t("promptList.replaceTitle", { no: prompt.no })} onClose={close}>
-      <form onSubmit={onSubmit} noValidate className="space-y-4">
-        <div className={note.info}>
-          <p lang={language} dir="auto" className="text-lg">
-            {prompt.text}
-          </p>
-          <p className="text-sm">{t(`promptList.tones.${prompt.tone}`)}</p>
-        </div>
-        {prompt.piece && <p className="text-sm">{t("promptList.pieceHelp")}</p>}
-        {upload.isError && <ErrorAlert error={upload.error} known={PROMPT_FILE_ERRORS} />}
-        {use.isError && <ErrorAlert error={use.error} known={PROMPT_FILE_ERRORS} />}
-        {pending && urls ? (
-          <fieldset className="space-y-3">
-            <legend className="font-medium">{t("promptList.choose")}</legend>
-            <Version
-              label={t("promptList.prepared")}
-              help={t("promptList.preparedHelp")}
-              url={urls.after}
-              report={pending.after}
-              checked={prepared}
-              onChoose={() => setPrepared(true)}
-            />
-            <Version
-              label={t("promptList.asUploaded")}
-              url={urls.before}
-              report={pending.before}
-              checked={!prepared}
-              onChoose={() => setPrepared(false)}
-            />
-            {pending.before.problems.length > 0 && (
-              <div className={note.warn}>
-                <p>{t("promptList.problemsTitle")}</p>
-                <ul className="list-disc ps-5">
-                  {pending.before.problems.map((p) => (
-                    <li key={p}>{t(`promptList.problems.${p}`)}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </fieldset>
-        ) : (
-          <Field id="prompt-file" label={t("sounds.field.file")} error={shownError} help={t("promptList.fileHelp")}>
-            <input
-              id="prompt-file"
-              type="file"
-              accept="audio/*,.wav,.mp3,.ogg,.oga,.opus,.m4a,.flac,.ulaw,.alaw,.gsm,.g722"
-              className={inputClass}
-              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-              {...aria}
-            />
-          </Field>
-        )}
-        <div className="flex justify-end gap-2 pt-2">
-          <button type="button" onClick={close} className={btn.secondary}>
-            {t("common.cancel")}
-          </button>
-          <button type="submit" disabled={upload.isPending || use.isPending} className={btn.primary}>
-            {pending ? t("promptList.use") : upload.isPending ? t("sounds.uploading") : t("promptList.check")}
-          </button>
-        </div>
-      </form>
-    </Dialog>
-  );
-}
-
-function Version({
-  label,
-  help,
-  url,
-  report,
-  checked,
-  onChoose,
-}: {
-  label: string;
-  help?: string;
-  url: string;
-  report: SoundReport;
-  checked: boolean;
-  onChoose: () => void;
-}) {
-  return (
-    <div className="space-y-1">
-      <label className="flex min-h-11 items-center gap-2">
-        <input type="radio" name="prompt-version" checked={checked} onChange={onChoose} />
-        {label}
-        <span className="text-sm text-muted">{formatDuration(report.duration_ms)}</span>
-      </label>
-      {help && <p className="text-sm text-muted">{help}</p>}
-      <audio controls preload="none" src={url} aria-label={label} className="h-10 w-full" />
-    </div>
-  );
 }

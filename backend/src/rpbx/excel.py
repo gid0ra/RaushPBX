@@ -8,6 +8,7 @@ text (1405/10/08), because Excel cannot calculate with them.
 import json
 import tempfile
 from collections.abc import Callable, Iterable
+from dataclasses import dataclass
 from datetime import date, datetime
 from functools import cache
 from importlib.resources import files
@@ -111,6 +112,32 @@ CALL_COLUMNS = [
     ("talk", 12),
     ("menus", 28),
 ]
+
+
+@dataclass(frozen=True)
+class SheetPrompt:
+    no: int
+    name: str
+    text: str
+    tone: str
+    area: str
+
+
+def recording_sheet(prompts: Iterable[SheetPrompt], language: str) -> BinaryIO:
+    """What a speaker reads, in order. A file named by its number (001.wav) finds its prompt."""
+    columns = [("no", 8), ("file", 26), ("say", 80), ("tone", 46), ("area", 18)]
+
+    def fill(book: _Book) -> None:
+        rows = (
+            [f"{p.no:03}.wav", f"{p.name}.wav", p.text, book.texts[f"tone.{p.tone}"],
+             book.texts[f"area.{p.area}"]]
+            for p in prompts
+        )  # fmt: skip
+        book.sheet("sheet.prompts", columns, rows)
+        hints = ([book.texts[f"sheet.hint.{i}"]] for i in range(1, 7))
+        book.sheet("sheet.settings", [("hint", 110)], hints)
+
+    return _file(language, fill)
 
 
 def calls_file(calls: Iterable[Call], zone: str, language: str) -> BinaryIO:

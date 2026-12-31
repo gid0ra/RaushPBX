@@ -4,16 +4,19 @@ A prompt is named by its number on the recording sheet, never by a file name."""
 
 import asyncio
 import tempfile
+from datetime import datetime
 from pathlib import Path as FilePath
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, File, Path, Request, Response, UploadFile, status
+from fastapi import APIRouter, Depends, File, Path, Query, Request, Response, UploadFile, status
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from rpbx import networks, prompt_files, sounds, voices
+from rpbx import excel, networks, prompt_files, sounds, voices
 from rpbx.api import prompts
 from rpbx.api.asterisk import request_apply
+from rpbx.api.reports import excel_response
 from rpbx.audit import audit
 from rpbx.auth.deps import client_ip, require
 from rpbx.deps import get_session as get_db
@@ -67,6 +70,16 @@ class PendingOut(BaseModel):
 
 class ConfirmIn(BaseModel):
     prepared: bool = Field(description="Use the prepared sound, not the one as uploaded")
+
+
+class RecordIn(BaseModel):
+    extension: str = Field(pattern=r"^[0-9]{1,8}$")
+
+
+class ExpectedOut(BaseModel):
+    token: str
+    extension: str
+    until: datetime = Field(description="*77 records this prompt until then")
 
 
 def sounds_directory(request: Request) -> FilePath:
@@ -141,6 +154,25 @@ async def list_prompts(voice: VoiceId, request: Request, _user: Admin) -> Prompt
     return await asyncio.to_thread(_list, request, found)
 
 
+@router.get("/files/{voice}/sheet.xlsx", summary="Recording sheet for a speaker, as Excel (admin)")
+async def recording_sheet(
+    voice: VoiceId,
+    request: Request,
+    _user: Admin,
+    lang: Annotated[Literal["en", "fa"], Query(description="Language of the headings")] = "en",
+    missing: Annotated[bool, Query(description="Only prompts without a sound")] = False,
+) -> StreamingResponse:
+    found = prompts.find(request.app.state.settings, voice)
+    shown = await asyncio.to_thread(_list, request, found)
+    rows = [
+        excel.SheetPrompt(p.no, p.name, p.text, p.tone, p.area)
+        for p in shown.prompts
+        if not missing or p.state == "missing"
+    ]
+    file = await asyncio.to_thread(excel.recording_sheet, rows, lang)
+    return excel_response(file, f"recording-sheet-{found.language}.xlsx")
+
+
 @router.get(
     "/files/{voice}/{no}/audio/{version}",
     summary="Listen to a prompt (admin): the one in use, the previous one or the default (WAV)",
@@ -183,7 +215,8 @@ async def upload(
     if len(data) > prompt_files.MAX_UPLOAD_BYTES:
         raise AppError(413, "sound.too_large", "The file is larger than 10 MB")
     fmt = sounds.detect_named(data[:16], file.filename or "")
-    token, folder = await asyncio.to_thread(prompt_files.new_pending, directory)
+    default = _default(request, found, name)
+    token, folder = await asyncio.to_thread(prompt_files.expect, directory, found.id, name, default)
     try:
         with tempfile.NamedTemporaryFile(prefix="rpbx-upload-") as tmp:
             tmp.write(data)
@@ -192,18 +225,59 @@ async def upload(
                 FilePath(tmp.name), fmt, folder / "before.wav", prompt_files.MAX_SECONDS,
                 "prompts.too_long",
             )  # fmt: skip
-        waiting = await asyncio.to_thread(
-            prompt_files.fill_pending,
-            directory, token, found.id, name, _default(request, found, name),
-        )  # fmt: skip
+        waiting = await asyncio.to_thread(prompt_files.fill_pending, directory, token)
     except BaseException:
         await asyncio.to_thread(prompt_files.remove_pending, directory, token)
         raise
+    return _pending_out(waiting)
+
+
+def _pending_out(waiting: prompt_files.Pending) -> PendingOut:
     return PendingOut(
-        token=token,
+        token=waiting.token,
         before=ReportOut(**vars(waiting.before)),
         after=ReportOut(**vars(waiting.after)),
     )
+
+
+@router.post(
+    "/files/{voice}/{no}/recording",
+    status_code=status.HTTP_201_CREATED,
+    summary="Record a prompt by phone (admin): the extension dials *77 within 10 minutes",
+)
+async def record(
+    voice: VoiceId, no: Number, body: RecordIn, request: Request, db: Db, user: Admin
+) -> ExpectedOut:
+    directory = sounds_directory(request)
+    found = prompts.find(request.app.state.settings, voice)
+    name = _prompt(found, no).name
+    default = _default(request, found, name)
+    token, _ = await asyncio.to_thread(prompt_files.expect, directory, found.id, name, default)
+    try:
+        rec = await sounds.arm_recording(db, sounds.PROMPT_RECORDING_ID, body.extension, token)
+        audit(db, "prompt.record_start", actor=user, target=f"prompt:{found.id}/{name}",
+              ip=client_ip(request), details={"extension": body.extension})  # fmt: skip
+        await db.commit()
+    except BaseException:
+        await asyncio.to_thread(prompt_files.remove_pending, directory, token)
+        raise
+    request_apply(request)
+    return ExpectedOut(token=token, extension=rec.extension, until=rec.until)
+
+
+@router.get(
+    "/pending/{token}", summary="Has the recording by phone arrived? (admin); null = not yet"
+)
+async def arrived(token: Token, request: Request, db: Db, _user: Admin) -> PendingOut | None:
+    rec = await sounds.current_recording(db)  # before the look at the files
+    sound = await asyncio.to_thread(prompt_files.arrived, sounds_directory(request), token)
+    if isinstance(sound, prompt_files.Pending):
+        return _pending_out(sound)
+    if sound is not None:
+        raise AppError(422, sound, "The recording cannot be used")
+    if rec is None or rec.pending != token:
+        raise AppError(409, "prompts.recording_over", "Nothing was recorded in time")
+    return None
 
 
 @router.get(
@@ -212,7 +286,7 @@ async def upload(
 async def pending_audio(
     token: Token, version: Literal["before", "after"], request: Request, _user: Admin
 ) -> Response:
-    folder, _, _ = prompt_files.pending(sounds_directory(request), token)
+    folder, _ = prompt_files.pending(sounds_directory(request), token)
     return _wav(await asyncio.to_thread((folder / f"{version}.wav").read_bytes))
 
 
@@ -235,7 +309,11 @@ async def confirm(token: Token, body: ConfirmIn, request: Request, db: Db, user:
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Do not use this sound (admin)",
 )
-async def cancel(token: Token, request: Request, _user: Admin) -> Response:
+async def cancel(token: Token, request: Request, db: Db, _user: Admin) -> Response:
+    rec = await sounds.current_recording(db)
+    if rec is not None and rec.pending == token and await sounds.disarm_recording(db):
+        await db.commit()
+        request_apply(request)
     await asyncio.to_thread(prompt_files.cancel, sounds_directory(request), token)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 

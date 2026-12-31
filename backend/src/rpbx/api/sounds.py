@@ -113,7 +113,7 @@ async def create_sound(body: SoundIn, request: Request, db: Db, user: Admin) -> 
 )
 async def get_recording(db: Db, _user: Viewer) -> RecordingOut | None:
     rec = await sounds.current_recording(db)
-    return RecordingOut.of(rec) if rec else None
+    return RecordingOut.of(rec) if rec and not rec.pending else None
 
 
 @router.delete(
@@ -233,7 +233,7 @@ async def start_recording(
 ) -> RecordingOut:
     _sounds_dir(request)
     sound = await _get(db, sound_id)
-    rec = await sounds.arm_recording(db, sound, body.extension)
+    rec = await sounds.arm_recording(db, sound.id, body.extension)
     audit(db, "sound.record_start", actor=user, target=f"sound:{sound.id}",
           ip=client_ip(request), details={"extension": body.extension})  # fmt: skip
     await db.commit()
