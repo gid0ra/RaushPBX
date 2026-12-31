@@ -205,6 +205,15 @@ exten => s,1,Wait(14)
  same => n,Playback(vm-intro)
  same => n,SendDTMF(#)
  same => n,Wait(5)
+; The same, but hangs up after speaking, as most callers do.
+[rpbx-smoke-vm-hangup]
+exten => s,1,Wait(14)
+ same => n,Playback(vm-intro)
+ same => n,Hangup()
+; Hangs up during the greeting.
+[rpbx-smoke-vm-short]
+exten => s,1,Wait(3)
+ same => n,Hangup()
 [rpbx-smoke-play]
 exten => _X!,1,Answer()
  same => n,Playback(rpbx/sound-${EXTEN})
@@ -515,6 +524,17 @@ docker exec "$NAME" ls /var/spool/asterisk/voicemail/rpbx/1098/INBOX | has '^msg
 docker exec "$NAME" cat /var/spool/asterisk/voicemail/rpbx/1098/INBOX/msg0000.txt | has "duration="
 ax "voicemail show users for rpbx" | grep 1098 | has " 1$"
 expect 1 "rpbx_to='1098' and rpbx_result='voicemail'"
+# Whether a message was really stored is in the queue log, also when the caller just hangs up.
+vm_events() { cdr "select count(*) from queue_log where event = 'RPBXVOICEMAIL' and agent = '1098' and coalesce(nullif(data1, ''), split_part(data, '|', 1)) = '$1'"; }
+test "$(vm_events yes)" = 1
+test "$(vm_events no)" = 0
+test "$(cdr "select count(*) from queue_log q join cdr c on c.uniqueid = q.callid where q.event = 'RPBXVOICEMAIL' and c.rpbx_result = 'voicemail'")" = 1
+ax "channel originate Local/1098@internal extension s@rpbx-smoke-vm-short" >/dev/null
+for _ in $(seq 1 20); do [ "$(vm_events no)" = 1 ] && break; sleep 1; done
+test "$(vm_events no)" = 1  # hung up during the greeting
+ax "channel originate Local/1098@internal extension s@rpbx-smoke-vm-hangup" >/dev/null
+for _ in $(seq 1 40); do [ "$(vm_events yes)" = 2 ] && break; sleep 1; done
+test "$(vm_events yes)" = 2  # hung up after speaking
 # The PIN check and hand-off (Asterisk runs them as the asterisk user).
 test "$(docker exec -u asterisk "$NAME" rpbx-vm-pin check 1098 rpbx 1234 5718)" = VALID
 for pin in 1098 5555 2345 98765 12 123456789 12a4; do

@@ -2,6 +2,11 @@
 
 **English** · [فارسی](CHANGELOG.fa.md)
 
+## v0.10.0 (in development)
+
+### Added
+- Whether a caller really left a voicemail message is stored from now on, for a later report.
+
 ## v0.9.0 (in test, not released yet)
 
 ### Added
