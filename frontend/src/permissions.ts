@@ -21,6 +21,7 @@ export const PAGE_PERMISSION = {
   "/system/network": "system.manage",
   "/system/backups": "system.manage",
   "/system/calls": "system.manage",
+  "/system/prompts": "sounds.manage",
 } as const;
 
 export type PagePath = keyof typeof PAGE_PERMISSION;

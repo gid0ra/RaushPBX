@@ -20,7 +20,7 @@ from redis.asyncio import Redis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from rpbx import voices
+from rpbx import prompt_files, voices
 from rpbx.asterisk import files
 from rpbx.asterisk.render import (
     RenderedDest,
@@ -204,6 +204,11 @@ async def write_and_reload(
         raise ApplyFailed(str(exc), rolled_back=True) from exc
     marker.unlink(missing_ok=True)
     return True
+
+
+def _names(language: str) -> frozenset[str]:
+    """The prompts of a language that have words to say."""
+    return frozenset(p.name for p in prompt_files.listed(language))
 
 
 def _resolver(
@@ -546,13 +551,25 @@ class Applier:
     ) -> tuple[voices.Voice, voices.Say]:
         """The folders and rules Asterisk needs for the chosen voice. All installed voices get
         theirs: a call that began before a change goes on with the former one."""
-        if not voice.folder:
-            return voice, voices.Say()
         if not self.settings.sounds_dir:
             return voices.ENGLISH_VOICE, voices.Say()
-        others = [v for v in packages if v.folder]
         directory = Path(self.settings.sounds_dir)
-        numbers = {v.id for v in others if voices.publish(v, packages, directory)}
+        # When no own prompt is left the folder stays: a call may still be using it.
+        if own := prompt_files.own_files(directory, voices.ENGLISH):
+            english = voices.english_with(own, prompt_files.own_dir(directory, voices.ENGLISH))
+            voices.publish(english, (), directory, own, _names("en"))
+            if voice.id == voices.ENGLISH:
+                voice = english
+        if voice.id == voices.ENGLISH:
+            return voice, voices.Say()
+        others = [v for v in packages if v.folder]
+        numbers = {
+            v.id
+            for v in others
+            if voices.publish(
+                v, packages, directory, prompt_files.own_files(directory, v.id), _names(v.language)
+            )
+        }
         return voice, voices.say_rules(others, numbers, voices.english_rules(self.settings))
 
     async def _audit(self, actor: User | str, action: str, details: dict) -> None:

@@ -44,6 +44,7 @@ PAGES = {
     "system-network": "/system/network",
     "system-backups": "/system/backups",
     "system-calls": "/system/calls",
+    "system-prompts": "/system/prompts",
     "not-found": "/no-such-page",
 }
 VIEWPORTS = {"desktop": {"width": 1366, "height": 900}, "mobile": {"width": 390, "height": 844}}

@@ -13,6 +13,7 @@ import { SoundsPage } from "./pages/ivr/SoundsPage";
 import { ExtensionsPage } from "./pages/extensions/ExtensionsPage";
 import { LoginPage } from "./pages/LoginPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
+import { PromptsPage } from "./pages/PromptsPage";
 import { QueuesPage } from "./pages/queues/QueuesPage";
 import { RingGroupsPage } from "./pages/queues/RingGroupsPage";
 import { PhonesPage } from "./pages/phones/PhonesPage";
@@ -56,6 +57,7 @@ const PAGES: Record<PagePath, () => ReactNode> = {
   "/system/network": SystemNetworkPage,
   "/system/backups": SystemBackupsPage,
   "/system/calls": SystemCallsPage,
+  "/system/prompts": PromptsPage,
 };
 
 export function App({ queryClient = new QueryClient() }: { queryClient?: QueryClient }) {

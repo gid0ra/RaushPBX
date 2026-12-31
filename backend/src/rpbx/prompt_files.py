@@ -1,0 +1,230 @@
+"""The admin's own files for single system prompts, and the list of all prompts.
+
+``texts/prompts.json`` has every prompt that RaushPBX plays, with the words to say. ``no`` is the
+row of the recording sheet: it always means the same prompt, new ones go to the end.
+
+Own files are in ``<sounds>/prompts/<voice id>/current`` and ``previous``. A package is never
+changed. No file in ``current`` means the default, so there are always two versions to swap: the one
+in use and the one before it, and each of them may be the default. ``voices.assemble`` decides
+what callers hear.
+
+A new sound first waits in ``.pending/<token>``, as it came and prepared (``rpbx.recordings``),
+until the admin has heard it and takes one of them.
+"""
+
+import json
+import os
+import re
+import secrets
+import shutil
+import time
+import wave
+from dataclasses import dataclass
+from functools import lru_cache
+from importlib.resources import files
+from pathlib import Path
+
+from rpbx import recordings, voices
+from rpbx.errors import AppError
+
+FOLDER = "prompts"
+PENDING = ".pending"
+PENDING_SECONDS = 3600
+MAX_PENDING = 50
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+MAX_SECONDS = 60
+
+_TOKEN_RE = re.compile(r"[0-9a-f]{32}")
+
+
+@dataclass(frozen=True)
+class Prompt:
+    no: int
+    name: str
+    area: str
+    tone: str
+    texts: dict[str, str]
+
+
+@lru_cache(maxsize=1)
+def table() -> tuple[Prompt, ...]:
+    rows = json.loads((files("rpbx") / "texts" / "prompts.json").read_text("utf-8"))
+    return tuple(
+        Prompt(r["no"], r["name"], r["area"], r["tone"],
+               {k: v for k, v in r.items() if k in ("fa", "en")})
+        for r in rows
+    )  # fmt: skip
+
+
+def listed(language: str) -> tuple[Prompt, ...]:
+    return tuple(p for p in table() if language in p.texts)
+
+
+# ---------------------------------------------------------------------- own files
+def own_dir(sounds_dir: Path, voice_id: str) -> Path:
+    return sounds_dir / FOLDER / voice_id
+
+
+def _file(sounds_dir: Path, voice_id: str, version: str, name: str) -> Path:
+    return own_dir(sounds_dir, voice_id) / version / f"{name}.wav"
+
+
+def own_files(sounds_dir: Path, voice_id: str, version: str = "current") -> dict[str, Path]:
+    """{prompt: file} of the admin. Only names of the list count."""
+    folder = own_dir(sounds_dir, voice_id) / version
+    if not folder.is_dir():
+        return {}
+    paths = {p.name: folder / f"{p.name}.wav" for p in table()}
+    return {name: path for name, path in paths.items() if path.is_file()}
+
+
+def replace(sounds_dir: Path, voice_id: str, name: str, new: Path) -> None:
+    """Use ``new`` (it is moved); what was in use becomes the previous version."""
+    current = _file(sounds_dir, voice_id, "current", name)
+    previous = _file(sounds_dir, voice_id, "previous", name)
+    _folders(sounds_dir, current, previous)
+    # Never without a usable state in between: "previous" first, then one step for "current".
+    if current.is_file():
+        copy = previous.with_name(f".new-{secrets.token_hex(8)}")
+        shutil.copy2(current, copy)
+        os.replace(copy, previous)
+    else:
+        previous.unlink(missing_ok=True)
+    os.chmod(new, voices.FILE_MODE)
+    os.replace(new, current)
+
+
+def swap(sounds_dir: Path, voice_id: str, name: str) -> None:
+    """Back to the previous version, and the other way round. A missing file is the default."""
+    current = _file(sounds_dir, voice_id, "current", name)
+    previous = _file(sounds_dir, voice_id, "previous", name)
+    if not current.is_file() and not previous.is_file():
+        raise AppError(409, "prompts.no_previous", "This prompt was never replaced")
+    _folders(sounds_dir, current, previous)
+    aside = current.with_name(f".new-{secrets.token_hex(8)}")
+    if current.is_file():
+        os.replace(current, aside)
+    if previous.is_file():
+        os.replace(previous, current)
+    if aside.is_file():
+        os.replace(aside, previous)
+
+
+def use_default(sounds_dir: Path, voice_id: str, name: str) -> bool:
+    """Back to the default; the own file becomes the previous version."""
+    current = _file(sounds_dir, voice_id, "current", name)
+    if not current.is_file():
+        return False
+    previous = _file(sounds_dir, voice_id, "previous", name)
+    _folders(sounds_dir, previous)
+    os.replace(current, previous)
+    return True
+
+
+def _folders(sounds_dir: Path, *paths: Path) -> None:
+    for path in paths:
+        missing = []
+        folder = path.parent
+        while folder != sounds_dir and not folder.is_dir():
+            missing.append(folder)
+            folder = folder.parent
+        for folder in reversed(missing):
+            folder.mkdir(exist_ok=True)
+            os.chmod(folder, voices.DIR_MODE)
+
+
+# ---------------------------------------------------------------------- a sound that waits
+@dataclass(frozen=True)
+class Pending:
+    token: str
+    voice: str
+    name: str
+    before: recordings.Report
+    after: recordings.Report
+
+
+def _pending_dir(sounds_dir: Path) -> Path:
+    return sounds_dir / FOLDER / PENDING
+
+
+def tidy(sounds_dir: Path, now: float | None = None) -> None:
+    """Remove sounds nobody confirmed."""
+    now = time.time() if now is None else now
+    folder = _pending_dir(sounds_dir)
+    if not folder.is_dir():
+        return
+    entries = sorted((p.stat().st_mtime, p) for p in folder.iterdir())
+    for i, (changed, path) in enumerate(entries):
+        if now - changed > PENDING_SECONDS or len(entries) - i >= MAX_PENDING:
+            shutil.rmtree(path, ignore_errors=True)
+
+
+def read_wav(path: Path) -> bytes:
+    with wave.open(str(path), "rb") as w:
+        if (w.getframerate(), w.getsampwidth(), w.getnchannels()) != (recordings.RATE, 2, 1):
+            raise ValueError(f"{path.name} is not 8 kHz, 16 bit, mono")
+        return w.readframes(w.getnframes())
+
+
+def write_wav(path: Path, pcm: bytes) -> None:
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(recordings.RATE)
+        w.writeframes(pcm)
+
+
+def new_pending(sounds_dir: Path) -> tuple[str, Path]:
+    tidy(sounds_dir)
+    token = secrets.token_hex(16)
+    folder = _pending_dir(sounds_dir) / token
+    _folders(sounds_dir, folder / "x")
+    return token, folder
+
+
+def fill_pending(
+    sounds_dir: Path, token: str, voice_id: str, name: str, default: Path | None
+) -> Pending:
+    """``before.wav`` is there: make ``after.wav`` and say what looks wrong."""
+    folder = _pending_dir(sounds_dir) / token
+    audio = recordings.samples(read_wav(folder / "before.wav"))
+    usual = None
+    if default is not None and default.suffix == ".wav":
+        usual = recordings.spoken_ms(recordings.samples(read_wav(default))) or None
+    before = recordings.examine(audio, usual)
+    prepared = recordings.prepare(audio)
+    write_wav(folder / "after.wav", recordings.to_pcm(prepared))
+    after = recordings.examine(prepared)
+    (folder / "about.json").write_text(json.dumps({"voice": voice_id, "name": name}), "utf-8")
+    return Pending(token, voice_id, name, before, after)
+
+
+def pending(sounds_dir: Path, token: str) -> tuple[Path, str, str]:
+    """(folder, voice, prompt) of a sound that waits."""
+    folder = _pending_dir(sounds_dir) / token
+    try:
+        if not _TOKEN_RE.fullmatch(token):
+            raise ValueError
+        about = json.loads((folder / "about.json").read_text("utf-8"))
+        if time.time() - folder.stat().st_mtime > PENDING_SECONDS:
+            raise ValueError
+        return folder, about["voice"], about["name"]
+    except (OSError, ValueError, KeyError):
+        raise AppError(
+            404, "prompts.pending_gone", "This sound is not waiting any more: upload it again"
+        ) from None
+
+
+def confirm(sounds_dir: Path, token: str, prepared: bool) -> tuple[str, str]:
+    folder, voice_id, name = pending(sounds_dir, token)
+    replace(sounds_dir, voice_id, name, folder / ("after.wav" if prepared else "before.wav"))
+    shutil.rmtree(folder, ignore_errors=True)
+    return voice_id, name
+
+
+def remove_pending(sounds_dir: Path, token: str) -> None:
+    shutil.rmtree(_pending_dir(sounds_dir) / token, ignore_errors=True)
+
+
+def cancel(sounds_dir: Path, token: str) -> None:
+    shutil.rmtree(pending(sounds_dir, token)[0], ignore_errors=True)
