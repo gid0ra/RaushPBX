@@ -1,5 +1,7 @@
 """Replacing single system prompts over the API."""
 
+import asyncio
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
@@ -94,7 +96,9 @@ def test_replace_after_listening_and_go_back(client, tmp_path):
     admin.post(f"/api/prompts/pending/{piece}/use", json={"prepared": False})
     assert _prompt(admin, THREE)["state"] == "waiting"
 
-    entries = _query(select(AuditLog).where(AuditLog.action.like("prompt.%")))
+    entries = asyncio.run(
+        _query(select(AuditLog).where(AuditLog.action.like("prompt.%")).order_by(AuditLog.id))
+    )
     assert [e.action for e in entries] == [
         "prompt.replace", "prompt.previous", "prompt.previous", "prompt.default", "prompt.replace"
     ]  # fmt: skip

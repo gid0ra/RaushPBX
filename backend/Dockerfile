@@ -4,10 +4,9 @@
 FROM python:3.12-slim AS english
 ARG SOUNDS=asterisk-core-sounds-en-ulaw-1.6.1.tar.gz
 ARG SOUNDS_SHA1=c15706c9bcc785c0bd4ab3ea7f202b9f0d808992
-ARG SOUNDS_SHA256=0000000000000000000000000000000000000000000000000000000000000000
+ARG SOUNDS_SHA256=83ec602fb1f2cb06a5194a95f855b84bae35d49d5bdb6fbd9274d5d1a5d16b0e
 RUN python -c "import sys,urllib.request as u; u.urlretrieve(sys.argv[1], '/tmp/sounds.tar.gz')" \
       "https://downloads.asterisk.org/pub/telephony/sounds/releases/${SOUNDS}" \
-    && sha1sum /tmp/sounds.tar.gz && sha256sum /tmp/sounds.tar.gz \
     && echo "${SOUNDS_SHA1}  /tmp/sounds.tar.gz" | sha1sum -c - \
     && echo "${SOUNDS_SHA256}  /tmp/sounds.tar.gz" | sha256sum -c - \
     && mkdir /english && tar xzf /tmp/sounds.tar.gz -C /english

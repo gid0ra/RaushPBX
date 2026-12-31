@@ -174,7 +174,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Build images
         run: |
-          docker build --progress=plain -t rpbx/api:ci backend & api=$!
+          docker build -q -t rpbx/api:ci backend & api=$!
           docker build -q -t rpbx/web:ci frontend
           wait "$api"
       - run: tests/setup/run.sh rpbx/api:ci rpbx/web:ci
