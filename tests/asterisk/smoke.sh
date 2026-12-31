@@ -527,7 +527,9 @@ PY
 ast_log "digits/3.slin' (language '${VOICE}_first')"
 ast_log "digits/2-nd.slin' (language '$VOICE')"
 wait
-docker exec "$NAME" rm -r /var/lib/asterisk/sounds/rpbx/voices
+# The message for a wrong number is in the voice of the phone (checked below with a real call).
+docker exec "$NAME" sh -ec 'cd /var/lib/asterisk/sounds/rpbx
+  rm -r voices; mkdir -p voices/xx_test; cp -p sound-7.wav voices/xx_test/pbx-invalid.wav'
 # As the panel writes it: phones and trunks have the voice, a queue its own rules for the position.
 apply_conf voice
 ax "say load" | has "\[old\]"
@@ -535,6 +537,10 @@ ax "pjsip show endpoint 1098" | has "language *: $VOICE"
 ax "channel originate Local/s@rpbx-smoke-voice-queue application Wait 6" >/dev/null
 ast_log "CHANNEL(language)=${VOICE}_queue)"
 ast_log "voice after the queue: $VOICE, the end"
+phone() { python3 "$REPO/tests/asterisk/sip_phone.py" "$@"; }
+phone call 1098 Smoke1098Password-123 1999 | has "^early=183 .* final=404$"
+ast_log "Playing 'pbx-invalid\..*' (language '$VOICE')"
+docker exec "$NAME" rm -r /var/lib/asterisk/sounds/rpbx/voices
 
 step "voice menus: a key, direct dial, and no key (tries, then the fallback menu)"
 apply_conf menu
@@ -629,6 +635,24 @@ test "$(docker exec "$NAME" cat /var/lib/rpbx/recordings/vmpin-1098.txt)" = 5718
 if docker exec -u asterisk "$NAME" rpbx-vm-pin set rpbx '1098;x' 5718; then
   echo "rpbx-vm-pin accepted a broken mailbox"; exit 1
 fi
+
+step "wrong number: a real INVITE hears the message unanswered, then 404; a transfer loses nobody"
+apply_conf cisco  # 1096 and 1097; before the next step, which leaves both registered
+# The numbers of others are not touched: the echo test answers, 1096 has no phone now.
+test "$(phone call 1097 Smoke1097Password 600 | sed 's/audio=[0-9.]* //')" = "early=none final=200"
+test "$(phone call 1097 Smoke1097Password 1096)" = "early=none audio=0.0 final=404"
+for num in 1999 "*98" 02155551234; do
+  out="$(phone call 1097 Smoke1097Password "$num")"
+  echo "$num: $out"
+  echo "$out" | has "^early=183 audio=[2-9]\.[0-9] final=404$"
+  expect 1 "rpbx_direction='internal' and rpbx_from='1097' and rpbx_extension='1097' and rpbx_to='$num' and rpbx_result='invalid' and disposition<>'ANSWERED'"
+done
+test "$(count "rpbx_to in ('600', '1096') and rpbx_result='invalid'")" = 0
+PAIR=(1097 Smoke1097Password 1096 Smoke1096Password)
+test "$(phone transfer "${PAIR[@]}" 1999)" = "transfer=404 caller=connected"
+out="$(phone attended "${PAIR[@]}" 1999)"
+echo "$out"
+echo "$out" | has "rang=yes caller=connected$"
 
 step "Cisco 79xx: answers go to the port in Via/Contact, not the port the phone sent from"
 apply_conf cisco
