@@ -101,5 +101,9 @@ for language in en fa; do
   browser restore.py || failed=1
   docker exec rpbx_setup_api sh -c 'rm -f /backups/raushpbx-*'
 done
+# A backup with the saved pass phrase, restored completely on a second device with another key.
+docker run --rm -i --name rpbx_setup_restore --network container:rpbx_setup_db \
+  -e RPBX_DATABASE_URL="postgresql+asyncpg://rpbx:$password@127.0.0.1:5432/rpbx" \
+  -e RPBX_REDIS_URL=redis://127.0.0.1:6379/1 "$API" python - <"$here/full_restore.py" || failed=1
 [ "$failed" = 0 ] || { docker logs --tail 40 rpbx_setup_api; exit 1; }
 echo "setup wizard and restore: all passed"
