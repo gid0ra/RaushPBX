@@ -527,7 +527,9 @@ PY
 ast_log "digits/3.slin' (language '${VOICE}_first')"
 ast_log "digits/2-nd.slin' (language '$VOICE')"
 wait
-docker exec "$NAME" rm -r /var/lib/asterisk/sounds/rpbx/voices
+# The message for a wrong number is in the voice of the phone (checked below with a real call).
+docker exec "$NAME" sh -ec 'cd /var/lib/asterisk/sounds/rpbx
+  rm -r voices; mkdir -p voices/xx_test; cp -p sound-7.wav voices/xx_test/pbx-invalid.wav'
 # As the panel writes it: phones and trunks have the voice, a queue its own rules for the position.
 apply_conf voice
 ax "say load" | has "\[old\]"
@@ -535,6 +537,10 @@ ax "pjsip show endpoint 1098" | has "language *: $VOICE"
 ax "channel originate Local/s@rpbx-smoke-voice-queue application Wait 6" >/dev/null
 ast_log "CHANNEL(language)=${VOICE}_queue)"
 ast_log "voice after the queue: $VOICE, the end"
+phone() { python3 "$REPO/tests/asterisk/sip_phone.py" "$@"; }
+phone call 1098 Smoke1098Password-123 1999 | has "^early=183 .* final=404$"
+ast_log "Playing 'pbx-invalid\..*' (language '$VOICE')"
+docker exec "$NAME" rm -r /var/lib/asterisk/sounds/rpbx/voices
 
 step "voice menus: a key, direct dial, and no key (tries, then the fallback menu)"
 apply_conf menu
@@ -701,6 +707,23 @@ sip_register 1096 Smoke1096Password 192.0.2.10 | has "^refused SIP/2.0 4"
 if ax "pjsip show contacts" | has "192.0.2.10"; then echo "contact outside the LAN"; exit 1; fi
 # Any other extension keeps force_rport: the answer goes back to the port it came from.
 test "$(sip_register 1097 Smoke1097Password)" = source
+
+step "wrong number: a real INVITE hears the message unanswered, then 404; a transfer loses nobody"
+# The numbers of others are not touched: the echo test answers, 1096 has no phone now.
+test "$(phone call 1097 Smoke1097Password 600 | sed 's/audio=[0-9.]* //')" = "early=none final=200"
+test "$(phone call 1097 Smoke1097Password 1096)" = "early=none audio=0.0 final=404"
+for num in 1999 "*98" 02155551234; do
+  out="$(phone call 1097 Smoke1097Password "$num")"
+  echo "$num: $out"
+  echo "$out" | has "^early=183 audio=[2-9]\.[0-9] final=404$"
+  expect 1 "rpbx_direction='internal' and rpbx_from='1097' and rpbx_extension='1097' and rpbx_to='$num' and rpbx_result='invalid' and disposition<>'ANSWERED'"
+done
+test "$(count "rpbx_to in ('600', '1096') and rpbx_result='invalid'")" = 0
+PAIR=(1097 Smoke1097Password 1096 Smoke1096Password)
+test "$(phone transfer "${PAIR[@]}" 1999)" = "transfer=404 caller=connected"
+out="$(phone attended "${PAIR[@]}" 1999)"
+echo "$out"
+echo "$out" | has "rang=yes caller=connected$"
 
 step "phone networks: phones register from two subnets, not from others"
 apply_conf networks
