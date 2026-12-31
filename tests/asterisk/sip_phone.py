@@ -14,6 +14,11 @@ Usage: sip_phone.py call <extension> <password> <number>
          1 calls 2, which has call waiting off; 3 calls 2 meanwhile; then 2 calls 3 itself and
          hands 1 over to 3; then 3 calls 2 again; prints for example
          "second=486 audio=5.2 own=200 caller=connected after=200"
+       sip_phone.py refuse <the same as attended> <busy|ring>
+         1 calls the number while phone 2 is busy (486) or only rings; prints what "call" prints
+       sip_phone.py handed <the same as attended> <number 2>
+         1 calls the number, phone 2 answers there and transfers 1 to number 2 (blind), where
+         nobody is; prints for example "message=3.4 caller=ended"
 """
 
 import hashlib
@@ -52,6 +57,7 @@ class Phone:
         self.progress = ""  # last news about a transfer (NOTIFY with a SIP status line)
         self.media = None  # where the PBX wants our audio
         self.ringing: dict | None = None  # the dialog of an incoming call (answered at once)
+        self.refuses = ""  # "busy" or "ring": what it does with a call instead of answering
         for loop in (self._read_sip, self._read_rtp, self._send_rtp):
             threading.Thread(target=loop, daemon=True).start()
 
@@ -64,6 +70,12 @@ class Phone:
                 if news := re.search(r"\r\n\r\nSIP/2\.0 (\d+)", msg):
                     self.progress = news.group(1)
                 self.reply(msg, "200 OK")
+            elif msg.startswith("INVITE") and self.refuses:
+                invite = msg
+                self.reply(msg, "486 Busy Here" if self.refuses == "busy" else "180 Ringing", "r")
+            elif msg.startswith("CANCEL"):
+                self.reply(msg, "200 OK", "r")
+                self.reply(invite, "487 Request Terminated", "r")
             elif msg.startswith("INVITE"):
                 self.answer(msg)
             else:
@@ -247,12 +259,12 @@ def call(user: str, password: str, number: str):
     print(f"early={early} audio={phone.loud * 0.02:.1f} final={answer.split()[1]}")
 
 
-def two_phones(user: str, password: str, user2: str, password2: str):
-    """1 calls 2 and 2 answers: both phones and the dialog of 1."""
+def two_phones(user: str, password: str, user2: str, password2: str, number: str = ""):
+    """1 calls 2 (or a number where 2 rings) and 2 answers: both phones and the dialog of 1."""
     a, b = Phone(user, password, "127.0.0.2"), Phone(user2, password2, "127.0.0.3")
     a.register()
     b.register()
-    dialog, answer = a.invite(user2)
+    dialog, answer = a.invite(number or user2)
     while answer.startswith("SIP/2.0 1"):
         answer = a.wait(r"SIP/2\.0 (?!100)", 10)
     a.take_sdp(answer)
@@ -341,7 +353,29 @@ def waiting(user: str, password: str, user2: str, password2: str, user3: str, pa
         phone.register(0)
 
 
+def refuse(user: str, password: str, user2: str, password2: str, number: str, how: str):
+    phone = Phone(user2, password2, "127.0.0.3")
+    phone.refuses = how
+    phone.register()
+    call(user, password, number)
+    phone.register(0)
+
+
+def handed(user: str, password: str, user2: str, password2: str, number: str, number2: str):
+    a, b, dialog = two_phones(user, password, user2, password2, number)
+    b.request("REFER", b.ringing["uri"], b.ringing, [f"Refer-To: <sip:{number2}@127.0.0.1>"])
+    b.media = None
+    before, end = a.loud, time.monotonic() + 15
+    while not a.ended and time.monotonic() < end:
+        time.sleep(0.05)
+    message = (a.loud - before) * 0.02
+    print(f"message={message:.1f} caller={'ended' if a.ended else 'connected'}")
+    if not a.ended:
+        a.request("BYE", dialog["uri"], dialog)
+    a.register(0)
+    b.register(0)
+
+
 if __name__ == "__main__":
-    {"call": call, "transfer": transfer, "attended": attended, "waiting": waiting}[sys.argv[1]](
-        *sys.argv[2:]
-    )
+    commands = (call, transfer, attended, waiting, refuse, handed)
+    {c.__name__: c for c in commands}[sys.argv[1]](*sys.argv[2:])

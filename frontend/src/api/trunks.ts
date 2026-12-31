@@ -97,6 +97,8 @@ export type CallSettings = {
   timezone: string;
   /** An extension in a call gets a second one, unless the extension says otherwise. */
   call_waiting: boolean;
+  /** Callers hear why an extension or a full trunk could not be reached. */
+  call_messages: boolean;
 };
 
 export const TRUNK_TYPES: TrunkType[] = ["registration", "ip"];

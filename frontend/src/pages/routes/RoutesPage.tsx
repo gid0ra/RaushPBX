@@ -268,6 +268,7 @@ function CallSettingsForm({
   const [max, setMax] = useState(initial.max_outbound_calls == null ? "" : String(initial.max_outbound_calls));
   const [fallback, setFallback] = useState<Destination>(initial.inbound_default);
   const [waiting, setWaiting] = useState(initial.call_waiting);
+  const [messages, setMessages] = useState(initial.call_messages);
   const [saved, setSaved] = useState(false);
   const maxError = validateMaxOutbound(max) ? undefined : "routes.settings.maxInvalid";
   const fallbackError = destinationComplete(fallback) ? undefined : "destination.needed";
@@ -277,6 +278,7 @@ function CallSettingsForm({
         max_outbound_calls: max.trim() ? Number(max) : null,
         inbound_default: cleanDest(fallback),
         call_waiting: waiting,
+        call_messages: messages,
       }),
     onSuccess: (data) => {
       queryClient.setQueryData(["routes", "settings"], data);
@@ -341,6 +343,21 @@ function CallSettingsForm({
         </label>
         <p id="settings-waiting-help" className="text-sm text-muted">
           {t("routes.settings.callWaitingHelp")}
+        </p>
+      </div>
+      <div>
+        <label className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            checked={messages}
+            disabled={readOnly}
+            onChange={(e) => setMessages(e.target.checked)}
+            aria-describedby="settings-messages-help"
+          />
+          <span>{t("routes.settings.messages")}</span>
+        </label>
+        <p id="settings-messages-help" className="text-sm text-muted">
+          {t("routes.settings.messagesHelp")}
         </p>
       </div>
       {!readOnly && (

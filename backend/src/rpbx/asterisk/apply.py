@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from rpbx import own_voices, prompt_files, voices
 from rpbx.asterisk import files
 from rpbx.asterisk.render import (
+    SENTENCES,
     RenderedDest,
     RenderedExtension,
     RenderedGroup,
@@ -39,6 +40,7 @@ from rpbx.asterisk.render import (
 )
 from rpbx.audit import audit
 from rpbx.call_settings import (
+    call_messages,
     call_waiting_default,
     inbound_default,
     max_outbound_calls,
@@ -404,6 +406,7 @@ class Applier:
                 ).all()
             )
             waiting = await call_waiting_default(db)
+            messages = await call_messages(db)
             exts = [
                 RenderedExtension(
                     number=e.number,
@@ -522,9 +525,7 @@ class Applier:
                 if armed and armed.extension in enabled_numbers
                 else None
             )
-        voice, say, busy_sentence, busy_sound = await asyncio.to_thread(
-            self._voice, voice, packages
-        )
+        voice, say, busy_sentence, sentences = await asyncio.to_thread(self._voice, voice, packages)
         permits: set[str] = set()
         for t in trunks:
             try:
@@ -552,19 +553,21 @@ class Applier:
             timezone=tz,
             language=voice.channel_language,
             busy_sentence=busy_sentence,
-            busy_sound=busy_sound,
+            messages=messages,
+            sentences=sentences,
+            english=voice.language == "en",
             say=say,
         )
         return contents, expected, len(trunks)
 
     def _voice(
         self, voice: voices.Voice, packages: tuple[voices.Voice, ...]
-    ) -> tuple[voices.Voice, voices.Say, bool, str]:
+    ) -> tuple[voices.Voice, voices.Say, bool, set[str]]:
         """The folders and rules Asterisk needs for the chosen voice, whether it can say that all
-        agents are busy, and how it says that an extension is (render.BUSY_SOUNDS). All installed
-        voices get theirs: a call that began before a change goes on with the former one."""
+        agents are busy, and which of render.SENTENCES it has. All installed voices get theirs:
+        a call that began before a change goes on with the former one."""
         if not self.settings.sounds_dir:
-            return voices.ENGLISH_VOICE, voices.Say(), False, "english"
+            return voices.ENGLISH_VOICE, voices.Say(), False, set()
         directory = Path(self.settings.sounds_dir)
         rules = voices.english_rules(self.settings)
         own_voices.tidy_published(directory, packages)
@@ -586,13 +589,12 @@ class Applier:
                 numbers.add(v.id)
             if prompt_files.publish_first(directory, v, english_dir):
                 busy.add(v.id)
-        in_english = voice.language == "en"
-        sound = "english" if in_english else "none"
-        published = directory / voices.FOLDER / voice.folder_name / f"{prompt_files.BUSY}.wav"
-        if voice.folder and published.is_file():
-            sound = "sentence"
-        say = voices.Say() if in_english else voices.say_rules(folders, numbers, rules)
-        return voice, say, voice.id in busy, sound
+        published = directory / voices.FOLDER / voice.folder_name
+        sentences = {s for s in SENTENCES if voice.folder and (published / f"{s}.wav").is_file()}
+        say = voices.Say()
+        if voice.language != "en":
+            say = voices.say_rules(folders, numbers, rules)
+        return voice, say, voice.id in busy, sentences
 
     async def _audit(self, actor: User | str, action: str, details: dict) -> None:
         async with self.sessionmaker() as db:

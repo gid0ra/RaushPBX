@@ -90,7 +90,9 @@ def test_whole_setup(client, settings):
     assert me.status_code == 200 and me.json()["role"] == "admin"
     nets = client.get("/api/settings/networks").json()
     assert nets["phone"] == ["192.0.2.0/24", "198.51.100.0/24"] and nets["pending"] is None
-    assert client.get("/api/settings/calls").json()["timezone"] == "Asia/Tehran"
+    calls = client.get("/api/settings/calls").json()
+    assert calls["timezone"] == "Asia/Tehran"
+    assert calls["call_messages"] is True  # only in new installations
     details = sql("SELECT details::text FROM audit_log WHERE action = 'setup.finished'")
     assert len(details) == 1 and PW not in details[0][0] and code not in details[0][0]
 

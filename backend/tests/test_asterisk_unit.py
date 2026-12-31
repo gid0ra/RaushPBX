@@ -1320,14 +1320,44 @@ def test_call_waiting_off():
         "Playback(vm-extension&digits/1&digits/0&digits/0&digits/2&vm-isonphone,noanswer)" in busy
     )
     assert plan.count("]?rpbx-busy,1002,1)") == 1
-    assert "Playback(rpbx-busy,noanswer)" in render(exts, busy_sound="sentence")[DIALPLAN_FILE]
-    silent = render(exts, busy_sound="none")[DIALPLAN_FILE]
+    assert "Playback(rpbx-busy,noanswer)" in render(exts, sentences={"rpbx-busy"})[DIALPLAN_FILE]
+    silent = render(exts, english=False)[DIALPLAN_FILE]
     assert "isonphone" not in silent and "Playback(rpbx-busy" not in silent
-    with pytest.raises(ValueError, match="busy sound"):
-        render(exts, busy_sound="x")
+    with pytest.raises(ValueError, match="invalid sentences"):
+        render(exts, sentences={"x"})
 
 
 def test_call_waiting_on_changes_nothing():
     out = render([RenderedExtension("1001", "A", PW_A)])
     assert "rpbx-ext)" not in out[PJSIP_FILE]
     assert "rpbx-one-call" not in out[DIALPLAN_FILE] and "rpbx-busy" not in out[DIALPLAN_FILE]
+
+
+def test_call_messages():
+    exts = [
+        RenderedExtension("1001", "A", PW_A),
+        RenderedExtension("1003", "C", PW_B, voicemail_pin="1234"),
+    ]
+    trunks = (RouteTrunk("prov1", None, 2), RouteTrunk("prov2"))
+    route = RenderedRoute("out", (RoutePattern("9", "X."),), trunks)
+    off = render(exts, routes=[route])[DIALPLAN_FILE]
+    assert "rpbx-offline" not in off and "rpbx-busy" not in off and "RPBX_FULL" not in off
+    plan = render(exts, routes=[route], messages=True)[DIALPLAN_FILE]
+    # After a menu, group or queue nothing is said, unless somebody handed the caller over.
+    direct = (
+        ' same => n,GotoIf($["${DIALSTATUS}" = "ANSWER" |'
+        ' ("${RPBX_IVR_PATH}" != "" & "${BLINDTRANSFER}" = "")]?done)\n'
+    )
+    assert plan.count(direct) == 1
+    for name in ("rpbx-busy", "rpbx-no-answer", "rpbx-offline"):
+        context = plan[plan.index(f"[{name}]") :].split("\n\n")[0]
+        assert "exten => 1001,1," in context and "exten => 1003,1," not in context
+        assert ",noanswer)" in context and "Answer(" not in context
+    assert "&digits/1&vm-isunavail,noanswer)\n same => n,Hangup(19)\n" in plan
+    assert "&digits/1&vm-isunavail,noanswer)\n same => n,Hangup(20)\n" in plan
+    # A trunk without a limit is not counted; emergency numbers ignore the limits.
+    assert plan.count("Set(RPBX_FULL=${RPBX_FULL}$[") == 1
+    assert '$["${RPBX_CAT}" != "emergency" & ${GROUP_COUNT(' in plan
+    assert "GotoIf($[${RPBX_FULL} > 0]?full)" in plan
+    fa = render(exts, messages=True, english=False, sentences={"rpbx-offline"})[DIALPLAN_FILE]
+    assert "Playback(rpbx-offline,noanswer)" in fa and "vm-isunavail" not in fa

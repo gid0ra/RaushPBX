@@ -22,7 +22,7 @@ _ENDPOINT = re.compile(r"^PJSIP/(.+)-[0-9a-f]{8,}$")
 _PLACE = re.compile(r"^rpbx-(queue|group|ivr)-(\d+)$")
 _OUTSIDE = re.compile(r"^PJSIP/([0-9*#+]+)@")
 # Where the number dialled is still the extension of the channel.
-_DIALLED = ("internal", "rpbx-voicemail", "rpbx-busy")
+_DIALLED = ("internal", "rpbx-voicemail", "rpbx-busy", "rpbx-no-answer", "rpbx-offline")
 _CALLED_APPS = ("AppDial", "AppDial2", "AppQueue")
 
 

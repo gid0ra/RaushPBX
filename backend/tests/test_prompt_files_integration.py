@@ -177,11 +177,11 @@ def test_the_recording_sheet(client):
     resp = admin.get(f"{URL}/sheet.xlsx?lang=fa")
     book = load_workbook(io.BytesIO(resp.content))
     rows = list(book.worksheets[0].iter_rows(values_only=True))
-    assert len(rows) == 254 and book.worksheets[0].sheet_view.rightToLeft
+    assert len(rows) == 256 and book.worksheets[0].sheet_view.rightToLeft
     assert rows[2][:2] == ("002.wav", "pbx-invalid.wav") and rows[2][2].startswith("شماره")
     missing = admin.get(f"{URL}/sheet.xlsx?missing=true").content
     names = [r[1] for r in load_workbook(io.BytesIO(missing)).worksheets[0].values]
-    assert len(names) == 250 and "pbx-invalid.wav" not in names
+    assert len(names) == 252 and "pbx-invalid.wav" not in names
 
 
 @needs_ffmpeg

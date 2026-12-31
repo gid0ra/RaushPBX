@@ -12,11 +12,13 @@ from rpbx.api.menus import Destination
 from rpbx.audit import audit
 from rpbx.auth.deps import client_ip, require
 from rpbx.call_settings import (
+    CALL_MESSAGES_KEY,
     CALL_WAITING_KEY,
     HANGUP,
     INBOUND_DEFAULT_KEY,
     MAX_OUTBOUND_KEY,
     TIMEZONE_KEY,
+    call_messages,
     call_waiting_default,
     inbound_default,
     max_outbound_calls,
@@ -53,6 +55,11 @@ class CallSettings(BaseModel):
         default=True,
         description="An extension in a call gets a second one (extensions can differ)",
     )
+    call_messages: bool = Field(
+        default=False,
+        description="Callers hear why an extension (busy, no answer, phone off) or a full trunk"
+        " could not be reached",
+    )
 
 
 class CallSettingsUpdate(BaseModel):
@@ -65,6 +72,7 @@ class CallSettingsUpdate(BaseModel):
     )
     timezone: str | None = Field(default=None, max_length=64, examples=["Asia/Tehran"])
     call_waiting: bool | None = None
+    call_messages: bool | None = None
 
 
 async def _current(db: AsyncSession) -> CallSettings:
@@ -75,6 +83,7 @@ async def _current(db: AsyncSession) -> CallSettings:
         inbound_default_extension=dest["target"] if dest["type"] == "extension" else None,
         timezone=await pbx_timezone(db),
         call_waiting=await call_waiting_default(db),
+        call_messages=await call_messages(db),
     )
 
 
@@ -128,6 +137,9 @@ async def put_call_settings(
     if body.call_waiting is not None and body.call_waiting != old.call_waiting:
         await _store(db, CALL_WAITING_KEY, body.call_waiting, delete_when_none=False)
         changes["call_waiting"] = {"from": old.call_waiting, "to": body.call_waiting}
+    if body.call_messages is not None and body.call_messages != old.call_messages:
+        await _store(db, CALL_MESSAGES_KEY, body.call_messages, delete_when_none=False)
+        changes["call_messages"] = {"from": old.call_messages, "to": body.call_messages}
     if changes:
         audit(
             db,

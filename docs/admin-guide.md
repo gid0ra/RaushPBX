@@ -241,7 +241,24 @@ Calls to other numbers go to the **default destination** in **Call settings** at
 
 - **Outside calls at the same time (all trunks)**: an overall limit; empty = no limit.
 - **Extensions get a second call while they are in a call**: on at first. Each extension can differ, see [below](#a-second-call-during-a-call).
+- **Tell callers why a call did not work**: on in new installations; after an update it is off until you switch it on. See [below](#messages-when-a-call-does-not-work).
 - Emergency numbers (`110`, `112`, `115`, `125`) are never blocked by a limit or a permission.
+
+### Messages when a call does not work
+
+With **Tell callers why a call did not work** in the call settings, a caller hears a short message in the voice of the phone prompts instead of only a tone:
+
+| Case | Message |
+|---|---|
+| The extension is in a call, or its phone refuses the call | It is in a call, please call later |
+| Nobody picks up within 30 seconds | Nobody answers, please call later |
+| The phone is off or not registered | It cannot be reached, please call later |
+| The trunks of the route have reached their own limit | All lines are busy. The call list shows **All lines busy** |
+
+- An extension with voicemail sends the caller there, without a message.
+- Calls that came through a voice menu, a ring group or a queue go on as before, without a message. When a colleague transfers a caller to an extension that cannot be reached, the caller hears it.
+- The call is not answered for the message, so a caller from outside does not pay for it.
+- English says "extension 1 0 0 1 is unavailable" with the prompts of Asterisk. Your own sentences go into `rpbx-busy`, `rpbx-no-answer` and `rpbx-offline` (**System** → **Phone prompts**). A voice of your own that lacks one of them plays only the tone.
 
 ### A second call during a call
 

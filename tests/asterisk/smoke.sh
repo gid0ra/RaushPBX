@@ -559,6 +559,32 @@ echo "$out" | has "rang=yes caller=connected$"
 sleep 1
 if ax "group show channels" | has "rpbx-ext"; then echo "a mark of an ended call is left"; exit 1; fi
 
+step "messages: phone off, busy, no answer and a full trunk; not answered, each with its cause"
+apply_conf messages
+wait_registration "Registered"
+MSG='^early=183 audio=[1-9]\.[0-9] final='
+ONE=(1098 Smoke1098Password-123)
+TWO=(1099 Smoke1099Password-123)
+said() {  # said <final response> <result in the call record> <number> <sip_phone.py arguments>
+  out="$(phone "${@:4}")"
+  echo "$out"
+  echo "$out" | has "$MSG$1$"
+  expect 1 "rpbx_from='1098' and rpbx_to='$3' and rpbx_result='$2' and disposition<>'ANSWERED'"
+}
+said 480 failed 1097 call "${ONE[@]}" 1097
+said 486 busy 1099 refuse "${ONE[@]}" "${TWO[@]}" 1099 busy
+said 480 no-answer 1099 refuse "${ONE[@]}" "${TWO[@]}" 1099 ring
+# With voicemail: the mailbox. Through a ring group: as before, no message.
+phone call "${ONE[@]}" 1096 | has "final=200$"
+phone call "${ONE[@]}" 2100 | has "^early=none audio=0.0 final="
+# Through the group too, but handed over by a colleague: the caller is told.
+out="$(phone handed "${ONE[@]}" "${TWO[@]}" 2100 1097)"
+echo "$out"
+echo "$out" | has "^message=[1-9]\.[0-9] caller=ended$"
+call 905590002@rpbx-smoke-national 20  # the provider holds 0559... calls for 15 s
+sim_log "RPBX-SIM-IN 05590002"
+said 503 limit 05551998 call "${ONE[@]}" 905551998
+
 step "voice menus: a key, direct dial, and no key (tries, then the fallback menu)"
 apply_conf menu
 ax "dialplan show 2000@internal" | has "rpbx-ivr-2000"

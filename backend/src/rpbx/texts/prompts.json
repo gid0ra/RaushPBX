@@ -292,5 +292,7 @@
  {"no": 291, "name": "digits/h-18", "area": "dates", "tone": "short", "en": "eighteenth"},
  {"no": 292, "name": "digits/h-19", "area": "dates", "tone": "short", "en": "nineteenth"},
  {"no": 293, "name": "digits/h-20", "area": "dates", "tone": "short", "en": "twentieth"},
- {"no": 294, "name": "digits/h-30", "area": "dates", "tone": "short", "en": "thirtieth"}
+ {"no": 294, "name": "digits/h-30", "area": "dates", "tone": "short", "en": "thirtieth"},
+ {"no": 295, "name": "rpbx-offline", "area": "calls", "tone": "calm", "fa": "مشترکِ موردِ نظر در دسترس نیست. لطفاً بعداً تماس بگیرید."},
+ {"no": 296, "name": "rpbx-no-answer", "area": "calls", "tone": "calm", "fa": "مشترکِ موردِ نظر پاسخگو نیست. لطفاً بعداً تماس بگیرید."}
 ]

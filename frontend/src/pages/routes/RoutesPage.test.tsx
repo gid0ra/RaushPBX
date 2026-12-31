@@ -21,6 +21,7 @@ function backend(me: object) {
     inbound_default: { type: "extension", target: "1001" },
     timezone: "Asia/Tehran",
     call_waiting: true,
+    call_messages: false,
   };
   const sent: Record<string, unknown>[] = [];
   fakeApi({
@@ -146,9 +147,10 @@ describe("Routes page", () => {
     await userEvent.type(max, "4");
     await userEvent.selectOptions(screen.getByLabelText(en["routes.settings.default"]), "hangup");
     await userEvent.click(screen.getByRole("checkbox", { name: en["routes.settings.callWaiting"] }));
+    await userEvent.click(screen.getByRole("checkbox", { name: en["routes.settings.messages"] }));
     await userEvent.click(screen.getByRole("button", { name: en["common.save"] }));
     expect(await screen.findByText(en["routes.settings.saved"])).toBeInTheDocument();
-    expect(settings()).toMatchObject({ max_outbound_calls: 4, inbound_default: { type: "hangup" }, call_waiting: false });
+    expect(settings()).toMatchObject({ max_outbound_calls: 4, inbound_default: { type: "hangup" }, call_waiting: false, call_messages: true });
   });
 
   it("routes a number to a voice menu with office hours", async () => {
