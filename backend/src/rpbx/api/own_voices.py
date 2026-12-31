@@ -262,8 +262,9 @@ async def use_zip(token: Token, body: ConfirmIn, request: Request, db: Db, user:
 @router.delete(
     "/zips/{token}", status_code=status.HTTP_204_NO_CONTENT, summary="Do not use a ZIP file (admin)"
 )
-async def cancel_zip(token: Token, request: Request, _user: Admin) -> Response:
+async def cancel_zip(token: Token, request: Request, db: Db, _user: Admin) -> Response:
     directory = sounds_directory(request)
+    await networks.lock(db)  # not while the same file is taken over
     own_voices.load(directory, token)
     if job := request.app.state.zip_jobs.get(token):
         job.cancel()

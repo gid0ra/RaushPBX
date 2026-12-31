@@ -40,7 +40,7 @@ def test_choose_in_the_first_setup_and_later(client, settings):
     assert [v["id"] for v in offered] == ["asterisk-en", "test-one", "test-two"]
     assert offered[2] == {
         "id": "test-two", "language": "xx", "names": {"en": "Voice test-two"}, "gender": None,
-        "preselected": True,
+        "preselected": True, "computer": False, "own": False, "source": "", "license": "",
     }  # fmt: skip
     r = client.get("/api/setup/voices/test-two/sample")
     assert r.status_code == 200 and r.headers["content-type"] == "audio/wav"

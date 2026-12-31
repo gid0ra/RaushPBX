@@ -8,6 +8,7 @@
  },
  "gender": "female",
  "preselected": false,
+ "computer": true,
  "archive_sha256": "73955f50ebb96d1fee1d1d87db32665b7c14e92aa47f13d980d209d669aa3aec",
  "rules": "fa",
  "sample": [

@@ -31,6 +31,7 @@ class VoiceOut(BaseModel):
     names: dict[str, str] = Field(description="Name in each panel language; en is always there")
     gender: str | None
     preselected: bool = Field(description="Offered first for its language")
+    computer: bool = Field(description="Made by a computer")
     own: bool = Field(description="Added by an admin; the others are part of RaushPBX")
     source: str = Field(description="Of an own voice: who speaks, or where it comes from")
     license: str = Field(description="Of an own voice: the right to use it")
@@ -59,9 +60,10 @@ def voices_out(settings: Settings) -> list[VoiceOut]:
             gender=v.gender,
             preselected=v.preselected,
             own=v.own,
+            computer=v.computer,
             source=v.source,
             license=v.license,
-        )  # fmt: skip
+        )
         for v in installed(settings)
     ]
 

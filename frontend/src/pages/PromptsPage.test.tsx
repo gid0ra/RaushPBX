@@ -101,6 +101,52 @@ it("replaces a prompt only after a choice between the two versions", async () =>
   expect(used).toEqual([{ prepared: false }]);
 });
 
+it("adds a voice, checks a ZIP file and uses it only when told to", async () => {
+  const own = { id: "own-1", language: "fa", names: { en: "Office" }, gender: null, preselected: false, own: true };
+  const list = { voice: "own-1", language: "fa", percent: 0, pieces: 5, pieces_missing: 5, prompts: [PROMPTS[1]] };
+  const zip = {
+    voice: "own-1", working: false, done: 2, total: 2, error: null, missing: 7, doubled: [], twice: ["three"],
+    unknown: ["x/other.wav"], unknown_count: 1, ignored: 4,
+    prompts: [
+      { no: 1, name: "one", text: "First words", replaces: true, problems: ["quiet"], error: null },
+      { no: 2, name: "two", text: "Second words", replaces: false, problems: [], error: "sound.invalid_file" },
+    ],
+  };
+  let voices: unknown[] = VOICES;
+  let checks = 0;
+  const calls = open({
+    "GET /prompts": () => ({ status: 200, body: { voice: "xx-a", voices, suggest: false } }),
+    "POST /prompts/voices": () => {
+      voices = [...VOICES, own];
+      return { status: 201, body: { id: "own-1" } };
+    },
+    "GET /prompts/files/own-1": { status: 200, body: list },
+    "POST /prompts/voices/own-1/zip": { status: 202, body: { token: "abc" } },
+    "GET /prompts/zips/abc": () => ({ status: 200, body: checks++ ? zip : { ...zip, working: true, done: 1 } }),
+    "POST /prompts/zips/abc/use": { status: 204 },
+  });
+  await screen.findByText("First words");
+  expect(screen.queryByRole("button", { name: en["voiceZip.title"] })).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: en["ownVoice.add"] }));
+  await userEvent.click(screen.getByRole("button", { name: en["ownVoice.create"] }));
+  expect(screen.getByText(en["ownVoice.nameNeeded"])).toBeInTheDocument();
+  await userEvent.type(screen.getByLabelText(en["ownVoice.name"]), "Office");
+  await userEvent.click(screen.getByRole("button", { name: en["ownVoice.create"] }));
+
+  await userEvent.click(await screen.findByRole("button", { name: en["voiceZip.title"] }));
+  const dialog = within(screen.getByRole("dialog"));
+  await userEvent.upload(dialog.getByLabelText(en["voiceZip.file"]), new File(["x"], "a.zip", { type: "application/zip" }));
+  await userEvent.click(dialog.getByRole("button", { name: en["voiceZip.check"] }));
+  expect(await dialog.findByText("Checking the sounds: 1 of 2")).toBeInTheDocument();
+  expect(await dialog.findByText(en["promptList.problems.quiet"], {}, { timeout: 3000 })).toBeInTheDocument();
+  expect(dialog.getByText(en["errors.sound.invalid_file"])).toBeInTheDocument();
+  expect(dialog.getByText("x/other.wav")).toBeInTheDocument();
+  expect(calls).not.toContain("POST /prompts/zips/abc/use");
+  await userEvent.click(dialog.getByRole("button", { name: "Use these sounds (1)" }));
+  await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(calls).toContain("POST /prompts/zips/abc/use");
+});
+
 it("goes back to the version before", async () => {
   const calls = open({ "POST /prompts/files/xx-a/3/previous": { status: 204 } });
   await userEvent.click(await screen.findByRole("button", { name: en["promptList.previous"] }));

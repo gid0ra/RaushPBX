@@ -8,6 +8,7 @@
  },
  "gender": "male",
  "preselected": true,
+ "computer": true,
  "archive_sha256": "7b22a30f0a1a6b88024cab6c340053566666770e63e0c9c7316ef18b43d2ee75",
  "rules": "fa",
  "sample": [

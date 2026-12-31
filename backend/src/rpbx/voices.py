@@ -89,6 +89,7 @@ class Voice:
     files: frozenset[str] = frozenset()
     rules: Rules | None = None
     folder: Path | None = None  # None: the English prompts inside Asterisk
+    computer: bool = False  # made by a computer; the panel says so
     own: bool = False  # added by the admin (rpbx.own_voices)
     source: str = ""
     license: str = ""
@@ -166,6 +167,7 @@ def read_package(folder: Path) -> Voice:
         names=names,
         gender=data.get("gender"),
         preselected=data.get("preselected") is True,
+        computer=data.get("computer") is True,
         code=data["code"],
         sample=tuple(sample),
         files=frozenset(files),
