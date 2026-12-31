@@ -168,7 +168,7 @@ def test_rendering_skips_disabled_members(client):
     assert admin.post("/api/queues", json=SUPPORT).status_code == 201
     (queue,) = asyncio.run(_render_queues({"1001"}))
     assert queue == RenderedQueue(
-        "2200", ("1001",), "ringall", 20, 300, 0, 0, True, False, RenderedDest("hangup")
+        "2200", ("1001",), "ringall", 20, 300, 0, 0, True, "off", RenderedDest("hangup")
     )
 
 
