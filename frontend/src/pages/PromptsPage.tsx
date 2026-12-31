@@ -12,9 +12,13 @@ import {
   type SoundReport,
 } from "../api/promptFiles";
 import { type Prompts, PROMPTS_KEY, promptsApi } from "../api/prompts";
+import { OWN_VOICE_ERRORS, ownVoicesApi } from "../api/ownVoices";
+import { ConfirmDelete } from "../components/ConfirmDelete";
 import { btn, Dialog, inputClass } from "../components/Dialog";
+import { LANGUAGES } from "../i18n";
 import { describedBy, EmptyNote, ErrorAlert, Field, note, rowClass, tableWrap, theadClass } from "../components/Form";
 import { Spinner } from "../components/Spinner";
+import { AddVoiceDialog, ZipDialog } from "./OwnVoices";
 
 const AREAS: PromptArea[] = ["calls", "test", "queue", "voicemail", "numbers", "dates", "survey"];
 const SHOW = ["all", "replaced", "missing"] as const;
@@ -42,6 +46,7 @@ function PromptList({ current }: { current: Prompts }) {
   const [show, setShow] = useState<Show>("all");
   const [search, setSearch] = useState("");
   const [replacing, setReplacing] = useState<Prompt | null>(null);
+  const [dialog, setDialog] = useState<"add" | "zip" | "delete" | null>(null);
   const key = ["promptFiles", voice];
   const list = useQuery({ queryKey: key, queryFn: () => promptFilesApi.list(voice) });
   const change = useMutation({
@@ -51,6 +56,11 @@ function PromptList({ current }: { current: Prompts }) {
   const player = usePlayer();
   const languageName = new Intl.DisplayNames([i18n.language], { type: "language" });
   const data = list.data;
+  const chosen = current.voices.find((v) => v.id === voice);
+  const chosenName = chosen?.names[i18n.language] ?? chosen?.names.en ?? "";
+  const origin = [chosen?.source, chosen?.license].filter(Boolean).join(" · ");
+  const languages = [...new Set([...LANGUAGES.map((l) => l.code), ...current.voices.map((v) => v.language)])];
+  const reload = () => queryClient.invalidateQueries({ queryKey: PROMPTS_KEY });
   const missing = data?.prompts.filter((p) => p.state === "missing").length ?? 0;
   const wanted = search.trim().toLowerCase();
   const shown = data?.prompts.filter(
@@ -110,6 +120,27 @@ function PromptList({ current }: { current: Prompts }) {
           />
         </Field>
       </div>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className={btn.secondary} onClick={() => setDialog("add")}>
+          {t("ownVoice.add")}
+        </button>
+        {chosen?.own && (
+          <>
+            <button type="button" className={btn.secondary} onClick={() => setDialog("zip")}>
+              {t("voiceZip.title")}
+            </button>
+            <button type="button" className={btn.secondary} onClick={() => setDialog("delete")}>
+              {t("ownVoice.delete")}
+            </button>
+          </>
+        )}
+      </div>
+      {chosen?.computer && <p className="text-sm text-ink2">{t("promptList.computer")}</p>}
+      {origin && (
+        <p dir="auto" className="text-sm text-ink2">
+          {origin}
+        </p>
+      )}
       {data && <p className="text-sm text-ink2">{t("promptList.percent", { percent: data.percent })}</p>}
       {waiting && data && (
         <p className={note.info}>{t("promptList.waitingNote", { count: data.pieces_missing, all: data.pieces })}</p>
@@ -151,7 +182,9 @@ function PromptList({ current }: { current: Prompts }) {
                       <bdi dir="ltr" className="text-xs text-muted">{p.name}</bdi>
                     </td>
                     <td data-label={t("promptList.area")} className="p-3">{t(`promptList.areas.${p.area}`)}</td>
-                    <td data-label={t("promptList.state")} className="p-3">{t(`promptList.states.${p.state}`)}</td>
+                    <td data-label={t("promptList.state")} className="p-3">
+                      {t(`promptList.states.${chosen?.own && p.state === "missing" ? "otherVoice" : p.state}`)}
+                    </td>
                     <td className="p-3">
                       <div className="flex flex-wrap justify-end gap-2">
                         {p.has_audio && (
@@ -205,6 +238,39 @@ function PromptList({ current }: { current: Prompts }) {
         </div>
       )}
       <audio {...player.props} />
+      {dialog === "add" && (
+        <AddVoiceDialog
+          languages={languages}
+          onAdded={(id) => {
+            void reload().then(() => {
+              setVoice(id);
+              setDialog(null);
+            });
+          }}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog === "zip" && (
+        <ZipDialog
+          voice={voice}
+          language={chosen?.language ?? ""}
+          onDone={() => void queryClient.invalidateQueries({ queryKey: key })}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog === "delete" && (
+        <ConfirmDelete
+          title={t("ownVoice.delete")}
+          message={t("ownVoice.deleteMessage", { name: chosenName })}
+          remove={() => ownVoicesApi.remove(voice)}
+          onDone={() => {
+            setVoice(current.voice);
+            void reload();
+          }}
+          onClose={() => setDialog(null)}
+          known={OWN_VOICE_ERRORS}
+        />
+      )}
       {replacing && (
         <ReplaceDialog
           voice={voice}

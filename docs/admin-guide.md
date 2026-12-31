@@ -342,6 +342,20 @@ Menu **Sounds**: the greetings and announcements that voice menus play.
 - Numbers, weekdays and other **pieces of sentences** wait until all pieces have a sound of your own. Otherwise one sentence would have two voices.
 - Your files are in `RPBX_DATA_DIR/asterisk/sounds/prompts`; they are part of the backup, and an update does not touch them.
 
+### Add a voice of your own
+
+For a complete set of recordings, for example of a speaker. Same page, **Add a voice**: name, language, speaker, source and license. You need the right to use the recordings.
+
+1. The new voice is empty. Choose it in the list and press **Upload a ZIP file** (at most 100 MB, 3000 files), or replace prompts one by one.
+2. Names of the files: the name of the prompt (`vm-goodbye.wav`, numbers in a folder `digits`), or its number in the list with three digits (`001.wav`). A folder with a language code is respected (`pr` is read as `fa`). Other files are ignored.
+3. The panel checks every file and shows a report: which prompts will be used and which of them replace a sound, what is still missing, files that belong to no prompt, two files for one prompt, and sounds that look too quiet, noisy or cut off. You can listen to each one.
+4. **Use these sounds** takes all of them over in one step. Until then nothing is changed; a ZIP file that is not used is deleted after about an hour. The sounds of before are kept as the previous version.
+5. Callers hear the voice only after you choose it in **System** → **Calls and phones**.
+
+A prompt that your voice does not have comes from another voice of the same language, always the whole sentence. **Delete this voice** removes the voice and its sounds; first choose another one for callers if it is in use.
+
+A ZIP file with a password, links, unsafe names or another ZIP file inside is refused.
+
 ## 13. Voice menus
 
 Menu **Voice menus**. A voice menu (IVR) answers the call, plays a greeting and sends the caller on by the key pressed.

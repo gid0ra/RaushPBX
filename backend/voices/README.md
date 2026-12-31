@@ -17,6 +17,7 @@ In `voice.json`:
 | `language`, `code` | language code and a short name; together the folder that Asterisk plays from, `fa_female` |
 | `names` | name in the panel, by panel language; `en` is needed |
 | `gender`, `preselected` | `male`, `female` or `null`; the voice offered first for its language |
+| `computer` | `true`: the panel says that a computer made the voice |
 | `rules` | which file in `rules` |
 | `sample` | the files of the sample in the panel, one sentence |
 | `files` | all prompts of the voice. What is missing here is English |

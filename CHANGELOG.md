@@ -9,6 +9,7 @@
 - The time of a voicemail message is spoken in the time zone of the settings (it was UTC).
 - Language and voice of the phone prompts can be chosen, with a sample to listen to: in the first setup and in **System** → **Calls and phones**. Persian has a woman's and a man's voice. Numbers, queue positions, dates and times follow the grammar of the language. No restart; a call in progress keeps its voice, and no sentence has two voices. **Existing installations keep English until an admin chooses.**
 - **System** → **Phone prompts** lists every sound the system plays, with the words to say. Each one can be replaced by a file of your own and set back to the version before or the default. The file is made as loud as the others and cut at both ends, and you hear it before callers do. Pieces of sentences, such as numbers, wait until all have your voice.
+- A complete voice of your own: add it on the same page and fill it with a ZIP file. The panel shows a report first and then uses all sounds in one step, or none.
 - An installation can have a name (user menu, browser tab, sign-in page), and a test installation shows a band on every page (`RPBX_TEST_INSTALLATION=on` in `.env`).
 - This update restarts Asterisk once.
 

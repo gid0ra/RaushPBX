@@ -89,6 +89,10 @@ class Voice:
     files: frozenset[str] = frozenset()
     rules: Rules | None = None
     folder: Path | None = None  # None: the English prompts inside Asterisk
+    computer: bool = False  # made by a computer; the panel says so
+    own: bool = False  # added by the admin (rpbx.own_voices)
+    source: str = ""
+    license: str = ""
 
     @property
     def channel_language(self) -> str:
@@ -163,6 +167,7 @@ def read_package(folder: Path) -> Voice:
         names=names,
         gender=data.get("gender"),
         preselected=data.get("preselected") is True,
+        computer=data.get("computer") is True,
         code=data["code"],
         sample=tuple(sample),
         files=frozenset(files),
@@ -248,7 +253,9 @@ def assemble(
     if needed and not missing:
         out.update({name: own[name] for name in needed})
         # Not words, such as the short silence for "messages" in Persian.
-        out.update({n: voice.path(n) for n in pieces - needed if voice.has([n])})
+        for name in pieces - needed:
+            if source := next((v for v in sources if v.has([name])), None):
+                out[name] = source.path(name)
         pieces = set()
     whole = {f for f in {*voice.files, *own} if not is_piece(f)}
     out.update({name: own[name] for name in whole & set(own)})
@@ -295,12 +302,12 @@ def publish(
         if old.is_file() and old not in wanted:
             old.unlink()
     for name, source in plan.items():
-        _write(folder / f"{name}.wav", source.read_bytes())
-    _write(made_from, stamp.hexdigest().encode())
+        write(folder / f"{name}.wav", source.read_bytes())
+    write(made_from, stamp.hexdigest().encode())
     return numbers
 
 
-def _write(path: Path, data: bytes) -> None:
+def write(path: Path, data: bytes) -> None:
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".new-")
     try:
         with os.fdopen(fd, "wb") as fh:

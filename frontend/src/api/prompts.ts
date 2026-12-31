@@ -7,6 +7,12 @@ export type Voice = {
   names: Record<string, string>;
   gender: string | null;
   preselected: boolean;
+  /** Added by an admin; the others are part of RaushPBX. */
+  own?: boolean;
+  /** Made by a computer. */
+  computer?: boolean;
+  source?: string;
+  license?: string;
 };
 export type Prompts = { voice: string; voices: Voice[]; suggest: boolean };
 
