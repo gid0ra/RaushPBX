@@ -79,7 +79,13 @@ exten => 1200,1,NoOp(RaushPBX call ${CALLERID(num)} -> 1200)
  same => n,Dial(PJSIP/1200,30,U(rpbx-picked-up))
  same => n,Hangup()
 
-; Leave a message: from an unanswered call above, or a destination "voicemail".
+; Leave a message: from an unanswered call above, or a destination "voicemail". Most callers just
+; hang up after speaking, and the call record is closed by then. So a hangup handler writes to the
+; queue log whether a message was stored: Asterisk sets VM_MESSAGEFILE only for a stored one.
+[rpbx-voicemail-end]
+exten => s,1,QueueLog(NONE,${UNIQUEID},${ARG1},RPBXVOICEMAIL,${IF($[${LEN(${VM_MESSAGEFILE})} > 0]?yes:no)})
+ same => n,Return()
+
 [rpbx-voicemail](+)
 
 ; Outbound routes in order: the first route with a matching pattern is used.
@@ -1210,7 +1216,10 @@ def test_render_voicemail():
     )
     assert "Goto(rpbx-voicemail,1200" not in plan
     assert "exten => 1010,1,Gosub(rpbx-cdr-extension,s,1(1010))\n" in plan
-    assert " same => n,VoiceMail(1010@rpbx,u)\n" in plan
+    # Whether a message was stored is written when the caller has hung up.
+    end = " same => n,Set(CHANNEL(hangup_handler_push)=rpbx-voicemail-end,s,1(1010))\n"
+    assert end + " same => n,VoiceMail(1010@rpbx,u)\n" in plan
+    assert end + " same => n,VoiceMail(1010@rpbx,b)\n" in plan
     assert " same => n(busy),Set(CDR(rpbx_result)=voicemail)\n" in plan
     assert render([exts[0]])[VOICEMAIL_FILE].endswith("[rpbx]\n")
 

@@ -17,14 +17,22 @@ exten => {{ e.number }},1,NoOp(RaushPBX call ${CALLERID(num)} -> {{ e.number }})
 {% endif %}
 {% endfor %}
 
-; Leave a message: from an unanswered call above, or a destination "voicemail".
+; Leave a message: from an unanswered call above, or a destination "voicemail". Most callers just
+; hang up after speaking, and the call record is closed by then. So a hangup handler writes to the
+; queue log whether a message was stored: Asterisk sets VM_MESSAGEFILE only for a stored one.
+[rpbx-voicemail-end]
+exten => s,1,QueueLog(NONE,${UNIQUEID},${ARG1},RPBXVOICEMAIL,${IF($[${LEN(${VM_MESSAGEFILE})} > 0]?yes:no)})
+ same => n,Return()
+
 [rpbx-voicemail](+)
 {% for e in extensions if e.voicemail %}
 exten => {{ e.number }},1,Gosub(rpbx-cdr-extension,s,1({{ e.number }}))
  same => n,Set(CDR(rpbx_result)=voicemail)
+ same => n,Set(CHANNEL(hangup_handler_push)=rpbx-voicemail-end,s,1({{ e.number }}))
  same => n,VoiceMail({{ e.number }}@rpbx,u)
  same => n,Hangup()
  same => n(busy),Set(CDR(rpbx_result)=voicemail)
+ same => n,Set(CHANNEL(hangup_handler_push)=rpbx-voicemail-end,s,1({{ e.number }}))
  same => n,VoiceMail({{ e.number }}@rpbx,b)
  same => n,Hangup()
 {% endfor %}

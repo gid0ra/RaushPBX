@@ -15,6 +15,8 @@ class QueueEvent(Base):
     EXITWITHTIMEOUT and EXITEMPTY (as ABANDON), COMPLETECALLER and COMPLETEAGENT (seconds
     waited, seconds talked, first position), RINGNOANSWER (milliseconds rung), ... RPBXREFUSED is
     written by our dialplan: the caller could not join (FULL, JOINEMPTY or JOINUNAVAIL).
+    RPBXVOICEMAIL is also ours, and has no queue (NONE): a caller was in the mailbox of the
+    extension in ``agent``; ``data1`` is "yes" if a message was stored, else "no". Since v0.10.
     When the database came up after Asterisk, the same values are in ``data``, separated by "|".
     """
 
