@@ -139,7 +139,8 @@ def tidy_published(sounds_dir: Path, known: Sequence[voices.Voice]) -> None:
     keep = {v.folder_name for v in known}
     for folder in (sounds_dir / voices.FOLDER).glob("*_x*"):
         old = time.time() - folder.stat().st_mtime > KEEP_REMOVED_SECONDS
-        if old and _FOLDER_RE.fullmatch(folder.name) and folder.name not in keep:
+        name = folder.name.removesuffix(voices.FIRST_SUFFIX)
+        if old and _FOLDER_RE.fullmatch(name) and name not in keep:
             shutil.rmtree(folder, ignore_errors=True)
 
 

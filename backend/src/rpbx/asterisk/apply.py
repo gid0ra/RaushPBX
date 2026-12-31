@@ -317,7 +317,7 @@ async def _queues(
                 q.max_callers,
                 q.wrapup_time,
                 q.music,
-                q.announce_position,
+                q.announce,
                 fallback,
             )
         )
@@ -515,7 +515,7 @@ class Applier:
                 if armed and armed.extension in enabled_numbers
                 else None
             )
-        voice, say = await asyncio.to_thread(self._voice, voice, packages)
+        voice, say, busy_sentence = await asyncio.to_thread(self._voice, voice, packages)
         permits: set[str] = set()
         for t in trunks:
             try:
@@ -542,17 +542,18 @@ class Applier:
             phone_networks=phone_nets,
             timezone=tz,
             language=voice.channel_language,
+            busy_sentence=busy_sentence,
             say=say,
         )
         return contents, expected, len(trunks)
 
     def _voice(
         self, voice: voices.Voice, packages: tuple[voices.Voice, ...]
-    ) -> tuple[voices.Voice, voices.Say]:
-        """The folders and rules Asterisk needs for the chosen voice. All installed voices get
-        theirs: a call that began before a change goes on with the former one."""
+    ) -> tuple[voices.Voice, voices.Say, bool]:
+        """The folders and rules Asterisk needs for the chosen voice, and whether it can say that
+        all agents are busy. All installed voices get theirs: a call that began before a change goes on with the former one."""
         if not self.settings.sounds_dir:
-            return voices.ENGLISH_VOICE, voices.Say()
+            return voices.ENGLISH_VOICE, voices.Say(), False
         directory = Path(self.settings.sounds_dir)
         rules = voices.english_rules(self.settings)
         own_voices.tidy_published(directory, packages)
@@ -563,7 +564,8 @@ class Applier:
             folders.insert(0, replace(english, rules=rules))
             if voice.id == voices.ENGLISH:
                 voice = english
-        numbers = set()
+        numbers, busy = set(), set()
+        english_dir = Path(self.settings.voices_dir, voices.ENGLISH_FOLDER)
         for v in folders:
             files = prompt_files.own_files(directory, v.id)
             # What is missing in an English folder comes from Asterisk itself, the numbers too.
@@ -571,9 +573,11 @@ class Applier:
                 v.language == "en"
             ):
                 numbers.add(v.id)
+            if prompt_files.publish_first(directory, v, english_dir):
+                busy.add(v.id)
         if voice.language == "en":
-            return voice, voices.Say()
-        return voice, voices.say_rules(folders, numbers, rules)
+            return voice, voices.Say(), voice.id in busy
+        return voice, voices.say_rules(folders, numbers, rules), voice.id in busy
 
     async def _audit(self, actor: User | str, action: str, details: dict) -> None:
         async with self.sessionmaker() as db:

@@ -12,6 +12,7 @@ A new sound first waits in ``.pending/<token>``, as it came and prepared (``rpbx
 until the admin has heard it and takes one of them.
 """
 
+import io
 import json
 import os
 import re
@@ -271,3 +272,35 @@ def remove_pending(sounds_dir: Path, token: str) -> None:
 
 def cancel(sounds_dir: Path, token: str) -> None:
     shutil.rmtree(_pending_folder(sounds_dir, token), ignore_errors=True)
+
+
+# ---------------------------------------------------------------------- first position in a queue
+ALL_BUSY = "rpbx-queue-all-busy"
+_POSITION_STARTS = ("queue-thereare", "queue-youarenext")
+_PAUSE = bytes(2 * recordings.RATE * 4 // 10)  # 0.4 s
+
+
+def publish_first(sounds_dir: Path, voice: voices.Voice, english_dir: Path) -> bool:
+    """The folder for a caller who has not heard a position yet (rpbx.queue_voice): announcements
+    of the position begin with "all agents are busy". False when the voice does not have it."""
+    folder = sounds_dir / voices.FOLDER / voice.folder_name
+    busy = folder / f"{ALL_BUSY}.wav"
+    if not busy.is_file():
+        return False
+    sounds = {}
+    for name in _POSITION_STARTS:
+        if (own := folder / f"{name}.wav").is_file():
+            sounds[name] = read_wav(own)
+        elif voice.language == "en" and (ulaw := english_dir / f"{name}.ulaw").is_file():
+            sounds[name] = read_wav(io.BytesIO(voices.ulaw_as_wav(ulaw.read_bytes())))
+        else:
+            return False
+    first = folder.with_name(folder.name + voices.FIRST_SUFFIX)
+    make_folders(sounds_dir, first / "x")
+    for name, sound in sounds.items():
+        out = io.BytesIO()
+        write_wav(out, read_wav(busy) + _PAUSE + sound)
+        path = first / f"{name}.wav"
+        if not path.is_file() or path.read_bytes() != out.getvalue():
+            voices.write(path, out.getvalue())
+    return True

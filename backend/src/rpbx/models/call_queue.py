@@ -31,8 +31,8 @@ class CallQueue(Base):
     wrapup_time: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     # Music on hold while waiting; off: callers hear ringing.
     music: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
-    # Tell callers their place in the queue.
-    announce_position: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
+    # Tell callers their place in the queue: off, busy (while no member is free) or always.
+    announce: Mapped[str] = mapped_column(String(8), nullable=False, server_default="off")
     fallback: Mapped[dict[str, Any]] = mapped_column(
         JSONB, nullable=False, server_default='{"type": "hangup"}'
     )

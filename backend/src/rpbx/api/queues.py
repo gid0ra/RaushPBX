@@ -24,6 +24,7 @@ Db = Annotated[AsyncSession, Depends(get_db)]
 Viewer = Annotated[User, Depends(require("queues.view"))]
 Admin = Annotated[User, Depends(require("queues.manage"))]
 Number = Annotated[str, Path(pattern=r"^[0-9]{1,8}$")]
+Announce = Literal["off", "busy", "always"]
 Strategy = Literal["ringall", "linear", "rrmemory", "leastrecent", "fewestcalls", "random"]
 
 
@@ -40,7 +41,14 @@ class QueueIn(BaseModel):
     max_callers: int = Field(default=0, description="Callers waiting at most (0 = no limit)")
     wrapup_time: int = Field(default=0, description="Seconds of rest after a call (0-300)")
     music: bool = Field(default=True, description="Music on hold; off: callers hear ringing")
-    announce_position: bool = Field(default=False, description="Tell callers their place")
+    announce: Announce | None = Field(
+        default=None,
+        description="Tell callers their place: off; busy: only while no member is free; always: "
+        "also before a free member rings. Without it announce_position counts",
+    )
+    announce_position: bool | None = Field(
+        default=None, deprecated=True, description="Before v0.10: false = off, true = busy"
+    )
     fallback: Destination = Field(
         default_factory=lambda: Destination(type="hangup"),
         description="After the longest wait, when the queue is full, or when no member can "
@@ -53,6 +61,8 @@ class QueueCreate(QueueIn):
 
 
 class QueueOut(QueueCreate):
+    announce: Announce
+    announce_position: bool = Field(deprecated=True)
     created_at: datetime
     updated_at: datetime
 
@@ -68,7 +78,8 @@ def _out(q: CallQueue) -> QueueOut:
         max_callers=q.max_callers,
         wrapup_time=q.wrapup_time,
         music=q.music,
-        announce_position=q.announce_position,
+        announce=q.announce,  # type: ignore[arg-type]
+        announce_position=q.announce != "off",
         fallback=Destination(**q.fallback),
         created_at=q.created_at,
         updated_at=q.updated_at,
@@ -80,6 +91,15 @@ async def _get(db: AsyncSession, number: str) -> CallQueue:
     if queue is None:
         raise AppError(404, "queue.not_found", f"Queue {number} not found")
     return queue
+
+
+def _announce(queue: CallQueue, body: QueueIn) -> str:
+    if body.announce is not None:
+        return body.announce
+    if not body.announce_position:
+        return "off"
+    # An older program that saves a queue keeps "always".
+    return "always" if queue.announce == "always" else "busy"
 
 
 async def _apply_body(db: AsyncSession, queue: CallQueue, body: QueueIn) -> dict:
@@ -95,9 +115,10 @@ async def _apply_body(db: AsyncSession, queue: CallQueue, body: QueueIn) -> dict
     queue.max_callers = queues.validate_range("max_callers", body.max_callers, queues.MAX_CALLERS)
     queue.wrapup_time = queues.validate_range("wrapup_time", body.wrapup_time, queues.WRAPUP_TIME)
     queue.music = body.music
-    queue.announce_position = body.announce_position
+    queue.announce = _announce(queue, body)
     queue.fallback = fallback
-    return body.model_dump(exclude={"fallback"}) | {"members": queue.members, "fallback": fallback}
+    changed = {"members": queue.members, "announce": queue.announce, "fallback": fallback}
+    return body.model_dump(exclude={"fallback", "announce_position"}) | changed
 
 
 @router.get("", response_model=list[QueueOut], summary="List call queues")

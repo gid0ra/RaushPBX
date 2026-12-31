@@ -13,9 +13,13 @@ ringinuse = no
 ; No member that can take calls: do not join, or leave (the fallback follows).
 joinempty = paused,unavailable,invalid,unknown
 leavewhenempty = paused,unavailable,invalid,unknown
-announce-frequency = {{ 30 if q.announce_position else 0 }}
-announce-position = {{ "yes" if q.announce_position else "no" }}
+announce-frequency = {{ 0 if q.announce == "off" else 30 }}
+announce-position = {{ "no" if q.announce == "off" else "yes" }}
 announce-holdtime = no
+{% if q.announce == "always" %}
+; Also to a caller whose turn it is, before a member rings.
+announce-to-first-user = yes
+{% endif %}
 {% for m in q.members %}
 member => PJSIP/{{ m }},0,{{ m }}
 {% endfor %}
