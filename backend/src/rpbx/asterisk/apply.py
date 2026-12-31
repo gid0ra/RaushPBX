@@ -12,7 +12,7 @@ import logging
 import secrets
 import socket
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Literal, Protocol
 
@@ -20,7 +20,7 @@ from redis.asyncio import Redis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from rpbx import prompt_files, voices
+from rpbx import own_voices, prompt_files, voices
 from rpbx.asterisk import files
 from rpbx.asterisk.render import (
     RenderedDest,
@@ -461,7 +461,7 @@ class Applier:
                 enabled_numbers, menu_numbers, group_numbers, queue_numbers, voicemail_numbers
             )
             tz = await pbx_timezone(db)
-            packages = voices.installed(self.settings.voices_dir)
+            packages = own_voices.installed(self.settings)
             voice = await voices.chosen(db, packages)
             schedules = [
                 RenderedSchedule(
@@ -554,23 +554,26 @@ class Applier:
         if not self.settings.sounds_dir:
             return voices.ENGLISH_VOICE, voices.Say()
         directory = Path(self.settings.sounds_dir)
+        rules = voices.english_rules(self.settings)
+        own_voices.tidy_published(directory, packages)
+        folders = [v for v in packages if v.folder]
         # When no own prompt is left the folder stays: a call may still be using it.
         if own := prompt_files.own_files(directory, voices.ENGLISH):
             english = voices.english_with(own, prompt_files.own_dir(directory, voices.ENGLISH))
-            voices.publish(english, (), directory, own, _names("en"))
+            folders.insert(0, replace(english, rules=rules))
             if voice.id == voices.ENGLISH:
                 voice = english
-        if voice.id == voices.ENGLISH:
+        numbers = set()
+        for v in folders:
+            files = prompt_files.own_files(directory, v.id)
+            # What is missing in an English folder comes from Asterisk itself, the numbers too.
+            if voices.publish(v, packages, directory, files, _names(v.language)) or (
+                v.language == "en"
+            ):
+                numbers.add(v.id)
+        if voice.language == "en":
             return voice, voices.Say()
-        others = [v for v in packages if v.folder]
-        numbers = {
-            v.id
-            for v in others
-            if voices.publish(
-                v, packages, directory, prompt_files.own_files(directory, v.id), _names(v.language)
-            )
-        }
-        return voice, voices.say_rules(others, numbers, voices.english_rules(self.settings))
+        return voice, voices.say_rules(folders, numbers, rules)
 
     async def _audit(self, actor: User | str, action: str, details: dict) -> None:
         async with self.sessionmaker() as db:

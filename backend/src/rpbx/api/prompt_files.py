@@ -69,7 +69,7 @@ class ConfirmIn(BaseModel):
     prepared: bool = Field(description="Use the prepared sound, not the one as uploaded")
 
 
-def _directory(request: Request) -> FilePath:
+def sounds_directory(request: Request) -> FilePath:
     directory = request.app.state.settings.sounds_dir
     if not directory:
         raise AppError(503, "sound.storage_off", "Sound storage is not configured")
@@ -93,7 +93,7 @@ def _default(request: Request, voice: voices.Voice, name: str) -> FilePath | Non
 
 
 def _list(request: Request, voice: voices.Voice) -> PromptListOut:
-    directory = _directory(request)
+    directory = sounds_directory(request)
     own = prompt_files.own_files(directory, voice.id)
     previous = prompt_files.own_files(directory, voice.id, "previous")
     listed = prompt_files.listed(voice.language)
@@ -156,7 +156,7 @@ async def prompt_audio(
     name = _prompt(found, no).name
     path = None
     if version != "default":
-        path = prompt_files.own_files(_directory(request), found.id, version).get(name)
+        path = prompt_files.own_files(sounds_directory(request), found.id, version).get(name)
     path = path or _default(request, found, name)
     if path is None:
         raise AppError(404, "prompts.no_audio", "There is no sound for this prompt")
@@ -176,7 +176,7 @@ async def upload(
     _user: Admin,
     file: Annotated[UploadFile, File(description="Audio file, at most 10 MB and 60 seconds")],
 ) -> PendingOut:
-    directory = _directory(request)
+    directory = sounds_directory(request)
     found = prompts.find(request.app.state.settings, voice)
     name = _prompt(found, no).name
     data = await file.read(prompt_files.MAX_UPLOAD_BYTES + 1)
@@ -212,7 +212,7 @@ async def upload(
 async def pending_audio(
     token: Token, version: Literal["before", "after"], request: Request, _user: Admin
 ) -> Response:
-    folder, _, _ = prompt_files.pending(_directory(request), token)
+    folder, _, _ = prompt_files.pending(sounds_directory(request), token)
     return _wav(await asyncio.to_thread((folder / f"{version}.wav").read_bytes))
 
 
@@ -224,7 +224,7 @@ async def pending_audio(
 async def confirm(token: Token, body: ConfirmIn, request: Request, db: Db, user: Admin) -> Response:
     await networks.lock(db)
     voice_id, name = await asyncio.to_thread(
-        prompt_files.confirm, _directory(request), token, body.prepared
+        prompt_files.confirm, sounds_directory(request), token, body.prepared
     )
     await _changed(request, db, user, "prompt.replace", voice_id, name, prepared=body.prepared)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
@@ -236,7 +236,7 @@ async def confirm(token: Token, body: ConfirmIn, request: Request, db: Db, user:
     summary="Do not use this sound (admin)",
 )
 async def cancel(token: Token, request: Request, _user: Admin) -> Response:
-    await asyncio.to_thread(prompt_files.cancel, _directory(request), token)
+    await asyncio.to_thread(prompt_files.cancel, sounds_directory(request), token)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -249,7 +249,7 @@ async def go_back(voice: VoiceId, no: Number, request: Request, db: Db, user: Ad
     found = prompts.find(request.app.state.settings, voice)
     name = _prompt(found, no).name
     await networks.lock(db)
-    await asyncio.to_thread(prompt_files.swap, _directory(request), found.id, name)
+    await asyncio.to_thread(prompt_files.swap, sounds_directory(request), found.id, name)
     await _changed(request, db, user, "prompt.previous", found.id, name)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
@@ -263,7 +263,7 @@ async def to_default(voice: VoiceId, no: Number, request: Request, db: Db, user:
     found = prompts.find(request.app.state.settings, voice)
     name = _prompt(found, no).name
     await networks.lock(db)
-    if await asyncio.to_thread(prompt_files.use_default, _directory(request), found.id, name):
+    if await asyncio.to_thread(prompt_files.use_default, sounds_directory(request), found.id, name):
         await _changed(request, db, user, "prompt.default", found.id, name)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 

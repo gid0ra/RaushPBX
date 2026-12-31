@@ -26,6 +26,7 @@ from rpbx.api import (
     network,
     networks,
     outbound_routes,
+    own_voices,
     phone_settings,
     phones,
     prompt_files,
@@ -73,6 +74,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.redis = aioredis.from_url(settings.redis_url, decode_responses=True)
         app.state.report_slots = ReportSlots()
         app.state.applier = None
+        app.state.zip_jobs = {}
         # Live status sources (#10); left as None when their passwords are not configured.
         app.state.status_info_source = (
             AriClient(settings.ari_url, settings.ari_user, settings.ari_password, timeout=3.0)
@@ -198,6 +200,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(sounds.router, prefix="/api", dependencies=gate)
     app.include_router(prompts.router, prefix="/api", dependencies=gate)
     app.include_router(prompt_files.router, prefix="/api", dependencies=gate)
+    app.include_router(own_voices.router, prefix="/api", dependencies=gate)
     app.include_router(installation.router, prefix="/api", dependencies=gate)
     app.include_router(menus.router, prefix="/api", dependencies=gate)
     app.include_router(schedules.router, prefix="/api", dependencies=gate)

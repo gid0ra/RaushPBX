@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from importlib.resources import files
 from pathlib import Path
+from typing import BinaryIO
 
 from rpbx import recordings, voices
 from rpbx.errors import AppError
@@ -82,7 +83,7 @@ def replace(sounds_dir: Path, voice_id: str, name: str, new: Path) -> None:
     """Use ``new`` (it is moved); what was in use becomes the previous version."""
     current = _file(sounds_dir, voice_id, "current", name)
     previous = _file(sounds_dir, voice_id, "previous", name)
-    _folders(sounds_dir, current, previous)
+    make_folders(sounds_dir, current, previous)
     # Never without a usable state in between: "previous" first, then one step for "current".
     if current.is_file():
         copy = previous.with_name(f".new-{secrets.token_hex(8)}")
@@ -100,7 +101,7 @@ def swap(sounds_dir: Path, voice_id: str, name: str) -> None:
     previous = _file(sounds_dir, voice_id, "previous", name)
     if not current.is_file() and not previous.is_file():
         raise AppError(409, "prompts.no_previous", "This prompt was never replaced")
-    _folders(sounds_dir, current, previous)
+    make_folders(sounds_dir, current, previous)
     aside = current.with_name(f".new-{secrets.token_hex(8)}")
     if current.is_file():
         os.replace(current, aside)
@@ -116,12 +117,12 @@ def use_default(sounds_dir: Path, voice_id: str, name: str) -> bool:
     if not current.is_file():
         return False
     previous = _file(sounds_dir, voice_id, "previous", name)
-    _folders(sounds_dir, previous)
+    make_folders(sounds_dir, previous)
     os.replace(current, previous)
     return True
 
 
-def _folders(sounds_dir: Path, *paths: Path) -> None:
+def make_folders(sounds_dir: Path, *paths: Path) -> None:
     for path in paths:
         missing = []
         folder = path.parent
@@ -153,21 +154,22 @@ def tidy(sounds_dir: Path, now: float | None = None) -> None:
     folder = _pending_dir(sounds_dir)
     if not folder.is_dir():
         return
-    entries = sorted((p.stat().st_mtime, p) for p in folder.iterdir())
+    # A voice that is just being changed is finished first (rpbx.own_voices).
+    entries = sorted((p.stat().st_mtime, p) for p in folder.iterdir() if not (p / "old").exists())
     for i, (changed, path) in enumerate(entries):
         if now - changed > PENDING_SECONDS or len(entries) - i >= MAX_PENDING:
             shutil.rmtree(path, ignore_errors=True)
 
 
-def read_wav(path: Path) -> bytes:
-    with wave.open(str(path), "rb") as w:
+def read_wav(path: Path | BinaryIO) -> bytes:
+    with wave.open(str(path) if isinstance(path, Path) else path, "rb") as w:
         if (w.getframerate(), w.getsampwidth(), w.getnchannels()) != (recordings.RATE, 2, 1):
-            raise ValueError(f"{path.name} is not 8 kHz, 16 bit, mono")
+            raise ValueError("not 8 kHz, 16 bit, mono")
         return w.readframes(w.getnframes())
 
 
-def write_wav(path: Path, pcm: bytes) -> None:
-    with wave.open(str(path), "wb") as w:
+def write_wav(path: Path | BinaryIO, pcm: bytes) -> None:
+    with wave.open(str(path) if isinstance(path, Path) else path, "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
         w.setframerate(recordings.RATE)
@@ -178,7 +180,7 @@ def new_pending(sounds_dir: Path) -> tuple[str, Path]:
     tidy(sounds_dir)
     token = secrets.token_hex(16)
     folder = _pending_dir(sounds_dir) / token
-    _folders(sounds_dir, folder / "x")
+    make_folders(sounds_dir, folder / "x")
     return token, folder
 
 

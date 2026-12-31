@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from rpbx import networks, voices
+from rpbx import networks, own_voices, voices
 from rpbx.api.asterisk import request_apply
 from rpbx.audit import audit
 from rpbx.auth.deps import client_ip, require
@@ -31,6 +31,9 @@ class VoiceOut(BaseModel):
     names: dict[str, str] = Field(description="Name in each panel language; en is always there")
     gender: str | None
     preselected: bool = Field(description="Offered first for its language")
+    own: bool = Field(description="Added by an admin; the others are part of RaushPBX")
+    source: str = Field(description="Of an own voice: who speaks, or where it comes from")
+    license: str = Field(description="Of an own voice: the right to use it")
 
 
 class PromptsOut(BaseModel):
@@ -44,15 +47,21 @@ class PromptsIn(BaseModel):
 
 
 def installed(settings: Settings) -> tuple[voices.Voice, ...]:
-    # Without the sound storage Asterisk cannot get the files of a package.
-    return voices.installed(settings.voices_dir if settings.sounds_dir else "")
+    return own_voices.installed(settings)
 
 
 def voices_out(settings: Settings) -> list[VoiceOut]:
     return [
         VoiceOut(
-            id=v.id, language=v.language, names=v.names, gender=v.gender, preselected=v.preselected
-        )
+            id=v.id,
+            language=v.language,
+            names=v.names,
+            gender=v.gender,
+            preselected=v.preselected,
+            own=v.own,
+            source=v.source,
+            license=v.license,
+        )  # fmt: skip
         for v in installed(settings)
     ]
 
@@ -66,7 +75,10 @@ def find(settings: Settings, voice_id: str) -> voices.Voice:
 
 async def sample_response(settings: Settings, voice_id: str) -> Response:
     voice = find(settings, voice_id)
-    data = await asyncio.to_thread(voices.sample, voice, settings.recordings_dir)
+    if voice.own:
+        data = await asyncio.to_thread(own_voices.sample, settings, voice)
+    else:
+        data = await asyncio.to_thread(voices.sample, voice, settings.recordings_dir)
     if data is None:
         raise AppError(404, "prompts.no_sample", "There is no sample of this voice yet")
     return Response(data, media_type="audio/wav", headers={"Cache-Control": "no-cache"})
