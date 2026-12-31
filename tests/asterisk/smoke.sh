@@ -239,7 +239,7 @@ exten => s,1,Answer()
 exten => s,1,Set(CHANNEL(language)=rpbx/voices/xx_test)
  same => n,Set(CHANNEL(hangup_handler_push)=rpbx-smoke-voice-queue,end,1)
  same => n,Goto(internal,2201,1)
-exten => end,1,NoOp(voice after the queue: ${CHANNEL(language)})
+exten => end,1,NoOp(voice after the queue: ${CHANNEL(language)}, the end)
  same => n,Return()
 [rpbx-smoke-play]
 exten => _X!,1,Answer()
@@ -533,8 +533,8 @@ apply_conf voice
 ax "say load" | has "\[old\]"
 ax "pjsip show endpoint 1098" | has "language *: $VOICE"
 ax "channel originate Local/s@rpbx-smoke-voice-queue application Wait 6" >/dev/null
-ast_log "CHANNEL(language)=${VOICE}_queue)\""
-ast_log "voice after the queue: $VOICE\""
+ast_log "CHANNEL(language)=${VOICE}_queue)"
+ast_log "voice after the queue: $VOICE, the end"
 
 step "voice menus: a key, direct dial, and no key (tries, then the fallback menu)"
 apply_conf menu
