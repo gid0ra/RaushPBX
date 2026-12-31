@@ -143,11 +143,11 @@ describe("Setup wizard", () => {
     open("/setup");
     await userEvent.type(await screen.findByLabelText(en["setup.code"]), "ABCD-EFGH");
     await next();
-    await userEvent.selectOptions(await screen.findByLabelText(en["language.label"]), "fa");
+    await userEvent.selectOptions(await screen.findByRole("combobox", { name: en["language.label"] }), "fa");
     expect(await screen.findByRole("radio", { name: "Voice B" })).toBeChecked();
     expect(screen.getByLabelText(fa["prompts.language"])).toHaveValue("fa");
     await userEvent.click(screen.getByRole("radio", { name: "Voice A" }));
-    await userEvent.selectOptions(screen.getByLabelText(fa["language.label"]), "en");
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: fa["language.label"] }), "en");
     expect(await screen.findByLabelText(en["prompts.language"])).toHaveValue("fa");
     expect(screen.getByRole("radio", { name: "Voice A" })).toBeChecked();
   });
