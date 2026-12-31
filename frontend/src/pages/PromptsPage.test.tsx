@@ -150,7 +150,7 @@ it("adds a voice, checks a ZIP file and uses it only when told to", async () => 
 it("records on a phone and shows the sound when it has arrived", async () => {
   let arrived = false;
   const calls = open({
-    "GET /extensions": { status: 200, body: [{ number: "1001", display_name: "Desk", enabled: true }] },
+    "GET /extensions": { status: 200, body: { items: [{ number: "1001", display_name: "Desk", enabled: true }], total: 1 } },
     "POST /prompts/files/xx-a/1/recording": {
       status: 201,
       body: { token: "abc", extension: "1001", until: "2030-01-01T10:00:00Z" },
