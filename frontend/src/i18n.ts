@@ -25,6 +25,23 @@ export function useDeviceLanguage(code: string | null | undefined): void {
   }, [code]);
 }
 
+let installationName = "";
+
+/** The title of the browser tab: the name of the installation first, so that tabs can be told apart. */
+export function pageTitle(): string {
+  const app = i18n.t("app.name");
+  return installationName ? `${installationName} · ${app}` : app;
+}
+
+export function useInstallationName(name: string): void {
+  useEffect(() => {
+    const before = pageTitle();
+    installationName = name;
+    // A report has a title of its own while it is open.
+    if (document.title === before || document.title === "RaushPBX") document.title = pageTitle();
+  }, [name]);
+}
+
 /** Set <html lang dir> so the whole layout (and logical CSS properties) follows the language. */
 export function applyDocumentLanguage(code: string): void {
   const lang = LANGUAGES.find((l) => l.code === code) ?? LANGUAGES[0];
@@ -47,7 +64,7 @@ export function initI18n(): typeof i18n {
     i18n.on("languageChanged", (code) => {
       applyDocumentLanguage(code);
       if (isLanguage(code)) localStorage.setItem(STORAGE_KEY, code);
-      document.title = i18n.t("app.name");
+      document.title = pageTitle();
     });
   }
   applyDocumentLanguage(i18n.language);

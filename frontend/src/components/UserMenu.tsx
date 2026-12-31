@@ -1,7 +1,9 @@
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { Me } from "../api/client";
+import { INSTALLATION_KEY, installationApi } from "../api/installation";
 import { Icon } from "./Icon";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 import { ThemeToggle } from "./ThemeToggle";
@@ -12,6 +14,13 @@ const entry = "flex min-h-11 w-full items-center gap-2.5 rounded-md px-2.5 text-
 export function UserMenu({ user, onAbout, onLogout }: { user: Me; onAbout: () => void; onLogout: () => void }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
+  const installation = useQuery({
+    queryKey: INSTALLATION_KEY,
+    queryFn: installationApi.get,
+    staleTime: Infinity,
+    enabled: open,
+    retry: false,
+  }).data;
   const id = useId();
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -70,6 +79,12 @@ export function UserMenu({ user, onAbout, onLogout }: { user: Me; onAbout: () =>
           aria-label={t("nav.userMenu", { name: user.username })}
           className="absolute inset-x-0 bottom-full z-10 mb-2 flex max-h-[calc(100vh-6rem)] flex-col gap-2.5 overflow-y-auto rounded-xl border border-line bg-panel p-2.5 shadow-xl"
         >
+          {installation && (
+            <p data-testid="installation-name" className="border-b border-line pb-2">
+              <span className="block text-xs text-faint">{t("installation.server")}</span>
+              <bdi className="wrap-anywhere font-semibold">{installation.name || installation.host_name}</bdi>
+            </p>
+          )}
           <div className="space-y-1.5">
             <span aria-hidden="true" className="block text-xs text-faint">
               {t("theme.label")}

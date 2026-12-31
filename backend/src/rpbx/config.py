@@ -14,6 +14,9 @@ class Settings(BaseSettings):
     api_port: int = 8481
     log_level: Literal["debug", "info", "warning", "error"] = "info"
     environment: Literal["dev", "test", "prod"] = "dev"
+    # Shows a band "Test installation" on every page of the panel. From .env and not from the
+    # database, so that a restored copy of real data does not look like the real installation.
+    test_installation: bool = False
 
     # PostgreSQL (rpbx_db) and Redis (rpbx_redis), both on loopback.
     database_url: str = "postgresql+asyncpg://rpbx@127.0.0.1:5482/rpbx"
