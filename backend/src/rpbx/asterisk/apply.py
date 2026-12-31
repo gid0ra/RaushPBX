@@ -551,7 +551,8 @@ class Applier:
         self, voice: voices.Voice, packages: tuple[voices.Voice, ...]
     ) -> tuple[voices.Voice, voices.Say, bool]:
         """The folders and rules Asterisk needs for the chosen voice, and whether it can say that
-        all agents are busy. All installed voices get theirs: a call that began before a change goes on with the former one."""
+        all agents are busy. All installed voices get theirs: a call that began before a change
+        goes on with the former one."""
         if not self.settings.sounds_dir:
             return voices.ENGLISH_VOICE, voices.Say(), False
         directory = Path(self.settings.sounds_dir)
