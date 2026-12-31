@@ -387,7 +387,6 @@ function Version({
   checked: boolean;
   onChoose: () => void;
 }) {
-  const { t } = useTranslation();
   return (
     <div className="space-y-1">
       <label className="flex min-h-11 items-center gap-2">
