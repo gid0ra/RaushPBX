@@ -91,56 +91,101 @@ def detect_format(head: bytes) -> str:
     raise AppError(422, "sound.unsupported_format", "Use a WAV, MP3, OGG, M4A or FLAC audio file")
 
 
+# Files from telephone systems have no header: only the ending of the name says what they are.
+_PHONE_FORMATS = {
+    "ulaw": "mulaw", "ul": "mulaw", "pcm": "mulaw", "alaw": "alaw", "al": "alaw",
+    "gsm": "gsm", "g722": "g722",
+}  # fmt: skip
+
+
+def detect_named(head: bytes, filename: str) -> str:
+    """Like ``detect_format``, and the formats of telephone systems by the ending of the name."""
+    phone = _PHONE_FORMATS.get(Path(filename).suffix[1:].lower())
+    try:
+        found = detect_format(head)
+    except AppError:
+        if phone is None:
+            raise AppError(
+                422,
+                "prompts.unsupported_format",
+                "Use a WAV, MP3, OGG, M4A, FLAC, ULAW, ALAW, GSM or G722 audio file",
+            ) from None
+        return phone
+    # The first bytes of a file without a header can look like MP3; the others are clear.
+    return phone if phone and found == "mp3" else found
+
+
 def _duration_ms(path: Path) -> int:
     with wave.open(str(path), "rb") as w:
         return round(w.getnframes() * 1000 / w.getframerate())
 
 
-async def convert(source: Path, fmt: str, directory: Path, sound_id: int) -> int:
-    """Convert ``source`` into the sound's two files (replaced atomically). Returns the length
-    in milliseconds. Raises AppError for files that are not usable audio."""
+async def _decode(source: Path, fmt: str, outputs: dict[int, Path], max_seconds: int) -> None:
+    """Write ``source`` as WAV (16 bit, mono) with each of the sample rates of ``outputs``."""
     ffmpeg = shutil.which("ffmpeg")
     if ffmpeg is None:
         raise AppError(503, "sound.converter_missing", "ffmpeg is not installed")
+    # Files without a header: G.711 is always 8 kHz, mono.
+    raw = ["-ar", "8000"] if fmt in ("mulaw", "alaw") else []
+    args = [
+        ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+        # Input option: anything longer than the limit is read only just past it (for all
+        # outputs) and refused by the caller; -fs bounds each output file as well.
+        "-protocol_whitelist", "file", "-t", str(max_seconds + 1), "-f", fmt, *raw,
+        "-i", str(source), "-vn", "-sn", "-dn",
+    ]  # fmt: skip
+    for rate, path in outputs.items():
+        args += [
+            "-map", "0:a:0", "-ac", "1", "-ar", str(rate), "-c:a", "pcm_s16le",
+            "-fs", str(_MAX_OUTPUT_BYTES), "-f", "wav", str(path),
+        ]  # fmt: skip
+    async with _convert_slots:
+        proc = await asyncio.create_subprocess_exec(
+            *args, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE
+        )
+        try:
+            _, err = await asyncio.wait_for(proc.communicate(), CONVERT_TIMEOUT_SECONDS)
+        except TimeoutError:
+            proc.kill()
+            await proc.wait()
+            raise AppError(422, "sound.convert_failed", "Converting took too long") from None
+    if proc.returncode != 0 or not all(path.exists() for path in outputs.values()):
+        log.info("ffmpeg could not convert a %s file: %s", fmt, err.decode(errors="replace")[-300:])
+        raise AppError(422, "sound.invalid_file", "This file has no audio that can be used")
+
+
+def _usable_ms(path: Path, max_seconds: int, too_long: str = "sound.too_long") -> int:
+    """The length in milliseconds. AppError for a file that is too long or has no audio."""
+    try:
+        duration = _duration_ms(path)
+    except (wave.Error, EOFError, ZeroDivisionError):
+        raise AppError(
+            422, "sound.invalid_file", "This file has no audio that can be used"
+        ) from None
+    if duration > max_seconds * 1000:
+        raise AppError(422, too_long, f"At most {max_seconds} seconds")
+    if duration < MIN_SECONDS * 1000:
+        raise AppError(422, "sound.invalid_file", "This file has no audio that can be used")
+    return duration
+
+
+async def to_phone_wav(
+    source: Path, fmt: str, target: Path, max_seconds: int, too_long: str
+) -> int:
+    """Convert to one 8 kHz file. ``too_long``: error code for more than the limit. Returns the
+    length in milliseconds."""
+    await _decode(source, fmt, {8000: target}, max_seconds)
+    return _usable_ms(target, max_seconds, too_long)
+
+
+async def convert(source: Path, fmt: str, directory: Path, sound_id: int) -> int:
+    """Convert ``source`` into the sound's two files (replaced atomically). Returns the length
+    in milliseconds. Raises AppError for files that are not usable audio."""
     target8, target16 = file_paths(directory, sound_id)
     with tempfile.TemporaryDirectory(dir=directory, prefix=".convert-") as tmp:
         out8, out16 = Path(tmp, "a.wav"), Path(tmp, "b.wav")
-        args = [
-            ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
-            # Input option: anything longer than the limit is read only just past it (for both
-            # outputs) and refused below; -fs bounds each output file as well.
-            "-protocol_whitelist", "file", "-t", str(MAX_SECONDS + 1), "-f", fmt, "-i", str(source),
-            "-vn", "-sn", "-dn",
-            "-map", "0:a:0", "-ac", "1", "-ar", "8000", "-c:a", "pcm_s16le",
-            "-fs", str(_MAX_OUTPUT_BYTES), "-f", "wav", str(out8),
-            "-map", "0:a:0", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le",
-            "-fs", str(_MAX_OUTPUT_BYTES), "-f", "wav", str(out16),
-        ]  # fmt: skip
-        async with _convert_slots:
-            proc = await asyncio.create_subprocess_exec(
-                *args, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE
-            )
-            try:
-                _, err = await asyncio.wait_for(proc.communicate(), CONVERT_TIMEOUT_SECONDS)
-            except TimeoutError:
-                proc.kill()
-                await proc.wait()
-                raise AppError(422, "sound.convert_failed", "Converting took too long") from None
-        if proc.returncode != 0 or not out8.exists() or not out16.exists():
-            log.info(
-                "ffmpeg could not convert a %s file: %s", fmt, err.decode(errors="replace")[-300:]
-            )
-            raise AppError(422, "sound.invalid_file", "This file has no audio that can be used")
-        try:
-            duration = _duration_ms(out8)
-        except (wave.Error, EOFError, ZeroDivisionError):
-            raise AppError(
-                422, "sound.invalid_file", "This file has no audio that can be used"
-            ) from None
-        if duration > MAX_SECONDS * 1000:
-            raise AppError(422, "sound.too_long", f"At most {MAX_SECONDS // 60} minutes")
-        if duration < MIN_SECONDS * 1000:
-            raise AppError(422, "sound.invalid_file", "This file has no audio that can be used")
+        await _decode(source, fmt, {8000: out8, 16000: out16}, MAX_SECONDS)
+        duration = _usable_ms(out8, MAX_SECONDS)
         for src, dst in ((out8, target8), (out16, target16)):
             os.chmod(src, FILE_MODE)  # readable by the asterisk group (setgid directory)
             os.replace(src, dst)

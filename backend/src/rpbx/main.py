@@ -28,6 +28,7 @@ from rpbx.api import (
     outbound_routes,
     phone_settings,
     phones,
+    prompt_files,
     prompts,
     queues,
     reports,
@@ -196,6 +197,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(reports.settings_router, prefix="/api", dependencies=gate)
     app.include_router(sounds.router, prefix="/api", dependencies=gate)
     app.include_router(prompts.router, prefix="/api", dependencies=gate)
+    app.include_router(prompt_files.router, prefix="/api", dependencies=gate)
     app.include_router(installation.router, prefix="/api", dependencies=gate)
     app.include_router(menus.router, prefix="/api", dependencies=gate)
     app.include_router(schedules.router, prefix="/api", dependencies=gate)

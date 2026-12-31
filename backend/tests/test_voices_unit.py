@@ -60,7 +60,7 @@ def three(tmp_path):
 def test_the_packages_in_git_make_sense():
     found = [voices.read_package(p.parent) for p in sorted(REAL.glob("*/voice.json"))]
     assert [v.id for v in found] == ["piper-fa-female-v1", "piper-fa-male-v1"]
-    assert [v.preselected for v in found] == [True, False]
+    assert [v.preselected for v in found] == [False, True]
     assert {v.channel_language for v in found} == {
         "rpbx/voices/fa_female", "rpbx/voices/fa_male"
     }  # fmt: skip
