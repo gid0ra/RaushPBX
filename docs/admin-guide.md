@@ -45,7 +45,7 @@ Show the one-time setup code on the server:
 docker exec rpbx_api rpbx-admin setup-code
 ```
 
-Then open the panel (section 4). A new installation shows the setup wizard: language, setup code, admin account, phone networks and management networks (section 23), time zone, and whether to look for new versions once a day (only with the host service). Nothing is stored before the last step. To take over another server, choose **Restore from a backup** after the code (section 20). Give the server a fixed address first, or reserve its address in your router's DHCP settings. The code exists so that nobody else on your network can take over a new server; after 5 wrong codes an address must wait 15 minutes. The wizard is closed for good once any user exists.
+Then open the panel (section 4). A new installation shows the setup wizard: language and setup code, language and voice of the phone prompts (with a sample to listen to; section 12), admin account, phone networks and management networks (section 23), time zone, and whether to look for new versions once a day (only with the host service). Nothing is stored before the last step. To take over another server, choose **Restore from a backup** after the code (section 20). Give the server a fixed address first, or reserve its address in your router's DHCP settings. The code exists so that nobody else on your network can take over a new server; after 5 wrong codes an address must wait 15 minutes. The wizard is closed for good once any user exists.
 
 Without the wizard, on the server (prints a random password once):
 
@@ -314,6 +314,17 @@ Menu **Sounds**: the greetings and announcements that voice menus play.
 - Each sound can be played in the browser. **Upload** replaces its audio, **Rename** changes the name, **Delete** removes it. A sound that a voice menu uses cannot be deleted; change the menu first.
 - **Record by phone**: choose an extension. For the next 10 minutes that phone can dial `*77`: speak after the beep and press `#`. Then press `1` to keep the recording, `2` to listen to it again or `3` to record again. The new audio shows in the list a few seconds after you keep it. Only one recording can be open at a time, and only the chosen extension can use `*77`. **Stop recording** closes it early.
 - The sound files are kept in `RPBX_DATA_DIR/asterisk/sounds`.
+
+### Language and voice of the phone prompts
+
+**System** → **Calls and phones** (admins): what callers and your own phones hear from the system itself, such as the position in a queue, voicemail and refused calls.
+
+- Choose the language, then one of its voices. **Listen** plays a short sample as it sounds on a phone.
+- The change needs no restart. A call in progress keeps its voice; the next call has the new one.
+- If a prompt is missing in a voice, the whole sentence comes from another voice of the same language, or else in English. One sentence never has two voices.
+- An installation from before v0.10 keeps its English prompts until an admin chooses something else. The dashboard mentions it once; **No, thanks** ends that.
+- Your own greetings (above) do not change with this setting.
+- Only voices that are part of the installed version are offered. If only English is there, this build has no voice packages ([backend/voices/README.md](../backend/voices/README.md)).
 
 ## 13. Voice menus
 
@@ -688,7 +699,7 @@ Under **Use your own certificate** paste a certificate (with its chain) and its 
 
 - RaushPBX is free software under the AGPL-3.0-or-later. **About RaushPBX** in the user menu leads to the source code of exactly the installed version (also on the sign-in page) and to the license texts of the panel's libraries and font.
 - Everything else that RaushPBX uses is listed in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
-- Persian prompts (planned for v0.10.0) are spoken by a computer voice, no person recorded them:
+- Persian prompts are spoken by a computer voice, no person recorded them:
 
 | Voice | Model | Data it was trained on |
 |---|---|---|

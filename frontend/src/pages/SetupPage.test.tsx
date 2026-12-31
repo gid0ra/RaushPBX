@@ -11,6 +11,11 @@ import { ANON, fakeApi } from "../test/fakeApi";
 import { contains } from "./NetworksSettings";
 
 const PW = "a-long-password";
+const VOICES = [
+  { id: "asterisk-en", language: "en", names: { en: "Standard voice", fa: "صدای استاندارد" }, gender: null, preselected: true },
+  { id: "fa-a", language: "fa", names: { en: "Voice A" }, gender: "male", preselected: false },
+  { id: "fa-b", language: "fa", names: { en: "Voice B" }, gender: "female", preselected: true },
+];
 
 function open(path: string, state = { needed: true, language: null as string | null }, can_check_updates = true) {
   const bodies: Record<string, unknown>[] = [];
@@ -18,6 +23,7 @@ function open(path: string, state = { needed: true, language: null as string | n
   const calls = fakeApi({
     "GET /auth/me": ANON,
     "GET /setup": { status: 200, body: state },
+    "GET /setup/voices": { status: 200, body: VOICES },
     "POST /setup/check": (init) =>
       JSON.parse(String(init?.body)).code === "ABCD-EFGH"
         ? {
@@ -63,6 +69,8 @@ describe("Setup wizard", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(en["errors.setup.wrong_code"]);
     await userEvent.clear(code);
     await userEvent.type(code, "ABCD-EFGH");
+    await next();
+    expect(await screen.findByRole("radio", { name: "Standard voice" })).toBeChecked();
     await next();
 
     await userEvent.type(await screen.findByLabelText(en["login.password"]), "short");
@@ -110,6 +118,7 @@ describe("Setup wizard", () => {
       phone: ["192.0.2.0/24", "198.51.100.0/24"],
       management: ["192.0.2.0/24"],
       timezone: "Asia/Tehran",
+      voice: "asterisk-en",
       update_check: false,
     });
     expect(calls.filter((c) => c === "POST /setup")).toHaveLength(2);
@@ -119,6 +128,8 @@ describe("Setup wizard", () => {
     const { bodies } = open("/setup", undefined, false);
     await userEvent.type(await screen.findByLabelText(en["setup.code"]), "ABCD-EFGH");
     await next();
+    await screen.findByRole("radio", { name: "Standard voice" });
+    await next();
     await userEvent.type(await screen.findByLabelText(en["login.password"]), PW);
     await userEvent.type(screen.getByLabelText(en["setup.passwordAgain"]), PW);
     await next();
@@ -126,6 +137,19 @@ describe("Setup wizard", () => {
     await userEvent.click(screen.getByRole("button", { name: en["setup.finish"] }));
     await screen.findByRole("alert");
     expect(bodies[0]).toMatchObject({ update_check: null });
+  });
+
+  it("offers the voice that goes with the language of the panel, until another is picked", async () => {
+    open("/setup");
+    await userEvent.type(await screen.findByLabelText(en["setup.code"]), "ABCD-EFGH");
+    await next();
+    await userEvent.selectOptions(await screen.findByLabelText(en["language.label"]), "fa");
+    expect(await screen.findByRole("radio", { name: "Voice B" })).toBeChecked();
+    expect(screen.getByLabelText(fa["prompts.language"])).toHaveValue("fa");
+    await userEvent.click(screen.getByRole("radio", { name: "Voice A" }));
+    await userEvent.selectOptions(screen.getByLabelText(fa["language.label"]), "en");
+    expect(await screen.findByLabelText(en["prompts.language"])).toHaveValue("fa");
+    expect(screen.getByRole("radio", { name: "Voice A" })).toBeChecked();
   });
 
   it("changes the language in the first step", async () => {

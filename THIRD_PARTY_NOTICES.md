@@ -13,6 +13,7 @@ RaushPBX itself is under AGPL-3.0-or-later ([LICENSE](LICENSE)). It uses the par
 | [Asterisk](https://www.asterisk.org) 24, a separate program that is controlled over ARI and AMI | GPL-2.0, with permission to link OpenSSL | `/usr/share/doc/asterisk` in the Asterisk image |
 | English prompts of Asterisk, spoken by Allison Smith | Creative Commons Attribution-ShareAlike | `LICENSE-*` and `CREDITS-*` in `/var/lib/asterisk/sounds/en` |
 | Music on hold from opsound.org (macroform: cold day, robot dity, the simplicity) | Creative Commons Attribution-ShareAlike 3.0 | `LICENSE-*` and `CREDITS-*` in `/var/lib/asterisk/moh` |
+| Persian prompts, made with a computer voice (only in images built with the audio, see [below](#persian-prompts)) | Woman: CC BY 4.0; man: MIT | `/usr/share/rpbx/voices/*/licenses` in the API image |
 | System packages of Debian and Alpine | their own | `/usr/share/doc` and `/usr/share/licenses` |
 
 "Asterisk" is a trademark of Sangoma. RaushPBX is not made, supported or endorsed by Sangoma.
@@ -30,7 +31,9 @@ RaushPBX itself is under AGPL-3.0-or-later ([LICENSE](LICENSE)). It uses the par
 - Asterisk: unchanged, from [downloads.asterisk.org](https://downloads.asterisk.org/pub/telephony/asterisk/releases/); version and checksum are in `asterisk/Dockerfile`.
 - FFmpeg and other Debian packages: unchanged, from [snapshot.debian.org](https://snapshot.debian.org/), by the version that `dpkg -l` shows in the image.
 
-## Persian prompts (planned for v0.10.0, not in any image yet)
+## Persian prompts
+
+The audio is not in Git; [backend/voices/README.md](backend/voices/README.md) says how it gets into the API image.
 
 Made with a computer voice: [Piper](https://github.com/OHF-Voice/piper1-gpl) (GPL-3.0-or-later), used as a tool only and not shipped. There are two voices: a man (`ganji`) and a woman (`mana`).
 

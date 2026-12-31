@@ -5,12 +5,13 @@ import logging
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Header, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, Query, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from rpbx import backup, backup_jobs, hostd, networks, setup, tls
+from rpbx import backup, backup_jobs, hostd, networks, setup, tls, voices
+from rpbx.api import prompts
 from rpbx.api.asterisk import request_apply
 from rpbx.api.networks import Subnets
 from rpbx.audit import audit
@@ -68,6 +69,9 @@ class SetupIn(BaseModel):
     phone: Subnets
     management: Subnets
     timezone: str = Field(max_length=64, examples=["Asia/Tehran"])
+    voice: str | None = Field(
+        default=None, max_length=64, description="Voice of the system prompts; null: English"
+    )
     update_check: bool | None = Field(
         default=None, description="Look for new releases at GitHub every day; null: not asked"
     )
@@ -108,6 +112,24 @@ async def state(request: Request, db: Db) -> SetupState:
         restoring=needed and request.app.state.backups.restoring,
         restore_error=(await backup_jobs.status(db)).restore_error if needed else None,
     )
+
+
+async def _only_before_setup(db: AsyncSession) -> None:
+    if not await setup.needed(db):
+        raise AppError(409, "setup.done", "This device is set up already")
+
+
+@router.get("/voices", summary="Installed voices of the system prompts, only before the setup")
+async def list_voices(request: Request, db: Db) -> list[prompts.VoiceOut]:
+    await _only_before_setup(db)
+    return prompts.voices_out(request.app.state.settings)
+
+
+@router.get("/voices/{voice}/sample", summary="A sentence in this voice, only before the setup")
+async def voice_sample(voice: prompts.VoiceId, request: Request, db: Db) -> Response:
+    """Nobody can log in yet. This gives out nothing but the one sentence of an installed voice."""
+    await _only_before_setup(db)
+    return await prompts.sample_response(request.app.state.settings, voice)
 
 
 @router.post("/backup", summary="Bring in a backup file; the code is in a header")
@@ -166,6 +188,7 @@ async def finish(body: SetupIn, request: Request, db: Db, tasks: BackgroundTasks
     phone = networks.parse_networks(body.phone)
     management = networks.parse_networks(body.management)
     timezone = validate_timezone(body.timezone)
+    voice = prompts.find(request.app.state.settings, body.voice or voices.ENGLISH)
     address = client_ip(request)
     if not networks.is_local(address) and not networks.contains(management, address):
         raise AppError(
@@ -179,6 +202,7 @@ async def finish(body: SetupIn, request: Request, db: Db, tasks: BackgroundTasks
         networks.PHONE_KEY: networks.as_strings(phone),
         networks.MANAGEMENT_KEY: networks.as_strings(management),
         TIMEZONE_KEY: timezone,
+        voices.VOICE_KEY: voice.id,
         setup.LANGUAGE_KEY: body.language,
         setup.CODE_KEY: None,
     }.items():
@@ -194,6 +218,7 @@ async def finish(body: SetupIn, request: Request, db: Db, tasks: BackgroundTasks
             "phone": networks.as_strings(phone),
             "management": networks.as_strings(management),
             "timezone": timezone,
+            "voice": voice.id,
         },
     )
     await db.commit()

@@ -17,6 +17,11 @@ WORKDIR /app
 COPY pyproject.toml ./
 COPY src ./src
 RUN pip install .
+# Voices of the system prompts: descriptions from Git, audio from archives beside them that are not
+# in Git (backend/voices/README.md). Without an archive its voice is not offered.
+COPY voices ./voice-packages
+RUN python -m rpbx.voices voice-packages /usr/share/rpbx/voices && rm -r voice-packages
+ENV RPBX_VOICES_DIR=/usr/share/rpbx/voices
 
 USER rpbx
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \

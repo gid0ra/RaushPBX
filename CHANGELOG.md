@@ -7,7 +7,8 @@
 ### Added
 - Whether a caller really left a voicemail message is stored from now on, for a later report.
 - The time of a voicemail message is spoken in the time zone of the settings (it was UTC).
-- Asterisk is prepared for other languages and voices. This update restarts Asterisk once.
+- Language and voice of the phone prompts can be chosen, with a sample to listen to: in the first setup and in **System** → **Calls and phones**. Persian has a woman's and a man's voice. Numbers, queue positions, dates and times follow the grammar of the language. No restart; a call in progress keeps its voice, and no sentence has two voices. **Existing installations keep English until an admin chooses.**
+- This update restarts Asterisk once.
 
 ## v0.9.0 (in test, not released yet)
 

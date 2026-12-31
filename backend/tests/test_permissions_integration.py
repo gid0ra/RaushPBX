@@ -21,6 +21,8 @@ OPEN = {
     "/api/setup/backup",
     "/api/setup/check",
     "/api/setup/restore",
+    "/api/setup/voices",
+    "/api/setup/voices/{voice}/sample",
 }
 
 

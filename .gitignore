@@ -52,3 +52,6 @@ CLAUDE.local.md
 # End-to-end test output (screenshots, results)
 tests/e2e/out/
 tests/setup/out/
+
+# Audio of the voice packages (backend/voices/README.md)
+/backend/voices/*.zip

@@ -13,11 +13,13 @@ from rpbx import routes as route_rules
 from rpbx import trunks as trunk_rules
 from rpbx.errors import AppError
 from rpbx.extensions import FORBIDDEN_NAME_CHARS, SIP_PASSWORD_CONFIG_RE, VOICEMAIL_PIN_RE
+from rpbx.voices import Say
 
 PJSIP_FILE = "pjsip_rpbx.conf"
 DIALPLAN_FILE = "extensions_rpbx.conf"
 QUEUES_FILE = "queues_rpbx.conf"
 VOICEMAIL_FILE = "voicemail_rpbx.conf"
+SAY_FILE = "say_rpbx.conf"
 # Voicemail context of all mailboxes: <extension>@rpbx.
 VOICEMAIL_CONTEXT = "rpbx"
 QUEUE_STRATEGIES = ("ringall", "linear", "rrmemory", "leastrecent", "fewestcalls", "random")
@@ -248,6 +250,9 @@ class RenderedDest:
         return "Hangup()"
 
 
+# "en", or the path to the folder of a voice (rpbx.voices). At most 32 characters: Asterisk allows
+# 39, and "_queue" is added.
+_LANGUAGE_RE = re.compile(r"en|(?=.{1,33}\Z)rpbx/voices/[a-z]{2,3}_[a-z0-9-]+")
 _TZ_RE = re.compile(r"[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*")
 _TIMES_RE = re.compile(r"([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]")
 _DAYS = ("sun", "mon", "tue", "wed", "thu", "fri", "sat")
@@ -417,6 +422,8 @@ def render(
     queues: Iterable[RenderedQueue] = (),
     phone_networks: Iterable[ipaddress.IPv4Network | str] = (),
     timezone: str = "UTC",
+    language: str = "en",
+    say: Say = Say(),  # noqa: B008 - frozen
 ) -> dict[str, str]:
     """Return {file name: content} for all generated files, sorted for stable output.
 
@@ -428,7 +435,8 @@ def render(
     lets one extension record a sound with *77. ``menus`` are voice menus, ``schedules`` office
     hours (an inbound route may only use one of them), ``groups`` ring groups, ``queues`` call
     queues. ``phone_networks`` are the IPv4 subnets SIP is accepted from (besides the providers).
-    ``timezone`` is used for the time of a voicemail message.
+    ``timezone`` is used for the time of a voicemail message. ``language`` is the language code of
+    every call and ``say`` how numbers are spoken (rpbx.voices).
     """
     if max_outbound is not None and not (
         type(max_outbound) is int and 1 <= max_outbound <= route_rules.MAX_OUTBOUND_CALLS
@@ -436,6 +444,8 @@ def render(
         raise ValueError("invalid total call limit")
     if not _TZ_RE.fullmatch(timezone):
         raise ValueError(f"invalid time zone {timezone!r}")
+    if not _LANGUAGE_RE.fullmatch(language):
+        raise ValueError(f"invalid language {language!r}")
     if inbound_default is not None:
         if not isinstance(inbound_default, RenderedDest) or inbound_default.type == "repeat":
             raise ValueError("invalid default destination for inbound calls")
@@ -462,6 +472,7 @@ def render(
             acl_permits=permits,
             phone_networks=phone_nets,
             public_address=public_address,
+            language=language,
         ),
         DIALPLAN_FILE: _template(DIALPLAN_FILE).render(
             extensions=rows,
@@ -477,6 +488,7 @@ def render(
             queues=queue_rows,
             queue_fallback="|".join(f"^{s}$" for s in QUEUE_FALLBACK_STATUSES),
             queue_refused="|".join(f"^{s}$" for s in QUEUE_REFUSED_STATUSES),
+            language=language,
         ),
         QUEUES_FILE: _template(QUEUES_FILE).render(queues=queue_rows),
         VOICEMAIL_FILE: _template(VOICEMAIL_FILE).render(
@@ -484,4 +496,5 @@ def render(
             extensions=[e for e in rows if e.voicemail],
             timezone=timezone,
         ),
+        SAY_FILE: _template(SAY_FILE).render(say=say),
     }
