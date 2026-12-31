@@ -182,6 +182,7 @@ def main() -> None:
         phone_networks=(
             ["127.0.1.0/24", "127.0.2.0/24"] if scenario == "networks" else ["127.0.0.0/8"]
         ),
+        timezone="Asia/Tehran",
     )
     for name, content in files.items():
         (out / name).write_text(content, encoding="utf-8")

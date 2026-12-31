@@ -13,6 +13,8 @@ secret = ${RPBX_AMI_PASSWORD}
 deny = 0.0.0.0/0.0.0.0
 permit = 127.0.0.1/255.255.255.255
 ; Status actions (PJSIPShowContacts, ...) need "system"; VoicemailMove and VoicemailRemove (the
-; panel marks messages heard and deletes them) need "user". The API sends Events: off.
-read = system
-write = system,user
+; panel marks messages heard and deletes them) need "user". "call" is for the queue announcement
+; that a caller hears only once: the API is told when it has been played (event MusicOnHoldStart)
+; and then changes the language code of that call (Setvar). Status connections send Events: off.
+read = system,call
+write = system,user,call

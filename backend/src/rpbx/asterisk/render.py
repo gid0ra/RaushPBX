@@ -416,6 +416,7 @@ def render(
     groups: Iterable[RenderedGroup] = (),
     queues: Iterable[RenderedQueue] = (),
     phone_networks: Iterable[ipaddress.IPv4Network | str] = (),
+    timezone: str = "UTC",
 ) -> dict[str, str]:
     """Return {file name: content} for all generated files, sorted for stable output.
 
@@ -427,11 +428,14 @@ def render(
     lets one extension record a sound with *77. ``menus`` are voice menus, ``schedules`` office
     hours (an inbound route may only use one of them), ``groups`` ring groups, ``queues`` call
     queues. ``phone_networks`` are the IPv4 subnets SIP is accepted from (besides the providers).
+    ``timezone`` is used for the time of a voicemail message.
     """
     if max_outbound is not None and not (
         type(max_outbound) is int and 1 <= max_outbound <= route_rules.MAX_OUTBOUND_CALLS
     ):
         raise ValueError("invalid total call limit")
+    if not _TZ_RE.fullmatch(timezone):
+        raise ValueError(f"invalid time zone {timezone!r}")
     if inbound_default is not None:
         if not isinstance(inbound_default, RenderedDest) or inbound_default.type == "repeat":
             raise ValueError("invalid default destination for inbound calls")
@@ -476,6 +480,8 @@ def render(
         ),
         QUEUES_FILE: _template(QUEUES_FILE).render(queues=queue_rows),
         VOICEMAIL_FILE: _template(VOICEMAIL_FILE).render(
-            context=VOICEMAIL_CONTEXT, extensions=[e for e in rows if e.voicemail]
+            context=VOICEMAIL_CONTEXT,
+            extensions=[e for e in rows if e.voicemail],
+            timezone=timezone,
         ),
     }

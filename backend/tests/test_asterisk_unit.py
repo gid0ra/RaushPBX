@@ -1224,6 +1224,15 @@ def test_render_voicemail():
     assert render([exts[0]])[VOICEMAIL_FILE].endswith("[rpbx]\n")
 
 
+def test_voicemail_time_zone():
+    out = render(EXTS, timezone="Asia/Tehran")[VOICEMAIL_FILE]
+    assert "tz = rpbx\n" in out
+    assert "\nrpbx = Asia/Tehran,'vm-received' q 'digits/at' IMp\n" in out
+    for bad in ("", "Asia/Tehran\n", "x,'y'", "../x"):
+        with pytest.raises(ValueError):
+            render(EXTS, timezone=bad)
+
+
 @pytest.mark.parametrize("pin", ["123", "123456789", "12a4", "", "1234\n"])
 def test_render_rejects_bad_voicemail_pin(pin):
     with pytest.raises(ValueError, match="voicemail PIN"):

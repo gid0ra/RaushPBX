@@ -6,6 +6,8 @@
 
 ### Added
 - Whether a caller really left a voicemail message is stored from now on, for a later report.
+- The time of a voicemail message is spoken in the time zone of the settings (it was UTC).
+- Asterisk is prepared for other languages and voices. This update restarts Asterisk once.
 
 ## v0.9.0 (in test, not released yet)
 

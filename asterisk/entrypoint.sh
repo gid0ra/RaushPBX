@@ -40,6 +40,17 @@ if [ ! -d /var/lib/rpbx/recordings ]; then
   mkdir -p /var/lib/rpbx/recordings
   chown asterisk:asterisk /var/lib/rpbx/recordings
 fi
+# The panel plays a sample of each voice. For the built-in English one it gets the very files that
+# callers hear, one after another: "You are currently caller number three ...". Never a reason
+# not to start. (A folder: the API removes old single files here. As asterisk and not as root:
+# the API can write here too, so a link in the way must not lead to anything of root.)
+# shellcheck disable=SC2016
+setpriv --reuid=asterisk --regid=asterisk --clear-groups sh -ec '
+  cd /var/lib/asterisk/sounds/en
+  mkdir -p /var/lib/rpbx/recordings/samples
+  cat queue-thereare.ulaw digits/3.ulaw queue-callswaiting.ulaw queue-thankyou.ulaw \
+    > /var/lib/rpbx/recordings/samples/en.ulaw
+' || echo "no sample of the English voice for the panel" >&2
 # Everything except the read-only generated directory belongs to asterisk.
 find "$DST" -path "$GEN" -prune -o -exec chown asterisk:asterisk {} +
 chown -R asterisk:asterisk /var/lib/asterisk/db /var/log/asterisk \
