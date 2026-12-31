@@ -14,6 +14,9 @@
 - An installation can have a name (user menu, browser tab, sign-in page), and a test installation shows a band on every page (`RPBX_TEST_INSTALLATION=on` in `.env`).
 - This update restarts Asterisk once.
 
+### Fixed
+- A phone that dials a number that does not exist hears a message in the language of the phone prompts (it was only a busy tone), and the call is in the list as **Invalid number**. A call transferred to a wrong number is not lost: it stays with the phone that transfers, or comes back to it.
+
 ## v0.9.0 (in test, not released yet)
 
 ### Added

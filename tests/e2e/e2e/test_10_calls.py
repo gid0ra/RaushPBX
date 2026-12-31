@@ -109,6 +109,20 @@ def test_echo_600(request, pw):
 
 
 @pytest.mark.item(1)
+def test_wrong_number(request, pw):
+    """A number that does not exist: a message (not answered), then the call ends with 404"""
+    with phone(pw, "1900") as p:
+        at = p.call("1998")
+        line = p.wait_disconnected(at, 20)
+        early = [x for x in p.log[at:] if "SIP/2.0 183" in x or "EARLY" in x]
+        assert early, "no message before the call ended"
+        assert not any("CONFIRMED" in x for x in p.log[at:]), "the call was answered"
+    assert "404" in line or any("404" in x for x in p.log[at:]), line
+    note(request, "early media, then 404")
+    record_call(src="1900", dst="1998", direction="internal", result="invalid")
+
+
+@pytest.mark.item(1)
 def test_internal_call(request, pw):
     """Internal call 1900 -> 1901 with two-way audio"""
     with phone(pw, "1900") as a, phone(pw, "1901", tone=TONE_PEER) as b:

@@ -61,6 +61,7 @@
                         ├─ category (emergency, local, mobile, national, international) vs. the extension's permission
                         ├─ limits: per trunk and in total, counted on the trunk call (emergency is exempt)
                         └─ Dial trunk 1 ─(down / refused / full)─► trunk 2 ─► …
+                └──► nothing matches: [rpbx-wrong-number], a message, then 404
 
  provider ──► [from-trunk] (only trunk endpoints, matched by provider address)
                 └──► number called (request URI, or To header) ──► [rpbx-inbound] route

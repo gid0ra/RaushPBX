@@ -268,7 +268,7 @@ Menu **Reports**, tab **Call records**, for admins and operators. Nobody can cha
   - **Not allowed**: the call permission does not allow it;
   - **All lines busy**: a limit was reached;
   - **No route**: an incoming number without a route;
-  - **Invalid number**.
+  - **Invalid number**: the number does not exist here. The caller hears a message in the language of the phone prompts, and the call ends.
 - **PBX service** is a call to the PBX itself, such as the echo test (600) or voicemail (`*97`). **Unknown** means the PBX took the call and nothing recorded says whether a person answered; it does not count as answered.
 - Calls to the PBX itself are in the list, but not in "calls today", the answered calls or any other count; they are shown apart.
 - Filters: days, extension, number (any part of it), direction, result and voice menu. For up to 31 days the page refreshes every 5 seconds; a longer period only when you open it again. Days and times are those of the PBX, whatever the time zone of your computer; its name is below the filters. The same goes for every time in the panel.
