@@ -16,7 +16,7 @@ function backend(me: object) {
   const groups = new Map<string, Record<string, unknown>>();
   const queues = new Map<string, Record<string, unknown>>([
     ["2200", { number: "2200", name: "Support", members: ["1001"], strategy: "rrmemory", ring_time: 20, max_wait: 300,
-      max_callers: 0, wrapup_time: 0, music: true, announce_position: false, fallback: { type: "group", target: "2100" },
+      max_callers: 0, wrapup_time: 0, music: true, announce: "off", fallback: { type: "group", target: "2100" },
       created_at: NOW, updated_at: NOW }],
   ]);
   const sent: { key: string; body: unknown }[] = [];
@@ -128,7 +128,8 @@ describe("Queues page", () => {
     expect(within(dialog).getByText(en["queues.form.maxWaitInvalid"])).toBeInTheDocument();
     await userEvent.type(within(dialog).getByLabelText(en["queues.field.maxWait"]), "0");
     await userEvent.click(within(dialog).getByLabelText(en["queues.field.music"]));
-    await userEvent.click(within(dialog).getByLabelText(en["queues.field.announcePosition"]));
+    await userEvent.selectOptions(within(dialog).getByLabelText(en["queues.field.announcePosition"]), "busy");
+    expect(within(dialog).getByText(en["queues.announceHelp.busy"])).toBeInTheDocument();
     await userEvent.selectOptions(within(dialog).getByLabelText(en["members.addLabel"]), "1003");
     await userEvent.click(within(dialog).getByRole("button", { name: en["members.add"] }));
     await userEvent.click(within(dialog).getByRole("button", { name: "Remove 1001" }));
@@ -146,7 +147,7 @@ describe("Queues page", () => {
         max_callers: 0,
         wrapup_time: 0,
         music: false,
-        announce_position: true,
+        announce: "busy",
         fallback: { type: "hangup" },
       },
     });

@@ -403,7 +403,12 @@ Menu **Queues**. In a queue, callers wait with music on hold until a member is f
 - **Who gets the next call**: **All free members** (all ring together), **In list order**, **Take turns**, **Idle the longest**, **Fewest calls** or **At random**.
 - **Ring time**: how long a member's phone rings on each try (5–120 seconds); then the next one is tried, until the caller has waited the **Longest wait** (10–3600 seconds).
 - **Most callers waiting**: 0 = no limit. **Rest after a call**: a member gets no new call for this many seconds after one ends.
-- **Music on hold** while waiting (the free music that comes with Asterisk); switched off, callers hear ringing. **Tell callers their place** announces their position every 30 seconds.
+- **Music on hold** while waiting (the free music that comes with Asterisk); switched off, callers hear ringing.
+- **Tell callers their place in the queue**:
+  - **Never**: only music or ringing.
+  - **Only when all members are busy**: if a member is free, the phone rings at once. If not, callers hear once that all are busy, then their place, and again every 30 seconds. English has no recording of the first sentence: without your own (**System** → **Phone prompts**, `rpbx-queue-all-busy`) it is left out. Without music on hold it is played only if all are busy when the call comes in.
+  - **Always**: callers hear their place first, also when a member is free. The phone rings a few seconds later.
+  - A member who becomes free during an announcement is called after it.
 - **When nobody can take the call**: used after the longest wait, when the queue is full, and at once when no member is available (for example no phone is registered).
 - The dashboard shows the callers waiting and the state of every member. The counts of answered and abandoned calls start again when Asterisk restarts.
 - Deleting is refused while something still sends calls to the queue.

@@ -59,6 +59,8 @@ export type RingGroup = RingGroupInput & { number: string; created_at: string; u
 export type QueueStrategy = "ringall" | "linear" | "rrmemory" | "leastrecent" | "fewestcalls" | "random";
 export const QUEUE_STRATEGIES: QueueStrategy[] = ["ringall", "linear", "rrmemory", "leastrecent", "fewestcalls", "random"];
 
+export const ANNOUNCE = ["off", "busy", "always"] as const;
+export type Announce = (typeof ANNOUNCE)[number];
 export type QueueInput = {
   name: string;
   members: string[];
@@ -68,7 +70,7 @@ export type QueueInput = {
   max_callers: number;
   wrapup_time: number;
   music: boolean;
-  announce_position: boolean;
+  announce: Announce;
   fallback: Destination;
 };
 export type Queue = QueueInput & { number: string; created_at: string; updated_at: string };

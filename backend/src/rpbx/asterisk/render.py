@@ -251,7 +251,7 @@ class RenderedDest:
 
 
 # "en", or the path to the folder of a voice (rpbx.voices). At most 32 characters: Asterisk allows
-# 39, and "_queue" is added.
+# 39, and "_queue" or "_first" is added.
 _LANGUAGE_RE = re.compile(r"en|(?=.{1,33}\Z)rpbx/voices/[a-z]{2,3}_[a-z0-9-]+")
 _TZ_RE = re.compile(r"[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*")
 _TIMES_RE = re.compile(r"([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]")
@@ -377,7 +377,7 @@ class RenderedQueue:
     max_callers: int
     wrapup_time: int
     music: bool
-    announce_position: bool
+    announce: str
     fallback: RenderedDest
 
     def __post_init__(self) -> None:
@@ -387,6 +387,8 @@ class RenderedQueue:
             raise ValueError(f"invalid member of queue {self.number}")
         if len(set(self.members)) != len(self.members):
             raise ValueError(f"queue {self.number}: a member is listed twice")
+        if self.announce not in ("off", "busy", "always"):
+            raise ValueError(f"invalid announcement for queue {self.number}")
         if self.strategy not in QUEUE_STRATEGIES:
             raise ValueError(f"invalid strategy for queue {self.number}")
         for value, low, high in (
@@ -423,6 +425,7 @@ def render(
     phone_networks: Iterable[ipaddress.IPv4Network | str] = (),
     timezone: str = "UTC",
     language: str = "en",
+    busy_sentence: bool = False,
     say: Say = Say(),  # noqa: B008 - frozen
 ) -> dict[str, str]:
     """Return {file name: content} for all generated files, sorted for stable output.
@@ -435,8 +438,9 @@ def render(
     lets one extension record a sound with *77. ``menus`` are voice menus, ``schedules`` office
     hours (an inbound route may only use one of them), ``groups`` ring groups, ``queues`` call
     queues. ``phone_networks`` are the IPv4 subnets SIP is accepted from (besides the providers).
-    ``timezone`` is used for the time of a voicemail message. ``language`` is the language code of
-    every call and ``say`` how numbers are spoken (rpbx.voices).
+    ``timezone`` is used for the time of a voicemail message. ``busy_sentence``: the
+    voice has "all agents are busy" (rpbx.queue_voice). ``language`` is the language code of every
+    call and ``say`` how numbers are spoken (rpbx.voices).
     """
     if max_outbound is not None and not (
         type(max_outbound) is int and 1 <= max_outbound <= route_rules.MAX_OUTBOUND_CALLS
@@ -487,6 +491,7 @@ def render(
             groups=sorted(groups, key=lambda g: int(g.number)),
             queues=queue_rows,
             queue_fallback="|".join(f"^{s}$" for s in QUEUE_FALLBACK_STATUSES),
+            busy_sentence=busy_sentence,
             queue_refused="|".join(f"^{s}$" for s in QUEUE_REFUSED_STATUSES),
             language=language,
         ),

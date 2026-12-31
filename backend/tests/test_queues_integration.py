@@ -62,12 +62,19 @@ def test_queue_lifecycle(client):
     got = admin.get("/api/queues/2200").json()
     assert (got["strategy"], got["max_wait"], got["music"]) == ("leastrecent", 120, False)
     assert got["fallback"]["type"] == "hangup"
+    # Programs from before v0.10 send only on or off; they do not undo "always".
+    assert got["announce"] == "busy" and got["announce_position"] is True
+    for sent, announce in (({"announce": "always"}, "always"), ({}, "always"),
+                           ({"announce_position": False}, "off")):  # fmt: skip
+        got = admin.put("/api/queues/2200", json=change | sent).json()
+        assert (got["announce"], got["announce_position"]) == (announce, announce != "off")
+    assert admin.put("/api/queues/2200", json=change | {"announce": "x"}).status_code == 422
     assert [q["number"] for q in admin.get("/api/queues").json()] == ["2200"]
 
     assert admin.delete("/api/queues/2200").status_code == 204
     assert _code(admin.get("/api/queues/2200")) == "queue.not_found"
     actions = [r.action for r in asyncio.run(_query(select(AuditLog).order_by(AuditLog.id)))]
-    assert actions[-3:] == ["queue.create", "queue.update", "queue.delete"]
+    assert actions[-3:] == ["queue.update", "queue.update", "queue.delete"]
 
 
 @pytest.mark.parametrize(
@@ -161,7 +168,7 @@ def test_rendering_skips_disabled_members(client):
     assert admin.post("/api/queues", json=SUPPORT).status_code == 201
     (queue,) = asyncio.run(_render_queues({"1001"}))
     assert queue == RenderedQueue(
-        "2200", ("1001",), "ringall", 20, 300, 0, 0, True, False, RenderedDest("hangup")
+        "2200", ("1001",), "ringall", 20, 300, 0, 0, True, "off", RenderedDest("hangup")
     )
 
 

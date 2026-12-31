@@ -535,7 +535,7 @@ apply_conf voice
 ax "say load" | has "\[old\]"
 ax "pjsip show endpoint 1098" | has "language *: $VOICE"
 ax "channel originate Local/s@rpbx-smoke-voice-queue application Wait 6" >/dev/null
-ast_log "CHANNEL(language)=${VOICE}_queue)"
+ast_log "CHANNEL(language)=${VOICE}_queue"
 ast_log "voice after the queue: $VOICE, the end"
 phone() { python3 "$REPO/tests/asterisk/sip_phone.py" "$@"; }
 phone call 1098 Smoke1098Password-123 1999 | has "^early=183 .* final=404$"
