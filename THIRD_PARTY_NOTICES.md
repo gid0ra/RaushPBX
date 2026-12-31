@@ -11,7 +11,7 @@ RaushPBX itself is under AGPL-3.0-or-later ([LICENSE](LICENSE)). It uses the par
 | Python packages of the API | MIT, BSD, Apache-2.0, PSF-2.0; asyncssh: EPL-2.0 or GPL-2.0-or-later, used under the GPL | `*.dist-info` in the API image |
 | FFmpeg (Debian package), run as a separate program | GPL-2.0-or-later | `/usr/share/doc/ffmpeg` in the API image |
 | [Asterisk](https://www.asterisk.org) 24, a separate program that is controlled over ARI and AMI | GPL-2.0, with permission to link OpenSSL | `/usr/share/doc/asterisk` in the Asterisk image |
-| English prompts of Asterisk, spoken by Allison Smith | Creative Commons Attribution-ShareAlike | `LICENSE-*` and `CREDITS-*` in `/var/lib/asterisk/sounds/en` |
+| English prompts of Asterisk, spoken by Allison Smith | Creative Commons Attribution-ShareAlike | `LICENSE-*` and `CREDITS-*` in `/var/lib/asterisk/sounds/en`; the copy to listen to in the panel: `/usr/share/rpbx/voices/asterisk-en` in the API image |
 | Music on hold from opsound.org (macroform: cold day, robot dity, the simplicity) | Creative Commons Attribution-ShareAlike 3.0 | `LICENSE-*` and `CREDITS-*` in `/var/lib/asterisk/moh` |
 | Persian prompts, made with a computer voice (only in images built with the audio, see [below](#persian-prompts)) | Woman: CC BY 4.0; man: MIT | `/usr/share/rpbx/voices/*/licenses` in the API image |
 | System packages of Debian and Alpine | their own | `/usr/share/doc` and `/usr/share/licenses` |

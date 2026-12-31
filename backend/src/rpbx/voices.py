@@ -21,8 +21,8 @@ import sys
 import tempfile
 import wave
 import zipfile
-from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from collections.abc import Collection, Iterable, Mapping, Sequence
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
@@ -39,6 +39,8 @@ VOICE_KEY = "prompts.voice"
 HINT_KEY = "prompts.hint_answered"
 ENGLISH = "asterisk-en"
 FOLDER = "voices"
+# The English prompts as Asterisk has them, to listen to in the panel (put into the image).
+ENGLISH_FOLDER = "asterisk-en"
 # Asterisk writes it when it starts, from the prompts callers hear (asterisk/entrypoint.sh).
 ENGLISH_SAMPLE = Path("samples", "en.ulaw")
 MAX_SAMPLE_BYTES = 1_000_000
@@ -214,26 +216,63 @@ async def chosen(db: AsyncSession, voices: Sequence[Voice]) -> Voice:
 
 
 # ---------------------------------------------------------------------- the folder for Asterisk
-def assemble(voice: Voice, voices: Sequence[Voice]) -> dict[str, Path]:
-    """{prompt: file} for the folder of ``voice``, sentence by sentence (see above)."""
+def english_with(own: Mapping[str, Path], folder: Path) -> Voice:
+    """English for calls when the admin has replaced prompts: a folder with only these. Asterisk
+    takes everything else from its own prompts, and its built-in rules for numbers fit both."""
+    return replace(ENGLISH_VOICE, code="own", files=frozenset(own), folder=folder)
+
+
+def own_pieces_missing(
+    voice: Voice, own: Collection[str], listed: Collection[str]
+) -> tuple[frozenset[str], frozenset[str]]:
+    """(pieces, those of them without an own file). ``listed``: the prompts with words to say."""
+    known = frozenset(listed) or voice.files
+    pieces = frozenset(n for n in known if is_piece(n))
+    return pieces, pieces - frozenset(own)
+
+
+def assemble(
+    voice: Voice,
+    voices: Sequence[Voice],
+    own: Mapping[str, Path] | None = None,
+    listed: Collection[str] = (),
+) -> dict[str, Path]:
+    """{prompt: file} for the folder of ``voice``, sentence by sentence (see above). ``own``: the
+    admin's files. They are another speaker, so pieces of sentences wait until all are there."""
+    own = own or {}
     sources = [voice, *(v for v in voices if v.folder and v.language == voice.language
                         and v.id != voice.id)]  # fmt: skip
     pieces = {f for f in voice.files if is_piece(f)}
     out: dict[str, Path] = {}
-    for sentence in (pieces, *({f} for f in sorted(voice.files - pieces))):
+    needed, missing = own_pieces_missing(voice, own, listed)
+    if needed and not missing:
+        out.update({name: own[name] for name in needed})
+        # Not words, such as the short silence for "messages" in Persian.
+        out.update({n: voice.path(n) for n in pieces - needed if voice.has([n])})
+        pieces = set()
+    whole = {f for f in {*voice.files, *own} if not is_piece(f)}
+    out.update({name: own[name] for name in whole & set(own)})
+    for sentence in (pieces, *({f} for f in sorted(whole - set(own)))):
         source = next((v for v in sources if v.has(sentence)), None)
         if source is None:
-            log.warning("voice %s: %s prompts are not complete, English instead", voice.id,
-                        len(sentence))  # fmt: skip
+            if voice.language != "en":
+                log.warning("voice %s: %s prompts are not complete, English instead", voice.id,
+                            len(sentence))  # fmt: skip
             continue
         out.update({name: source.path(name) for name in sentence})
     return out
 
 
-def publish(voice: Voice, voices: Sequence[Voice], sounds_dir: Path) -> bool:
+def publish(
+    voice: Voice,
+    voices: Sequence[Voice],
+    sounds_dir: Path,
+    own: Mapping[str, Path] | None = None,
+    listed: Collection[str] = (),
+) -> bool:
     """Bring the folder of ``voice`` up to date. Returns whether its numbers are there, so that
     its own rules can be used. Folders of other voices stay: a call may still be using them."""
-    plan = assemble(voice, voices)
+    plan = assemble(voice, voices, own, listed)
     numbers = any(is_piece(name) for name in plan)
     folder = sounds_dir / FOLDER / voice.folder_name
     stamp = hashlib.sha256()
@@ -302,7 +341,7 @@ def _ulaw_encode(sample: int) -> int:
     return ~(sign | exponent << 4 | (value >> (exponent + 3)) & 0x0F) & 0xFF
 
 
-def _as_wav(ulaw: bytes) -> bytes:
+def ulaw_as_wav(ulaw: bytes) -> bytes:
     table = [_ulaw_decode(i).to_bytes(2, "little", signed=True) for i in range(256)]
     out = BytesIO()
     with wave.open(out, "wb") as w:
@@ -325,7 +364,7 @@ def _package_sample(voice_files: tuple[Path, ...]) -> bytes:
             _ulaw_encode(int.from_bytes(data[i : i + 2], "little", signed=True))
             for i in range(0, len(data) - 1, 2)
         )
-    return _as_wav(bytes(ulaw))
+    return ulaw_as_wav(bytes(ulaw))
 
 
 def sample(voice: Voice, recordings_dir: str) -> bytes | None:
@@ -343,10 +382,26 @@ def sample(voice: Voice, recordings_dir: str) -> bytes | None:
             data = fh.read(MAX_SAMPLE_BYTES)
     except OSError:
         return None
-    return _as_wav(data) if recordings_dir and data else None
+    return ulaw_as_wav(data) if recordings_dir and data else None
 
 
 # ---------------------------------------------------------------------- building the image
+def copy_english(source: Path, target: Path) -> int:
+    """Take the prompts of the list from Asterisk's package of English sounds (.ulaw). A prompt
+    without words of its own there (RaushPBX's) is left out. Returns how many."""
+    from rpbx.prompt_files import listed
+
+    found = [p.name for p in listed("en") if (source / f"{p.name}.ulaw").is_file()]
+    for name in found:
+        path = target / ENGLISH_FOLDER / f"{name}.ulaw"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes((source / f"{name}.ulaw").read_bytes())
+    for pattern in ("LICENSE-*", "CREDITS-*"):
+        for text in source.glob(pattern):
+            (target / ENGLISH_FOLDER / text.name).write_bytes(text.read_bytes())
+    return len(found)
+
+
 def unpack(source: Path, target: Path) -> list[str]:
     """Copy descriptions and rules from ``source`` to ``target``, with the audio of every package
     whose archive ``<id>.zip`` is there. Returns the ids of the packages with audio."""
@@ -383,3 +438,5 @@ def unpack(source: Path, target: Path) -> list[str]:
 
 if __name__ == "__main__":
     print("voices with audio:", ", ".join(unpack(Path(sys.argv[1]), Path(sys.argv[2]))) or "none")
+    if len(sys.argv) > 3:
+        print("English prompts to listen to:", copy_english(Path(sys.argv[3]), Path(sys.argv[2])))

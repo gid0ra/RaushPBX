@@ -96,7 +96,7 @@ This works the same in Windows PowerShell, macOS and Linux. Then open **http://1
 | Sounds (listen), voice menus, office hours, ring groups, queues (read-only) | ✓ | ✓ |
 | Voicemail: mailboxes and message counts | ✓ | ✓ |
 | Voicemail: listen to and delete messages; show or renew voicemail PINs | ✓ | |
-| Upload, record, rename and delete sounds; create, edit and delete voice menus, office hours, ring groups and queues; change the time zone | ✓ | |
+| Replace phone prompts; upload, record, rename and delete sounds; create, edit and delete voice menus, office hours, ring groups and queues; change the time zone | ✓ | |
 | System page (apply configuration, network (NAT), call record retention) | ✓ | |
 
 ## 5. Dashboard
@@ -330,6 +330,17 @@ Menu **Sounds**: the greetings and announcements that voice menus play.
 - An installation from before v0.10 keeps its English prompts until an admin chooses something else. The dashboard mentions it once; **No, thanks** ends that.
 - Your own greetings (above) do not change with this setting.
 - Only voices that are part of the installed version are offered. If only English is there, this build has no voice packages ([backend/voices/README.md](../backend/voices/README.md)).
+
+### Replace single prompts
+
+**System** → **Phone prompts** (admins): every sound the system itself plays, with the words to say and how to say them.
+
+- Choose the voice. The list can show one area (queue, voicemail, numbers …), only the replaced prompts, or only those that are **not recorded yet**.
+- **Listen** plays the sound in use. **Replace** takes a WAV, MP3, OGG, M4A, FLAC, ULAW, ALAW, GSM or G722 file; at most 10 MB and 60 seconds. Best is WAV, 48 kHz, one channel, from a quiet room.
+- After the upload you hear two versions: **prepared for the phone** (same loudness as the other prompts, silence at both ends cut) and **as uploaded**. The panel says when a file looks too quiet, distorted, noisy, cut off, or much longer or shorter than usual. Callers hear the new sound only after **Use this sound**, from the next call on. A sound that is not confirmed is deleted after an hour.
+- **Previous version** swaps the last two versions. **Back to default** uses the sound of the voice package again; your own is kept as the previous version.
+- Numbers, weekdays and other **pieces of sentences** wait until all pieces have a sound of your own. Otherwise one sentence would have two voices.
+- Your files are in `RPBX_DATA_DIR/asterisk/sounds/prompts`; they are part of the backup, and an update does not touch them.
 
 ## 13. Voice menus
 

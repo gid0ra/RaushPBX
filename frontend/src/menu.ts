@@ -82,6 +82,7 @@ export const MENU: { label: string; entries: MenuEntry[] }[] = [
           { to: "/system/network", label: "nav.systemNetwork" },
           { to: "/system/backups", label: "system.backup.title" },
           { to: "/system/calls", label: "nav.systemCalls" },
+          { to: "/system/prompts", label: "nav.systemPrompts" },
         ],
       },
     ],
