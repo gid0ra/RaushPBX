@@ -13,6 +13,7 @@ Examples:
       --username 2100 --password-stdin < pw.txt          # trunk to a SIP provider
   rpbx-admin list-trunks
   rpbx-admin backup                  # encrypted backup into the backup directory
+  rpbx-admin backup --saved-passphrase   # the same with the pass phrase saved in the panel
   rpbx-admin restore raushpbx-20270101-030000.tar.gz.age
   rpbx-admin firewall-sources        # provider IPv4 addresses, one per line (deploy/firewall)
 """
@@ -31,7 +32,7 @@ import redis.asyncio as aioredis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from rpbx import __version__, backup, networks, setup, trunks, voicemail
+from rpbx import __version__, backup, backup_jobs, networks, setup, trunks, voicemail
 from rpbx.asterisk.ami import AmiClient, AmiError
 from rpbx.asterisk.apply import Applier, ApplyBusy, ApplyFailed, resolve_ipv4
 from rpbx.asterisk.ari import AriClient, AriError
@@ -71,8 +72,14 @@ def _passphrase(args: argparse.Namespace, again: bool = False) -> str:
     return value
 
 
-async def _backup(args: argparse.Namespace, settings: Settings) -> str:
+async def _backup(args: argparse.Namespace, settings: Settings, sessionmaker) -> str:
     if args.command == "backup":
+        if args.saved_passphrase:
+            jobs = backup_jobs.BackupJobs(settings, sessionmaker, SecretBox(settings.secret_key))
+            try:
+                return str(await jobs.make_now(CLI_ACTOR))
+            except ValueError as exc:  # saved with another RPBX_SECRET_KEY
+                raise CliError(str(exc)) from exc
         return str(await backup.create(settings, _passphrase(args, again=True)))
     source = Path(settings.backup_dir, args.file)  # an absolute path stays as it is
     if not source.is_file():
@@ -161,7 +168,7 @@ async def run(args: argparse.Namespace, settings: Settings) -> str:
         if args.command == "apply-asterisk":
             return await _apply_asterisk(settings, redis, sessionmaker)
         if args.command in ("backup", "restore"):
-            return await _backup(args, settings)
+            return await _backup(args, settings, sessionmaker)
         async with sessionmaker() as db:
             out = await _dispatch(args, db, redis, settings)
         if args.command in ("create-extension", "create-trunk") or (
@@ -418,7 +425,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("subnets", nargs="+", metavar="SUBNET", help="e.g. 192.168.1.0/24")
 
     p = sub.add_parser("backup", help="write an encrypted backup into the backup directory")
-    p.add_argument("--passphrase-stdin", action="store_true")
+    how = p.add_mutually_exclusive_group()
+    how.add_argument("--passphrase-stdin", action="store_true")
+    how.add_argument(
+        "--saved-passphrase",
+        action="store_true",
+        help="use the pass phrase saved in the panel for the schedule; it is never shown",
+    )
     p = sub.add_parser("restore", help="replace everything with the content of a backup")
     p.add_argument("file", help="name in the backup directory, or a path in the container")
     p.add_argument("--passphrase-stdin", action="store_true")

@@ -5,6 +5,7 @@
 ## v0.9.0 (in test, not released yet)
 
 ### Added
+- `rpbx-admin backup --saved-passphrase` makes a backup with the pass phrase saved in the panel, without showing it; for scripts and before an update.
 - The user menu, the last row of the side menu: appearance, language, **About RaushPBX** and sign out. About shows the version, the license, the guide and the source of exactly the installed version (also linked on the sign-in page).
 - The license texts of the panel's libraries and font (link **Licenses**) and of Asterisk are in the images; `THIRD_PARTY_NOTICES.md` lists every part that is not ours.
 - `deploy/up-from-source.sh` installs a build from source. If only the API or the panel changed, Asterisk keeps running. If Asterisk has to be replaced, nothing is installed until you ask for it (`--restart-asterisk`), and never during a call. The end-to-end test restarts the containers only when asked for by name.
