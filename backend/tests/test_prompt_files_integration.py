@@ -1,17 +1,26 @@
 """Replacing single system prompts over the API."""
 
 import asyncio
+import io
 
 import pytest
 from fastapi.testclient import TestClient
+from openpyxl import load_workbook
 from sqlalchemy import select
 
-from rpbx import prompt_files
+from rpbx import prompt_files, sounds
+from rpbx.db import make_engine, make_sessionmaker
 from rpbx.main import create_app
-from rpbx.models import AuditLog
+from rpbx.models import AppSetting, AuditLog
 
 from .test_sounds_unit import needs_ffmpeg, tone_wav
-from .test_trunks_integration import _clean, _query, _schema, login  # noqa: F401
+from .test_trunks_integration import (  # noqa: F401
+    TEST_DATABASE_URL,
+    _clean,
+    _query,
+    _schema,
+    login,
+)
 from .test_voices_unit import package, wav
 
 pytestmark = pytest.mark.integration
@@ -105,6 +114,76 @@ def test_replace_after_listening_and_go_back(client, tmp_path):
     assert entries[0].target == f"prompt:{VOICE}/pbx-invalid"
 
 
+def _arm(c, no=INVALID):
+    return c.post(f"{URL}/{no}/recording", json={"extension": "1001"})
+
+
+def _recorded(tmp_path, data):
+    """What Asterisk leaves after *77 and the key 1; then the import runs."""
+    rec = _query(select(AppSetting).where(AppSetting.key == sounds.RECORDING_KEY))
+    value = asyncio.run(rec)[0].value
+    folder = tmp_path / "recordings"
+    folder.mkdir(exist_ok=True)
+    (folder / f"{value['sound_id']}-{value['token']}-17.ok.wav").write_bytes(data)
+
+    async def run():
+        engine = make_engine(TEST_DATABASE_URL)
+        try:
+            return await sounds.import_recordings(
+                make_sessionmaker(engine), tmp_path / "sounds", folder, lambda: None
+            )
+        finally:
+            await engine.dispose()
+
+    assert asyncio.run(run()) == 1
+    assert not list(folder.iterdir())
+
+
+def test_arming_a_phone_for_a_prompt(client):
+    admin = login(client, "admin")
+    assert _code(_arm(admin)) == (422, "sound.invalid_extension")
+    admin.post("/api/extensions", json={"number": "1001", "display_name": "Desk"})
+    first = _arm(admin).json()["token"]
+    assert admin.get(f"/api/prompts/pending/{first}").json() is None
+    assert admin.get("/api/sounds/recording").json() is None  # nothing of the sound library
+    second = _arm(admin).json()["token"]
+    assert _code(admin.get(f"/api/prompts/pending/{first}")) == (409, "prompts.recording_over")
+    assert admin.delete(f"/api/prompts/pending/{second}").status_code == 204
+    assert _code(admin.get(f"/api/prompts/pending/{second}")) == (404, "prompts.pending_gone")
+    assert asyncio.run(_query(select(AppSetting).where(
+        AppSetting.key == sounds.RECORDING_KEY))) == []  # fmt: skip
+
+
+@needs_ffmpeg
+def test_recorded_on_a_phone_and_used_after_listening(client, tmp_path):
+    admin = login(client, "admin")
+    admin.post("/api/extensions", json={"number": "1001", "display_name": "Desk"})
+    token = _arm(admin).json()["token"]
+    _recorded(tmp_path, tone_wav(1.0))
+    assert _prompt(admin, INVALID)["state"] == "default"
+    sound = admin.get(f"/api/prompts/pending/{token}").json()
+    assert sound["token"] == token and sound["before"]["duration_ms"] > 900
+    assert admin.get(f"/api/prompts/pending/{token}/after").content[:4] == b"RIFF"
+    use = admin.post(f"/api/prompts/pending/{token}/use", json={"prepared": True})
+    assert use.status_code == 204 and _prompt(admin, INVALID)["state"] == "replaced"
+
+    token = _arm(admin).json()["token"]
+    _recorded(tmp_path, tone_wav(61, 8000, 1))
+    assert _code(admin.get(f"/api/prompts/pending/{token}")) == (422, "prompts.too_long")
+
+
+def test_the_recording_sheet(client):
+    admin = login(client, "admin")
+    resp = admin.get(f"{URL}/sheet.xlsx?lang=fa")
+    book = load_workbook(io.BytesIO(resp.content))
+    rows = list(book.worksheets[0].iter_rows(values_only=True))
+    assert len(rows) == 254 and book.worksheets[0].sheet_view.rightToLeft
+    assert rows[2][:2] == ("002.wav", "pbx-invalid.wav") and rows[2][2].startswith("شماره")
+    missing = admin.get(f"{URL}/sheet.xlsx?missing=true").content
+    names = [r[1] for r in load_workbook(io.BytesIO(missing)).worksheets[0].values]
+    assert len(names) == 250 and "pbx-invalid.wav" not in names
+
+
 @needs_ffmpeg
 def test_files_that_cannot_be_used(client, tmp_path):
     admin = login(client, "admin")
@@ -123,6 +202,9 @@ def test_only_for_admins(client):
         ("GET", URL),
         ("GET", f"{URL}/2/audio/current"),
         ("POST", f"{URL}/2/upload"),
+        ("POST", f"{URL}/2/recording"),
+        ("GET", f"{URL}/sheet.xlsx"),
+        ("GET", f"/api/prompts/pending/{token}"),
         ("POST", f"{URL}/2/previous"),
         ("POST", f"{URL}/2/default"),
         ("GET", f"/api/prompts/pending/{token}/after"),

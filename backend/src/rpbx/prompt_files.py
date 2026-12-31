@@ -19,7 +19,7 @@ import secrets
 import shutil
 import time
 import wave
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from functools import lru_cache
 from importlib.resources import files
 from pathlib import Path
@@ -144,14 +144,14 @@ class Pending:
     after: recordings.Report
 
 
-def _pending_dir(sounds_dir: Path) -> Path:
+def pending_dir(sounds_dir: Path) -> Path:
     return sounds_dir / FOLDER / PENDING
 
 
 def tidy(sounds_dir: Path, now: float | None = None) -> None:
     """Remove sounds nobody confirmed."""
     now = time.time() if now is None else now
-    folder = _pending_dir(sounds_dir)
+    folder = pending_dir(sounds_dir)
     if not folder.is_dir():
         return
     # A voice that is just being changed is finished first (rpbx.own_voices).
@@ -179,54 +179,95 @@ def write_wav(path: Path | BinaryIO, pcm: bytes) -> None:
 def new_pending(sounds_dir: Path) -> tuple[str, Path]:
     tidy(sounds_dir)
     token = secrets.token_hex(16)
-    folder = _pending_dir(sounds_dir) / token
+    folder = pending_dir(sounds_dir) / token
     make_folders(sounds_dir, folder / "x")
     return token, folder
 
 
-def fill_pending(
-    sounds_dir: Path, token: str, voice_id: str, name: str, default: Path | None
-) -> Pending:
-    """``before.wav`` is there: make ``after.wav`` and say what looks wrong."""
-    folder = _pending_dir(sounds_dir) / token
-    audio = recordings.samples(read_wav(folder / "before.wav"))
+def expect(sounds_dir: Path, voice_id: str, name: str, default: Path | None) -> tuple[str, Path]:
+    """A place for a sound of this prompt that is still to come, as ``before.wav``. ``default``
+    tells how long it usually is."""
     usual = None
     if default is not None and default.suffix == ".wav":
         usual = recordings.spoken_ms(recordings.samples(read_wav(default))) or None
-    before = recordings.examine(audio, usual)
+    token, folder = new_pending(sounds_dir)
+    wanted = {"voice": voice_id, "name": name, "usual_ms": usual}
+    voices.write(folder / "wanted.json", json.dumps(wanted).encode())
+    return token, folder
+
+
+def fill_pending(sounds_dir: Path, token: str) -> Pending:
+    """``before.wav`` is there: make ``after.wav`` and say what looks wrong."""
+    folder = pending_dir(sounds_dir) / token
+    wanted = json.loads((folder / "wanted.json").read_text("utf-8"))
+    audio = recordings.samples(read_wav(folder / "before.wav"))
     prepared = recordings.prepare(audio)
     write_wav(folder / "after.wav", recordings.to_pcm(prepared))
-    after = recordings.examine(prepared)
-    (folder / "about.json").write_text(json.dumps({"voice": voice_id, "name": name}), "utf-8")
-    return Pending(token, voice_id, name, before, after)
+    reports = {
+        "before": recordings.examine(audio, wanted["usual_ms"]),
+        "after": recordings.examine(prepared),
+    }
+    about = {"voice": wanted["voice"], "name": wanted["name"]}
+    about |= {version: asdict(report) for version, report in reports.items()}
+    voices.write(folder / "about.json", json.dumps(about).encode())
+    return pending(sounds_dir, token)[1]
 
 
-def pending(sounds_dir: Path, token: str) -> tuple[Path, str, str]:
-    """(folder, voice, prompt) of a sound that waits."""
-    folder = _pending_dir(sounds_dir) / token
+def fail_pending(sounds_dir: Path, token: str, code: str) -> None:
+    """The sound that came cannot be used."""
+    folder = pending_dir(sounds_dir) / token
+    if folder.is_dir():
+        voices.write(folder / "failed.json", json.dumps(code).encode())
+
+
+def _gone() -> AppError:
+    return AppError(
+        404, "prompts.pending_gone", "This sound is not waiting any more: upload it again"
+    )
+
+
+def _pending_folder(sounds_dir: Path, token: str) -> Path:
+    folder = pending_dir(sounds_dir) / token
     try:
-        if not _TOKEN_RE.fullmatch(token):
-            raise ValueError
+        if _TOKEN_RE.fullmatch(token) and time.time() - folder.stat().st_mtime <= PENDING_SECONDS:
+            return folder
+    except OSError:
+        pass
+    raise _gone()
+
+
+def pending(sounds_dir: Path, token: str) -> tuple[Path, Pending]:
+    """A sound that waits for the admin."""
+    folder = _pending_folder(sounds_dir, token)
+    try:
         about = json.loads((folder / "about.json").read_text("utf-8"))
-        if time.time() - folder.stat().st_mtime > PENDING_SECONDS:
-            raise ValueError
-        return folder, about["voice"], about["name"]
-    except (OSError, ValueError, KeyError):
-        raise AppError(
-            404, "prompts.pending_gone", "This sound is not waiting any more: upload it again"
-        ) from None
+        before, after = (recordings.Report(**about[v]) for v in ("before", "after"))
+        return folder, Pending(token, about["voice"], about["name"], before, after)
+    except (OSError, ValueError, KeyError, TypeError):
+        raise _gone() from None
+
+
+def arrived(sounds_dir: Path, token: str) -> Pending | str | None:
+    """The sound that was expected, or the error code when it cannot be used; None: not yet."""
+    folder = _pending_folder(sounds_dir, token)
+    if (folder / "about.json").is_file():
+        return pending(sounds_dir, token)[1]
+    if (folder / "failed.json").is_file():
+        return json.loads((folder / "failed.json").read_text("utf-8"))
+    return None
 
 
 def confirm(sounds_dir: Path, token: str, prepared: bool) -> tuple[str, str]:
-    folder, voice_id, name = pending(sounds_dir, token)
+    folder, sound = pending(sounds_dir, token)
+    voice_id, name = sound.voice, sound.name
     replace(sounds_dir, voice_id, name, folder / ("after.wav" if prepared else "before.wav"))
     shutil.rmtree(folder, ignore_errors=True)
     return voice_id, name
 
 
 def remove_pending(sounds_dir: Path, token: str) -> None:
-    shutil.rmtree(_pending_dir(sounds_dir) / token, ignore_errors=True)
+    shutil.rmtree(pending_dir(sounds_dir) / token, ignore_errors=True)
 
 
 def cancel(sounds_dir: Path, token: str) -> None:
-    shutil.rmtree(pending(sounds_dir, token)[0], ignore_errors=True)
+    shutil.rmtree(_pending_folder(sounds_dir, token), ignore_errors=True)

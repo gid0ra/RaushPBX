@@ -31,6 +31,7 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from rpbx import prompt_files
 from rpbx.audit import audit
 from rpbx.errors import AppError
 from rpbx.extensions import FORBIDDEN_NAME_CHARS
@@ -45,6 +46,8 @@ CONVERT_TIMEOUT_SECONDS = 120
 # How long a "record by phone" stays armed.
 RECORD_WINDOW = timedelta(minutes=10)
 RECORDING_KEY = "sounds.recording"
+# A system prompt instead of a sound of the library: *77 needs a number, no sound ever has this one.
+PROMPT_RECORDING_ID = 999_999_999
 # Recordings that were not kept (caller hung up before saving) are removed after this long.
 STALE_RECORDING_SECONDS = 3600
 IMPORT_INTERVAL_SECONDS = 3
@@ -205,6 +208,8 @@ class Recording:
     until: datetime
     # Random, new for every arming; part of the recording's file name.
     token: str
+    # For a system prompt: where the recording waits for its confirmation (rpbx.prompt_files).
+    pending: str | None = None
 
 
 async def current_recording(db: AsyncSession, now: datetime | None = None) -> Recording | None:
@@ -218,35 +223,42 @@ async def current_recording(db: AsyncSession, now: datetime | None = None) -> Re
             str(row.value["extension"]),
             datetime.fromisoformat(row.value["until"]),
             str(row.value["token"]),
+            row.value.get("pending"),
         )
     except (KeyError, TypeError, ValueError):
         return None
     valid = rec.extension.isdigit() and len(rec.token) == 9 and rec.token.isdigit()
+    if rec.pending is not None:
+        valid = valid and bool(re.fullmatch(r"[0-9a-f]{32}", str(rec.pending)))
     if not valid or rec.until <= (now or datetime.now(UTC)):
         return None
     return rec
 
 
-async def arm_recording(db: AsyncSession, sound: Sound, extension: str) -> Recording:
-    """Let ``extension`` record ``sound`` with *77 for a few minutes. The caller commits and
-    asks for an apply."""
+async def arm_recording(
+    db: AsyncSession, sound_id: int, extension: str, pending: str | None = None
+) -> Recording:
+    """Let ``extension`` record a sound with *77 for a few minutes, or a system prompt
+    (``pending``). The caller commits and asks for an apply."""
     ext = await db.scalar(select(Extension).where(Extension.number == extension))
     if ext is None or not ext.enabled:
         raise AppError(422, "sound.invalid_extension", "Choose an enabled extension to record with")
     until = (datetime.now(UTC) + RECORD_WINDOW).replace(microsecond=0)
     token = f"{secrets.randbelow(10**9):09d}"
     value = {
-        "sound_id": sound.id,
+        "sound_id": sound_id,
         "extension": extension,
         "until": until.isoformat(),
         "token": token,
     }
+    if pending:
+        value["pending"] = pending
     row = await db.get(AppSetting, RECORDING_KEY)
     if row is None:
         db.add(AppSetting(key=RECORDING_KEY, value=value))
     else:
         row.value = value
-    return Recording(sound.id, extension, until, token)
+    return Recording(sound_id, extension, until, token, pending)
 
 
 async def disarm_recording(db: AsyncSession) -> bool:
@@ -282,8 +294,15 @@ async def import_recordings(
         try:
             async with sessionmaker() as db:
                 rec = await current_recording(db)
-                sound = await db.get(Sound, sound_id)
                 armed = rec is not None and rec.sound_id == sound_id and rec.token == token
+                if rec is not None and armed and rec.pending:
+                    await _import_prompt(path, sounds_dir, rec.pending)
+                    await disarm_recording(db)
+                    await db.commit()
+                    imported += 1
+                    on_change()
+                    continue
+                sound = await db.get(Sound, sound_id)
                 if rec is None or not armed or sound is None:
                     log.warning("phone recording %s is not armed in the panel: removed", path.name)
                     continue
@@ -308,6 +327,18 @@ async def import_recordings(
         finally:
             path.unlink(missing_ok=True)
     return imported
+
+
+async def _import_prompt(path: Path, sounds_dir: Path, pending: str) -> None:
+    """The recording waits until the admin has heard it in the panel; nothing is used yet."""
+    folder = prompt_files.pending_dir(sounds_dir) / pending
+    try:
+        await to_phone_wav(
+            path, "wav", folder / "before.wav", prompt_files.MAX_SECONDS, "prompts.too_long"
+        )
+        await asyncio.to_thread(prompt_files.fill_pending, sounds_dir, pending)
+    except AppError as exc:
+        await asyncio.to_thread(prompt_files.fail_pending, sounds_dir, pending, exc.code)
 
 
 async def import_loop(

@@ -36,7 +36,9 @@ export const PROMPT_FILE_ERRORS = [
   "prompts.no_audio",
   "prompts.pending_gone",
   "prompts.too_long",
+  "prompts.recording_over",
   "prompts.unsupported_format",
+  "sound.invalid_extension",
   "sound.too_large",
   "sound.invalid_file",
   "sound.convert_failed",
@@ -53,6 +55,13 @@ export const promptFilesApi = {
     form.append("file", file);
     return apiPost<PendingSound>(`${path(voice, no)}/upload`, form);
   },
+  /** The extension may record this prompt with *77 for a few minutes. */
+  record: (voice: string, no: number, extension: string) =>
+    apiPost<{ token: string; extension: string; until: string }>(`${path(voice, no)}/recording`, { extension }),
+  /** null: nothing was recorded yet. */
+  arrived: (token: string) => apiGet<PendingSound | null>(`/prompts/pending/${token}`),
+  sheetUrl: (voice: string, lang: string, missing: boolean) =>
+    `/api/prompts/files/${encodeURIComponent(voice)}/sheet.xlsx?lang=${lang === "fa" ? "fa" : "en"}&missing=${missing}`,
   use: (token: string, prepared: boolean) => apiPost<void>(`/prompts/pending/${token}/use`, { prepared }),
   cancel: (token: string) => apiDelete(`/prompts/pending/${token}`),
   previous: (voice: string, no: number) => apiPost<void>(`${path(voice, no)}/previous`),

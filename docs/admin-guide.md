@@ -337,9 +337,11 @@ Menu **Sounds**: the greetings and announcements that voice menus play.
 
 - Choose the voice. The list can show one area (queue, voicemail, numbers …), only the replaced prompts, or only those that are **not recorded yet**.
 - **Listen** plays the sound in use. **Replace** takes a WAV, MP3, OGG, M4A, FLAC, ULAW, ALAW, GSM or G722 file; at most 10 MB and 60 seconds. Best is WAV, 48 kHz, one channel, from a quiet room.
+- Instead of a file you can **record with the microphone of the computer** (only when the panel is opened with https) or **on a phone**: allow one extension, dial `*77` on it within 10 minutes, speak after the tone and press `#`, then `1` to keep it. The recording appears in the same window.
 - After the upload you hear two versions: **prepared for the phone** (same loudness as the other prompts, silence at both ends cut) and **as uploaded**. The panel says when a file looks too quiet, distorted, noisy, cut off, or much longer or shorter than usual. Callers hear the new sound only after **Use this sound**, from the next call on. A sound that is not confirmed is deleted after an hour.
 - **Previous version** swaps the last two versions. **Back to default** uses the sound of the voice package again; your own is kept as the previous version.
 - Numbers, weekdays and other **pieces of sentences** wait until all pieces have a sound of your own. Otherwise one sentence would have two voices.
+- **Download the recording sheet**: an Excel file for a speaker with the number, file name, words and tone of every prompt, and the settings for recording. With the filter **not recorded yet** it has only the missing ones.
 - Your files are in `RPBX_DATA_DIR/asterisk/sounds/prompts`; they are part of the backup, and an update does not touch them.
 
 ### Add a voice of your own
