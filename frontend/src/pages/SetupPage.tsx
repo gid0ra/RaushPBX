@@ -3,10 +3,12 @@ import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Navigate } from "react-router";
 
+import { firstVoice, PROMPTS_ERRORS } from "../api/prompts";
 import { SETUP_KEY, setupApi } from "../api/setup";
 import { btn, inputClass } from "../components/Dialog";
 import { card, describedBy, ErrorAlert, Field, note } from "../components/Form";
 import { Spinner } from "../components/Spinner";
+import { VoicePicker } from "../components/VoicePicker";
 import { LANGUAGES } from "../i18n";
 import { contains, NETWORKS_ERRORS, splitSubnets } from "./NetworksSettings";
 import { SetupRestore } from "./SetupRestore";
@@ -19,8 +21,9 @@ const ERRORS = [
   "setup.password_too_short",
   "settings.invalid_timezone",
   "auth.too_many_attempts",
+  ...PROMPTS_ERRORS,
 ] as const;
-const STEPS = ["code", "admin", "networks", "time", "updates"] as const;
+const STEPS = ["code", "voice", "admin", "networks", "time", "updates"] as const;
 const USERNAME = /^[a-z0-9][a-z0-9._-]{2,63}$/;
 const MIN_PASSWORD = 12;
 const BOX = `${card} mx-auto max-w-xl space-y-4 p-6 sm:mt-8 sm:p-8`;
@@ -45,6 +48,8 @@ function Wizard() {
   const [phone, setPhone] = useState("");
   const [management, setManagement] = useState("");
   const [timezone, setTimezone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
+  /** null: the voice that goes with the language of the panel, until another one is picked. */
+  const [picked, setPicked] = useState<string | null>(null);
   const [updates, setUpdates] = useState<boolean | null>(null);
 
   const check = useMutation({
@@ -55,6 +60,9 @@ function Wizard() {
       go(1);
     },
   });
+  const voices = useQuery({ queryKey: [...SETUP_KEY, "voices"], queryFn: setupApi.voices, staleTime: Infinity });
+  const own = firstVoice(voices.data ?? [], i18n.language);
+  const voice = picked ?? (own ?? firstVoice(voices.data ?? [], "en"))?.id ?? null;
   // The question about updates only where the server can look for them.
   const steps = STEPS.filter((s) => s !== "updates" || check.data?.can_check_updates);
   const name = steps[step];
@@ -69,6 +77,7 @@ function Wizard() {
         phone: splitSubnets(phone),
         management: splitSubnets(management),
         timezone: timezone.trim(),
+        voice,
         update_check: updates,
       }),
   });
@@ -89,7 +98,7 @@ function Wizard() {
     timezone: timezone.trim() ? undefined : "errors.settings.invalid_timezone",
     updates: updates === null ? "setup.updates.required" : undefined,
   };
-  const fields = { code: ["code"], admin: ["username", "password", "again"], networks: ["phone", "management"], time: ["timezone"], updates: ["updates"] };
+  const fields = { code: ["code"], voice: [], admin: ["username", "password", "again"], networks: ["phone", "management"], time: ["timezone"], updates: ["updates"] };
   const errorOf = (field: string) => (touched ? problems[field] : undefined);
   const ariaOf = (field: string, help = false) => describedBy(`setup-${field}`, errorOf(field), help);
   const aria = {
@@ -134,6 +143,23 @@ function Wizard() {
       </section>
     );
 
+  const languageField = (
+    <Field id="setup-language" label={t("language.label")}>
+      <select
+        id="setup-language"
+        className={inputClass}
+        value={i18n.language}
+        onChange={(e) => void i18n.changeLanguage(e.target.value)}
+      >
+        {LANGUAGES.map((l) => (
+          <option key={l.code} value={l.code} lang={l.code}>
+            {t(`language.${l.code}`)}
+          </option>
+        ))}
+      </select>
+    </Field>
+  );
+
   const busy = check.isPending || finish.isPending;
   return (
     <section className={BOX}>
@@ -156,20 +182,7 @@ function Wizard() {
       <form key={name} onSubmit={onSubmit} noValidate className="space-y-4">
         {name === "code" && (
           <>
-            <Field id="setup-language" label={t("language.label")}>
-              <select
-                id="setup-language"
-                className={inputClass}
-                value={i18n.language}
-                onChange={(e) => void i18n.changeLanguage(e.target.value)}
-              >
-                {LANGUAGES.map((l) => (
-                  <option key={l.code} value={l.code} lang={l.code}>
-                    {t(`language.${l.code}`)}
-                  </option>
-                ))}
-              </select>
-            </Field>
+            {languageField}
             <Field id="setup-code" label={t("setup.code")} error={errorOf("code")} help={t("setup.codeHelp")}>
               <input
                 id="setup-code"
@@ -185,7 +198,7 @@ function Wizard() {
             </Field>
           </>
         )}
-        {name === "admin" && (
+        {name === "voice" && (
           <>
             <p className="text-sm">
               {t("setup.restore.offer")}{" "}
@@ -193,6 +206,26 @@ function Wizard() {
                 {t("setup.restore.title")}
               </button>
             </p>
+            {languageField}
+            {voices.data && voice ? (
+              <>
+                {!own && <p className={`${note.info} text-sm`}>{t("setup.voice.noOwn")}</p>}
+                <VoicePicker
+                  id="setup-voice"
+                  voices={voices.data}
+                  value={voice}
+                  onChange={setPicked}
+                  sampleUrl={setupApi.sampleUrl}
+                />
+                <p className="text-sm text-ink2">{t("setup.voice.later")}</p>
+              </>
+            ) : (
+              <p className="text-sm">{t(voices.isPending ? "common.loading" : "setup.voice.failed")}</p>
+            )}
+          </>
+        )}
+        {name === "admin" && (
+          <>
             <Field id="setup-username" label={t("login.username")} error={errorOf("username")}>
               <input
                 id="setup-username"

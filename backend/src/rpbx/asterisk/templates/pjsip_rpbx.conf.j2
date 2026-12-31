@@ -8,6 +8,9 @@ auth = {{ e.number }}
 aors = {{ e.number }}
 callerid = "{{ e.display_name }}" <{{ e.number }}>
 set_var = RPBX_PERM={{ e.call_permission }}
+{% if language != "en" %}
+language = {{ language }}
+{% endif %}
 {% if e.fixed_port %}
 {% for net in phone_networks %}
 contact_permit = {{ net }}
@@ -34,6 +37,9 @@ password = {{ e.password }}
 type = endpoint
 transport = transport-udp
 context = from-trunk
+{% if language != "en" %}
+language = {{ language }}
+{% endif %}
 disallow = all
 allow = {{ t.codecs }}
 {% if t.username %}

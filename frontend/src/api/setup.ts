@@ -1,4 +1,5 @@
 import { apiGet, apiPost } from "./client";
+import type { Voice } from "./prompts";
 
 export type SetupState = { needed: boolean; language: string | null; restoring: boolean; restore_error: string | null };
 export type Suggestions = { phone: string[]; management: string[]; your_address: string | null; can_check_updates: boolean };
@@ -10,12 +11,15 @@ export type SetupInput = {
   phone: string[];
   management: string[];
   timezone: string;
+  voice: string | null;
   update_check: boolean | null;
 };
 
 export const SETUP_KEY = ["setup"];
 
 export const setupApi = {
+  voices: () => apiGet<Voice[]>("/setup/voices"),
+  sampleUrl: (voice: string) => `/api/setup/voices/${encodeURIComponent(voice)}/sample`,
   state: () => apiGet<SetupState>("/setup"),
   check: (code: string) => apiPost<Suggestions>("/setup/check", { code }),
   upload: (code: string, file: File) =>

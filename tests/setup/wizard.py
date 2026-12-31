@@ -58,6 +58,14 @@ def run(page):
     page.locator("#setup-file").wait_for()
     check_page(page, "2-restore")
     page.get_by_role("button", name=T["setup.back"], exact=True).click()
+
+    # The image of the test has no voice packages: English is there for every panel language.
+    expect(page.locator("#setup-voice-language")).to_have_value("en")
+    note = page.get_by_text(T["setup.voice.noOwn"])
+    expect(note).to_have_count(0 if LANGUAGE == "en" else 1)
+    check_page(page, "2-voice")
+    following.click()
+
     page.locator("#setup-password").fill(PASSWORD)
     page.locator("#setup-again").fill(PASSWORD)
     check_page(page, "2-admin")

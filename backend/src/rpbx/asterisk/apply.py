@@ -20,6 +20,7 @@ from redis.asyncio import Redis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from rpbx import voices
 from rpbx.asterisk import files
 from rpbx.asterisk.render import (
     RenderedDest,
@@ -63,13 +64,14 @@ log = logging.getLogger(__name__)
 LOCK_KEY = "rpbx:lock:asterisk_apply"
 # Verification gives up after this long, so reload + verify + rollback stay well inside the lock.
 VERIFY_DEADLINE_SECONDS = 60
-# Longer than the worst case: 10 reloads (5 modules, again on rollback; 10 s ARI timeout each)
+# Longer than the worst case: 12 reloads (6 modules, again on rollback; 10 s ARI timeout each)
 # + the verify deadline + margin.
 LOCK_TTL_MS = 300_000
 # A failed background apply is retried (the database is the truth: e.g. a deleted extension must
 # disappear from Asterisk), with growing delays up to this many seconds.
 RETRY_MAX_SECONDS = 300
 RELOAD_MODULES = (
+    "app_playback.so",  # say_rpbx.conf, before a call can have a new language code
     "app_voicemail.so",
     "res_pjsip.so",
     "res_pjsip_outbound_registration.so",
@@ -454,6 +456,8 @@ class Applier:
                 enabled_numbers, menu_numbers, group_numbers, queue_numbers, voicemail_numbers
             )
             tz = await pbx_timezone(db)
+            packages = voices.installed(self.settings.voices_dir)
+            voice = await voices.chosen(db, packages)
             schedules = [
                 RenderedSchedule(
                     s.id,
@@ -506,6 +510,7 @@ class Applier:
                 if armed and armed.extension in enabled_numbers
                 else None
             )
+        voice, say = await asyncio.to_thread(self._voice, voice, packages)
         permits: set[str] = set()
         for t in trunks:
             try:
@@ -531,8 +536,24 @@ class Applier:
             queues=queues,
             phone_networks=phone_nets,
             timezone=tz,
+            language=voice.channel_language,
+            say=say,
         )
         return contents, expected, len(trunks)
+
+    def _voice(
+        self, voice: voices.Voice, packages: tuple[voices.Voice, ...]
+    ) -> tuple[voices.Voice, voices.Say]:
+        """The folders and rules Asterisk needs for the chosen voice. All installed voices get
+        theirs: a call that began before a change goes on with the former one."""
+        if not voice.folder:
+            return voice, voices.Say()
+        if not self.settings.sounds_dir:
+            return voices.ENGLISH_VOICE, voices.Say()
+        others = [v for v in packages if v.folder]
+        directory = Path(self.settings.sounds_dir)
+        numbers = {v.id for v in others if voices.publish(v, packages, directory)}
+        return voice, voices.say_rules(others, numbers, voices.english_rules(self.settings))
 
     async def _audit(self, actor: User | str, action: str, details: dict) -> None:
         async with self.sessionmaker() as db:

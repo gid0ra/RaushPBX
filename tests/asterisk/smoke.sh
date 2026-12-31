@@ -234,6 +234,13 @@ exten => s,1,Answer()
  same => n,Wait(3)
  same => n,StopMusicOnHold()
  same => n,SayNumber(2)
+; The dialplan of the queue with a voice; the hangup handler sees the language it leaves behind.
+[rpbx-smoke-voice-queue]
+exten => s,1,Set(CHANNEL(language)=rpbx/voices/xx_test)
+ same => n,Set(CHANNEL(hangup_handler_push)=rpbx-smoke-voice-queue,end,1)
+ same => n,Goto(internal,2201,1)
+exten => end,1,NoOp(voice after the queue: ${CHANNEL(language)}, the end)
+ same => n,Return()
 [rpbx-smoke-play]
 exten => _X!,1,Answer()
  same => n,Playback(rpbx/sound-${EXTEN})
@@ -241,7 +248,7 @@ exten => _X!,1,Answer()
 CONF
   sudo cp "$RENDER"/*.conf "$GEN/"
   sudo sh -c "chown 2001:2000 $GEN/*.conf && chmod 0640 $GEN/*.conf"
-  for m in app_voicemail.so res_pjsip.so res_pjsip_outbound_registration.so app_queue.so \
+  for m in app_playback.so app_voicemail.so res_pjsip.so res_pjsip_outbound_registration.so app_queue.so \
     pbx_config.so; do
     curl -fsS -X PUT -u "rpbx:$ARI_PW" "$ARI/asterisk/modules/$m"
   done
@@ -521,7 +528,13 @@ ast_log "digits/3.slin' (language '${VOICE}_first')"
 ast_log "digits/2-nd.slin' (language '$VOICE')"
 wait
 docker exec "$NAME" rm -r /var/lib/asterisk/sounds/rpbx/voices
-sudo rm "$GEN/say_rpbx.conf"
+# As the panel writes it: phones and trunks have the voice, a queue its own rules for the position.
+apply_conf voice
+ax "say load" | has "\[old\]"
+ax "pjsip show endpoint 1098" | has "language *: $VOICE"
+ax "channel originate Local/s@rpbx-smoke-voice-queue application Wait 6" >/dev/null
+ast_log "CHANNEL(language)=${VOICE}_queue)"
+ast_log "voice after the queue: $VOICE, the end"
 
 step "voice menus: a key, direct dial, and no key (tries, then the fallback menu)"
 apply_conf menu

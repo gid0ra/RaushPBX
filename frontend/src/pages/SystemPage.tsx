@@ -10,6 +10,7 @@ import { HostSettings } from "./HostSettings";
 import { NetworkSettings } from "./NetworkSettings";
 import { NetworksSettings } from "./NetworksSettings";
 import { UpdateSettings } from "./UpdateSettings";
+import { VoiceSettings } from "./VoiceSettings";
 import { PhoneWebPasswordSettings } from "./phones/WebPassword";
 import { card } from "../components/Form";
 import { btn } from "../components/Dialog";
@@ -68,6 +69,7 @@ export const SystemBackupsPage = () => (
 
 export const SystemCallsPage = () => (
   <Section>
+    <VoiceSettings />
     <CallRecordSettings />
     <PhoneWebPasswordSettings />
   </Section>

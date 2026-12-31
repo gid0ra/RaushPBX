@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 
@@ -6,6 +6,7 @@ import { BACKUPS_KEY, backupsApi } from "../../api/backups";
 import { CERTIFICATE_KEY, certificateApi } from "../../api/certificate";
 import type { ExtensionStatus } from "../../api/extensions";
 import { formatWait, type QueueStatus } from "../../api/queues";
+import { PROMPTS_KEY, promptsApi } from "../../api/prompts";
 import type { ServerState, Status } from "../../api/status";
 import type { TrunkStatus } from "../../api/trunks";
 import { checkedByHand, UPDATE_KEY, updateApi } from "../../api/update";
@@ -22,6 +23,8 @@ type Item = {
   text: string;
   detail?: string;
   link?: { to: PagePath; label: string };
+  /** An answer that ends the notice for good. */
+  dismiss?: { label: string; run: () => void };
 };
 
 const DOT = { bad: "bg-bad", warn: "bg-warn", good: "bg-good" };
@@ -55,6 +58,12 @@ export function Attention({
   const certificate = useQuery({ queryKey: CERTIFICATE_KEY, queryFn: certificateApi.get, enabled: canManage });
   const backups = useQuery({ queryKey: BACKUPS_KEY, queryFn: backupsApi.get, enabled: canManage });
   const update = useQuery({ queryKey: UPDATE_KEY, queryFn: updateApi.get, enabled: canManage });
+  const prompts = useQuery({ queryKey: PROMPTS_KEY, queryFn: promptsApi.get, enabled: canManage });
+  const queryClient = useQueryClient();
+  const noThanks = useMutation({
+    mutationFn: promptsApi.noThanks,
+    onSettled: () => queryClient.invalidateQueries({ queryKey: PROMPTS_KEY }),
+  });
   const num = (n: number) => n.toLocaleString(i18n.language);
 
   const items: Item[] = [];
@@ -151,6 +160,14 @@ export function Attention({
       text: t("dashboard.updateByHand"),
       link: { to: "/system/update", label: "dashboard.updateOpen" },
     });
+  if (prompts.data?.suggest)
+    items.push({
+      id: "voice-notice",
+      level: "good",
+      text: t("dashboard.voiceNotice"),
+      link: { to: "/system/calls", label: "dashboard.voiceOpen" },
+      dismiss: { label: "dashboard.voiceNoThanks", run: () => noThanks.mutate() },
+    });
   items.sort((a, b) => ORDER[a.level] - ORDER[b.level]);
 
   const adminKnown = !canManage || [certificate, backups, update].every((q) => q.isSuccess);
@@ -166,12 +183,17 @@ export function Attention({
               <div className="min-w-0">
                 {item.level === "bad" && <span className="sr-only">{t("dashboard.serious")} </span>}
                 {item.text}
-                {(item.detail || item.link) && (
+                {(item.detail || item.link || item.dismiss) && (
                   <p className="text-[0.8125rem] text-muted">
                     {item.detail} {item.link && (
                       <Link to={item.link.to} className="text-link underline">
                         {t(item.link.label)}
                       </Link>
+                    )}{" "}
+                    {item.dismiss && (
+                      <button type="button" className="text-link underline" onClick={item.dismiss.run}>
+                        {t(item.dismiss.label)}
+                      </button>
                     )}
                   </p>
                 )}

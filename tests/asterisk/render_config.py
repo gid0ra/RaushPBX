@@ -152,6 +152,13 @@ def main() -> None:
             RenderedQueue("2200", ("1098", "1099"), "rrmemory", 5, 30, 0, 0, True, True,
                           RenderedDest("menu", "2001")),
         ]  # fmt: skip
+    elif scenario == "voice":  # a queue whose member is not there, in a voice that is not English
+        exts = [RenderedExtension("1098", "Smoke 1098", "Smoke1098Password-123")]
+        queues = [
+            RenderedQueue(
+                "2201", ("1098",), "ringall", 20, 300, 10, 0, True, True, RenderedDest("hangup")
+            )
+        ]
     elif scenario == "voicemail":
         exts = [
             RenderedExtension("1098", "Smoke, 1098", "Smoke1098Password-123", voicemail_pin="1234"),
@@ -183,6 +190,7 @@ def main() -> None:
             ["127.0.1.0/24", "127.0.2.0/24"] if scenario == "networks" else ["127.0.0.0/8"]
         ),
         timezone="Asia/Tehran",
+        language="rpbx/voices/xx_test" if scenario == "voice" else "en",
     )
     for name, content in files.items():
         (out / name).write_text(content, encoding="utf-8")

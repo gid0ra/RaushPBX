@@ -13,6 +13,7 @@ from rpbx.asterisk.render import (
     DIALPLAN_FILE,
     PJSIP_FILE,
     QUEUES_FILE,
+    SAY_FILE,
     VOICEMAIL_FILE,
     RenderedDest,
     RenderedExtension,
@@ -28,6 +29,7 @@ from rpbx.asterisk.render import (
     RouteTrunk,
     render,
 )
+from rpbx.voices import Say
 
 PW_A = "Aaaaaaaaaaaaaaaa1111"
 PW_B = "Bbbbbbbbbbbbbbbb2222"
@@ -1222,6 +1224,32 @@ def test_render_voicemail():
     assert end + " same => n,VoiceMail(1010@rpbx,b)\n" in plan
     assert " same => n(busy),Set(CDR(rpbx_result)=voicemail)\n" in plan
     assert render([exts[0]])[VOICEMAIL_FILE].endswith("[rpbx]\n")
+
+
+def test_voice():
+    """Language code of the calls, and the rules for numbers that belong to it."""
+    queue = RenderedQueue(
+        "2200", ("1010",), "ringall", 20, 300, 10, 0, True, True, RenderedDest("hangup")
+    )
+    exts = [RenderedExtension("1010", "Reception", PW_A, voicemail_pin="0042")]
+    english = render(exts, queues=[queue])
+    assert "CHANNEL(language)" not in english[DIALPLAN_FILE]
+    assert "language = " not in english[PJSIP_FILE]
+    # Asterisk keeps the last mode when the file is gone: it has to say "old".
+    assert english[SAY_FILE].endswith("[general]\nmode = old\n")
+
+    say = Say((("rpbx/voices/xx_a", ("_[n]um:X => digits/${SAY}",)),))
+    out = render(exts, queues=[queue], language="rpbx/voices/xx_a", say=say)
+    assert out[PJSIP_FILE].count("language = rpbx/voices/xx_a\n") == 1
+    assert out[SAY_FILE].endswith("mode = new\n\n[rpbx/voices/xx_a]\n_[n]um:X => digits/${SAY}\n")
+    plan = out[DIALPLAN_FILE]
+    before, _, after = plan.partition(" same => n,Queue(rpbx-2200,")
+    assert before.endswith("Set(CHANNEL(language)=${CHANNEL(language)}_queue))\n")
+    assert after.split("\n")[1] == (" same => n,Set(CHANNEL(language)=${CHANNEL(language):0:-6})")
+    assert plan.count('"_queue"]?Set(CHANNEL(language)=${CHANNEL(language):0:-6}))') == 2
+    for bad in ("", "fa\n", "../fa", "fa;x", "rpbx/voices/fa female", "a" * 40):
+        with pytest.raises(ValueError):
+            render(exts, language=bad)
 
 
 def test_voicemail_time_zone():

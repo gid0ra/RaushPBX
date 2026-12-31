@@ -74,6 +74,8 @@ class Settings(BaseSettings):
     # Sound library (#62): files written here are played by Asterisk (mounted read-only there).
     # Empty = uploads off (tests without storage).
     sounds_dir: str = ""
+    # Voice packages of the system prompts, part of the image (rpbx.voices). Empty = English only.
+    voices_dir: str = ""
     # Recordings made on a phone (*77), written by Asterisk and taken in by the API.
     recordings_dir: str = ""
     # Voicemail messages: Asterisk's spool voicemail directory, mounted read-only. Empty = off.

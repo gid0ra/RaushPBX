@@ -29,10 +29,18 @@ exten => s,1,QueueLog(NONE,${UNIQUEID},${ARG1},RPBXVOICEMAIL,${IF($[${LEN(${VM_M
 exten => {{ e.number }},1,Gosub(rpbx-cdr-extension,s,1({{ e.number }}))
  same => n,Set(CDR(rpbx_result)=voicemail)
  same => n,Set(CHANNEL(hangup_handler_push)=rpbx-voicemail-end,s,1({{ e.number }}))
+{% if language != "en" %}
+{# From an agent of a queue: the caller may still have the language code of the queue. #}
+ same => n,ExecIf($["${CHANNEL(language):-6}" = "_queue"]?Set(CHANNEL(language)=${CHANNEL(language):0:-6}))
+{% endif %}
  same => n,VoiceMail({{ e.number }}@rpbx,u)
  same => n,Hangup()
  same => n(busy),Set(CDR(rpbx_result)=voicemail)
  same => n,Set(CHANNEL(hangup_handler_push)=rpbx-voicemail-end,s,1({{ e.number }}))
+{% if language != "en" %}
+{# From an agent of a queue: the caller may still have the language code of the queue. #}
+ same => n,ExecIf($["${CHANNEL(language):-6}" = "_queue"]?Set(CHANNEL(language)=${CHANNEL(language):0:-6}))
+{% endif %}
  same => n,VoiceMail({{ e.number }}@rpbx,b)
  same => n,Hangup()
 {% endfor %}
@@ -229,7 +237,14 @@ exten => s,1,Set(RPBX_IVR_STEPS=$[0${RPBX_IVR_STEPS} + 1])
  same => n,NoOp(RaushPBX queue {{ q.number }} for ${CALLERID(num)})
  same => n,Gosub(rpbx-cdr-menu,s,1({{ q.number }}))
  same => n,Answer()
+{% if language != "en" %}
+{# The position in the queue has rules of its own (ordinals); the call keeps the voice it has. #}
+ same => n,ExecIf($["${CHANNEL(language):-6}" != "_queue"]?Set(CHANNEL(language)=${CHANNEL(language)}_queue))
+{% endif %}
  same => n,Queue(rpbx-{{ q.number }},{{ "" if q.music else "r" }},,,{{ q.max_wait }},,rpbx-picked-up)
+{% if language != "en" %}
+ same => n,Set(CHANNEL(language)=${CHANNEL(language):0:-6})
+{% endif %}
  same => n,NoOp(RaushPBX queue {{ q.number }}: ${QUEUESTATUS})
  same => n,ExecIf($["${QUEUESTATUS}" =~ "{{ queue_refused }}"]?QueueLog(rpbx-{{ q.number }},${UNIQUEID},NONE,RPBXREFUSED,${QUEUESTATUS}))
  same => n,GotoIf($["${QUEUESTATUS}" =~ "{{ queue_fallback }}"]?fallback)
