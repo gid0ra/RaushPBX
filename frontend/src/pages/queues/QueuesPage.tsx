@@ -5,6 +5,8 @@ import { useTranslation } from "react-i18next";
 import { type Extension, extensionsApi } from "../../api/extensions";
 import { cleanDest, type Destination, menusApi } from "../../api/ivr";
 import {
+  ANNOUNCE,
+  type Announce,
   callQueuesApi,
   nextFree,
   type Queue,
@@ -186,7 +188,7 @@ function QueueDialog({
   const [maxCallers, setMaxCallers] = useState(String(queue?.max_callers ?? 0));
   const [wrapupTime, setWrapupTime] = useState(String(queue?.wrapup_time ?? 0));
   const [music, setMusic] = useState(queue?.music ?? true);
-  const [announce, setAnnounce] = useState(queue?.announce_position ?? false);
+  const [announce, setAnnounce] = useState<Announce>(queue?.announce ?? "off");
   const [fallback, setFallback] = useState<Destination>(queue?.fallback ?? { type: "hangup" });
   const [touched, setTouched] = useState(false);
   const errors = validateQueue({
@@ -212,7 +214,7 @@ function QueueDialog({
         max_callers: Number(maxCallers),
         wrapup_time: Number(wrapupTime),
         music,
-        announce_position: announce,
+        announce,
         fallback: cleanDest(fallback),
       };
       if (queue) await callQueuesApi.update(queue.number, body);
@@ -316,10 +318,25 @@ function QueueDialog({
           <input type="checkbox" checked={music} onChange={(e) => setMusic(e.target.checked)} />
           <span>{t("queues.field.music")}</span>
         </label>
-        <label className="flex items-center gap-2">
-          <input type="checkbox" checked={announce} onChange={(e) => setAnnounce(e.target.checked)} />
-          <span>{t("queues.field.announcePosition")}</span>
-        </label>
+        <Field
+          id="queue-announce"
+          label={t("queues.field.announcePosition")}
+          help={t(`queues.announceHelp.${announce}`)}
+        >
+          <select
+            id="queue-announce"
+            className={inputClass}
+            value={announce}
+            onChange={(e) => setAnnounce(e.target.value as Announce)}
+            aria-describedby="queue-announce-help"
+          >
+            {ANNOUNCE.map((a) => (
+              <option key={a} value={a}>
+                {t(`queues.announce.${a}`)}
+              </option>
+            ))}
+          </select>
+        </Field>
         <DestinationPicker
           id="queue-fallback"
           label={t("queues.field.fallback")}

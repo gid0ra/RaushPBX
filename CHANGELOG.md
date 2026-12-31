@@ -11,6 +11,7 @@
 - **System** → **Phone prompts** lists every sound the system plays, with the words to say. Each one can be replaced by a file of your own and set back to the version before or the default. The file is made as loud as the others and cut at both ends, and you hear it before callers do. Pieces of sentences, such as numbers, wait until all have your voice.
 - A phone prompt can also be recorded with the microphone in the browser or on a phone (`*77`), and the recording sheet for a speaker can be downloaded.
 - A complete voice of your own: add it on the same page and fill it with a ZIP file. The panel shows a report first and then uses all sounds in one step, or none.
+- Call queues tell callers their place **never**, **always** or **only when all members are busy**. In the last one they first hear once that all are busy. Queues that announced the place before are set to **only when all members are busy**, which is what they did.
 - An installation can have a name (user menu, browser tab, sign-in page), and a test installation shows a band on every page (`RPBX_TEST_INSTALLATION=on` in `.env`).
 - This update restarts Asterisk once.
 

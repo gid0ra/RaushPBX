@@ -31,7 +31,7 @@ exten => {{ e.number }},1,Gosub(rpbx-cdr-extension,s,1({{ e.number }}))
  same => n,Set(CHANNEL(hangup_handler_push)=rpbx-voicemail-end,s,1({{ e.number }}))
 {% if language != "en" %}
 {# From an agent of a queue: the caller may still have the language code of the queue. #}
- same => n,ExecIf($["${CHANNEL(language):-6}" = "_queue"]?Set(CHANNEL(language)=${CHANNEL(language):0:-6}))
+ same => n,ExecIf($["${CHANNEL(language):-6}" = "_queue" | "${CHANNEL(language):-6}" = "_first"]?Set(CHANNEL(language)=${CHANNEL(language):0:-6}))
 {% endif %}
  same => n,VoiceMail({{ e.number }}@rpbx,u)
  same => n,Hangup()
@@ -39,7 +39,7 @@ exten => {{ e.number }},1,Gosub(rpbx-cdr-extension,s,1({{ e.number }}))
  same => n,Set(CHANNEL(hangup_handler_push)=rpbx-voicemail-end,s,1({{ e.number }}))
 {% if language != "en" %}
 {# From an agent of a queue: the caller may still have the language code of the queue. #}
- same => n,ExecIf($["${CHANNEL(language):-6}" = "_queue"]?Set(CHANNEL(language)=${CHANNEL(language):0:-6}))
+ same => n,ExecIf($["${CHANNEL(language):-6}" = "_queue" | "${CHANNEL(language):-6}" = "_first"]?Set(CHANNEL(language)=${CHANNEL(language):0:-6}))
 {% endif %}
  same => n,VoiceMail({{ e.number }}@rpbx,b)
  same => n,Hangup()
@@ -238,8 +238,19 @@ exten => s,1,Set(RPBX_IVR_STEPS=$[0${RPBX_IVR_STEPS} + 1])
  same => n,Gosub(rpbx-cdr-menu,s,1({{ q.number }}))
  same => n,Answer()
 {% if language != "en" %}
-{# The position in the queue has rules of its own (ordinals); the call keeps the voice it has. #}
- same => n,ExecIf($["${CHANNEL(language):-6}" != "_queue"]?Set(CHANNEL(language)=${CHANNEL(language)}_queue))
+{# The position in the queue has rules of its own (ordinals); the call keeps the voice it has.
+   With "_first" the first position begins with "all agents are busy" (rpbx.queue_voice). It is
+   changed after that at the start of the music, so without music the sentence comes before the
+   queue instead, when more callers wait than members are free. #}
+ same => n,ExecIf($["${CHANNEL(language):-6}" = "_queue" | "${CHANNEL(language):-6}" = "_first"]?Set(CHANNEL(language)=${CHANNEL(language):0:-6}))
+{% if q.announce == "busy" and busy_sentence and q.music %}
+ same => n,Set(CHANNEL(language)=${CHANNEL(language)}_first)
+{% else %}
+{% if q.announce == "busy" and busy_sentence %}
+ same => n,ExecIf($[${QUEUE_MEMBER(rpbx-{{ q.number }},logged)} > 0 & ${QUEUE_MEMBER(rpbx-{{ q.number }},ready)} <= ${QUEUE_WAITING_COUNT(rpbx-{{ q.number }})}]?Playback(rpbx-queue-all-busy))
+{% endif %}
+ same => n,Set(CHANNEL(language)=${CHANNEL(language)}_queue)
+{% endif %}
 {% endif %}
  same => n,Queue(rpbx-{{ q.number }},{{ "" if q.music else "r" }},,,{{ q.max_wait }},,rpbx-picked-up)
 {% if language != "en" %}

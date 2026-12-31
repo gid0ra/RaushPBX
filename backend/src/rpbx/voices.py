@@ -39,6 +39,11 @@ VOICE_KEY = "prompts.voice"
 HINT_KEY = "prompts.hint_answered"
 ENGLISH = "asterisk-en"
 FOLDER = "voices"
+# Language codes of a caller in a queue: the position has rules of its own (ordinals); the first
+# time "all agents are busy" comes before it (rpbx.queue_voice). Both have 6 characters, which the
+# dialplan cuts off.
+QUEUE_SUFFIX = "_queue"
+FIRST_SUFFIX = "_first"
 # The English prompts as Asterisk has them, to listen to in the panel (put into the image).
 ENGLISH_FOLDER = "asterisk-en"
 # Asterisk writes it when it starts, from the prompts callers hear (asterisk/entrypoint.sh).
@@ -326,9 +331,10 @@ def say_rules(voices: Sequence[Voice], numbers: set[str], english: Rules | None)
         if voice.id in numbers and voice.rules:
             sections.append((voice.channel_language, voice.rules.base))
             # Asterisk cuts "<code>_queue" at the first "_" and would not find the section above:
-            # one of its own, with everything. The first rule that fits is used.
+            # sections of their own, with everything. The first rule that fits is used.
             queue = voice.rules.queue + voice.rules.base
-            sections.append((f"{voice.channel_language}_queue", queue))
+            sections.append((voice.channel_language + QUEUE_SUFFIX, queue))
+            sections.append((voice.channel_language + FIRST_SUFFIX, queue))
     if sections and english:
         sections.insert(0, ("en", english.base))
     return Say(tuple(sections))

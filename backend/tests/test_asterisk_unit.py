@@ -4,6 +4,7 @@ import asyncio
 import dataclasses
 import itertools
 import os
+from dataclasses import replace
 
 import pytest
 
@@ -1143,7 +1144,7 @@ announce-holdtime = no
 def _queue(number="2200", members=("1200", "1010"), **kw):
     values = dict(
         strategy="linear", ring_time=15, max_wait=300, max_callers=5, wrapup_time=10,
-        music=False, announce_position=False, fallback=RenderedDest("extension", "1200"),
+        music=False, announce="off", fallback=RenderedDest("extension", "1200"),
     )  # fmt: skip
     values.update(kw)
     return RenderedQueue(number, members, **values)
@@ -1152,7 +1153,7 @@ def _queue(number="2200", members=("1200", "1010"), **kw):
 def test_render_queue_snapshot():
     queues = [
         _queue("2201", (), strategy="ringall", ring_time=20, max_callers=0, wrapup_time=0,
-               music=True, announce_position=True, fallback=RenderedDest("hangup")),
+               music=True, announce="busy", fallback=RenderedDest("hangup")),
         _queue(),
     ]  # fmt: skip
     files = render(EXTS, queues=queues)
@@ -1229,7 +1230,7 @@ def test_render_voicemail():
 def test_voice():
     """Language code of the calls, and the rules for numbers that belong to it."""
     queue = RenderedQueue(
-        "2200", ("1010",), "ringall", 20, 300, 10, 0, True, True, RenderedDest("hangup")
+        "2200", ("1010",), "ringall", 20, 300, 10, 0, True, "always", RenderedDest("hangup")
     )
     exts = [RenderedExtension("1010", "Reception", PW_A, voicemail_pin="0042")]
     english = render(exts, queues=[queue])
@@ -1244,9 +1245,20 @@ def test_voice():
     assert out[SAY_FILE].endswith("mode = new\n\n[rpbx/voices/xx_a]\n_[n]um:X => digits/${SAY}\n")
     plan = out[DIALPLAN_FILE]
     before, _, after = plan.partition(" same => n,Queue(rpbx-2200,")
-    assert before.endswith("Set(CHANNEL(language)=${CHANNEL(language)}_queue))\n")
+    assert before.endswith("Set(CHANNEL(language)=${CHANNEL(language)}_queue)\n")
     assert after.split("\n")[1] == (" same => n,Set(CHANNEL(language)=${CHANNEL(language):0:-6})")
-    assert plan.count('"_queue"]?Set(CHANNEL(language)=${CHANNEL(language):0:-6}))') == 2
+    assert plan.count('"_first"]?Set(CHANNEL(language)=${CHANNEL(language):0:-6}))') == 3
+    assert "announce-to-first-user = yes" in out[QUEUES_FILE]
+    # "All agents are busy" only in "busy": with music by the code, without it before the queue.
+    for change, code, played in (
+        ({}, "_queue", False), ({"announce": "busy"}, "_first", False),
+        ({"announce": "busy", "music": False}, "_queue", True),
+    ):  # fmt: skip
+        plan = render(exts, queues=[replace(queue, **change)], language="rpbx/voices/xx_a",
+                      say=say, busy_sentence=True)[DIALPLAN_FILE]  # fmt: skip
+        before = plan.partition(" same => n,Queue(rpbx-2200,")[0]
+        assert before.endswith(f"Set(CHANNEL(language)=${{CHANNEL(language)}}{code})\n")
+        assert ("?Playback(rpbx-queue-all-busy)" in before) == played
     for bad in ("", "fa\n", "../fa", "fa;x", "rpbx/voices/fa female", "a" * 40):
         with pytest.raises(ValueError):
             render(exts, language=bad)

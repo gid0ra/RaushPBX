@@ -1,4 +1,4 @@
-"""Minimal Asterisk Manager Interface client: one connection per call, read-only use.
+"""Minimal Asterisk Manager Interface client: one connection per call, or one that listens.
 
 Used for what ARI does not expose: PJSIP contacts (IP, user agent, round-trip time), trunk
 registrations, call queue status and calls in progress. AMI listens on 127.0.0.1 only
@@ -7,6 +7,7 @@ registrations, call queue status and calls in progress. AMI listens on 127.0.0.1
 
 import asyncio
 import contextlib
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 
 
@@ -38,7 +39,11 @@ class AmiClient:
         data = await reader.readuntil(b"\r\n\r\n")
         return parse_message(data.decode("utf-8", errors="replace"))
 
-    async def _exchange(self, action: Message) -> list[Message]:
+    @contextlib.asynccontextmanager
+    async def _session(
+        self, events: str
+    ) -> AsyncIterator[tuple[asyncio.StreamReader, asyncio.StreamWriter]]:
+        """A connection that is logged in; ``events``: classes of events to get, or off."""
         reader, writer = await asyncio.open_connection(self.host, self.port)
         try:
             banner = await reader.readline()
@@ -48,7 +53,7 @@ class AmiClient:
                 "Action": "Login",
                 "Username": self.user,
                 "Secret": self.password,
-                "Events": "off",
+                "Events": events,
                 "ActionID": "rpbx-login",
             }
             writer.write(_encode(login))
@@ -56,7 +61,14 @@ class AmiClient:
             resp = await self._read_message(reader)
             if resp.get("Response") != "Success":
                 raise AmiError("AMI login failed")
+            yield reader, writer
+        finally:
+            writer.close()
+            with contextlib.suppress(OSError):
+                await writer.wait_closed()
 
+    async def _exchange(self, action: Message) -> list[Message]:
+        async with self._session("off") as (reader, writer):
             writer.write(_encode({**action, "ActionID": "rpbx-1"}))
             await writer.drain()
             messages = []
@@ -72,10 +84,24 @@ class AmiClient:
             writer.write(_encode({"Action": "Logoff"}))
             await writer.drain()
             return messages
-        finally:
-            writer.close()
-            with contextlib.suppress(OSError):
-                await writer.wait_closed()
+
+    async def listen(self, events: str, react: Callable[[Message], Message | None]) -> None:
+        """Every event of these classes to ``react``, and the action it returns to Asterisk, until
+        the connection ends."""
+        try:
+            async with contextlib.AsyncExitStack() as stack:
+                async with asyncio.timeout(self.timeout):
+                    reader, writer = await stack.enter_async_context(self._session(events))
+                while True:
+                    try:
+                        event = await self._read_message(reader)
+                    except asyncio.IncompleteReadError:  # Asterisk stops or restarts
+                        return
+                    if action := react(event):
+                        writer.write(_encode(action))
+                        await writer.drain()
+        except (OSError, TimeoutError, asyncio.IncompleteReadError) as exc:
+            raise AmiError(f"AMI events: {exc.__class__.__name__}") from exc
 
     async def action(self, action: Message) -> list[Message]:
         try:

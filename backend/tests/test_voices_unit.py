@@ -156,7 +156,8 @@ def test_say_rules(three):
     english = voices.read_rules(three / "rules" / "en.conf")
     say = voices.say_rules(found[1:], {"test-two"}, english)
     assert [name for name, _ in say.sections] == [
-        "en", "rpbx/voices/xx_two", "rpbx/voices/xx_two_queue"
+        "en", "rpbx/voices/xx_two", "rpbx/voices/xx_two_queue",
+        "rpbx/voices/xx_two_first",
     ]  # fmt: skip
     # The first rule that fits is used: the position in a queue before the plain number.
     assert say.sections[2][1][0].endswith("-th")

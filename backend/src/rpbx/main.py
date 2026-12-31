@@ -55,6 +55,7 @@ from rpbx.errors import install_error_handlers
 from rpbx.firewall import refresh_loop
 from rpbx.log import configure_logging
 from rpbx.networks import expiry_loop
+from rpbx.queue_voice import first_position_loop
 from rpbx.report_slots import ReportSlots
 from rpbx.server_state import ServerMonitor
 from rpbx.sounds import import_loop
@@ -110,6 +111,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     AriClient(settings.ari_url, settings.ari_user, settings.ari_password)
                 )
             )
+        first_positions = None
+        if app.state.ami:
+            first_positions = asyncio.create_task(first_position_loop(app.state.ami))
         cdr_cleanup = asyncio.create_task(retention_loop(app.state.sessionmaker))
         app.state.backups = BackupJobs(settings, app.state.sessionmaker, app.state.secret_box)
         app.state.backups.start()
@@ -149,6 +153,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 vm_pins.cancel()
             if recordings:
                 recordings.cancel()
+            if first_positions:
+                first_positions.cancel()
             networks_expiry.cancel()
             if firewall:
                 firewall.cancel()
