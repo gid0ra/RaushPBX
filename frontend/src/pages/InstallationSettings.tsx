@@ -23,6 +23,7 @@ function NameForm({ current }: { current: Installation }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [name, setName] = useState(current.name);
+  const aria = describedBy("installation-name", undefined, true);
   const save = useMutation({
     mutationFn: () => installationApi.save(name),
     onSuccess: (data) => {
@@ -58,7 +59,7 @@ function NameForm({ current }: { current: Installation }) {
             setName(e.target.value);
             save.reset();
           }}
-          {...describedBy("installation-name", undefined, true)}
+          {...aria}
         />
       </Field>
       <div className="flex justify-end">
