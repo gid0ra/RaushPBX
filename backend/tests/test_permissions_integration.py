@@ -14,6 +14,7 @@ pytestmark = pytest.mark.integration
 OPEN = {
     "/api/health",
     "/api/access",
+    "/api/installation",
     "/api/auth/login",
     "/api/auth/logout",
     "/api/auth/me",

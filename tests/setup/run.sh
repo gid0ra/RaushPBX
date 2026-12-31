@@ -46,7 +46,8 @@ docker run -d --name rpbx_setup_api --network container:rpbx_setup_db --restart 
   -v rpbx_setup_tls:/tls -v rpbx_setup_backups:/backups -e RPBX_BACKUP_DIR=/backups \
   -e RPBX_DATABASE_URL="postgresql+asyncpg://rpbx:$password@127.0.0.1:5432/rpbx" \
   -e RPBX_REDIS_URL=redis://127.0.0.1:6379/0 -e RPBX_SECRET_KEY="$password$password" \
-  -e RPBX_LAN_CIDR="$subnet" -e RPBX_PANEL_HTTPS=on -e RPBX_TLS_DIR=/tls "$API" >/dev/null
+  -e RPBX_LAN_CIDR="$subnet" -e RPBX_PANEL_HTTPS=on -e RPBX_TLS_DIR=/tls \
+  -e RPBX_TEST_INSTALLATION=on "$API" >/dev/null
 docker run -d --name rpbx_setup_web --network container:rpbx_setup_db --cap-drop ALL \
   --cap-add NET_BIND_SERVICE --group-add 2001 -e RPBX_PANEL_HTTPS=on \
   --mount type=volume,src=rpbx_setup_tls,dst=/etc/rpbx-tls,volume-subpath=server,readonly "$WEB" >/dev/null

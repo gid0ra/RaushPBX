@@ -8,6 +8,7 @@ import { DateField } from "../../components/DateField";
 import { btn, inputClass } from "../../components/Dialog";
 import { card, describedBy, Field } from "../../components/Form";
 import { pbxZone } from "../../format";
+import { pageTitle } from "../../i18n";
 import { coverage, dayCount, MAX_DAYS, type PeriodState, type Preset, presetRange, PRESETS } from "./period";
 import { useNumbers } from "./numbers";
 
@@ -69,9 +70,9 @@ export function ReportHead({
   useEffect(() => {
     document.title = fileName;
     return () => {
-      document.title = t("app.name");
+      document.title = pageTitle();
     };
-  }, [fileName, t]);
+  }, [fileName]);
 
   return (
     <header className="space-y-4">

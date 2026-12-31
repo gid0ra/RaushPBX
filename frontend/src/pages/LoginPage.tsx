@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Navigate, useNavigate, useSearchParams } from "react-router";
 
 import { errorKey } from "../api/client";
+import { installationApi, PUBLIC_INSTALLATION_KEY } from "../api/installation";
 import { SETUP_KEY, setupApi } from "../api/setup";
 import { useAuth } from "../auth";
 import { useDeviceLanguage } from "../i18n";
@@ -29,6 +30,12 @@ export function LoginPage() {
   // An error here does not matter: signing in shows it.
   const setup = useQuery({ queryKey: SETUP_KEY, queryFn: setupApi.state, staleTime: Infinity, retry: false });
   useDeviceLanguage(setup.data?.language);
+  const installation = useQuery({
+    queryKey: PUBLIC_INSTALLATION_KEY,
+    queryFn: installationApi.public,
+    staleTime: Infinity,
+    retry: false,
+  }).data;
 
   if (user) return <Navigate to={next} replace />;
   if (setup.data?.needed) return <Navigate to="/setup" replace />;
@@ -55,7 +62,10 @@ export function LoginPage() {
 
   return (
     <section className={`${card} mx-auto mt-4 max-w-md p-6 sm:mt-16 sm:p-8`}>
-      <h1 className="mb-6 text-2xl font-bold">{t("login.title")}</h1>
+      <h1 className="text-2xl font-bold">{t("login.title")}</h1>
+      <p className="mb-6 text-ink2">
+        <bdi className="wrap-anywhere">{installation?.name}</bdi>
+      </p>
       {expired && !error && (
         <p role="status" className={`${note.warn} mb-4`}>
           {t("login.expired")}

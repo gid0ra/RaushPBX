@@ -78,6 +78,11 @@ This works the same in Windows PowerShell, macOS and Linux. Then open **http://1
 - After 5 wrong passwords the account is locked for 15 minutes. An admin can unlock it at once with `set-password`.
 - A session ends after 8 hours without use, and after 24 hours at most.
 
+### Which installation is this?
+
+- **Name:** **System** → **Status** → **Name of this installation**. It is shown in the user menu, first in the title of the browser tab, and on the sign-in page. Without a name only the user menu shows something: the name of the server.
+- **Test installation:** for a copy you only try things with, set `RPBX_TEST_INSTALLATION=on` in `.env` and start again (`docker compose ... up -d`, only `rpbx_api` is replaced). Every page, also the sign-in page, then has the band **Test installation**. The mark is not part of the data: a backup of a real installation restored on a test server does not remove it, and a backup of a test server does not bring it to a real one. It is not on printed reports.
+
 ### Roles
 
 | | Admin | Operator |

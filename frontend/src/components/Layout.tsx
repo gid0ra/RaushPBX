@@ -1,9 +1,12 @@
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Link, Outlet, useLocation, useNavigate } from "react-router";
 
+import { installationApi, PUBLIC_INSTALLATION_KEY } from "../api/installation";
 import { useAuth } from "../auth";
+import { useInstallationName } from "../i18n";
 import { menuFor } from "../menu";
 import { PAGE_PERMISSION } from "../permissions";
 import { About, LegalLinks } from "./About";
@@ -31,6 +34,15 @@ export function Layout() {
   const openButton = useRef<HTMLButtonElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const main = useRef<HTMLElement>(null);
+
+  // An error does not matter: then there is no name and no band.
+  const installation = useQuery({
+    queryKey: PUBLIC_INSTALLATION_KEY,
+    queryFn: installationApi.public,
+    staleTime: Infinity,
+    retry: false,
+  }).data;
+  useInstallationName(installation?.name ?? "");
 
   const groups = menuFor((page) => can(PAGE_PERMISSION[page]));
   const current = groups.flatMap((g) => g.entries).find((e) => e.pages.some((p) => p.to === pathname));
@@ -141,9 +153,16 @@ export function Layout() {
         </aside>
       )}
       <div className="min-w-0 flex-1" inert={open}>
+        {/* Stays in sight when the page scrolls. */}
+        <div className={`print:hidden ${user ? "sticky top-0 z-20" : ""}`}>
+        {installation?.test && (
+          <p data-testid="test-installation" className="bg-warn-soft px-4 py-1.5 text-center text-sm font-semibold text-on-warn-soft">
+            {t("installation.test")}
+          </p>
+        )}
         {!loading && (
           <header
-            className={`flex items-center gap-3 border-b border-line bg-side px-4 py-2 print:hidden ${user ? "sticky top-0 z-20 lg:hidden" : "flex-wrap"}`}
+            className={`flex items-center gap-3 border-b border-line bg-side px-4 py-2 ${user ? "lg:hidden" : "flex-wrap"}`}
           >
             {user && (
               <button
@@ -167,6 +186,7 @@ export function Layout() {
             )}
           </header>
         )}
+        </div>
         {logoutFailed && (
           <p role="alert" className="bg-bad-soft px-4 py-2 text-center text-on-bad-soft">
             {t("auth.logoutFailed")}

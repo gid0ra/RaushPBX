@@ -29,6 +29,8 @@ def check_page(page, name):
         " over: document.documentElement.scrollWidth - window.innerWidth})"
     )
     assert html["lang"] == LANGUAGE and html["dir"] == ("rtl" if LANGUAGE == "fa" else "ltr"), html
+    band = page.get_by_test_id("test-installation")  # on every page, also before signing in
+    expect(band).to_have_text(T["installation.test"])
     assert html["over"] <= 0, f"{name}: {html['over']} px wider than the screen"
     text = page.locator("main").inner_text()
     keys = [k for k in re.findall(r"\b[a-z]\w+(?:\.\w+)+\b", text) if k in EN]

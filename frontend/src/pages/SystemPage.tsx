@@ -8,6 +8,7 @@ import { CallRecordSettings } from "./CallRecordSettings";
 import { CertificateSettings } from "./CertificateSettings";
 import { HostSettings } from "./HostSettings";
 import { NetworkSettings } from "./NetworkSettings";
+import { InstallationSettings } from "./InstallationSettings";
 import { NetworksSettings } from "./NetworksSettings";
 import { UpdateSettings } from "./UpdateSettings";
 import { VoiceSettings } from "./VoiceSettings";
@@ -126,6 +127,7 @@ export function SystemPage() {
           </p>
         )}
       </div>
+      <InstallationSettings />
       <HostSettings />
     </Section>
   );

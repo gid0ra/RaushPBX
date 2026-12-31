@@ -93,6 +93,7 @@ services:
       # First value of the phone and management networks; the panel changes them (#128).
       RPBX_LAN_CIDR: ${RPBX_LAN_CIDR:?set in .env}
       RPBX_PBX_ADDRESS: ${RPBX_PBX_ADDRESS:-}
+      RPBX_TEST_INSTALLATION: ${RPBX_TEST_INSTALLATION:-off}
       # Optional host service (deploy/hostd); without it some panel functions are not available.
       RPBX_HOSTD_SOCKET: /run/rpbx-hostd/hostd.sock
       # Panel over HTTPS on the LAN: "on" makes the certificate here and opens 443 in rpbx_web.
