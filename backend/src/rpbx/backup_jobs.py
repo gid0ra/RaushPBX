@@ -21,6 +21,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from rpbx import backup, backup_copy, networks, setup
+from rpbx.audit import audit
 from rpbx.call_settings import pbx_timezone
 from rpbx.config import Settings
 from rpbx.crypto import SecretBox
@@ -179,16 +180,38 @@ class BackupJobs:
         """Start a backup in the background; the result is in ``status``."""
         if self.running:
             raise AppError(409, "backup.busy", "Another backup or restore is running")
-        async with self._sessionmaker() as db:
-            plan = await schedule(db)
-        if not plan.passphrase_enc:
-            raise AppError(422, "backup.passphrase_needed", "Set a pass phrase first")
-        passphrase = self._box.decrypt(plan.passphrase_enc)
+        passphrase = await self._saved_passphrase()
         if self.running:
             raise AppError(409, "backup.busy", "Another backup or restore is running")
         self._job = asyncio.create_task(self._run(passphrase, slot), name="backup")
 
+    async def make_now(self, actor: str) -> Path:
+        """For the command line: the same as the panel's button, but it waits and raises."""
+        passphrase = await self._saved_passphrase()
+        async with self._sessionmaker() as db:
+            audit(db, "backup.started", actor=actor, target="backup")
+            await db.commit()
+        path, error = await self._make(passphrase, None)
+        if path is not None:
+            await self._copy(path)
+        if path is None or error:
+            raise AppError(500, error or "backup.failed", f"The backup failed ({error})")
+        return path
+
+    async def _saved_passphrase(self) -> str:
+        async with self._sessionmaker() as db:
+            plan = await schedule(db)
+        if not plan.passphrase_enc:
+            raise AppError(422, "backup.passphrase_needed", "Set a pass phrase first")
+        return self._box.decrypt(plan.passphrase_enc)
+
     async def _run(self, passphrase: str, slot: datetime | None) -> None:
+        path, _ = await self._make(passphrase, slot)
+        if path is not None:
+            await self._copy(path)
+
+    async def _make(self, passphrase: str, slot: datetime | None) -> tuple[Path | None, str | None]:
+        """Make a backup and store the result: the file and the code of an error."""
         error = path = None
         try:
             path = await backup.create(self._settings, passphrase)
@@ -202,13 +225,16 @@ class BackupJobs:
             error = "backup.failed"
         if error:
             log.error("backup: not made (%s)", error)
+        if error == "backup.busy":
+            # Another process (panel or command line) is making one; that is not a failure to
+            # warn about, and a scheduled backup is tried again.
+            return None, error
         now = _now()
         async with self._status() as state:
             state.at, state.ok, state.error = now, error is None, error
             state.last_good = state.last_good if error else now
             state.slot = slot.isoformat() if slot else state.slot
-        if path is not None:
-            await self._copy(path)
+        return path, error
 
     async def begin_restore(
         self, path: Path, passphrase: str, actor: str, new_device: bool

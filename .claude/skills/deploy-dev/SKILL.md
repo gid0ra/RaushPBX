@@ -9,8 +9,10 @@ Host name, paths and approvals are in `CLAUDE.local.md`. Without that file, stop
 Never touch a container, network or volume whose name does not start with `rpbx`.
 
 1. Active calls: `docker exec rpbx_asterisk asterisk -rx "core show channels count"`.
-2. Backup: `rpbx-admin backup` in `rpbx_api` (see `docs/admin-guide.md`). The pass phrase belongs to the
-   owner: never write it into the repository; without an agreed way to give it, ask.
+2. Backup: `docker exec rpbx_api rpbx-admin backup --saved-passphrase` (the pass phrase saved in the panel).
+   `CLAUDE.local.md` says when a recent backup is enough. Never write the pass phrase to a file or read it
+   from the database. If the option is not installed there yet, ask the owner to press the backup button.
+   **If the backup fails, stop: install nothing.**
 3. In the code folder: `git pull --ff-only`.
 4. `deploy/up-from-source.sh 2>&1 | tail -n 20`. It leaves Asterisk running.
    - Exit 3: Asterisk must be replaced and nothing was installed. Tell the owner first, then run

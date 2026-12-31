@@ -536,6 +536,14 @@ docker exec -it rpbx_api rpbx-admin backup
 
 The command asks for a pass phrase (at least 12 characters) and writes `raushpbx-<date>-<time>.tar.gz.age` into `RPBX_DATA_DIR/backups`. Copy the file to another place.
 
+For a script, for example before an update, use the pass phrase that is saved in the panel:
+
+```bash
+docker exec rpbx_api rpbx-admin backup --saved-passphrase
+```
+
+It asks nothing and never shows the pass phrase. It does the same as the panel's button: the result is in the panel, the last seven backups are kept and the copy to another machine is made. The exit code is 0 only when the backup was made and read back; on any other code, stop. A failed copy does not change the exit code; the panel warns about it.
+
 > **Without the pass phrase nobody can open a backup, you neither.** Keep it somewhere other than on this server.
 
 **Restore in the panel.** In the card **Backups** press **Restore** next to a backup and enter the pass phrase of that backup. A file from another place comes in with **Bring in a backup file** first. Before anything changes, the panel makes a backup of the present state; without it there is no restore. At the end everybody is signed out: sign in with a user from the backup.

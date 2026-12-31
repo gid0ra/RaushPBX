@@ -1,5 +1,6 @@
 """Backups from the panel: pass phrase, background job, retention, full disk, schedule."""
 
+import asyncio
 import json
 import time
 from datetime import UTC, datetime, timedelta
@@ -9,9 +10,10 @@ import pytest
 from fastapi.testclient import TestClient
 from pyrage import passphrase as other_age
 
-from rpbx import backup, backup_jobs
+from rpbx import backup, backup_jobs, cli
 from rpbx.api import backups as api_backups
 from rpbx.crypto import SecretBox
+from rpbx.errors import AppError
 from rpbx.main import create_app
 from tests.test_auth_integration import PW, _clean, _schema, login  # noqa: F401
 from tests.test_backup_integration import device, first, second, sql  # noqa: F401
@@ -105,6 +107,53 @@ def test_full_disk_stops_the_backup_and_keeps_everything(client, monkeypatch):
     monkeypatch.undo()
     client.post("/api/backups")
     assert finished(client)["last_error"] is None
+
+
+def admin_backup(settings):
+    args = cli.build_parser().parse_args(["backup", "--saved-passphrase"])
+    return asyncio.run(cli.run(args, settings))
+
+
+def test_command_line_with_the_saved_pass_phrase(client, capfd, caplog, monkeypatch):
+    settings = client.settings
+    with pytest.raises(AppError) as none:
+        admin_backup(settings)
+    assert none.value.code == "backup.passphrase_needed"
+
+    set_passphrase(client)
+    names = old_files(settings, 8)
+    caplog.set_level("DEBUG")
+    path = Path(admin_backup(settings))
+    assert other_age.decrypt(path.read_bytes(), PASS)
+    state = client.get("/api/backups").json()
+    assert state["last_good"] and state["last_error"] is None
+    assert [f["name"] for f in state["files"]] == [path.name, *sorted(names, reverse=True)[:6]]
+    assert ("backup.started", "cli") in sql(settings, "SELECT action, actor FROM audit_log")
+
+    # Another process at work is not a failed backup, but the command says no.
+    with backup._one_at_a_time(settings), pytest.raises(AppError) as busy:
+        admin_backup(settings)
+    assert busy.value.code == "backup.busy"
+    assert client.get("/api/backups").json()["last_error"] is None
+
+    monkeypatch.setattr(backup, "RESERVE", 1 << 60)
+    monkeypatch.setattr(cli, "get_settings", lambda: settings)
+    assert cli.main(["backup", "--saved-passphrase"]) == 1
+    assert client.get("/api/backups").json()["last_error"] == "backup.no_space"
+
+    out = capfd.readouterr()
+    assert "backup.no_space" in out.err
+    everything = out.out + out.err + caplog.text
+    everything += str(sql(settings, "SELECT details::text FROM audit_log"))
+    assert PASS not in everything
+
+
+def test_saved_pass_phrase_of_another_key(client):
+    set_passphrase(client)
+    other = client.settings.model_copy(update={"secret_key": "other-key-" + "b" * 32})
+    with pytest.raises(cli.CliError, match="cannot decrypt"):
+        admin_backup(other)
+    assert client.get("/api/backups").json()["files"] == []
 
 
 def test_leftovers_of_a_power_cut_are_removed(client):
