@@ -82,6 +82,17 @@ fi
 ax "dialplan show 600@internal" | has "Echo"
 ax "dialplan show rpbx-extensions" | has "Context 'rpbx-extensions'"
 
+step "sample of the English voice for the panel"
+test "$(docker exec "$NAME" stat -c '%s %U' /var/lib/rpbx/recordings/samples/en.ulaw)" = "57279 asterisk"
+# Written without root's rights: a link planted by the API cannot reach a file of root.
+docker exec "$NAME" sh -ec 'cd /var/lib/rpbx/recordings/samples; rm en.ulaw; echo safe > /root/x
+  ln -s /root/x en.ulaw'
+docker restart "$NAME" >/dev/null
+for _ in $(seq 1 60); do ax "core waitfullybooted" 2>/dev/null | has "fully booted" && break; sleep 1; done
+ax "core waitfullybooted" | has "fully booted"
+test "$(docker exec "$NAME" cat /root/x)" = safe
+docker exec "$NAME" rm /root/x /var/lib/rpbx/recordings/samples/en.ulaw
+
 step "ARI on loopback with auth"
 ss -tln | has "127.0.0.1:8482"
 test "$(curl -s -o /dev/null -w '%{http_code}' "$ARI/asterisk/info")" = 401
@@ -214,6 +225,15 @@ exten => s,1,Wait(14)
 [rpbx-smoke-vm-short]
 exten => s,1,Wait(3)
  same => n,Hangup()
+; A number in one voice, music, then a number in the voice set meanwhile.
+[rpbx-smoke-voice]
+exten => s,1,Answer()
+ same => n,Set(CHANNEL(language)=rpbx/voices/xx_test_first)
+ same => n,SayNumber(3)
+ same => n,StartMusicOnHold()
+ same => n,Wait(3)
+ same => n,StopMusicOnHold()
+ same => n,SayNumber(2)
 [rpbx-smoke-play]
 exten => _X!,1,Answer()
  same => n,Playback(rpbx/sound-${EXTEN})
@@ -455,6 +475,54 @@ fi
 expect 1 "rpbx_to='*77' and rpbx_result='denied'"
 expect 1 "rpbx_to='*77' and rpbx_result is null"
 
+step "voices: number rules from the generated folder without a restart, and the one-time sentence"
+ax "say load" | has "\[old\]"  # nothing generated: the built-in English rules
+VOICE=rpbx/voices/xx_test
+docker exec "$NAME" sh -ec 'cd /var/lib/asterisk/sounds/rpbx
+  mkdir -p voices/xx_test/digits voices/xx_test_first/digits
+  for d in xx_test/digits/2-nd xx_test_first/digits/3; do cp -p sound-7.wav "voices/$d.wav"; done'
+sudo tee "$GEN/say_rpbx.conf" >/dev/null <<CONF
+[general]
+mode = new
+[$VOICE]
+_[n]um:2 => digits/2-nd
+_[n]um:X => digits/\${SAY}
+[${VOICE}_first]
+_[n]um:X => digits/\${SAY}
+CONF
+sudo chown 2001:2000 "$GEN/say_rpbx.conf" && sudo chmod 0640 "$GEN/say_rpbx.conf"
+ax "module reload app_playback.so" >/dev/null
+ax "say load" | has "\[new\]"
+(sleep 2; ax "channel originate Local/s@rpbx-smoke-voice application Wait 9" >/dev/null) &
+python3 - "$AMI_PW" "$VOICE" <<'PY'
+# As the API will do it: when music on hold starts, the language code of that call is changed.
+import socket, sys
+s = socket.create_connection(("127.0.0.1", 8483), timeout=20)
+f = s.makefile("rb")
+f.readline()
+def send(**kv):
+    s.sendall(("".join(f"{k}: {v}\r\n" for k, v in kv.items()) + "\r\n").encode())
+def wait(**want):
+    while True:
+        lines = []
+        while (line := f.readline().decode().strip()):
+            lines.append(line)
+        msg = dict(l.split(": ", 1) for l in lines if ": " in l)
+        if all(msg.get(k) == v for k, v in want.items()):
+            return msg
+send(Action="Login", Username="rpbx", Secret=sys.argv[1], Events="call", ActionID="1")
+assert wait(ActionID="1")["Response"] == "Success"
+channel = wait(Event="MusicOnHoldStart")["Channel"]
+send(Action="Setvar", Channel=channel, Variable="CHANNEL(language)", Value=sys.argv[2],
+     ActionID="2")
+assert wait(ActionID="2")["Response"] == "Success"
+PY
+ast_log "digits/3.slin' (language '${VOICE}_first')"
+ast_log "digits/2-nd.slin' (language '$VOICE')"
+wait
+docker exec "$NAME" rm -r /var/lib/asterisk/sounds/rpbx/voices
+sudo rm "$GEN/say_rpbx.conf"
+
 step "voice menus: a key, direct dial, and no key (tries, then the fallback menu)"
 apply_conf menu
 ax "dialplan show 2000@internal" | has "rpbx-ivr-2000"
@@ -504,6 +572,7 @@ ax "voicemail show users for rpbx" | has "1098"
 if ax "voicemail show users for rpbx" | has "1099"; then
   echo "1099 has no voicemail but got a mailbox"; exit 1
 fi
+ax "voicemail show zones" | has "Asia/Tehran"  # the time of a message, not the container's UTC
 ax "pjsip show endpoint 1098" | has "1098@rpbx"
 ax "dialplan show 02155550009@rpbx-inbound" | has "Goto(rpbx-voicemail,1098,1)"
 ax "dialplan show *97@internal" | has "VoiceMailMain"

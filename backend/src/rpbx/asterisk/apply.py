@@ -530,6 +530,7 @@ class Applier:
             groups=groups,
             queues=queues,
             phone_networks=phone_nets,
+            timezone=tz,
         )
         return contents, expected, len(trunks)
 
