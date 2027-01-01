@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { errorKey } from "../../api/client";
 import { formatDuration, validLabel } from "../../api/ivr";
-import { MAX_TRACK_BYTES, type Music, MUSIC_ERRORS, musicApi, type MusicLibrary, type Track } from "../../api/music";
+import { MAX_TRACK_BYTES, type Music, MUSIC_ERRORS, musicApi, type MusicLibrary, musicName, type Track } from "../../api/music";
 import { useAuth } from "../../auth";
 import { ConfirmDelete } from "../../components/ConfirmDelete";
 import { btn, Dialog, inputClass } from "../../components/Dialog";
@@ -30,6 +30,8 @@ export function MusicPage() {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState<Open>(null);
   const library = useQuery({ queryKey: ["music"], queryFn: musicApi.list });
+  const own = library.data?.music.filter((m) => !m.ready) ?? [];
+  const ready = library.data?.music.filter((m) => m.ready) ?? [];
   const close = () => setOpen(null);
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["music"] });
 
@@ -52,10 +54,11 @@ export function MusicPage() {
             <HoldChoice library={library.data} canManage={canManage} />
             <Space library={library.data} />
           </div>
-          {library.data.music.length === 0 && <EmptyNote>{t("music.empty")}</EmptyNote>}
-          {library.data.music.map((m) => (
+          {own.length === 0 && <EmptyNote>{t("music.empty")}</EmptyNote>}
+          {own.map((m) => (
             <MusicCard key={m.id} music={m} canManage={canManage} setOpen={setOpen} />
           ))}
+          {ready.length > 0 && <ReadyMusic music={ready} />}
         </>
       )}
 
@@ -174,6 +177,47 @@ function Badge({ children }: { children: ReactNode }) {
   return <span className="rounded bg-info-soft px-2 py-0.5 text-sm text-on-info-soft">{children}</span>;
 }
 
+function UsedBy({ music }: { music: Music }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {music.hold && <Badge>{t("music.usedByHold")}</Badge>}
+      {music.queues.map((number) => (
+        <Badge key={number}>{t("music.usedByQueue", { number })}</Badge>
+      ))}
+    </>
+  );
+}
+
+/** Music that is part of RaushPBX: to choose and listen to, not to change. */
+function ReadyMusic({ music }: { music: Music[] }) {
+  const { t, i18n } = useTranslation();
+  return (
+    <article className={`${card} space-y-3 p-4`} data-testid="music-ready">
+      <h2 className="text-lg font-semibold">{t("music.ready")}</h2>
+      <p className="text-sm text-ink2">{t("music.readyHelp")}</p>
+      <ul className="divide-y divide-line border-t border-line">
+        {music.map((m) => (
+          <li key={m.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2">
+            <span className="flex min-w-32 flex-1 flex-wrap items-center gap-2">
+              {musicName(m, i18n.language)}
+              <UsedBy music={m} />
+            </span>
+            <span className="text-sm text-muted">{formatDuration(m.ready?.duration_ms ?? 0)}</span>
+            <audio
+              controls
+              preload="none"
+              src={musicApi.readyAudioUrl(m.id)}
+              aria-label={t("sounds.playLabel", { label: musicName(m, i18n.language) })}
+              className="h-8 max-w-56"
+            />
+          </li>
+        ))}
+      </ul>
+    </article>
+  );
+}
+
 function MusicCard({ music, canManage, setOpen }: { music: Music; canManage: boolean; setOpen: (o: Open) => void }) {
   const { t, i18n } = useTranslation();
   const mb = useMegabytes();
@@ -194,10 +238,7 @@ function MusicCard({ music, canManage, setOpen }: { music: Music; canManage: boo
     <article className={`${card} space-y-3 p-4`} data-testid={`music-${music.id}`}>
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-lg font-semibold">{music.name}</h2>
-        {music.hold && <Badge>{t("music.usedByHold")}</Badge>}
-        {music.queues.map((number) => (
-          <Badge key={number}>{t("music.usedByQueue", { number })}</Badge>
-        ))}
+        <UsedBy music={music} />
         {!music.hold && music.queues.length === 0 && <span className="text-sm text-muted">{t("music.notUsed")}</span>}
         {canManage && (
           <div className="ms-auto flex flex-wrap gap-2">

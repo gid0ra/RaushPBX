@@ -190,8 +190,10 @@ function QueueDialog({
   const [maxCallers, setMaxCallers] = useState(String(queue?.max_callers ?? 0));
   const [wrapupTime, setWrapupTime] = useState(String(queue?.wrapup_time ?? 0));
   const [music, setMusic] = useState(queue?.music ?? true);
-  const [musicId, setMusicId] = useState<number | null>(queue?.music_id ?? null);
+  const [musicId, setMusicId] = useState<number | null | undefined>(queue?.music_id);
   const library = useQuery({ queryKey: ["music"], queryFn: musicApi.list });
+  // A new queue begins with the music of the installation, until another one is chosen.
+  const chosenMusic = musicId === undefined ? (library.data?.new_queue_music_id ?? null) : musicId;
   const [announce, setAnnounce] = useState<Announce>(queue?.announce ?? "off");
   const [fallback, setFallback] = useState<Destination>(queue?.fallback ?? { type: "hangup" });
   const [touched, setTouched] = useState(false);
@@ -218,7 +220,8 @@ function QueueDialog({
         max_callers: Number(maxCallers),
         wrapup_time: Number(wrapupTime),
         music,
-        music_id: musicId,
+        // Not sent while it is not known: the server then takes the music of the installation.
+        music_id: musicId === undefined && !library.data ? undefined : chosenMusic,
         announce,
         fallback: cleanDest(fallback),
       };
@@ -329,11 +332,11 @@ function QueueDialog({
             <select
               id="queue-music"
               className={inputClass}
-              value={musicId ?? ""}
+              value={chosenMusic ?? ""}
               onChange={(e) => setMusicId(e.target.value ? Number(e.target.value) : null)}
               aria-describedby="queue-music-help"
             >
-              <MusicOptions library={library.data} chosen={musicId} />
+              <MusicOptions library={library.data} chosen={chosenMusic} />
             </select>
           </Field>
         )}

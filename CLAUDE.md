@@ -57,6 +57,7 @@ Rules for one particular machine or server (dev server, its paths, approvals, de
   `*97` opens only the calling phone's own mailbox.
 - Voices of the system prompts (`rpbx.voices`): packages in `backend/voices` (description in Git, audio never:
   `backend/voices/README.md`); the language code of a call is the folder `rpbx/voices/<lang>_<code>`.
+- Ready-made hold music (`rpbx.ready_music`): description in `backend/music`, audio never in Git.
 - Ports (all on `127.0.0.1`): web 8480, API 8481, ARI 8482, AMI 8483 (status: contacts,
   registrations, queues; voicemail move/remove), PostgreSQL 5482, Redis 6382.
 - Panel on the LAN only with `RPBX_PANEL_HTTPS=on`: 443 and 80 (redirect) in `rpbx_web`; certificate and

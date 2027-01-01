@@ -419,18 +419,21 @@ class RenderedQueue:
 
 @dataclass(frozen=True)
 class RenderedMusic:
-    """A music class; ``files`` are names in the folder ``music`` of the sounds directory, in the
-    order they play. ``any_start``: each caller begins at one of them by chance."""
+    """A music class; ``files`` are names in ``folder`` of the sounds directory, in the order
+    they play. ``any_start``: each caller begins at one of them by chance."""
 
     id: int
     files: tuple[str, ...]
     any_start: bool = False
+    folder: str = "music"
 
     def __post_init__(self) -> None:
         if not (type(self.id) is int and self.id > 0):
             raise ValueError(f"invalid music id {self.id!r}")
         if not self.files or any(not _MUSIC_FILE_RE.fullmatch(f) for f in self.files):
             raise ValueError(f"invalid files of music {self.id}")
+        if self.folder not in ("music", ".ready-music"):
+            raise ValueError(f"invalid folder of music {self.id}")
 
 
 def _template(name: str):

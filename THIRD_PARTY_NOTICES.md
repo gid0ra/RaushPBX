@@ -14,6 +14,7 @@ RaushPBX itself is under AGPL-3.0-or-later ([LICENSE](LICENSE)). It uses the par
 | English prompts of Asterisk, spoken by Allison Smith | Creative Commons Attribution-ShareAlike | `LICENSE-*` and `CREDITS-*` in `/var/lib/asterisk/sounds/en`; the copy to listen to in the panel: `/usr/share/rpbx/voices/asterisk-en` in the API image |
 | Music on hold from opsound.org (macroform: cold day, robot dity, the simplicity) | Creative Commons Attribution-ShareAlike 3.0 | `LICENSE-*` and `CREDITS-*` in `/var/lib/asterisk/moh` |
 | Persian prompts, made with a computer voice (only in images built with the audio, see [below](#persian-prompts)) | Woman: CC BY 4.0; man: MIT | `/usr/share/rpbx/voices/*/licenses` in the API image |
+| Ready-made hold music (only in images built with the audio, see [below](#ready-made-hold-music)) | Music: CC0 1.0 proposed; sounds of the instruments: MIT | `/usr/share/rpbx/music/licenses` in the API image |
 | System packages of Debian and Alpine | their own | `/usr/share/doc` and `/usr/share/licenses` |
 
 "Asterisk" is a trademark of Sangoma. RaushPBX is not made, supported or endorsed by Sangoma.
@@ -100,3 +101,36 @@ What it was trained on, by its model card. The license is also the one on the pa
 | [LibriTTS-R](https://www.openslr.org/141/), data of the starting point | Koizumi et al., after LibriTTS by Zen et al. | CC-BY-4.0 | |
 
 **Not confirmed:** the licenses above are what the makers state. Whether the speakers agreed to a computer voice was not found out.
+
+## Ready-made hold music
+
+Handpan, Saxophone and Harmonica. The audio is not in Git; [backend/music/README.md](backend/music/README.md) says how it gets into the API image.
+
+- **Music:** written for RaushPBX, with the help of AI ([make.py](backend/music/make.py)). Proposed license: CC0 1.0. **Not confirmed yet:** the project owner decides before the public release.
+- **Sounds of the instruments:** FluidR3_GM by Frank Wen, from the Debian package `fluid-soundfont-gm`, MIT license. The handpan itself is made by code. The sound font is not part of RaushPBX.
+
+```text
+Copyright (c) 2000-2002, 2008 Frank Wen
+Copyright (c) 2008 Toby Smithe
+
+Permission is hereby granted, free of charge, to any person
+obtaining a copy of this software and associated documentation
+files (the "Software"), to deal in the Software without
+restriction, including without limitation the rights to use,
+copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+OTHER DEALINGS IN THE SOFTWARE.
+```

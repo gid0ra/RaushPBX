@@ -16,6 +16,7 @@
 - A second call to an extension that is in a call can be switched off, for all extensions (**Call routes** → **Call settings**) and for each one. The caller gets the voicemail, or a sentence that the extension is in a call; ring groups ring only the free members. It works in the PBX, for every phone. It stays on after the update. The CSV file of extensions has a new optional column `call_waiting`.
 - Callers can hear why a call did not work: the extension is in a call, does not answer or its phone is off, or all lines of a route are busy (**Call routes** → **Call settings**). Voicemail comes first, the call is not answered for it, and calls through a menu, group or queue stay as they are. On in new installations; **off after an update until an admin switches it on.** Two new sentences: `rpbx-offline` and `rpbx-no-answer`. The panel warns when the chosen voice does not have a message, and the call settings show changes that are not saved and ask before the page is left.
 - **Hold music** of your own: upload tracks, play them in order or shuffled, and choose one for each queue and one for calls on hold. All tracks are made equally loud. No restart; a waiting caller keeps the old music. At most 100 MB together, part of every backup. **Nothing changes until an admin chooses music.**
+- **Ready-made hold music**: Handpan, Saxophone and Harmonica. New installations begin with the Handpan; **an update changes nothing until an admin chooses.**
 - This update restarts Asterisk once.
 
 ### Fixed

@@ -21,7 +21,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from rpbx import music as hold_music
-from rpbx import own_voices, prompt_files, voices
+from rpbx import own_voices, prompt_files, ready_music, voices
 from rpbx.asterisk import files
 from rpbx.asterisk.render import (
     SENTENCES,
@@ -304,13 +304,21 @@ async def _groups(
     return out
 
 
-async def _music(db: AsyncSession, sounds_dir: str | None) -> list[RenderedMusic]:
+async def _music(
+    db: AsyncSession, sounds_dir: str | None, tunes: Collection[ready_music.Tune] = ()
+) -> list[RenderedMusic]:
     """Music classes for rendering. Tracks without their file are left out, and so is music
     without any: who has chosen it plays the music of the image."""
     if not sounds_dir:
         return []
+    await asyncio.to_thread(ready_music.publish, tunes, Path(sounds_dir))
+    ready = {t.id: t for t in tunes}
     out = []
     for m in await db.scalars(select(Music)):
+        if m.ready:
+            if tune := ready.get(m.ready):
+                out.append(RenderedMusic(m.id, (tune.file,), folder=ready_music.FOLDER))
+            continue
         found = tuple(
             f
             for f in hold_music.play_order(m)
@@ -543,7 +551,9 @@ class Applier:
             phone_nets = await phone_networks(db, self.settings)
             menus = await _menus(db, resolve)
             groups = await _groups(db, enabled_numbers, resolve)
-            music = await _music(db, self.settings.sounds_dir)
+            music = await _music(
+                db, self.settings.sounds_dir, ready_music.installed(self.settings.music_dir)
+            )
             music_ids = {m.id for m in music}
             hold = await hold_music.hold_music(db)
             queues = await _queues(db, enabled_numbers, resolve, music_ids)

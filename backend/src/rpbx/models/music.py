@@ -14,6 +14,8 @@ class Music(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(64), nullable=False)
+    # Id of ready-made music (rpbx.ready_music): no tracks here, and it cannot be changed.
+    ready: Mapped[str | None] = mapped_column(String(32), unique=True)
     # In a mixed order instead of the order of the list.
     shuffle: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     created_at: Mapped[datetime] = mapped_column(

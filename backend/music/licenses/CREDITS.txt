@@ -1,0 +1,11 @@
+Hold music of RaushPBX: Handpan, Saxophone, Harmonica
+
+Notes: written for RaushPBX, with the help of AI. Proposed license: CC0 1.0. The project owner has
+not confirmed it yet; that is an item of the checklist for the public release.
+
+Sounds of the instruments: FluidR3_GM.sf2 (Debian package fluid-soundfont-gm), MIT license, full text
+in LICENSE-FluidR3.txt.
+  Copyright (c) 2000-2002, 2008 Frank Wen
+  Copyright (c) 2008 Toby Smithe
+The handpan itself is made by code (make.py); the other instruments of that track are FluidR3_GM.
+The sound font is not part of RaushPBX.

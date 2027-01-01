@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from rpbx import backup, backup_jobs, hostd, networks, setup, tls, voices
+from rpbx import backup, backup_jobs, hostd, music, networks, ready_music, setup, tls, voices
 from rpbx.api import prompts
 from rpbx.api.asterisk import request_apply
 from rpbx.api.networks import Subnets
@@ -198,12 +198,18 @@ async def finish(body: SetupIn, request: Request, db: Db, tasks: BackgroundTasks
         )
     user = User(username=username, password_hash=hash_password(body.password), role=Role.admin)
     db.add(user)
+    # An update never changes what callers hear, a new installation begins with this.
+    first_music = await ready_music.preselect(
+        db, ready_music.installed(request.app.state.settings.music_dir)
+    )
     for key, value in {
         networks.PHONE_KEY: networks.as_strings(phone),
         networks.MANAGEMENT_KEY: networks.as_strings(management),
         TIMEZONE_KEY: timezone,
         voices.VOICE_KEY: voice.id,
         CALL_MESSAGES_KEY: True,
+        music.HOLD_KEY: first_music,
+        ready_music.QUEUE_KEY: first_music,
         setup.LANGUAGE_KEY: body.language,
         setup.CODE_KEY: None,
     }.items():
