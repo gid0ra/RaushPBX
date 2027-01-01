@@ -395,6 +395,12 @@ def test_second_extension_comes_and_goes(lan):
         assert _state(admin, CISCO) == "current"
         assert _watch(lan, ami) == ["1031"]
         assert [c["ObjectName"] for c in ami.contacts] == [f"1030;@{IP}"]
+        # Until it restarts, 1030 renews its registration, and 1031 may come back with it. Only a
+        # registration of 1030 with another Call-ID says that the phone has restarted.
+        ami.contacts = [_contact("1030", IP, CISCO_UA, "5000"), _contact("1031", IP, CISCO_UA)]
+        assert _watch(lan, ami) == []
+        ami.contacts[0] = _contact("1030", IP, CISCO_UA, "6000", "c9")
+        assert _watch(lan, ami) == ["1031"]
 
 
 def test_grandstream_second_account_is_switched_off(lan):

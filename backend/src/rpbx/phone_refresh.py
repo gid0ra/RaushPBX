@@ -336,12 +336,18 @@ async def fetched(
 
 
 def _new_marks(events: list[dict[str, str]], moved: Moved) -> set[str]:
-    return {m for n in moved.new for m in tftp_window.contact_marks(events, n)}
+    """Registrations of the extensions it has now. An extension it kept renews its registration all
+    the time; with another Call-ID the phone has restarted."""
+    return {
+        f"{e.get('ObjectName')} {e.get('CallId', '')}"
+        for e in events
+        if contact_from_ami(e)["aor"] in moved.new
+    }
 
 
 async def end_old_registrations(redis: Redis, ami: AmiClient | None, sessionmaker) -> list[str]:
     """Ends the registrations of extensions that phones had before. Once right after the fetch, and
-    once more when the phone registers with its new extension: until it has restarted it may have
+    once more when the phone registers anew: until it has restarted it may have
     registered with the old one again. Returns the numbers it ended."""
     keys = [k async for k in redis.scan_iter(match=f"{_MOVED_PREFIX}*", count=100)]
     if not keys or ami is None:

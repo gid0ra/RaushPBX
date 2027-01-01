@@ -191,10 +191,7 @@ async def _apply_body(db: AsyncSession, phone: Phone, body: PhoneIn) -> None:
     phone.model = phones.validate_model(body.model)
     phone.label = phones.validate_label(body.label)
     phone.firmware = phones.validate_firmware(body.firmware)
-    if body.accounts is None:
-        wanted = [body.extension, *phone.by_position[1:]]
-    else:
-        wanted = body.accounts
+    wanted = [body.extension, *phone.by_position[1:]] if body.accounts is None else body.accounts
     numbers = [await phones.check_extension(db, n, mac=phone.mac) for n in wanted]
     phones.check_accounts(phone.vendor, phone.model, numbers)
     phone.set_accounts(numbers)
