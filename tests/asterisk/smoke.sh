@@ -409,6 +409,10 @@ ast_log "RaushPBX office hours 3: closed"
 sim_call 02199999999
 ast_log "RaushPBX inbound 09123334444 -> 02199999999: no route"
 ast_log "RaushPBX call 09123334444 -> 1098"
+# Some providers put our account name in the request URI and the number called only in To.
+python3 "$REPO/tests/asterisk/sip_phone.py" provider 9000 02155550000
+test "$(docker logs "$NAME" 2>&1 | grep -c "RaushPBX inbound 09123334444 -> 02155550000")" -ge 2
+if docker logs "$NAME" 2>&1 | has "within a Gosub routine"; then echo "LOCAL() outside a Gosub"; exit 1; fi
 apply_conf inbound-refuse
 sim_call 02188888888
 ast_log "inbound call refused: no route for 02188888888"

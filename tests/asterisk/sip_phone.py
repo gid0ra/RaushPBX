@@ -23,6 +23,9 @@ Usage: sip_phone.py call <extension> <password> <number>
          runs the command (new settings, loaded by the PBX) at three moments: just after phone 2
          registered, which is slow to answer OPTIONS; while 1 talks to 2, then 2 hangs up; while 1
          calls 2, which is busy; prints for example "answered=200 told=yes busy=486"
+       sip_phone.py provider <user in the request URI> <number in To>
+         a call from the address of the test provider, which puts the number called only in To;
+         hangs up after 1 s; prints for example "answer=183"
 """
 
 import hashlib
@@ -414,6 +417,17 @@ def reload(user: str, password: str, user2: str, password2: str, command: str):
     b.register(0)
 
 
+def provider(user: str, number: str):
+    trunk = Phone("09123334444", "", "127.0.0.1")
+    dialog = trunk.new_dialog(number)
+    dialog["uri"] = f"sip:{user}@127.0.0.1"
+    answer = trunk.request("INVITE", dialog["uri"], dialog, body=trunk.sdp())
+    time.sleep(1)
+    trunk.send("CANCEL", dialog["uri"], dialog, dialog["cseq"], branch=dialog["branch"])
+    time.sleep(0.5)
+    print(f"answer={answer.split()[1]}")
+
+
 if __name__ == "__main__":
-    commands = (call, transfer, attended, waiting, refuse, handed, reload)
+    commands = (call, transfer, attended, waiting, refuse, handed, reload, provider)
     {c.__name__: c for c in commands}[sys.argv[1]](*sys.argv[2:])
