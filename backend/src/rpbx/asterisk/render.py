@@ -20,6 +20,7 @@ DIALPLAN_FILE = "extensions_rpbx.conf"
 QUEUES_FILE = "queues_rpbx.conf"
 VOICEMAIL_FILE = "voicemail_rpbx.conf"
 SAY_FILE = "say_rpbx.conf"
+MUSIC_FILE = "musiconhold_rpbx.conf"
 # Voicemail context of all mailboxes: <extension>@rpbx.
 VOICEMAIL_CONTEXT = "rpbx"
 QUEUE_STRATEGIES = ("ringall", "linear", "rrmemory", "leastrecent", "fewestcalls", "random")
@@ -263,6 +264,7 @@ class RenderedDest:
 # "en", or the path to the folder of a voice (rpbx.voices). At most 32 characters: Asterisk allows
 # 39, and "_queue" or "_first" is added.
 _LANGUAGE_RE = re.compile(r"en|(?=.{1,33}\Z)rpbx/voices/[a-z]{2,3}_[a-z0-9-]+")
+_MUSIC_FILE_RE = re.compile(r"[0-9a-f]{32}")
 _TZ_RE = re.compile(r"[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*")
 _TIMES_RE = re.compile(r"([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]")
 _DAYS = ("sun", "mon", "tue", "wed", "thu", "fri", "sat")
@@ -389,6 +391,8 @@ class RenderedQueue:
     music: bool
     announce: str
     fallback: RenderedDest
+    # Id of a RenderedMusic; None: the music of the image.
+    music_id: int | None = None
 
     def __post_init__(self) -> None:
         if not (_digits(self.number) and len(self.number) <= 8):
@@ -411,6 +415,22 @@ class RenderedQueue:
                 raise ValueError(f"invalid time or limit for queue {self.number}")
         if self.fallback.type == "repeat":
             raise ValueError(f"queue {self.number}: the fallback cannot repeat")
+
+
+@dataclass(frozen=True)
+class RenderedMusic:
+    """A music class; ``files`` are names in the folder ``music`` of the sounds directory, in the
+    order they play. ``any_start``: each caller begins at one of them by chance."""
+
+    id: int
+    files: tuple[str, ...]
+    any_start: bool = False
+
+    def __post_init__(self) -> None:
+        if not (type(self.id) is int and self.id > 0):
+            raise ValueError(f"invalid music id {self.id!r}")
+        if not self.files or any(not _MUSIC_FILE_RE.fullmatch(f) for f in self.files):
+            raise ValueError(f"invalid files of music {self.id}")
 
 
 def _template(name: str):
@@ -440,6 +460,8 @@ def render(
     sentences: Collection[str] = (),
     english: bool = True,
     say: Say = Say(),  # noqa: B008 - frozen
+    music: Iterable[RenderedMusic] = (),
+    hold_music: int | None = None,
 ) -> dict[str, str]:
     """Return {file name: content} for all generated files, sorted for stable output.
 
@@ -456,6 +478,8 @@ def render(
     hear why an extension or a full trunk could not be reached. ``sentences`` are those of
     SENTENCES the voice has, ``english`` whether it speaks English. ``language`` is the
     language code of every call and ``say`` how numbers are spoken (rpbx.voices).
+    ``music`` is what queues may play, ``hold_music`` the one for calls on hold (None = the
+    music of the image).
     """
     if max_outbound is not None and not (
         type(max_outbound) is int and 1 <= max_outbound <= route_rules.MAX_OUTBOUND_CALLS
@@ -483,6 +507,10 @@ def render(
     rows = sorted(extensions, key=lambda e: int(e.number))
     single = [e for e in rows if not e.call_waiting]
     queue_rows = sorted(queues, key=lambda q: int(q.number))
+    music_rows = sorted(music, key=lambda m: m.id)
+    chosen = {q.music_id for q in queue_rows} | {hold_music}
+    if not chosen - {None} <= {m.id for m in music_rows}:
+        raise ValueError("music that was chosen is missing")
     trunk_rows = sorted(trunks, key=lambda t: t.name)
     addresses = {ipaddress.IPv4Address(ip) for ip in acl_permits}
     permits = [str(ip) for ip in sorted(addresses)]
@@ -495,6 +523,7 @@ def render(
             phone_networks=phone_nets,
             public_address=public_address,
             language=language,
+            hold_music=hold_music,
         ),
         DIALPLAN_FILE: _template(DIALPLAN_FILE).render(
             extensions=rows,
@@ -527,4 +556,5 @@ def render(
             timezone=timezone,
         ),
         SAY_FILE: _template(SAY_FILE).render(say=say),
+        MUSIC_FILE: _template(MUSIC_FILE).render(music=music_rows),
     }

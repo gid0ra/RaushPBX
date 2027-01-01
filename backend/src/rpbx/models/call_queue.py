@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Boolean, DateTime, Integer, String, func
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -31,6 +31,10 @@ class CallQueue(Base):
     wrapup_time: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     # Music on hold while waiting; off: callers hear ringing.
     music: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
+    # Which music; None: the music of the Asterisk image.
+    music_id: Mapped[int | None] = mapped_column(
+        ForeignKey("music.id", ondelete="RESTRICT"), nullable=True
+    )
     # Tell callers their place in the queue: off, busy (while no member is free) or always.
     announce: Mapped[str] = mapped_column(String(8), nullable=False, server_default="off")
     fallback: Mapped[dict[str, Any]] = mapped_column(

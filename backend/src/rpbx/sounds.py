@@ -56,8 +56,6 @@ FILE_MODE = 0o640
 ASTERISK_DIR = "rpbx"
 
 _RECORDED_RE = re.compile(r"^([0-9]{1,9})-([0-9]{9})-([0-9]{1,32})\.ok\.wav\Z")
-# Upper bound for each converted file (16 kHz 16-bit mono for MAX_SECONDS + 1, plus headers).
-_MAX_OUTPUT_BYTES = 32_000 * (MAX_SECONDS + 2)
 # Two conversions at a time at most; ffmpeg is the heavy part.
 _convert_slots = asyncio.Semaphore(2)
 
@@ -140,7 +138,8 @@ async def _decode(source: Path, fmt: str, outputs: dict[int, Path], max_seconds:
     for rate, path in outputs.items():
         args += [
             "-map", "0:a:0", "-ac", "1", "-ar", str(rate), "-c:a", "pcm_s16le",
-            "-fs", str(_MAX_OUTPUT_BYTES), "-f", "wav", str(path),
+            # Upper bound: 16 bit mono for one second more than is read, plus headers.
+            "-fs", str(2 * rate * (max_seconds + 2)), "-f", "wav", str(path),
         ]  # fmt: skip
     async with _convert_slots:
         proc = await asyncio.create_subprocess_exec(

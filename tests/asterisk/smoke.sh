@@ -248,7 +248,7 @@ exten => _X!,1,Answer()
 CONF
   sudo cp "$RENDER"/*.conf "$GEN/"
   sudo sh -c "chown 2001:2000 $GEN/*.conf && chmod 0640 $GEN/*.conf"
-  for m in app_playback.so app_voicemail.so res_pjsip.so res_pjsip_outbound_registration.so app_queue.so \
+  for m in app_playback.so app_voicemail.so res_musiconhold.so res_pjsip.so res_pjsip_outbound_registration.so app_queue.so \
     pbx_config.so; do
     curl -fsS -X PUT -u "rpbx:$ARI_PW" "$ARI/asterisk/modules/$m"
   done
@@ -620,6 +620,9 @@ step "queues: generated queue loaded; no member can take calls -> the fallback"
 ax "queue show rpbx-2200" | has "PJSIP/1098"
 ax "queue show rpbx-2200" | has "PJSIP/1099"
 ax "moh show classes" | has "Class: default"
+# Music of the panel: known without a restart, and suggested when a phone presses hold.
+ax "moh show classes" | has "Class: rpbx-music-5"
+ax "pjsip show endpoint 1098" | has "moh_suggest *: rpbx-music-5"
 ax "dialplan show 2200@rpbx-transfer" | has "rpbx-queue-2200"
 call "2200@internal" 6
 ast_log "RaushPBX queue 2200: JOINEMPTY"
