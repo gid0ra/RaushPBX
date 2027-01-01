@@ -10,8 +10,9 @@ from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from rpbx import call_recordings, csv_io, excel
 from rpbx import call_records as cr
-from rpbx import csv_io, excel
+from rpbx.api.recordings import RecordingOut
 from rpbx.api.reports import Counts, Language, excel_response
 from rpbx.audit import audit
 from rpbx.auth.deps import client_ip, require
@@ -51,6 +52,7 @@ QueueResult = Literal["answered", "abandoned", "left", "unfinished", "refused"]
 
 async def call_filter(
     db: Db,
+    user: Viewer,
     start_from: Annotated[
         datetime | None, Query(alias="from", description="Calls that started at or after (ISO)")
     ] = None,
@@ -119,7 +121,12 @@ async def call_filter(
         Literal["answered", "not-picked-up"],
         Query(description="not-picked-up: the member's phone rang in vain"),
     ] = "answered",
+    recorded: Annotated[
+        bool, Query(description="Calls with a recording (needs recordings.listen)")
+    ] = False,
 ) -> cr.CallFilter:
+    if recorded and "recordings.listen" not in user.permissions:
+        raise AppError(403, "auth.forbidden", "Not allowed for your role")
     for day in (first_day, last_day):
         # The ends of the calendar would leave the range of datetime in some time zones.
         if day and not date(2000, 1, 1) <= day <= date(2999, 12, 31):
@@ -157,6 +164,7 @@ async def call_filter(
         talk_to=talk_to,
         zone=await pbx_timezone(db),
         queue=in_queue,
+        recorded=recorded,
     )
 
 
@@ -183,6 +191,9 @@ class CallOut(BaseModel):
     result: Result
     records: int = Field(description="Call records of this call (e.g. one per trunk tried)")
     menus: list[MenuStepOut] = Field(description="Voice menus the call passed, in order")
+    recording: RecordingOut | None = Field(
+        default=None, description="Only with the permission recordings.listen"
+    )
 
 
 class CallPage(BaseModel):
@@ -202,7 +213,7 @@ class CallRecordSettings(BaseModel):
 @router.get("", response_model=CallPage, summary="List calls (newest first)")
 async def list_calls(
     db: Db,
-    _user: Viewer,
+    user: Viewer,
     f: Filter,
     slot: UseSlot,
     page: Annotated[int, Query(ge=1)] = 1,
@@ -210,8 +221,14 @@ async def list_calls(
 ) -> CallPage:
     async with slot(f.start_from, f.start_to):
         calls, total = await cr.list_calls(db, f, page, page_size)
+    items = [CallOut.model_validate(c, from_attributes=True) for c in calls]
+    if "recordings.listen" in user.permissions:
+        found = await call_recordings.of_calls(db, [c.key for c in calls])
+        for call, item in zip(calls, items, strict=True):
+            if row := found.get(call.key):
+                item.recording = RecordingOut.model_validate(row)
     return CallPage(
-        items=[CallOut.model_validate(c, from_attributes=True) for c in calls],
+        items=items,
         total=total,
         page=page,
         page_size=page_size,

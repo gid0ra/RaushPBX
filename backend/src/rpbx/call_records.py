@@ -20,7 +20,21 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import Integer, Select, and_, case, cast, delete, func, literal, or_, select, true
+from sqlalchemy import (
+    Integer,
+    Select,
+    Text,
+    and_,
+    case,
+    cast,
+    delete,
+    func,
+    literal,
+    or_,
+    select,
+    true,
+)
+from sqlalchemy.dialects.postgresql import array as pg_array
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -37,7 +51,7 @@ from rpbx.call_expr import (
 )
 from rpbx.errors import AppError
 from rpbx.menus import MENU_MAX, MENU_MIN
-from rpbx.models import AppSetting, CallRecord, QueueEvent
+from rpbx.models import AppSetting, CallRecord, CallRecording, QueueEvent
 from rpbx.queues import QUEUE_MAX, QUEUE_MIN
 from rpbx.ring_groups import GROUP_MIN
 
@@ -87,6 +101,7 @@ class CallFilter:
     talk_to: int | None = None  # seconds, not included
     zone: str = "UTC"
     queue: queue_calls.QueueFilter | None = None
+    recorded: bool = False  # only calls with a recording that can be played
 
 
 @dataclass(frozen=True)
@@ -122,6 +137,7 @@ class Call:
     result: str
     records: int
     menus: tuple[MenuStep, ...] = ()
+    key: str = ""  # the same for all records of the call
 
 
 def _aware(value: datetime | None) -> datetime | None:
@@ -253,6 +269,16 @@ def calls_query(f: CallFilter) -> Select:
     calls = calls.where(ranked.c.rn == 1).subquery()
     c = calls.c
     query = select(calls)
+    if f.recorded:
+        # "@>" and not "= any": only that uses the index.
+        query = query.where(
+            select(CallRecording.id)
+            .where(
+                CallRecording.call_ids.contains(pg_array([c.call_key], type_=Text)),
+                CallRecording.state != "silent",
+            )
+            .exists()
+        )
     if f.counted:
         query = query.where(~c.service)
     if f.lost:
@@ -314,6 +340,7 @@ def _call(row) -> Call:
         result=row.result,
         records=row.records,
         menus=parse_menu_path(row.menu_path),
+        key=row.call_key,
     )
 
 
