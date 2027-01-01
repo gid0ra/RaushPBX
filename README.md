@@ -1,3 +1,5 @@
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/raushpbx-mark-dark.svg"><img src="docs/images/raushpbx-mark.svg" alt="RaushPBX" width="112"></picture></p>
+
 # RaushPBX
 
 **English** · [فارسی](README.fa.md)

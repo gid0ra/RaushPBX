@@ -26,6 +26,7 @@ import { formatTime } from "../../format";
 import { ConfigDialog } from "./ConfigDialog";
 import { SoftphoneDialog } from "./SoftphoneDialog";
 import { type WebPasswordChange, webPasswordError, WebPasswordSection } from "./WebPassword";
+import { PageHead } from "../../components/PageHead";
 
 type Open =
   | { kind: "config"; phone: Phone }
@@ -54,8 +55,7 @@ export function PhonesPage() {
 
   return (
     <section className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="me-auto text-2xl font-bold">{t("phones.title")}</h1>
+      <PageHead title={t("phones.title")}>
         {canManage && (
           <>
             <button type="button" className={btn.primary} onClick={() => setOpen({ kind: "create" })}>
@@ -72,7 +72,7 @@ export function PhonesPage() {
         <a href={PHONES_EXPORT_URL} download className={btn.secondary}>
           {t("phones.export")}
         </a>
-      </div>
+      </PageHead>
       <p className="text-sm text-ink2">{t("phones.intro")}</p>
       {phones.isError && <ErrorAlert error={phones.error} known={PHONE_ERRORS} />}
       {phones.isPending ? (

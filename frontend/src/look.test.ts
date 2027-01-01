@@ -29,8 +29,9 @@ const pairs = (names: string[], fills: string[]) => names.flatMap((n) => fills.m
 
 /** Text on the fills it is used on: at least 4.5. */
 const TEXT = [
-  ...pairs(["ink", "ink2", "muted", "faint"], ["canvas", "side", "panel", "key"]),
-  ...pairs(["link", "accent", "good", "warn", "bad", "info"], ["canvas", "side", "panel"]),
+  ...pairs(["ink", "ink2", "muted", "faint"], ["canvas", "panel", "key"]),
+  ...pairs(["link", "accent", "good", "warn", "bad", "info"], ["canvas", "panel"]),
+  ...pairs(["side-ink", "side-on"], ["side", "side-sel"]),
   ...pairs(["ink", "muted", "link"], ["good-soft", "warn-soft", "bad-soft", "info-soft"]),
   ...["good", "warn", "bad", "info"].map((s) => [`on-${s}-soft`, `${s}-soft`]),
   ["on-accent", "accent"],
@@ -43,7 +44,6 @@ const TEXT = [
 /** Borders of fields and buttons, state dots, marks of charts: at least 3. */
 const MARKS = [
   ["ctl", "canvas"],
-  ["ctl", "side"],
   ["ctl", "panel"],
   ["off", "panel"],
   ["chart1", "panel"],
@@ -62,7 +62,7 @@ describe.each(Object.entries(THEMES))("contrast, %s theme", (_name, colours) => 
 
 it("both themes define every colour, and each has a name for Tailwind", () => {
   const own = Object.keys(theme(".dark"));
-  expect(Object.keys(light).filter((n) => n !== "paper").sort()).toEqual(own.sort());
+  expect(Object.keys(light).filter((n) => n !== "paper" && !n.startsWith("logo-white")).sort()).toEqual(own.sort());
   for (const name of Object.keys(light)) expect(css).toContain(`--color-${name}: var(--rp-${name});`);
 });
 

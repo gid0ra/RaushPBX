@@ -18,6 +18,7 @@ import { EmptyNote, ErrorAlert, Field, note, rowClass, tableWrap, theadClass } f
 import { Spinner } from "../components/Spinner";
 import { AddVoiceDialog, ZipDialog } from "./OwnVoices";
 import { ReplaceDialog } from "./ReplacePrompt";
+import { PageHead } from "../components/PageHead";
 
 const AREAS: PromptArea[] = ["calls", "test", "queue", "voicemail", "numbers", "dates", "survey"];
 const SHOW = ["all", "replaced", "missing"] as const;
@@ -29,7 +30,7 @@ export function PromptsPage() {
   const voices = useQuery({ queryKey: PROMPTS_KEY, queryFn: promptsApi.get });
   return (
     <section className="space-y-4">
-      <h1 className="text-2xl font-bold">{t("promptList.title")}</h1>
+      <PageHead title={t("promptList.title")} />
       <p className="text-sm text-ink2">{t("promptList.intro")}</p>
       {voices.isError && <ErrorAlert error={voices.error} known={PROMPT_FILE_ERRORS} />}
       {voices.isPending ? <Spinner /> : voices.data && <PromptList current={voices.data} />}

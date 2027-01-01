@@ -11,6 +11,7 @@ import { useDeviceLanguage } from "../i18n";
 import { safeNext } from "../safeNext";
 import { card, note } from "../components/Form";
 import { btn, inputClass } from "../components/Dialog";
+import { BrandHead } from "../components/Logo";
 
 const LOGIN_ERRORS = ["auth.invalid_credentials", "auth.too_many_attempts"] as const;
 
@@ -62,7 +63,8 @@ export function LoginPage() {
 
   return (
     <section className={`${card} mx-auto mt-4 max-w-md p-6 sm:mt-16 sm:p-8`}>
-      <h1 className="text-2xl font-bold">{t("login.title")}</h1>
+      <BrandHead name={t("app.name")} />
+      <h1 className="text-xl font-bold">{t("login.title")}</h1>
       <p className="mb-6 text-ink2">
         <bdi className="wrap-anywhere">{installation?.name}</bdi>
       </p>

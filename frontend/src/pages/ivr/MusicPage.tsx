@@ -11,6 +11,7 @@ import { btn, Dialog, inputClass } from "../../components/Dialog";
 import { card, describedBy, EmptyNote, ErrorAlert, Field, note } from "../../components/Form";
 import { MusicOptions } from "../../components/MusicOptions";
 import { Spinner } from "../../components/Spinner";
+import { PageHead } from "../../components/PageHead";
 
 type Open =
   | { kind: "create" }
@@ -35,14 +36,13 @@ export function MusicPage() {
 
   return (
     <section className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="me-auto text-2xl font-bold">{t("music.title")}</h1>
+      <PageHead title={t("music.title")}>
         {canManage && (
           <button type="button" className={btn.primary} onClick={() => setOpen({ kind: "create" })}>
             {t("music.create")}
           </button>
         )}
-      </div>
+      </PageHead>
       <p className="text-sm text-ink2">{t("music.intro")}</p>
       {library.isError && <ErrorAlert error={library.error} known={MUSIC_ERRORS} />}
       {library.isPending && <Spinner />}
@@ -122,7 +122,7 @@ function HoldChoice({ library, canManage }: { library: MusicLibrary; canManage: 
   // While it is being saved the new choice shows, afterwards what the server has.
   const chosen = save.isPending ? save.variables : library.hold_music_id;
   return (
-    <div className={`${card} space-y-2 p-4`}>
+    <div className={`${card} space-y-2 p-5`}>
       <Field id="music-hold" label={t("music.hold")} help={t("music.holdHelp")}>
         <select
           id="music-hold"
@@ -149,7 +149,7 @@ function Space({ library }: { library: MusicLibrary }) {
   const percent = Math.min(100, (library.used_bytes / library.max_bytes) * 100);
   const text = t("music.spaceOf", { used: mb(library.used_bytes), max: mb(library.max_bytes) });
   return (
-    <div className={`${card} space-y-2 p-4`}>
+    <div className={`${card} space-y-2 p-5`}>
       <div className="flex flex-wrap justify-between gap-2">
         <span className="text-sm font-medium">{t("music.space")}</span>
         <span>{text}</span>
@@ -191,7 +191,7 @@ function MusicCard({ music, canManage, setOpen }: { music: Music; canManage: boo
   const sum = (key: "duration_ms" | "bytes") => music.tracks.reduce((n, x) => n + x[key], 0);
 
   return (
-    <article className={`${card} space-y-3 p-4`} data-testid={`music-${music.id}`}>
+    <article className={`${card} space-y-3 p-5`} data-testid={`music-${music.id}`}>
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-lg font-semibold">{music.name}</h2>
         {music.hold && <Badge>{t("music.usedByHold")}</Badge>}

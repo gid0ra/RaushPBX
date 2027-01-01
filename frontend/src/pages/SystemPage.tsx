@@ -16,6 +16,7 @@ import { PhoneWebPasswordSettings } from "./phones/WebPassword";
 import { card } from "../components/Form";
 import { btn } from "../components/Dialog";
 import { formatTime } from "../format";
+import { PageHead } from "../components/PageHead";
 
 type Status = {
   asterisk: {
@@ -41,7 +42,7 @@ function Section({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
   return (
     <section className="space-y-6">
-      <h1 className="text-2xl font-bold">{t("system.title")}</h1>
+      <PageHead title={t("system.title")} />
       {children}
     </section>
   );
@@ -94,7 +95,7 @@ export function SystemPage() {
 
   return (
     <Section>
-      <dl className={`${card} grid gap-3 p-4 sm:grid-cols-2`}>
+      <dl className={`${card} grid gap-3 p-5 sm:grid-cols-2`}>
         <dt className="text-muted">{t("system.asterisk")}</dt>
         <dd data-testid="asterisk-state">{a ? t(`system.state.${a.state}`) : t("common.loading")}</dd>
         <dt className="text-muted">{t("system.version")}</dt>

@@ -16,15 +16,15 @@ export function PageTabs({ label, pages }: { label: string; pages: { to: string;
     nav.current?.querySelector("[aria-current]")?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   }, [pathname]);
   return (
-    <nav ref={nav} aria-label={label} className="mb-6 flex gap-1 print:hidden overflow-x-auto shadow-[inset_0_-1px_0_var(--rp-line)]">
+    <nav ref={nav} aria-label={label} className="mb-4 flex gap-1 overflow-x-auto rounded-card bg-panel p-1.5 print:hidden">
       {pages.map((page) => (
         <NavLink
           key={page.to}
           to={{ pathname: page.to, search: period.toString() }}
           end
           className={({ isActive }) =>
-            `flex min-h-11 items-center whitespace-nowrap border-b-2 px-4 -outline-offset-2 ${
-              isActive ? "border-accent font-semibold text-ink" : "border-transparent text-ink2 hover:text-ink"
+            `flex min-h-11 items-center rounded-full px-4 whitespace-nowrap -outline-offset-2 ${
+              isActive ? "bg-sel font-semibold text-on-sel" : "text-ink2 hover:bg-key"
             }`
           }
         >

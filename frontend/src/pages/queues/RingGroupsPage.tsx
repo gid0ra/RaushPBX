@@ -22,6 +22,7 @@ import { btn, Dialog, inputClass } from "../../components/Dialog";
 import { describedBy, EmptyNote, ErrorAlert, Field, Ltr, rowClass, tableWrap, theadClass } from "../../components/Form";
 import { MembersEditor } from "../../components/MembersEditor";
 import { Spinner } from "../../components/Spinner";
+import { PageHead } from "../../components/PageHead";
 
 type Open = { kind: "create" } | { kind: "edit"; group: RingGroup } | { kind: "delete"; group: RingGroup } | null;
 
@@ -54,14 +55,13 @@ export function RingGroupsPage() {
 
   return (
     <section className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="me-auto text-2xl font-bold">{t("groups.title")}</h1>
+      <PageHead title={t("groups.title")}>
         {canManage && (
           <button type="button" className={btn.primary} onClick={() => setOpen({ kind: "create" })}>
             {t("groups.create")}
           </button>
         )}
-      </div>
+      </PageHead>
       <p className="text-sm text-ink2">{t("groups.intro")}</p>
       {groups.isError && <ErrorAlert error={groups.error} known={QUEUE_ERRORS} />}
       {groups.isPending ? (
