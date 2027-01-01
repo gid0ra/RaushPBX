@@ -6,7 +6,7 @@ import { type Range, reportsApi } from "../../api/reports";
 import { DownloadButton } from "../../components/Calculating";
 import { DateField } from "../../components/DateField";
 import { btn, inputClass } from "../../components/Dialog";
-import { card, describedBy, Field } from "../../components/Form";
+import { card, describedBy, Field, type Tone, TONES } from "../../components/Form";
 import { pbxZone } from "../../format";
 import { pageTitle } from "../../i18n";
 import { coverage, dayCount, MAX_DAYS, type PeriodState, type Preset, presetRange, PRESETS } from "./period";
@@ -166,10 +166,10 @@ function usePrintLook() {
   }, []);
 }
 
-/** The main numbers in one strip. */
+/** The main numbers, each in its card. */
 export function Kpis({ children }: { children: ReactNode }) {
   return (
-    <div className={`${card} grid grid-cols-2 gap-px overflow-hidden bg-line sm:grid-cols-3 xl:grid-cols-6 print:grid-cols-6`}>
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6 print:grid-cols-6 print:gap-2">
       {children}
     </div>
   );
@@ -177,6 +177,7 @@ export function Kpis({ children }: { children: ReactNode }) {
 
 export function Kpi({
   title,
+  tone,
   value,
   before,
   to,
@@ -184,6 +185,7 @@ export function Kpi({
   testId,
 }: {
   title: string;
+  tone: Tone;
   /** null = nothing is stored about it: "no data", never 0. */
   value: string | null;
   /** The same number in the period before; undefined while it loads, or when the head of the page
@@ -195,11 +197,11 @@ export function Kpi({
 }) {
   const { t } = useTranslation();
   return (
-    <div data-testid={testId} className="bg-panel px-4 py-4">
-      <h2 className="text-muted">{title}</h2>
-      <p className="text-2xl leading-snug font-bold print:text-lg">
+    <div data-testid={testId} className={`min-w-0 rounded-card px-4 py-4 print:px-3 print:py-2 ${TONES[tone]}`}>
+      <h2 className="font-semibold">{title}</h2>
+      <p className="text-3xl leading-snug font-bold text-ink print:text-lg">
         {value === null ? (
-          <span className="text-base font-normal text-muted">{t("reports.noData")}</span>
+          <span className="text-base font-normal">{t("reports.noData")}</span>
         ) : to ? (
           <Link to={to} className="underline-offset-4 hover:underline">
             {value}
@@ -208,10 +210,10 @@ export function Kpi({
           value
         )}
       </p>
-      <p className="text-[0.8125rem] text-muted">
+      <p className="text-[0.8125rem]">
         {before !== undefined && t("reports.was", { value: `${ISOLATE}${before ?? t("reports.noData")}${END}` })}
       </p>
-      {note && <p className="text-[0.8125rem] text-muted">{note}</p>}
+      {note && <p className="text-[0.8125rem]">{note}</p>}
     </div>
   );
 }
@@ -273,7 +275,7 @@ export function Columns({
               className="flex min-w-1.5 flex-1 flex-col items-center rounded-md hover:bg-key"
             >
               {labelled && <span className="text-xs text-ink2">{sum(b) > 0 ? show(sum(b)) : "\u00a0"}</span>}
-              <span className="flex w-full max-w-8 flex-col gap-0.5 overflow-hidden rounded-t-sm">
+              <span className="flex w-full max-w-8 flex-col gap-0.5 overflow-hidden rounded-t-md">
                 {series
                   .map((s, i) => ({ ...s, n: b.values?.[i] ?? 0 }))
                   .filter((s) => s.n > 0)
@@ -403,8 +405,8 @@ export function Shares({
             {r.to ? <Calls to={r.to} n={r.n} /> : num(r.n)}{" "}
             <span className="text-muted">({percent(r.n, total)})</span>
           </span>
-          <span aria-hidden="true" className="col-span-full h-2 overflow-hidden rounded-xs bg-key">
-            <span className={`block h-full rounded-xs ${fill}`} style={{ width: `${(r.n / total) * 100}%` }} />
+          <span aria-hidden="true" className="col-span-full h-2.5 overflow-hidden rounded-full bg-key">
+            <span className={`block h-full rounded-full ${fill}`} style={{ width: `${(r.n / total) * 100}%` }} />
           </span>
         </li>
       ))}

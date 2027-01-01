@@ -45,7 +45,7 @@ export function QueueReportPage() {
       : t("reports.queueNumber", { number });
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <ReportHead title={title} period={period} since={!!number && now.data?.queues_since}>
         <Field id="report-queue" label={t("reports.queue")}>
           <select id="report-queue" className={inputClass} value={number} onChange={(e) => setNumber(e.target.value)}>
@@ -102,9 +102,10 @@ function OneQueue({ queue, past, period }: { queue: QueueReport; past: QueueRepo
         <SinceNote since={queue.queues_since} text="reports.queuesSince" />
       )}
       <Kpis>
-        <Kpi testId="kpi-entered" title={t("reports.entered")} {...kpi((n) => num(n.entered))} to={link()} />
+        <Kpi testId="kpi-entered" tone="good" title={t("reports.entered")} {...kpi((n) => num(n.entered))} to={link()} />
         <Kpi
           testId="kpi-answered"
+          tone="good"
           title={t("reports.answered")}
           {...kpi((n) => percent(n.answered, n.entered))}
           to={link({ queue_result: "answered" })}
@@ -112,20 +113,23 @@ function OneQueue({ queue, past, period }: { queue: QueueReport; past: QueueRepo
         />
         <Kpi
           testId="kpi-abandoned"
+          tone="bad"
           title={t("reports.abandoned")}
           {...kpi((n) => percent(lost(n), n.entered))}
           to={link({ queue_result: "abandoned" })}
           note={t("reports.callsN", { n: num(q.abandoned) })}
         />
-        <Kpi testId="kpi-wait" title={t("reports.waitAverage")} {...kpi((n) => time(n.wait_average))} />
+        <Kpi testId="kpi-wait" tone="warn" title={t("reports.waitAverage")} {...kpi((n) => time(n.wait_average))} />
         <Kpi
           testId="kpi-longest"
+          tone="warn"
           title={t("reports.waitLongest")}
           {...kpi((n) => time(n.wait_longest))}
           to={q.wait_longest === null ? undefined : link({ wait_from: q.wait_longest })}
         />
         <Kpi
           testId="kpi-target"
+          tone="info"
           title={t("reports.inTarget", { s: num(queue.target) })}
           {...kpi((n) => percent(n.in_target, n.answered))}
           to={link({ queue_result: "answered", wait_to: queue.target })}
@@ -143,7 +147,7 @@ function OneQueue({ queue, past, period }: { queue: QueueReport; past: QueueRepo
           )}
         </p>
       )}
-      <div className="grid gap-5 lg:grid-cols-2 print:grid-cols-1">
+      <div className="grid gap-4 lg:grid-cols-2 print:grid-cols-1">
         <Panel title={t("reports.queueHours")} testId="queue-hours">
           <Columns
             title={t("reports.queueHours")}

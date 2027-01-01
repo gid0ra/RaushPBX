@@ -48,7 +48,7 @@ export function SummaryPage() {
   const period = usePeriod();
   const { now, past } = useReports(period);
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <ReportHead title={t("reports.title")} period={period} since={now.data?.calls_since} />
       {now.isError && <ErrorAlert error={now.error} known={REPORT_ERRORS} />}
       <Calculating busy={now.isFetching} />
@@ -92,25 +92,29 @@ function Summary({ report, past, period }: { report: Report; past: Report | unde
       <Kpis>
         <Kpi
           testId="kpi-inbound"
+          tone="good"
           title={t("reports.inbound")}
           {...calls((r) => num(r.totals.inbound))}
           to={callsLink(range, { direction: "inbound" })}
         />
         <Kpi
           testId="kpi-rate"
+          tone="good"
           title={t("reports.answerRate")}
           {...calls((r) => percent(...answerRate(r.totals)))}
           to={callsLink(range, { direction: "inbound", result: "answered" })}
         />
         <Kpi
           testId="kpi-missed"
+          tone="bad"
           title={t("reports.missed")}
           {...calls((r) => num(r.totals.inbound_missed))}
           to={callsLink(range, { lost: "any" })}
         />
-        <Kpi testId="kpi-wait" title={t("reports.waitAverage")} {...queue((r) => time(r.queue_totals.wait_average))} />
+        <Kpi testId="kpi-wait" tone="warn" title={t("reports.waitAverage")} {...queue((r) => time(r.queue_totals.wait_average))} />
         <Kpi
           testId="kpi-target"
+          tone="info"
           title={t("reports.inTarget", { s: num(report.target) })}
           {...queue((r) => percent(r.queue_totals.in_target, r.queue_totals.answered))}
           to={callsLink(range, { queue: "any", queue_result: "answered", wait_to: report.target })}
@@ -118,12 +122,13 @@ function Summary({ report, past, period }: { report: Report; past: Report | unde
         />
         <Kpi
           testId="kpi-outbound"
+          tone="info"
           title={t("reports.outbound")}
           {...calls((r) => num(r.totals.outbound))}
           to={callsLink(range, { direction: "outbound" })}
         />
       </Kpis>
-      <div className="grid gap-5 lg:grid-cols-3 print:grid-cols-1">
+      <div className="grid gap-4 lg:grid-cols-3 print:grid-cols-1">
         <Panel title={byDay} testId="by-day" className="lg:col-span-2 print:order-last print:col-span-1">
           <Columns
             title={byDay}

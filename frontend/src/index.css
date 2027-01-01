@@ -53,6 +53,7 @@
   --rp-chart2: #4a6fd0;
   --rp-chart3: #c4473a;
   /* The logo: top and bottom of its gradient, and the white one on the menu. */
+  --rp-soft: #b9ddd4; /* quiet bars beside an accent one */
   --rp-logo1: #23b285;
   --rp-logo2: #0b4a40;
   --rp-logo-white1: #ffffff;
@@ -99,6 +100,7 @@
   --rp-chart1: #2fd4b4;
   --rp-chart2: #8da9f2;
   --rp-chart3: #ff8f82;
+  --rp-soft: #28574e;
   --rp-logo1: #5fe8c8;
   --rp-logo2: #1fa583;
   --rp-scrim: #00000099;
@@ -144,6 +146,7 @@
   --color-chart1: var(--rp-chart1);
   --color-chart2: var(--rp-chart2);
   --color-chart3: var(--rp-chart3);
+  --color-soft: var(--rp-soft);
   --color-logo1: var(--rp-logo1);
   --color-logo2: var(--rp-logo2);
   --color-logo-white1: var(--rp-logo-white1);

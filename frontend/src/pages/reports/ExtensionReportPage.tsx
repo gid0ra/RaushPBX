@@ -55,7 +55,7 @@ export function ExtensionReportPage() {
       : t("reports.extensionNumber", { number });
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <ReportHead title={title} period={period} since={!!number && now.data?.calls_since}>
         <Field id="report-extension" label={t("reports.extension")}>
           <select
@@ -176,25 +176,27 @@ function OneExtension({
     <>
       {known === "part" && e.calls_since && <SinceNote since={e.calls_since} text="reports.callsSince" />}
       <Kpis>
-        <Kpi testId="kpi-received" title={t("reports.received")} {...kpi((x) => num(x.received))} to={link({ role: "received" })} />
+        <Kpi testId="kpi-received" tone="good" title={t("reports.received")} {...kpi((x) => num(x.received))} to={link({ role: "received" })} />
         <Kpi
           testId="kpi-not-taken"
+          tone="info"
           title={t("reports.notTaken")}
           {...kpi((x) => num(x.not_taken))}
           to={link({ role: "not-taken" })}
         />
-        <Kpi testId="kpi-missed" title={t("reports.missedHere")} {...kpi((x) => num(x.missed))} to={link({ role: "missed" })} />
+        <Kpi testId="kpi-missed" tone="bad" title={t("reports.missedHere")} {...kpi((x) => num(x.missed))} to={link({ role: "missed" })} />
         <Kpi
           testId="kpi-made"
+          tone="info"
           title={t("reports.made")}
           {...kpi((x) => num(x.made))}
           to={link({ role: "made" })}
           note={known === "none" ? undefined : t("reports.madeOf", { n: num(e.made_answered) })}
         />
-        <Kpi testId="kpi-talk" title={t("reports.talk")} {...kpi((x) => hours(x.talk))} />
-        <Kpi testId="kpi-talk-average" title={t("reports.talkAverage")} {...kpi((x) => time(x.talk_average))} />
+        <Kpi testId="kpi-talk" tone="warn" title={t("reports.talk")} {...kpi((x) => hours(x.talk))} />
+        <Kpi testId="kpi-talk-average" tone="warn" title={t("reports.talkAverage")} {...kpi((x) => time(x.talk_average))} />
       </Kpis>
-      <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-4">
       <Panel title={byDay} testId="talk-days" className="print:order-last">
         <Columns
           title={byDay}
@@ -214,7 +216,7 @@ function OneExtension({
         />
       </Panel>
       {known !== "none" && (
-        <div className="grid gap-5 lg:grid-cols-3 print:grid-cols-3">
+        <div className="grid gap-4 lg:grid-cols-3 print:grid-cols-3">
           <Panel title={t("reports.sources")} testId="sources">
             <Shares
               title={t("reports.sources")}
