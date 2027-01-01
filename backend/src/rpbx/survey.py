@@ -15,7 +15,7 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from pathlib import Path
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from rpbx import own_voices, prompt_files, voices
@@ -23,9 +23,8 @@ from rpbx.asterisk.render import SURVEY_SENTENCES
 from rpbx.config import Settings
 from rpbx.errors import AppError
 from rpbx.models import CallRecord, QueueEvent
-from rpbx.queue_calls import QUEUE_PREFIX
+from rpbx.queue_calls import QUEUE_PREFIX, SURVEY, score_expr
 
-EVENT = "RPBXSURVEY"
 SCORES = ("1", "2", "3", "4", "5")
 
 
@@ -34,12 +33,6 @@ class Score:
     queue: str
     member: str  # the extension that picked up
     score: int
-
-
-def score_expr():
-    """The score of an event as text; anything that is not a score is not there."""
-    value = func.coalesce(QueueEvent.data1, func.split_part(QueueEvent.data, "|", 1))
-    return func.substring(value, "^[1-5]$")
 
 
 async def missing(db: AsyncSession, settings: Settings) -> list[str]:
@@ -74,7 +67,7 @@ async def of_calls(db: AsyncSession, keys: Collection[str]) -> dict[str, list[Sc
         select(records.c.linkedid, QueueEvent.queuename, QueueEvent.agent, score_expr())
         .join_from(QueueEvent, records, records.c.uniqueid == QueueEvent.callid)
         .where(
-            QueueEvent.event == EVENT,
+            QueueEvent.event == SURVEY,
             QueueEvent.queuename.startswith(QUEUE_PREFIX),
             score_expr().is_not(None),
         )

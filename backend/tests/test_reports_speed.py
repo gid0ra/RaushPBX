@@ -53,6 +53,15 @@ SELECT start + make_interval(secs => step * 9), uniqueid, 'rpbx-220' || id % 4, 
        '9', '1', '9'
 FROM cdr CROSS JOIN generate_series(0, 1) step WHERE id % 7 = 0
 """
+# Most answered calls have a survey, most of these a score.
+SURVEYS = """
+INSERT INTO queue_log (time, callid, queuename, agent, event, data1)
+SELECT time + make_interval(secs => step * 60), callid, queuename, (1000 + id % 30)::text,
+       (ARRAY['RPBXSURVEYON', 'RPBXSURVEY'])[step + 1],
+       CASE WHEN step = 1 THEN (1 + id % 5)::text END
+FROM queue_log CROSS JOIN generate_series(0, 1) step
+WHERE event = 'CONNECT' AND (step = 0 OR id % 3 > 0)
+"""
 
 
 async def _fill() -> None:
@@ -61,6 +70,7 @@ async def _fill() -> None:
         await conn.execute(text("TRUNCATE cdr, queue_log"))
         await conn.execute(text(FILL.replace(":n", str(CALLS))))
         await conn.execute(text(QUEUES))
+        await conn.execute(text(SURVEYS))
     async with engine.connect() as conn:
         conn = await conn.execution_options(isolation_level="AUTOCOMMIT")
         await conn.execute(text("VACUUM ANALYZE cdr"))
@@ -89,8 +99,15 @@ def test_a_month_opens_in_two_seconds(settings):
             seconds(f"/api/reports/trends?{month}"),
             seconds(f"/api/reports/trends?{month}&queue=2201"),
             seconds("/api/reports/rates?to=2026-10-31"),
+            seconds(f"/api/reports/survey?{month}"),
+            seconds(f"/api/reports/survey?{month}&queue=2201"),
         ]
-        for where in ("lost=any", "queue=2201&queue_result=answered", "extension=1005&role=missed"):
+        for where in (
+            "lost=any",
+            "queue=2201&queue_result=answered",
+            "extension=1005&role=missed",
+            "queue=any&survey=low",
+        ):
             seconds(f"/api/cdr?{window}&counted=true&{where}")
         first = seconds(f"/api/reports/calls?{month}")
         again = seconds(f"/api/reports/calls?{month}")
@@ -104,5 +121,6 @@ def test_a_month_opens_in_two_seconds(settings):
         seconds("/api/reports/calls?from=2026-01-01&to=2026-12-31")
         seconds("/api/reports/trends?from=2026-01-01&to=2026-12-31")
         seconds("/api/reports/rates?to=2026-12-31&scale=months")
+        seconds("/api/reports/survey?from=2026-01-01&to=2026-12-31&scale=months")
         seconds("/api/reports/calls.xlsx?from=2026-01-01&to=2026-12-31&lang=fa")
         assert max(first, again, *details) < 2

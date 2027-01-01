@@ -14,6 +14,7 @@ import { Calls, Columns, NONE, QueueField, ReportHead, Table, WeekMap } from "./
 import { buckets, callsLink, coverage, dayCount, type PeriodState, usePeriod } from "./period";
 import { allHours } from "./QueueReportPage";
 import { RateLine } from "./RateLine";
+import { Satisfaction } from "./Satisfaction";
 import { KEEP, SinceNote } from "./SummaryPage";
 
 /** With fewer answered calls, one late answer would make a day the weakest. */
@@ -59,6 +60,7 @@ export function TrendsPage() {
         <AnswerRate period={period} className="lg:col-span-3" />
         {data && <InTarget data={data} past={past.data} period={period} className="lg:col-span-2" />}
         {data && <Members data={data} period={period} className="lg:col-span-5" />}
+        <Satisfaction period={period} />
       </div>
     </div>
   );

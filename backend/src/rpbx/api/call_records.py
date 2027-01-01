@@ -47,6 +47,7 @@ Result = Literal[
     "invalid",
 ]
 Lost = Literal["any", "queue", "menu", "ring", "voicemail", "refused"]
+SurveyKind = Literal["asked", "scored", "low", "1", "2", "3", "4", "5", "transferred", "off"]
 Role = Literal["made", "received", "missed", "not-taken"]
 QueueResult = Literal["answered", "abandoned", "left", "unfinished", "refused"]
 
@@ -122,6 +123,16 @@ async def call_filter(
         Literal["answered", "not-picked-up"],
         Query(description="not-picked-up: the member's phone rang in vain"),
     ] = "answered",
+    survey: Annotated[
+        SurveyKind | None,
+        Query(
+            description="The survey after the call: asked (played, or the caller hung up first), "
+            "scored, low (1 or 2), a score, transferred (no survey), or off"
+        ),
+    ] = None,
+    score_id: Annotated[
+        int | None, Query(ge=1, le=2**63 - 1, description="The call with this low score")
+    ] = None,
     recorded: Annotated[
         bool, Query(description="Calls with a recording (needs recordings.listen)")
     ] = False,
@@ -143,9 +154,16 @@ async def call_filter(
     in_queue = None
     if queue:
         in_queue = QueueFilter(
-            queue, queue_result, wait_from, wait_to, member, member_result == "answered"
+            queue,
+            queue_result,
+            wait_from,
+            wait_to,
+            member,
+            member_result == "answered",
+            survey=survey,
+            score_id=score_id,
         )
-    elif queue_result or member or wait_from is not None or wait_to is not None:
+    elif any(x is not None for x in (queue_result, member, wait_from, wait_to, survey, score_id)):
         raise AppError(422, "cdr.invalid_filter", "This filter needs a queue")
     return cr.CallFilter(
         start_from,
