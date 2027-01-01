@@ -184,6 +184,7 @@ describe("Queues page", () => {
         music: false,
         music_id: 7,
         announce: "busy",
+        recording: "default",
         fallback: { type: "hangup" },
       },
     });

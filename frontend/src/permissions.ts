@@ -18,6 +18,7 @@ export const PAGE_PERMISSION = {
   "/reports/hours": "reports.view",
   "/reports/trends": "reports.view",
   "/calls": "reports.view",
+  "/recordings": "recordings.listen",
   "/system": "system.manage",
   "/system/update": "system.manage",
   "/system/network": "system.manage",
@@ -32,4 +33,5 @@ export type PagePath = keyof typeof PAGE_PERMISSION;
 export type Permission =
   | (typeof PAGE_PERMISSION)[PagePath]
   | "settings.view"
+  | `recordings.${"listen" | "download" | "delete"}`
   | `${"extensions" | "phones" | "trunks" | "routes" | "menus" | "groups" | "queues" | "voicemail" | "sounds" | "hours"}.manage`;

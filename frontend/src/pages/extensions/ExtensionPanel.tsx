@@ -123,6 +123,7 @@ export function ExtensionPanel({
               )}
             </Item>
             <Item label={t("extensions.form.callWaiting")}>{t(`callWaiting.${ext.call_waiting}`)}</Item>
+            <Item label={t("recordings.rule")}>{t(`recordings.rule.${ext.recording ?? "default"}`)}</Item>
             <Item label={t("extensions.voicemail")}>
               {ext.voicemail ? <Messages number={number} /> : t("extensions.panel.voicemailOff")}
             </Item>

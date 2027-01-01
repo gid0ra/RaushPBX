@@ -109,14 +109,16 @@ def test_another_directory_in_our_place(tmp_path):
     folders = Folders(tmp_path / "recordings")
     folders.calls.parent.mkdir()
     folders.prepare()
+    assert folders.calls.parent.stat().st_mode & 0o1000  # and it may not rename ours
     folders.calls.rename(tmp_path / "recordings" / "moved")
     folders.calls.symlink_to(tmp_path / "recordings" / "moved")
-    with pytest.raises(OSError, match="not made by the API"):
+    with pytest.raises(OSError):
         folders.prepare()
-    with pytest.raises(OSError, match="not made by the API"):
+    with pytest.raises(OSError):
         folders.files(f"202701/{A}-{T}")
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX files")
 def test_only_recordings_are_found(tmp_path):
     folders = Folders(tmp_path)
     folders.prepare()

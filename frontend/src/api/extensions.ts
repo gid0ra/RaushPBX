@@ -1,5 +1,6 @@
 import type { ImportReport } from "../components/ImportDialog";
 import { apiDelete, apiGet, apiPatch, apiPost } from "./client";
+import type { RecordingRule } from "./recordings";
 import type { Permission } from "./trunks";
 
 /** A second call while the extension is in one; "default" follows the call settings. */
@@ -13,6 +14,7 @@ export type Extension = {
   call_permission: Permission;
   outbound_caller_id: string | null;
   call_waiting: CallWaiting;
+  recording: RecordingRule;
   voicemail: boolean;
   created_at: string;
   updated_at: string;
@@ -24,6 +26,7 @@ export type ExtensionInput = {
   call_permission: Permission;
   outbound_caller_id: string | null;
   call_waiting: CallWaiting;
+  recording: RecordingRule;
   voicemail: boolean;
   /** New voicemail PIN; left out = keep (or generate when voicemail is turned on). */
   voicemail_pin?: string;
@@ -74,6 +77,7 @@ export const EXTENSION_ERRORS = [
   "extension.weak_password",
   "extension.invalid_call_permission",
   "extension.invalid_call_waiting",
+  "recording.invalid_rule",
   "extension.invalid_caller_id",
   "extension.invalid_voicemail_pin",
   "extension.trivial_voicemail_pin",

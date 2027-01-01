@@ -27,6 +27,7 @@ import { Beside, fields, FormGroup, FormPanel, Switch } from "../../components/F
 import { MusicOptions } from "../../components/MusicOptions";
 import { MembersEditor } from "../../components/MembersEditor";
 import { Spinner } from "../../components/Spinner";
+import { RecordingRule } from "../../components/RecordingRule";
 import { type Unsaved, useUnsaved } from "../../components/Unsaved";
 import { useMemberText } from "./RingGroupsPage";
 import { PageHead } from "../../components/PageHead";
@@ -209,6 +210,7 @@ function QueueForm({
   // A new queue begins with the music of the installation, until another one is chosen.
   const chosenMusic = musicId === undefined ? (library.data?.new_queue_music_id ?? null) : musicId;
   const [announce, setAnnounce] = useState<Announce>(queue?.announce ?? "off");
+  const [recording, setRecording] = useState(queue?.recording ?? "default");
   const [fallback, setFallback] = useState<Destination>(queue?.fallback ?? { type: "hangup" });
   const [touched, setTouched] = useState(false);
   const errors = validateQueue({
@@ -237,6 +239,7 @@ function QueueForm({
         // Not sent while it is not known: the server then takes the music of the installation.
         music_id: musicId === undefined && !library.data ? undefined : chosenMusic,
         announce,
+        recording,
         fallback: cleanDest(fallback),
       };
       if (queue) await callQueuesApi.update(queue.number, body);
@@ -263,7 +266,7 @@ function QueueForm({
     <FormPanel
       title={editing ? t("queues.editTitle", { number: queue.number }) : t("queues.createTitle")}
       initial={queue?.name.trim().charAt(0)}
-      values={{ number, name, members, strategy, ringTime, maxWait, maxCallers, wrapupTime, music, musicId, announce, fallback }}
+      values={{ number, name, members, strategy, ringTime, maxWait, maxCallers, wrapupTime, music, musicId, announce, recording, fallback }}
       unsaved={unsaved}
       saving={save.isPending}
       onSubmit={onSubmit}
@@ -381,6 +384,9 @@ function QueueForm({
             ))}
           </select>
         </Field>
+      </FormGroup>
+      <FormGroup title={t("recordings.one")}>
+        <RecordingRule id="queue-recording" value={recording} onChange={setRecording} />
       </FormGroup>
       <FormGroup title={t("form.nobodyAnswers")}>
         <DestinationPicker

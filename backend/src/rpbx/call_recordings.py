@@ -19,6 +19,7 @@ Nothing here can stop a call: without room, or without this program, Asterisk ju
 
 import asyncio
 import contextlib
+import errno
 import logging
 import math
 import os
@@ -26,7 +27,7 @@ import re
 import shutil
 import stat
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -102,6 +103,18 @@ async def store_settings(db: AsyncSession, new: RecordingSettings) -> None:
 
 
 # ---------------------------------------------------------------------------- files
+@contextlib.contextmanager
+def _directory(path: Path) -> Iterator[int]:
+    """A directory that the API made, never a link: checked and used through one descriptor."""
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        if os.fstat(fd).st_uid != os.geteuid():
+            raise PermissionError(errno.EPERM, "not made by the API", str(path))
+        yield fd
+    finally:
+        os.close(fd)
+
+
 class Folders:
     def __init__(self, recordings_dir: str | Path) -> None:
         self.calls = Path(recordings_dir) / "calls"
@@ -114,28 +127,29 @@ class Folders:
 
     def prepare(self) -> None:
         """Asterisk writes through the group into ``live`` and ``done`` only; the rest is ours."""
+        # It can also write in the directory above, for the recordings of *77: with the sticky bit
+        # it cannot rename or remove what is ours there.
+        with contextlib.suppress(PermissionError), _directory(self.calls.parent) as fd:
+            mode = stat.S_IMODE(os.fstat(fd).st_mode)
+            if not mode & stat.S_ISVTX:
+                os.fchmod(fd, mode | stat.S_ISVTX)
         for path, mode in (
             (self.calls, 0o2750), (self.live, 0o2770), (self.done, 0o2770),
             (self.store, 0o700), (self.taken, 0o700), (self.work, 0o700),
         ):  # fmt: skip
-            path.mkdir(exist_ok=True)
-            self._ours(path)
-            if stat.S_IMODE(path.stat().st_mode) != mode:
-                path.chmod(mode)
-
-    @staticmethod
-    def _ours(path: Path) -> None:
-        """Asterisk can write in the directory above ``calls`` and could put another one there."""
-        found = path.lstat()
-        if not stat.S_ISDIR(found.st_mode) or (os.name != "nt" and found.st_uid != os.geteuid()):
-            raise OSError(f"{path} was not made by the API")
+            with contextlib.suppress(FileExistsError):
+                path.mkdir()
+            with _directory(path) as fd:
+                if stat.S_IMODE(os.fstat(fd).st_mode) != mode:
+                    os.fchmod(fd, mode)
 
     def files(self, folder: str) -> Path:
         """The directory of a finished recording."""
         if not _FOLDER.fullmatch(folder):
             raise ValueError("not a recording")
         for path in (self.calls, self.store):
-            self._ours(path)
+            with _directory(path):
+                pass
         return self.store / folder
 
 
