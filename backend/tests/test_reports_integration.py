@@ -8,12 +8,14 @@ import openpyxl
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import insert, text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from rpbx.call_records import DIRECTIONS, RESULTS
 from rpbx.db import make_engine
 from rpbx.excel import texts
 from rpbx.main import create_app
 from rpbx.models import CallQueue, CallRecord, Extension, QueueEvent
+from rpbx.report_slots import ReportSlots
 
 from .conftest import TEST_DATABASE_URL
 from .test_trunks_integration import _clean, _schema, login  # noqa: F401
@@ -238,11 +240,18 @@ def test_report_as_excel(admin):
     file = book(admin.get(f"/api/reports/calls.xlsx?{PERIOD}&lang=en"))
     assert file.sheetnames == [
         "Summary",
+        "Charts",
         "Days",
         "Busy hours",
         "Extensions",
         "Queues",
         "Queue members",
+        "Answer rate by week",
+        "Answer rate by month",
+        "Answered in time",
+        "Length of conversations",
+        "Comparison of members",
+        "Hours of the week",
     ]
     summary = {r[0]: r[1:] for r in file["Summary"].iter_rows(values_only=True)}
     assert summary["Days"] == ("2026-12-01 - 2026-12-31", "2026-10-31 - 2026-11-30")
@@ -260,6 +269,21 @@ def test_operator_may_read_reports_and_strangers_may_not(admin, settings):
             assert other.get(f"/api/{path}?{PERIOD}").status_code == 401
         assert other.get("/api/cdr/export.xlsx").status_code == 401
         report(login(other, "oper"))
+
+
+def test_every_period_gets_a_plan_of_its_own(admin):
+    """After five uses on a connection PostgreSQL would take one plan for all periods, and a
+    summary that needs 0.3 seconds then took 20."""
+
+    async def mode() -> str:
+        engine = make_engine(TEST_DATABASE_URL)
+        async with AsyncSession(engine) as db:
+            await ReportSlots()._prepare(db)
+            found = await db.scalar(text("SELECT current_setting('plan_cache_mode')"))
+        await engine.dispose()
+        return found
+
+    assert asyncio.run(mode()) == "force_custom_plan"
 
 
 def test_texts_are_complete():

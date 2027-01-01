@@ -335,9 +335,10 @@ async def rates_report(
 ) -> RatesReport:
     zone, persian = await pbx_timezone(db), lang == "fa"
     reports.make_period(last, last, zone)  # a day that can be counted with
-    whole = report_trends.rates_period(last, zone, scale, persian)
+    whole = report_trends.rates_period(last, zone, [scale], persian)
     async with slot(whole.start, whole.end):
-        return RatesReport(**await report_trends.rates(db, last, zone, scale, persian, queue))
+        found = await report_trends.rates(db, last, zone, [scale], persian, queue)
+        return RatesReport(**found[scale])
 
 
 @settings_router.get("", response_model=ReportSettings, summary="Report settings")
@@ -382,13 +383,18 @@ def excel_response(file: BinaryIO, name: str) -> StreamingResponse:
 async def call_report_file(
     db: Db, _user: Viewer, period: Period, slot: UseSlot, lang: Language = "en"
 ) -> StreamingResponse:
-    async with slot(period.start, period.end):
+    scales, persian = report_trends.SCALES, lang == "fa"
+    longest = report_trends.rates_period(period.last, period.zone, scales, persian)
+    # The answer rate looks back a year, so this is a long question also for a short period.
+    async with slot(min(period.start, longest.start), max(period.end, longest.end)):
         report = await reports.build(db, period)
         before = await reports.build(db, period.before)
         members = {
             q["number"]: (await reports.queue_detail(db, period, q["number"]))["members"]
             for q in report.queues
         }
+        trends = await report_trends.trends(db, period)
+        rates = await report_trends.rates(db, period.last, period.zone, scales, persian)
         await db.commit()  # the file needs no connection
-        file = await in_thread(excel.report_file, report, before, members, lang)
+        file = await in_thread(excel.report_file, report, before, members, trends, rates, lang)
     return excel_response(file, f"report-{period.first}-{period.last}.xlsx")
