@@ -193,7 +193,7 @@ function UsedBy({ music }: { music: Music }) {
 function ReadyMusic({ music }: { music: Music[] }) {
   const { t, i18n } = useTranslation();
   return (
-    <article className={`${card} space-y-3 p-4`} data-testid="music-ready">
+    <article className={`${card} space-y-3 p-5`} data-testid="music-ready">
       <h2 className="text-lg font-semibold">{t("music.ready")}</h2>
       <p className="text-sm text-ink2">{t("music.readyHelp")}</p>
       <ul className="divide-y divide-line border-t border-line">
