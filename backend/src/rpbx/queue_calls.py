@@ -51,8 +51,9 @@ def _in_period(start: datetime | None, end: datetime | None) -> list:
 def visits(
     legs_where: Sequence, start: datetime | None, end: datetime | None, queue: str = ANY
 ) -> Select:
-    """One row per call and queue: call_key, callid, queue, outcome, rank, wait, member, start and
-    talk (seconds, as in the call list)."""
+    """One row per call and queue: call_key, callid, queue, outcome, rank, wait, member, ring
+    (seconds the phone rang before the member picked up), start and talk (seconds, as in the call
+    list)."""
     q = QueueEvent
 
     def value(n: int):
@@ -73,6 +74,7 @@ def visits(
             # CONNECT has the seconds waited first; the others after the two positions.
             func.max(value(1)).filter(answered).label("wait_answered"),
             func.max(value(3)).filter(gave_up | left).label("wait_other"),
+            func.max(value(3)).filter(answered).label("ring"),
             func.max(q.agent).filter(answered).label("member"),
         )
         .where(*where)
@@ -101,6 +103,7 @@ def visits(
         case(*((rank == i, name) for i, name in enumerate(OUTCOMES))).label("outcome"),
         case((e.answered, e.wait_answered), else_=e.wait_other).label("wait"),
         e.member,
+        e.ring,
         legs.c.start,
         legs.c.talk,
     ).join_from(events, legs, legs.c.uniqueid == e.callid)

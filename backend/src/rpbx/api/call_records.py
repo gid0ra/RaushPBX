@@ -93,6 +93,12 @@ async def call_filter(
     ] = None,
     weekday: Annotated[int | None, Query(ge=1, le=7, description="1 = Monday")] = None,
     hour: Annotated[int | None, Query(ge=0, le=23, description="In the PBX's time zone")] = None,
+    talk_from: Annotated[
+        int | None, Query(ge=0, le=99_999_999, description="Seconds of talk, at least")
+    ] = None,
+    talk_to: Annotated[
+        int | None, Query(ge=0, le=99_999_999, description="Seconds of talk, less than")
+    ] = None,
     queue: Annotated[
         str | None,
         Query(pattern=r"^([0-9]{1,8}|any)$", description="Calls that entered this queue"),
@@ -147,6 +153,8 @@ async def call_filter(
         via=via,
         weekday=weekday,
         hour=hour,
+        talk_from=talk_from,
+        talk_to=talk_to,
         zone=await pbx_timezone(db),
         queue=in_queue,
     )

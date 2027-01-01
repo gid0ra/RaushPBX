@@ -62,3 +62,6 @@ export function longDate(iso: string, language: string): string {
     timeZone: "UTC",
   });
 }
+
+/** Keeps a name or number in its own order inside a sentence of the other direction. */
+export const isolate = (text: string) => `\u2068${text}\u2069`;

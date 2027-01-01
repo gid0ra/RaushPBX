@@ -13,6 +13,7 @@ import { Spinner } from "../../components/Spinner";
 import { Beside, FormGroup, FormPanel } from "../../components/FormPanel";
 import { type Unsaved, useUnsaved } from "../../components/Unsaved";
 import { PageHead } from "../../components/PageHead";
+import { isolate } from "../../format";
 
 type Open = { kind: "create" } | { kind: "edit"; schedule: Schedule } | { kind: "delete"; schedule: Schedule } | null;
 
@@ -250,7 +251,7 @@ function ScheduleForm({
 
   return (
     <FormPanel
-      title={schedule ? t("hours.editTitle", { name: schedule.name }) : t("hours.createTitle")}
+      title={schedule ? t("hours.editTitle", { name: isolate(schedule.name) }) : t("hours.createTitle")}
       initial={schedule?.name.trim().charAt(0)}
       values={{ name, ranges, holidays }}
       unsaved={unsaved}

@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.background import BackgroundTask
 
-from rpbx import excel, reports
+from rpbx import excel, report_trends, reports
 from rpbx.audit import audit
 from rpbx.auth.deps import client_ip, require
 from rpbx.call_settings import pbx_timezone
@@ -211,6 +211,73 @@ class ExtensionReport(BaseModel):
     days: list[ExtensionDay]
 
 
+class NamedQueue(BaseModel):
+    number: str
+    name: str
+
+
+class TrendHour(BaseModel):
+    weekday: int = Field(description="1 = Monday to 7 = Sunday")
+    hour: int
+    count: int
+
+
+class TalkStep(BaseModel):
+    start: int = Field(description="Seconds of talk, included")
+    end: int | None = Field(description="Not included; empty = no end")
+    count: int
+
+
+class TargetDay(BaseModel):
+    date: date
+    answered: int
+    in_target: int
+
+
+class TrendMember(BaseModel):
+    number: str
+    name: str
+    answered: int
+    not_picked_up: int
+    talk_average: int | None = Field(description="Seconds per answered call")
+    ring_average: int | None = Field(
+        description="Seconds the phone rang before this member took it"
+    )
+
+
+class TrendsReport(BaseModel):
+    """Without a queue: hours and lengths of the incoming calls, days and members of all queues
+    (each call once). With a queue: everything about the calls that entered it."""
+
+    queue: str
+    queues: list[NamedQueue]
+    target: int
+    calls_since: datetime | None
+    queues_since: datetime | None
+    hours: list[TrendHour] = Field(description="Only hours with calls")
+    weekdays: dict[int, int] = Field(
+        description="How many of each weekday the period has, of the days something is stored about"
+    )
+    lengths: list[TalkStep] = Field(description="Answered calls by length of the conversation")
+    days: list[TargetDay]
+    answered: int = Field(description="Calls answered in queues; the sum of days and of members")
+    members: list[TrendMember] = Field(description="By name")
+
+
+class RateSpan(BaseModel):
+    first: date
+    last: date
+    answered: int
+    total: int = Field(description="Calls whose result is known; with a queue, those that entered")
+    finished: bool
+
+
+class RatesReport(BaseModel):
+    scale: Literal["weeks", "months"]
+    since: datetime | None
+    spans: list[RateSpan]
+
+
 class ReportSettings(BaseModel):
     answer_target: int = Field(
         description=f"Seconds in a queue that count as answered in time "
@@ -237,6 +304,40 @@ async def extension_report(
 ) -> ExtensionReport:
     async with slot(period.start, period.end):
         return ExtensionReport(**await reports.extension_detail(db, period, number))
+
+
+QueueNumber = Annotated[
+    str, Query(pattern=r"^([0-9]{1,8})?$", description="One queue; empty = all calls")
+]
+
+
+@router.get("/trends", response_model=TrendsReport, summary="Charts of a period")
+async def trends_report(
+    db: Db, _user: Viewer, period: Period, slot: UseSlot, queue: QueueNumber = ""
+) -> TrendsReport:
+    async with slot(period.start, period.end):
+        return TrendsReport(**await report_trends.trends(db, period, queue))
+
+
+@router.get("/rates", response_model=RatesReport, summary="Answer rate by week or month")
+async def rates_report(
+    db: Db,
+    _user: Viewer,
+    last: Annotated[
+        date, Query(alias="to", description="The last week or month is the one of this day")
+    ],
+    slot: UseSlot,
+    scale: Literal["weeks", "months"] = "weeks",
+    lang: Annotated[
+        Literal["en", "fa"], Query(description="fa: weeks from Saturday, Shamsi months")
+    ] = "en",
+    queue: QueueNumber = "",
+) -> RatesReport:
+    zone, persian = await pbx_timezone(db), lang == "fa"
+    reports.make_period(last, last, zone)  # a day that can be counted with
+    whole = report_trends.rates_period(last, zone, scale, persian)
+    async with slot(whole.start, whole.end):
+        return RatesReport(**await report_trends.rates(db, last, zone, scale, persian, queue))
 
 
 @settings_router.get("", response_model=ReportSettings, summary="Report settings")

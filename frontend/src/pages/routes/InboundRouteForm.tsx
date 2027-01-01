@@ -10,6 +10,7 @@ import { inputClass } from "../../components/Dialog";
 import { describedBy, ErrorAlert, Field } from "../../components/Form";
 import { fields, FormGroup, FormPanel, Switch } from "../../components/FormPanel";
 import type { Unsaved } from "../../components/Unsaved";
+import { isolate } from "../../format";
 
 /** Create (no `route`) or edit an inbound route. */
 export function InboundRouteForm({
@@ -77,7 +78,7 @@ export function InboundRouteForm({
 
   return (
     <FormPanel
-      title={editing ? t("inbound.editTitle", { did: route.did }) : t("inbound.createTitle")}
+      title={editing ? t("inbound.editTitle", { did: isolate(route.did) }) : t("inbound.createTitle")}
       initial={route?.label.trim().charAt(0)}
       values={{ did, label, destination, schedule, closed, enabled }}
       unsaved={unsaved}

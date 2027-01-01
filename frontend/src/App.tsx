@@ -23,6 +23,7 @@ import { ExtensionReportPage } from "./pages/reports/ExtensionReportPage";
 import { HoursReportPage } from "./pages/reports/HoursReportPage";
 import { QueueReportPage } from "./pages/reports/QueueReportPage";
 import { SummaryPage } from "./pages/reports/SummaryPage";
+import { TrendsPage } from "./pages/reports/TrendsPage";
 import { VoicemailPage } from "./pages/voicemail/VoicemailPage";
 import { RoutesPage } from "./pages/routes/RoutesPage";
 import { SetupPage } from "./pages/SetupPage";
@@ -54,6 +55,7 @@ const PAGES: Record<PagePath, () => ReactNode> = {
   "/reports/queues": QueueReportPage,
   "/reports/extensions": ExtensionReportPage,
   "/reports/hours": HoursReportPage,
+  "/reports/trends": TrendsPage,
   "/calls": CallRecordsPage,
   "/system": SystemPage,
   "/system/update": SystemUpdatePage,

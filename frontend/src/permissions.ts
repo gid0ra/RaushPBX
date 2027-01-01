@@ -16,6 +16,7 @@ export const PAGE_PERMISSION = {
   "/reports/queues": "reports.view",
   "/reports/extensions": "reports.view",
   "/reports/hours": "reports.view",
+  "/reports/trends": "reports.view",
   "/calls": "reports.view",
   "/system": "system.manage",
   "/system/update": "system.manage",
