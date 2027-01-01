@@ -289,7 +289,7 @@ export function Columns({
     <div className="space-y-3 print:grid print:grid-cols-[3fr_2fr] print:items-start print:gap-8 print:space-y-0">
       <figure className="space-y-3">
         {series.length > 1 && <Legend series={series} />}
-        <div aria-hidden="true" className="flex items-end gap-px overflow-x-auto px-1 pt-1 sm:gap-1 print:gap-px print:overflow-visible">
+        <div aria-hidden="true" className="flex items-end gap-px overflow-x-auto overflow-y-hidden px-1 pt-1 sm:gap-1 print:gap-px print:overflow-visible">
           {bars.map((b) => (
             <div
               key={b.key}

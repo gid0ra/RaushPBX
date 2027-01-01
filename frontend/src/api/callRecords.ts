@@ -80,7 +80,7 @@ export type CallFilters = {
 /** Filters of the API without a field on the page. */
 export const ONLY = [
   "counted", "lost", "role", "via", "weekday", "hour", "talk_from", "talk_to", "queue", "queue_result", "wait_from", "wait_to",
-  "member", "member_result",
+  "member", "member_result", "survey", "score_id",
 ] as const;
 export type Only = Partial<Record<(typeof ONLY)[number], string>>;
 

@@ -105,12 +105,45 @@ export type Rates = {
   spans: { first: string; last: string; answered: number; total: number; finished: boolean }[];
 };
 
+export type LowScore = {
+  event_id: number;
+  score: number;
+  member: string;
+  member_name: string;
+  queue: string;
+  queue_name: string;
+  caller: string;
+  start: string;
+  done_at: string | null;
+  done_by: string | null;
+};
+
+/** Scores of the survey after a call in a queue. */
+export type SurveyReport = {
+  queue: string;
+  /** The first call that could have a survey. */
+  since: string | null;
+  asked: number;
+  scored: number;
+  average: number | null;
+  scores: { score: number; count: number }[];
+  transferred: number;
+  off: number;
+  members: { number: string; name: string; asked: number; scored: number; average: number | null }[];
+  low_total: number;
+  low_done: number;
+  low: LowScore[];
+  scale: Scale;
+  spans: { first: string; last: string; asked: number; scored: number; average: number | null; finished: boolean }[];
+};
+
 export const REPORT_ERRORS = [
   "report.invalid_period",
   "report.period_too_long",
   "report.invalid_target",
   "report.busy",
   "report.too_slow",
+  "report.no_low_score",
   "auth.forbidden",
 ] as const;
 
@@ -130,6 +163,14 @@ export const reportsApi = {
       `/reports/rates?to=${to}&scale=${scale}&lang=${language === "fa" ? "fa" : "en"}&queue=${queue}`,
       signal,
     ),
+  survey: (queue: string, r: Range, scale: Scale, language: string, signal?: AbortSignal) =>
+    apiGet<SurveyReport>(
+      `/reports/survey?${query(r)}&scale=${scale}&lang=${language === "fa" ? "fa" : "en"}&queue=${queue}`,
+      signal,
+    ),
+  /** A low score is taken care of (or not): who and when comes back. */
+  followUp: (id: number, done: boolean) =>
+    apiPut<Pick<LowScore, "done_at" | "done_by">>(`/reports/survey/scores/${id}`, { done }),
   excelUrl: (r: Range, language: string) =>
     `/api/reports/calls.xlsx?${query(r)}&lang=${language === "fa" ? "fa" : "en"}`,
   saveTarget: (seconds: number) =>

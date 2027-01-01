@@ -15,6 +15,7 @@ from rpbx.models.queue_event import QueueEvent
 from rpbx.models.ring_group import RingGroup
 from rpbx.models.schedule import Schedule
 from rpbx.models.sound import Sound
+from rpbx.models.survey_follow_up import SurveyFollowUp
 from rpbx.models.trunk import Trunk, TrunkType
 from rpbx.models.user import Role, User
 
@@ -38,6 +39,7 @@ __all__ = [
     "Role",
     "Schedule",
     "Sound",
+    "SurveyFollowUp",
     "Trunk",
     "TrunkType",
     "User",
