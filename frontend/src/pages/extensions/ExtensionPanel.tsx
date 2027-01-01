@@ -62,6 +62,7 @@ export function ExtensionPanel({
   const { can } = useAuth();
   const canManage = can("extensions.manage");
   const canReport = can("reports.view");
+  const canSeeSecrets = can("extensions.secrets");
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
   const own = useQuery({
@@ -139,30 +140,36 @@ export function ExtensionPanel({
               </Link>
             </p>
           )}
-          {canManage && (
+          {(canManage || canSeeSecrets) && (
             <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                className={`${btn.primary} grow`}
-                onClick={() => onOpen({ kind: "edit", extension: ext })}
-              >
-                {t("common.edit")}
-              </button>
-              <button type="button" className={btn.secondary} onClick={() => onOpen({ kind: "secret", number })}>
-                {t("extensions.password")}
-              </button>
-              {ext.voicemail && (
+              {canManage && (
+                <button
+                  type="button"
+                  className={`${btn.primary} grow`}
+                  onClick={() => onOpen({ kind: "edit", extension: ext })}
+                >
+                  {t("common.edit")}
+                </button>
+              )}
+              {canSeeSecrets && (
+                <button type="button" className={btn.secondary} onClick={() => onOpen({ kind: "secret", number })}>
+                  {t("extensions.password")}
+                </button>
+              )}
+              {canSeeSecrets && ext.voicemail && (
                 <button type="button" className={btn.secondary} onClick={() => onOpen({ kind: "pin", number })}>
                   {t("extensions.pin")}
                 </button>
               )}
-              <button
-                type="button"
-                className={`${btn.secondary} text-bad`}
-                onClick={() => onOpen({ kind: "delete", extension: ext })}
-              >
-                {t("common.delete")}
-              </button>
+              {canManage && (
+                <button
+                  type="button"
+                  className={`${btn.secondary} text-bad`}
+                  onClick={() => onOpen({ kind: "delete", extension: ext })}
+                >
+                  {t("common.delete")}
+                </button>
+              )}
             </div>
           )}
         </>

@@ -19,7 +19,7 @@ access_router = APIRouter(tags=["settings"])
 
 Db = Annotated[AsyncSession, Depends(get_db)]
 Viewer = Annotated[User, Depends(require("settings.view"))]
-Admin = Annotated[User, Depends(require("system.manage"))]
+Admin = Annotated[User, Depends(require("system.network"))]
 Subnets = Annotated[list[Annotated[str, Field(max_length=64)]], Field(max_length=64)]
 
 

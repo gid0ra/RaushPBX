@@ -100,6 +100,18 @@ This works the same in Windows PowerShell, macOS and Linux. Then open **http://1
 | Replace phone prompts; upload, record, rename and delete sounds and hold music; create, edit and delete voice menus, office hours, ring groups and queues; change the time zone | ✓ | |
 | System page (apply configuration, network (NAT), call record retention) | ✓ | |
 
+Admin and Operator are fixed. For anything between them make a **role of your own**: **System** → **Roles** → **Add role**, or **Copy** beside a role and change the copy.
+
+- For each section choose **Nothing**, **See** or **Change**. In **Reports**, "Change" is the mark **Followed up** on a low score of the survey.
+- **Passwords and listening** are rights of their own: "Change" does not bring them. Without them nobody sees the password or PIN of an extension, its settings file for a phone, or the password of a trunk, and nobody hears voicemail. Somebody who may change extensions does see the password of an extension that they add themselves; a new password or PIN for an existing one needs the right. Who may change trunks but not see their passwords has to enter the password again to use another server address.
+- **System** has parts that you can give one by one. Nobody can give more than they may do themselves, or change their own role.
+- Only the role Admin has recordings (settings, listening, download, deletion), restoring a backup and the pass phrase of the backups.
+- A change counts from the user's next click, without signing in again. A role that a user still has cannot be deleted, and the last active admin can neither be switched off nor get another role.
+- New roles and changes are in the audit log, with the rights before and after. A right that a later version adds belongs to Admin until you give it to a role.
+- Give a role to a user on the server: `docker exec rpbx_api rpbx-admin set-role ali --role "Front desk"`.
+- Roles are part of a backup. In a backup from before this version everybody is Admin or Operator, and a restore brings that back. Before you go back to a version without roles, give users with a role of your own the role Operator.
+
+
 **New** and **Edit** on the pages of extensions, queues, ring groups, voice menus, office hours, trunks, call routes and phones open the settings beside the list (on a phone: over the page). **Save** is always in sight, and the panel asks before unsaved changes are lost.
 
 ## 5. Dashboard
@@ -298,7 +310,7 @@ Emergency numbers always work. A call that is not allowed is refused with an ann
 
 ## 11. Call records
 
-Menu **Reports**, tab **Call records**, for admins and operators. Nobody can change or delete a record in the panel.
+Menu **Reports**, tab **Call records**, for everybody whose role sees the reports. Nobody can change or delete a record in the panel.
 
 - Asterisk writes a record for every call into the database, also for calls that were not answered, were busy, failed or were refused. It uses its own database user, which can only add records.
 - Each row is one call: time, direction (internal, outgoing, incoming), from, to, voice menus, extension, trunk, result and talk time. When several trunks were tried, the result shows the number of attempts.
@@ -558,13 +570,13 @@ Turn on **Voicemail** in an extension's settings (**Extensions** → **Edit**, o
 - Phones that support it show a message light when there are new messages.
 - A message is at most 3 minutes; a mailbox keeps at most 100 messages. Messages are not sent by email.
 - **Voicemail** is also a destination: an inbound route, a voice menu key, or the fallback of a menu, ring group or queue can send calls straight to an extension's mailbox. Only extensions with voicemail are listed.
-- Menu **Voicemail** shows every mailbox with its new and heard messages. An admin opens a mailbox to play messages in the browser (playing a new message marks it heard; every listen is written to the audit log), mark them heard or delete them. Operators see the counts only.
+- Menu **Voicemail** shows every mailbox with its new and heard messages. Who may listen opens a mailbox to play messages in the browser (playing a new message marks it heard; every listen is written to the audit log), and mark them heard; deleting needs "Change" for voicemail. Operators see the counts only.
 - In **Call records** these calls have the result **Voicemail**.
 - Turning voicemail off keeps the messages; deleting the extension deletes its mailbox. An extension whose mailbox something still sends calls to cannot be deleted.
 
 ## 18. Phones and provisioning
 
-Menu **Phones**. RaushPBX writes each desk phone's settings (extension, name, SIP password, server, voicemail key `*97`, time server and time zone) and the phone fetches them over the LAN. Admins change phones; operators see the list without links or passwords.
+Menu **Phones**. RaushPBX writes each desk phone's settings (extension, name, SIP password, server, voicemail key `*97`, time server and time zone) and the phone fetches them over the LAN. Who may change phones does so here; links, settings files and passwords need a right of their own (section 4, Roles).
 
 **Supported**
 

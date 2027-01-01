@@ -3,8 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 
 import { type ExtensionReport, type Report, REPORT_ERRORS, reportsApi } from "../../api/reports";
-import { extensionsApi } from "../../api/extensions";
-import { useAuth } from "../../auth";
+import { useNameList } from "../../api/names";
 import { inputClass } from "../../components/Dialog";
 import { ErrorAlert, Field } from "../../components/Form";
 import { Calculating } from "../../components/Calculating";
@@ -18,7 +17,6 @@ import { KEEP, SinceNote, useReports } from "./SummaryPage";
 
 export function ExtensionReportPage() {
   const { t } = useTranslation();
-  const { can } = useAuth();
   const period = usePeriod();
   const { range, before, number, setNumber } = period;
   const { now } = useReports(period);
@@ -36,11 +34,7 @@ export function ExtensionReportPage() {
     enabled: !!number,
   });
   // Also extensions without a call can be chosen.
-  const all = useQuery({
-    queryKey: ["extensions", "all"],
-    queryFn: extensionsApi.all,
-    enabled: can("extensions.view"),
-  });
+  const all = useNameList("extensions");
   const names = new Map([
     ...(now.data?.extensions ?? []).map((e) => [e.number, e.name] as const),
     ...(all.data ?? []).map((e) => [e.number, e.display_name] as const),

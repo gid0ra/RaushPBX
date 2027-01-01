@@ -3,8 +3,8 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 
-import { type Extension, extensionsApi } from "../../api/extensions";
-import { cleanDest, type Destination, menusApi } from "../../api/ivr";
+import { type ExtensionName, useNameList } from "../../api/names";
+import { cleanDest, type Destination } from "../../api/ivr";
 import { musicApi } from "../../api/music";
 import { callSettingsApi } from "../../api/trunks";
 import {
@@ -43,8 +43,8 @@ export function QueuesPage() {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState<Open>(null);
   const queues = useQuery({ queryKey: ["queues", "list"], queryFn: callQueuesApi.list });
-  const menus = useQuery({ queryKey: ["menus", "list"], queryFn: menusApi.list });
-  const extensions = useQuery({ queryKey: ["extensions", "all"], queryFn: extensionsApi.all });
+  const menus = useNameList("menus");
+  const extensions = useNameList("extensions");
   const lists = { extensions: extensions.data ?? [], menus: menus.data ?? [] };
   const destLabel = useDestLabel(lists);
   const memberText = useMemberText(lists.extensions);
@@ -183,12 +183,13 @@ function QueueForm({
 }: {
   queue?: Queue;
   queues: Queue[];
-  extensions: Extension[];
+  extensions: ExtensionName[];
   menus: { number: string; name: string }[];
   unsaved: Unsaved;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
+  const { can } = useAuth();
   const queryClient = useQueryClient();
   const editing = !!queue;
   const [number, setNumber] = useState(
@@ -391,9 +392,11 @@ function QueueForm({
           </select>
         </Field>
       </FormGroup>
-      <FormGroup title={t("recordings.one")}>
-        <RecordingRule id="queue-recording" value={recording} onChange={setRecording} />
-      </FormGroup>
+      {can("recordings.settings") && (
+        <FormGroup title={t("recordings.one")}>
+          <RecordingRule id="queue-recording" value={recording} onChange={setRecording} />
+        </FormGroup>
+      )}
       <FormGroup title={t("queues.group.after")}>
         <div>
           <Switch

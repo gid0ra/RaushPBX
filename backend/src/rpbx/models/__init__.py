@@ -13,6 +13,7 @@ from rpbx.models.outbound_route import OutboundRoute, OutboundRouteTrunk
 from rpbx.models.phone import Phone, PhoneAccount
 from rpbx.models.queue_event import QueueEvent
 from rpbx.models.ring_group import RingGroup
+from rpbx.models.role import PanelRole
 from rpbx.models.schedule import Schedule
 from rpbx.models.sound import Sound
 from rpbx.models.survey_follow_up import SurveyFollowUp
@@ -32,6 +33,7 @@ __all__ = [
     "MusicTrack",
     "OutboundRoute",
     "OutboundRouteTrunk",
+    "PanelRole",
     "Phone",
     "PhoneAccount",
     "QueueEvent",

@@ -88,7 +88,8 @@ Rules for one particular machine or server (dev server, its paths, approvals, de
 - A new installation must make sense to someone who does not know VoIP. Secure defaults.
 - No data leaves the user's server without their clear permission.
 - Merge no outside code until the owner has decided about a CLA.
-- Roles: `admin` = everything; `operator` = **read-only** (no secrets).
+- Roles: `admin` = everything; `operator` = **read-only** (no secrets); others are made in the panel. Every
+  route asks for a permission (`rpbx.permissions`), never for a role; secrets have permissions of their own.
 - SIP passwords: stored **encrypted** (key `RPBX_SECRET_KEY` in `.env`); admin may reveal them,
   every reveal is written to the audit log.
 - Number ranges: extensions **1000–1999**, voice menus 2000–2099, ring groups 2100–2199,

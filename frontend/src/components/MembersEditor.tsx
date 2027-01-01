@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { Extension } from "../api/extensions";
+import type { ExtensionName } from "../api/names";
 import { MAX_MEMBERS } from "../api/queues";
 import { btn, inputClass } from "./Dialog";
 import { FormGroup } from "./FormPanel";
@@ -23,7 +23,7 @@ export function MembersEditor({
   label: string;
   help: string;
   members: string[];
-  extensions: Extension[];
+  extensions: ExtensionName[];
   onChange: (members: string[]) => void;
   /** Translation key of the error. */
   error?: string;

@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { type Extension, extensionsApi } from "../../api/extensions";
+import { type ExtensionName, type SoundName, useNameList } from "../../api/names";
 import {
   cleanDest,
   type Destination,
@@ -13,8 +13,6 @@ import {
   MENU_MAX,
   MENU_MIN,
   menusApi,
-  type Sound,
-  soundsApi,
   validateMenu,
 } from "../../api/ivr";
 import { useAuth } from "../../auth";
@@ -36,8 +34,8 @@ export function MenusPage() {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState<Open>(null);
   const menus = useQuery({ queryKey: ["menus", "list"], queryFn: menusApi.list });
-  const sounds = useQuery({ queryKey: ["sounds", "list"], queryFn: soundsApi.list });
-  const extensions = useQuery({ queryKey: ["extensions", "all"], queryFn: extensionsApi.all });
+  const sounds = useNameList("sounds");
+  const extensions = useNameList("extensions");
   const lists = { extensions: extensions.data ?? [], menus: menus.data ?? [] };
   const destLabel = useDestLabel(lists);
   const soundLabel = (id: number | null) => sounds.data?.find((s) => s.id === id)?.label ?? "";
@@ -161,8 +159,8 @@ function MenuForm({
   onClose,
 }: {
   menu?: Menu;
-  sounds: Sound[];
-  extensions: Extension[];
+  sounds: SoundName[];
+  extensions: ExtensionName[];
   menus: Menu[];
   unsaved: Unsaved;
   onClose: () => void;

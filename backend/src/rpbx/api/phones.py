@@ -27,7 +27,7 @@ from rpbx.api.asterisk import request_apply
 from rpbx.api.phone_settings import WebPasswordOut
 from rpbx.asterisk.ami import AmiError
 from rpbx.audit import audit
-from rpbx.auth.deps import client_ip, require
+from rpbx.auth.deps import client_ip, need, require
 from rpbx.deps import get_session as get_db
 from rpbx.errors import AppError
 from rpbx.models import Extension, Phone, User
@@ -37,6 +37,7 @@ router = APIRouter(prefix="/phones", tags=["phones"])
 Db = Annotated[AsyncSession, Depends(get_db)]
 Viewer = Annotated[User, Depends(require("phones.view"))]
 Admin = Annotated[User, Depends(require("phones.manage"))]
+Secrets = Annotated[User, Depends(require("phones.secrets"))]
 Mac = Annotated[str, Path(max_length=20, description="MAC address, with or without separators")]
 
 CSV_COLUMNS = ["mac", "vendor", "model", "extension", "label", "firmware", "more_extensions"]
@@ -468,6 +469,8 @@ async def update_phone(mac: Mac, body: PhoneIn, request: Request, db: Db, user: 
     phone = await _get(db, mac)
     before = (phone.vendor, phone.model, phone.by_position)
     await _apply_body(db, phone, body)
+    if body.web_password is not None:  # whoever sets it can open the phone's web page
+        need(user, "phones.secrets")
     web_change = _apply_web_password(request, phone, body.web_password)
     after = (phone.vendor, phone.model, phone.by_position)
     if after != before:
@@ -493,7 +496,7 @@ async def update_phone(mac: Mac, body: PhoneIn, request: Request, db: Db, user: 
     response_model=WebPasswordOut,
     summary="Reveal the web page password RaushPBX has for the phone (admin, audited)",
 )
-async def reveal_web_password(mac: Mac, request: Request, db: Db, user: Admin) -> WebPasswordOut:
+async def reveal_web_password(mac: Mac, request: Request, db: Db, user: Secrets) -> WebPasswordOut:
     phone = await _get(db, mac)
     now = web_password.current(phone, await web_password.default(db))
     if now is None:
@@ -538,7 +541,7 @@ class ConfigOut(BaseModel):
     response_model=ConfigOut,
     summary="The phone's settings file, with the SIP password (admin, audited)",
 )
-async def phone_config_file(mac: Mac, request: Request, db: Db, user: Admin) -> ConfigOut:
+async def phone_config_file(mac: Mac, request: Request, db: Db, user: Secrets) -> ConfigOut:
     phone = await _get(db, mac)
     values = await phones.phone_settings(
         db, request.app.state.settings, request.app.state.secret_box, phone
@@ -589,7 +592,7 @@ async def _link(request: Request, db: AsyncSession, phone: Phone) -> LinkOut:
     response_model=LinkOut,
     summary="The phone's provisioning link (admin, audited: it gives the SIP password)",
 )
-async def get_link(mac: Mac, request: Request, db: Db, user: Admin) -> LinkOut:
+async def get_link(mac: Mac, request: Request, db: Db, user: Secrets) -> LinkOut:
     phone = await _get(db, mac)
     out = await _link(request, db, phone)
     if out.url:
@@ -603,7 +606,7 @@ async def get_link(mac: Mac, request: Request, db: Db, user: Admin) -> LinkOut:
     response_model=LinkOut,
     summary="Make a new provisioning link; the old one stops working (admin, audited)",
 )
-async def renew_link(mac: Mac, request: Request, db: Db, user: Admin) -> LinkOut:
+async def renew_link(mac: Mac, request: Request, db: Db, user: Secrets) -> LinkOut:
     phone = await _get(db, mac)
     _set_token(request, phone)
     audit(db, "phone.renew_link", actor=user, target=phone.mac, ip=client_ip(request))
@@ -641,7 +644,7 @@ class SoftphoneLinkOut(BaseModel):
     summary="One-time softphone setup link and QR code for an extension (admin, audited)",
 )
 async def softphone_link(
-    number: Annotated[str, Path(pattern=r"^[0-9]{1,8}$")], request: Request, db: Db, user: Admin
+    number: Annotated[str, Path(pattern=r"^[0-9]{1,8}$")], request: Request, db: Db, user: Secrets
 ) -> SoftphoneLinkOut:
     ext = await db.scalar(select(Extension).where(Extension.number == number))
     if ext is None:
@@ -752,7 +755,7 @@ async def get_tftp(mac: Mac, request: Request, db: Db, _: Viewer) -> TftpOut:
     summary="Let a Cisco 79xx phone fetch its own file for 15 minutes, until its extensions "
     "have registered (admin, audited)",
 )
-async def open_tftp(mac: Mac, request: Request, db: Db, user: Admin) -> TftpOut:
+async def open_tftp(mac: Mac, request: Request, db: Db, user: Secrets) -> TftpOut:
     phone = await _tftp_phone(db, mac)
     await phones.phone_settings(
         db, request.app.state.settings, request.app.state.secret_box, phone

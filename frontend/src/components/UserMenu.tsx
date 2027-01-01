@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { Me } from "../api/client";
+import { useAuth } from "../auth";
 import { INSTALLATION_KEY, installationApi } from "../api/installation";
 import { Icon } from "./Icon";
 import { LanguageSwitcher } from "./LanguageSwitcher";
@@ -13,12 +14,13 @@ const entry = "flex min-h-11 w-full items-center gap-2.5 rounded-md px-2.5 text-
 /** The last row of the side menu: who is signed in. It opens a box above it, or beside the narrow menu. */
 export function UserMenu({ user, onAbout, onLogout }: { user: Me; onAbout: () => void; onLogout: () => void }) {
   const { t } = useTranslation();
+  const { can } = useAuth();
   const [open, setOpen] = useState(false);
   const installation = useQuery({
     queryKey: INSTALLATION_KEY,
     queryFn: installationApi.get,
     staleTime: Infinity,
-    enabled: open,
+    enabled: open && can("settings.view"),
     retry: false,
   }).data;
   const id = useId();
@@ -67,7 +69,7 @@ export function UserMenu({ user, onAbout, onLogout }: { user: Me; onAbout: () =>
           <span dir="ltr" data-testid="current-user" className="block truncate font-semibold max-lg:rtl:text-right lg:text-[0.8125rem]">
             {user.username}
           </span>
-          <span className="block text-xs lg:sr-only">{t(`role.${user.role}`)}</span>
+          <span className="block text-xs lg:sr-only">{user.role_name ?? t(`role.${user.role}`)}</span>
         </span>
         <span className="lg:hidden">
           <Icon path={open ? "M7 10l5 5 5-5" : "M7 14l5-5 5 5"} />

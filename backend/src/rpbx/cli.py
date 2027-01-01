@@ -6,6 +6,7 @@ Examples:
   rpbx-admin create-user ali --role operator --password-stdin < pw.txt
   rpbx-admin set-password admin
   rpbx-admin disable ali
+  rpbx-admin set-role ali --role "Front desk"        # admin, operator or a role of your own
   rpbx-admin list-users
   rpbx-admin create-extension 1001 --name "Test 1001"   # prints a generated SIP password
   rpbx-admin apply-asterisk                             # write config and reload Asterisk now
@@ -32,7 +33,7 @@ import redis.asyncio as aioredis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from rpbx import __version__, backup, backup_jobs, networks, setup, trunks, voicemail
+from rpbx import __version__, backup, backup_jobs, networks, roles, setup, trunks, voicemail
 from rpbx.asterisk.ami import AmiClient, AmiError
 from rpbx.asterisk.apply import Applier, ApplyBusy, ApplyFailed, resolve_ipv4
 from rpbx.asterisk.ari import AriClient, AriError
@@ -44,7 +45,7 @@ from rpbx.crypto import SecretBox
 from rpbx.db import make_engine, make_sessionmaker
 from rpbx.errors import AppError
 from rpbx.extensions import new_sip_password, validate_display_name, validate_number
-from rpbx.models import Extension, Role, Trunk, TrunkType, User
+from rpbx.models import Extension, PanelRole, Trunk, TrunkType, User
 
 CLI_ACTOR = "cli"
 
@@ -126,6 +127,14 @@ async def _get_user(db: AsyncSession, username: str) -> User:
     if user is None:
         raise CliError(f"user '{username}' not found")
     return user
+
+
+async def _role(db: AsyncSession, text: str) -> PanelRole:
+    role = await roles.find(db, text)
+    if role is None:
+        known = await db.scalars(select(PanelRole.name).order_by(PanelRole.id))
+        raise CliError(f"no role '{text}'; there are: {', '.join(known)}")
+    return role
 
 
 async def _apply_asterisk(settings: Settings, redis: aioredis.Redis, sessionmaker) -> str:
@@ -318,13 +327,14 @@ async def _dispatch(
             raise CliError("username: 3-64 chars, a-z 0-9 . _ - , starting with a letter or digit")
         if await db.scalar(select(User.id).where(User.username == username)):
             raise CliError(f"user '{username}' already exists")
+        role = await _role(db, args.role)
         pw, generated = _password(args)
-        user = User(username=username, password_hash=hash_password(pw), role=Role(args.role))
+        user = User(username=username, password_hash=hash_password(pw), role=role.key)
         db.add(user)
         await db.flush()
-        audit(db, "user.create", actor=CLI_ACTOR, target=username, details={"role": args.role})
+        audit(db, "user.create", actor=CLI_ACTOR, target=username, details={"role": role.name})
         await db.commit()
-        out = f"created {args.role} '{username}'"
+        out = f"created {role.name} '{username}'"
         return out + (f"\npassword: {pw}" if generated else "")
 
     if args.command == "set-password":
@@ -340,6 +350,8 @@ async def _dispatch(
 
     if args.command in ("disable", "enable"):
         user = await _get_user(db, args.username)
+        if args.command == "disable":
+            await roles.keep_an_admin(db, user)
         user.is_active = args.command == "enable"
         audit(db, f"user.{args.command}", actor=CLI_ACTOR, target=user.username)
         await db.commit()
@@ -349,21 +361,29 @@ async def _dispatch(
 
     if args.command == "set-role":
         user = await _get_user(db, args.username)
-        user.role = Role(args.role)
+        role = await _role(db, args.role)
+        before = user.role_row.name
+        if role.key != user.role:
+            await roles.keep_an_admin(db, user)
+        user.role = role.key
         audit(
-            db, "user.set_role", actor=CLI_ACTOR, target=user.username, details={"role": args.role}
+            db,
+            "user.set_role",
+            actor=CLI_ACTOR,
+            target=user.username,
+            details={"from": before, "role": role.name},
         )
         await db.commit()
         await delete_user_sessions(redis, user.id)
-        return f"user '{user.username}' is now {args.role}"
+        return f"user '{user.username}' is now {role.name}"
 
     if args.command == "list-users":
         users = (await db.scalars(select(User).order_by(User.username))).all()
-        lines = [f"{'USERNAME':<24}{'ROLE':<10}{'ACTIVE':<8}LAST LOGIN"]
+        lines = [f"{'USERNAME':<24}{'ROLE':<20}{'ACTIVE':<8}LAST LOGIN"]
         for u in users:
             last = u.last_login_at.isoformat(timespec="seconds") if u.last_login_at else "-"
             lines.append(
-                f"{u.username:<24}{u.role.value:<10}{'yes' if u.is_active else 'no':<8}{last}"
+                f"{u.username:<24}{u.role_row.name:<20}{'yes' if u.is_active else 'no':<8}{last}"
             )
         return "\n".join(lines)
 
@@ -373,13 +393,14 @@ async def _dispatch(
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="rpbx-admin", description="RaushPBX administration")
     sub = parser.add_subparsers(dest="command", required=True)
-    roles = [r.value for r in Role]
+
+    role_help = "admin, operator or the name of a role made in the panel"
 
     sub.add_parser("setup-code", help="show the one-time code for the panel's setup wizard")
 
     p = sub.add_parser("create-user", help="create a panel user (password generated by default)")
     p.add_argument("username")
-    p.add_argument("--role", choices=roles, required=True)
+    p.add_argument("--role", required=True, help=role_help)
     p.add_argument("--password-stdin", action="store_true", help="read password from stdin")
 
     p = sub.add_parser("set-password", help="set a new password and log the user out")
@@ -391,7 +412,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("set-role", help="change role and log the user out")
     p.add_argument("username")
-    p.add_argument("--role", choices=roles, required=True)
+    p.add_argument("--role", required=True, help=role_help)
 
     sub.add_parser("list-users", help="list panel users")
 

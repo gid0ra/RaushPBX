@@ -13,6 +13,7 @@ from rpbx.models import User
 from rpbx.permissions import ALL
 
 NOT_AUTHENTICATED = AppError(401, "auth.not_authenticated", "Login required")
+FORBIDDEN = AppError(403, "auth.forbidden", "Not allowed for your role")
 
 
 def client_ip(request: Request) -> str:
@@ -64,15 +65,21 @@ async def current_user(
     return user
 
 
-def require(permission: str) -> Callable[..., Awaitable[User]]:
-    """The route is only for users with this permission (see ``rpbx.permissions``)."""
-    if permission not in ALL:
-        raise ValueError(f"unknown permission {permission}")
+def require(*permissions: str) -> Callable[..., Awaitable[User]]:
+    """The route is only for users with (one of) these permissions (see ``rpbx.permissions``)."""
+    if not permissions or not ALL.issuperset(permissions):
+        raise ValueError(f"unknown permission in {permissions}")
 
     async def dependency(user: User = Depends(current_user)) -> User:  # noqa: B008
-        if permission not in user.permissions:
-            raise AppError(403, "auth.forbidden", "Not allowed for your role")
+        if not set(permissions).intersection(user.permissions):
+            raise FORBIDDEN
         return user
 
-    dependency.permission = permission
+    dependency.permissions = permissions
     return dependency
+
+
+def need(user: User, permission: str) -> None:
+    """For a part of a route that needs more than the route itself."""
+    if permission not in user.permissions:
+        raise FORBIDDEN

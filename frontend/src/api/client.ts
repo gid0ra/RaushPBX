@@ -17,6 +17,12 @@ export function setUnauthorizedHandler(handler: (() => void) | null): void {
   onUnauthorized = handler;
 }
 
+/** Called when the API refuses something: the role may have changed since the panel asked for it. */
+let onForbidden: (() => void) | null = null;
+export function setForbiddenHandler(handler: (() => void) | null): void {
+  onForbidden = handler;
+}
+
 async function request<T>(
   method: string,
   path: string,
@@ -48,6 +54,7 @@ async function request<T>(
     const error = (data as { error?: { code?: string; message?: string } } | null)?.error;
     const err = new ApiError(resp.status, error?.code ?? "unknown", error?.message ?? "", data);
     if (resp.status === 401 && err.code === "auth.not_authenticated") onUnauthorized?.();
+    if (resp.status === 403 && err.code === "auth.forbidden") onForbidden?.();
     throw err;
   }
   return data as T;
@@ -71,5 +78,14 @@ export function errorKey(error: unknown, known: readonly string[]): string {
 }
 
 export type Health = { status: "ok" | "degraded"; version: string; checks: Record<string, string> };
-export type Role = "admin" | "operator";
-export type Me = { id: number; username: string; role: Role; permissions: string[]; last_login_at: string | null; timezone: string };
+export type Me = {
+  id: number;
+  username: string;
+  /** admin, operator, or the key of a role made here. */
+  role: string;
+  /** Name of a role made here; the two fixed ones are translated. */
+  role_name: string | null;
+  permissions: string[];
+  last_login_at: string | null;
+  timezone: string;
+};

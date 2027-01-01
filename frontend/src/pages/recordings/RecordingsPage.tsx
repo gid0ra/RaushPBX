@@ -45,7 +45,7 @@ function startFilters(params: URLSearchParams): CallFilters {
 export function RecordingsPage() {
   const { t, i18n } = useTranslation();
   const { can } = useAuth();
-  const canManage = can("system.manage");
+  const canManage = can("recordings.settings");
   const [params, setParams] = useSearchParams();
   const [filters, setFilters] = useState<CallFilters>(() => startFilters(params));
   const [page, setPage] = useState(1);

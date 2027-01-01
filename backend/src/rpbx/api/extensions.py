@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from rpbx import phones, voicemail
 from rpbx.api.asterisk import request_apply
 from rpbx.audit import audit
-from rpbx.auth.deps import client_ip, require
+from rpbx.auth.deps import client_ip, need, require
 from rpbx.crypto import SecretBox
 from rpbx.deps import get_session as get_db
 from rpbx.errors import AppError
@@ -35,6 +35,7 @@ router = APIRouter(prefix="/extensions", tags=["extensions"])
 Db = Annotated[AsyncSession, Depends(get_db)]
 Viewer = Annotated[User, Depends(require("extensions.view"))]
 Admin = Annotated[User, Depends(require("extensions.manage"))]
+Secrets = Annotated[User, Depends(require("extensions.secrets"))]
 Number = Annotated[str, Path(pattern=r"^\d{1,8}$")]
 
 
@@ -129,6 +130,13 @@ async def _get(db: AsyncSession, number: str) -> Extension:
     return ext
 
 
+def _recording(user: User, old: str, new: str) -> str:
+    new = validate_recording(new)
+    if new != old:
+        need(user, "recordings.settings")
+    return new
+
+
 @router.get("", response_model=ExtensionPage, summary="List extensions")
 async def list_extensions(
     db: Db,
@@ -178,7 +186,7 @@ async def create_extension(
         ),
         call_permission=validate_permission(body.call_permission),
         call_waiting=validate_call_waiting(body.call_waiting),
-        recording=validate_recording(body.recording),
+        recording=_recording(user, "default", body.recording),
         enabled=body.enabled,
         voicemail=body.voicemail,
     )
@@ -224,7 +232,9 @@ async def update_extension(
     if body.enabled is not None:
         ext.enabled = body.enabled
         changed.append("enabled")
+    # Whoever sets the password or the PIN knows it: it opens the extension, or its mailbox.
     if body.password is not None:
+        need(user, "extensions.secrets")
         ext.secret_enc = box(request).encrypt(validate_sip_password(body.password))
         changed.append("password")
     details: dict[str, object] = {}
@@ -242,12 +252,14 @@ async def update_extension(
             ext.call_waiting = waiting
             changed.append("call_waiting")
     if body.recording is not None:
-        recording = validate_recording(body.recording)
+        recording = _recording(user, ext.recording, body.recording)
         if recording != ext.recording:
             details["recording"] = {"from": ext.recording, "to": recording}
             ext.recording = recording
             changed.append("recording")
     if body.voicemail_pin is not None:
+        if ext.voicemail_pin_enc is not None:  # without one the mailbox was never on
+            need(user, "extensions.secrets")
         pin = validate_voicemail_pin(body.voicemail_pin, number)
         ext.voicemail_pin_enc = box(request).encrypt(pin)
         changed.append("voicemail_pin")
@@ -301,7 +313,7 @@ async def delete_extension(number: Number, request: Request, db: Db, user: Admin
 @router.get(
     "/{number}/secret", response_model=SecretOut, summary="Reveal the SIP password (admin, audited)"
 )
-async def reveal_secret(number: Number, request: Request, db: Db, user: Admin) -> SecretOut:
+async def reveal_secret(number: Number, request: Request, db: Db, user: Secrets) -> SecretOut:
     ext = await _get(db, number)
     audit(db, "extension.reveal_secret", actor=user, target=number, ip=client_ip(request))
     await db.commit()
@@ -317,7 +329,7 @@ async def regenerate_secret(
     number: Number,
     request: Request,
     db: Db,
-    user: Admin,
+    user: Secrets,
     length: Annotated[
         int,
         Query(
@@ -348,7 +360,7 @@ async def regenerate_secret(
     response_model=PinOut,
     summary="Reveal the voicemail PIN (admin, audited)",
 )
-async def reveal_voicemail_pin(number: Number, request: Request, db: Db, user: Admin) -> PinOut:
+async def reveal_voicemail_pin(number: Number, request: Request, db: Db, user: Secrets) -> PinOut:
     ext = await _get(db, number)
     if ext.voicemail_pin_enc is None:
         raise AppError(404, "extension.no_voicemail", f"Extension {number} has no voicemail PIN")
@@ -362,7 +374,9 @@ async def reveal_voicemail_pin(number: Number, request: Request, db: Db, user: A
     response_model=PinOut,
     summary="Generate a new voicemail PIN (admin, audited)",
 )
-async def regenerate_voicemail_pin(number: Number, request: Request, db: Db, user: Admin) -> PinOut:
+async def regenerate_voicemail_pin(
+    number: Number, request: Request, db: Db, user: Secrets
+) -> PinOut:
     ext = await _get(db, number)
     pin = new_voicemail_pin(number)
     ext.voicemail_pin_enc = box(request).encrypt(pin)

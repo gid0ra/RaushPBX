@@ -10,7 +10,7 @@ from rpbx.models import User
 
 router = APIRouter(prefix="/asterisk", tags=["asterisk"])
 
-Admin = Annotated[User, Depends(require("system.manage"))]
+Admin = Annotated[User, Depends(require("system.settings"))]
 
 
 class ApplyOut(BaseModel):

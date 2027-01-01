@@ -15,7 +15,7 @@ router = APIRouter(prefix="/host", tags=["host"])
 
 Db = Annotated[AsyncSession, Depends(get_db)]
 Viewer = Annotated[User, Depends(require("settings.view"))]
-Admin = Annotated[User, Depends(require("system.manage"))]
+Admin = Annotated[User, Depends(require("system.settings"))]
 
 
 class HostOut(BaseModel):

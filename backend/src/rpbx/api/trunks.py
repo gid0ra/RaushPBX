@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from rpbx.api.asterisk import request_apply
 from rpbx.audit import audit
-from rpbx.auth.deps import client_ip, require
+from rpbx.auth.deps import client_ip, need, require
 from rpbx.crypto import SecretBox
 from rpbx.deps import get_session as get_db
 from rpbx.errors import AppError
@@ -32,6 +32,7 @@ router = APIRouter(prefix="/trunks", tags=["trunks"])
 Db = Annotated[AsyncSession, Depends(get_db)]
 Viewer = Annotated[User, Depends(require("trunks.view"))]
 Admin = Annotated[User, Depends(require("trunks.manage"))]
+Secrets = Annotated[User, Depends(require("trunks.secrets"))]
 Name = Annotated[str, Path(pattern=r"^[a-z][a-z0-9_-]{1,31}$")]
 
 
@@ -198,6 +199,7 @@ async def update_trunk(
             setattr(trunk, field, value)
             changed.append(field)
 
+    before = (trunk.host, trunk.port)
     if "label" in sent and body.label is not None:
         set_("label", validate_label(body.label))
     if "type" in sent and body.type is not None:
@@ -222,6 +224,13 @@ async def update_trunk(
         set_("max_channels", validate_max_channels(body.max_channels))
     if "enabled" in sent and body.enabled is not None:
         set_("enabled", body.enabled)
+    if (
+        (trunk.host, trunk.port) != before
+        and trunk.secret_enc is not None
+        and "password" not in sent
+    ):
+        # The saved password would go to another server: type it again, or have the right to see it.
+        need(user, "trunks.secrets")
     if "password" in sent:
         trunk.secret_enc = (
             box(request).encrypt(validate_password(body.password)) if body.password else None
@@ -259,7 +268,7 @@ async def delete_trunk(name: Name, request: Request, db: Db, user: Admin) -> Res
     response_model=TrunkSecretOut,
     summary="Reveal the trunk password (admin, audited)",
 )
-async def reveal_secret(name: Name, request: Request, db: Db, user: Admin) -> TrunkSecretOut:
+async def reveal_secret(name: Name, request: Request, db: Db, user: Secrets) -> TrunkSecretOut:
     trunk = await _get(db, name)
     audit(db, "trunk.reveal_secret", actor=user, target=name, ip=client_ip(request))
     await db.commit()

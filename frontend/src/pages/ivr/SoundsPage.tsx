@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { type Extension, extensionsApi } from "../../api/extensions";
+import { type ExtensionName, useNameList } from "../../api/names";
 import {
   formatDuration,
   IVR_ERRORS,
@@ -55,7 +55,7 @@ export function SoundsPage() {
     queryFn: soundsApi.list,
     refetchInterval: armed ? 5_000 : false,
   });
-  const extensions = useQuery({ queryKey: ["extensions", "all"], queryFn: extensionsApi.all, enabled: canManage });
+  const extensions = useNameList("extensions", canManage);
   const close = () => setOpen(null);
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["sounds"] });
 
@@ -295,7 +295,7 @@ function UploadDialog({ sound, onClose }: { sound: Sound; onClose: () => void })
   );
 }
 
-function RecordDialog({ sound, extensions, onClose }: { sound: Sound; extensions: Extension[]; onClose: () => void }) {
+function RecordDialog({ sound, extensions, onClose }: { sound: Sound; extensions: ExtensionName[]; onClose: () => void }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [extension, setExtension] = useState(extensions[0]?.number ?? "");

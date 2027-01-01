@@ -11,11 +11,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from rpbx import csv_io, voicemail
 from rpbx.api.asterisk import request_apply
 from rpbx.audit import audit
-from rpbx.auth.deps import client_ip, require
+from rpbx.auth.deps import client_ip, need, require
 from rpbx.deps import get_session as get_db
-from rpbx.errors import AppError
 from rpbx.extensions import new_sip_password
-from rpbx.models import Extension, Role, User
+from rpbx.models import Extension, User
 
 router = APIRouter(prefix="/extensions", tags=["extensions"])
 
@@ -122,15 +121,17 @@ async def import_extensions(
     return report
 
 
-@router.get("/export", summary="Export extensions as CSV (passwords only for admin, audited)")
+@router.get(
+    "/export", summary="Export extensions as CSV (passwords need the right to see them, audited)"
+)
 async def export_extensions(
     request: Request,
     db: Db,
     user: Viewer,
     include_secrets: Annotated[bool, Query()] = False,
 ) -> Response:
-    if include_secrets and user.role != Role.admin:
-        raise AppError(403, "auth.forbidden", "Only admin can export passwords")
+    if include_secrets:
+        need(user, "extensions.secrets")
     exts = (await db.scalars(select(Extension).order_by(Extension.number))).all()
     box = request.app.state.secret_box
     rows = [

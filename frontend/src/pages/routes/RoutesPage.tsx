@@ -3,8 +3,8 @@ import { type FormEvent, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 
-import { type Extension, extensionsApi } from "../../api/extensions";
-import { cleanDest, type Destination, destinationComplete, type Menu, menusApi, schedulesApi } from "../../api/ivr";
+import { type ExtensionName, type NumberName, useNameList } from "../../api/names";
+import { cleanDest, type Destination, destinationComplete } from "../../api/ivr";
 import {
   type CallSettings,
   callSettingsApi,
@@ -13,7 +13,6 @@ import {
   type OutboundRoute,
   outboundApi,
   TRUNK_ERRORS,
-  trunksApi,
   validateMaxOutbound,
 } from "../../api/trunks";
 import { useAuth } from "../../auth";
@@ -57,10 +56,10 @@ export function RoutesPage() {
   const outbound = useQuery({ queryKey: ["routes", "outbound"], queryFn: outboundApi.list });
   const inbound = useQuery({ queryKey: ["routes", "inbound"], queryFn: inboundApi.list });
   const settings = useQuery({ queryKey: ["routes", "settings"], queryFn: callSettingsApi.get });
-  const trunks = useQuery({ queryKey: ["trunks", "list"], queryFn: trunksApi.list });
-  const extensions = useQuery({ queryKey: ["extensions", "all"], queryFn: extensionsApi.all });
-  const menus = useQuery({ queryKey: ["menus", "list"], queryFn: menusApi.list });
-  const schedules = useQuery({ queryKey: ["schedules", "list"], queryFn: schedulesApi.list });
+  const trunks = useNameList("trunks");
+  const extensions = useNameList("extensions");
+  const menus = useNameList("menus");
+  const schedules = useNameList("schedules");
   const close = () => setOpen(null);
   const [settingsDirty, setSettingsDirty] = useState(false);
   const unsaved = useUnsaved(settingsDirty);
@@ -245,7 +244,7 @@ export function RoutesPage() {
             initial={settings.data}
             extensions={extensions.data ?? []}
             menus={menus.data ?? []}
-            readOnly={!can("system.manage")}
+            readOnly={!can("system.settings")}
             onDirty={setSettingsDirty}
           />
         )}
@@ -314,8 +313,8 @@ function CallSettingsForm({
   onDirty,
 }: {
   initial: CallSettings;
-  extensions: Extension[];
-  menus: Menu[];
+  extensions: ExtensionName[];
+  menus: NumberName[];
   readOnly: boolean;
   /** The page asks before it is left. */
   onDirty: (dirty: boolean) => void;

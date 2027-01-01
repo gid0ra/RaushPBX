@@ -26,7 +26,7 @@ RaushPBX is an open-source IP-PBX built on **Asterisk 24 LTS**, packaged with Do
   - phones: list by MAC address with brand, model and extension, CSV import and export; automatic settings for Yealink, Grandstream and Cisco multiplatform phones over the LAN (port 8485, one random link per phone, every fetch audited); softphone setup for Linphone by QR code (one-time link)
   - call permission per extension (internal, local, mobile, national, international) and outside caller ID; emergency numbers always allowed
   - call records: every call with direction, numbers, voice menus and keys, extension, trunk, result and talk time; filters and CSV export; kept 365 days
-  - two roles: **admin** (everything) and **operator** (read-only)
+  - roles: **admin** (everything), **operator** (read-only), and your own with access per section
 - Extension changes reach Asterisk within seconds without a restart; a failed change is rolled back
 - SIP passwords stored encrypted; every reveal is written to the audit log
 - Echo test on `600`

@@ -17,11 +17,14 @@ const numbers = (list: string[]) => list.map((n) => `\u2066${n}\u2069`).join(" Â
 export function UpdatePanel({
   phone,
   canManage,
+  canSetUp,
   onSetUp,
   onClose,
 }: {
   phone: Phone;
   canManage: boolean;
+  /** May see the phone's settings, which hold its passwords. */
+  canSetUp: boolean;
   /** Opens the phone's settings, to enter them by hand. */
   onSetUp: () => void;
   onClose: () => void;
@@ -98,6 +101,7 @@ export function UpdatePanel({
               phone={phone}
               data={data}
               canManage={canManage}
+              canSetUp={canSetUp}
               sending={send.isPending}
               onSend={() => send.mutate()}
               onSetUp={onSetUp}
@@ -113,6 +117,7 @@ function NextStep({
   phone,
   data,
   canManage,
+  canSetUp,
   sending,
   onSend,
   onSetUp,
@@ -120,6 +125,8 @@ function NextStep({
   phone: Phone;
   data: PhoneUpdate;
   canManage: boolean;
+  /** May see the phone's settings, which hold its passwords. */
+  canSetUp: boolean;
   sending: boolean;
   onSend: () => void;
   onSetUp: () => void;
@@ -148,8 +155,8 @@ function NextStep({
           {t(canSend ? "phones.update.byHand" : "phones.update.next")}
         </h3>
         <p>{t(`phones.update.step.${phone.vendor}`)}</p>
-        {canManage && phone.vendor === "cisco-79xx" && <TftpSection phone={phone} brief />}
-        {canManage && phone.vendor !== "cisco-79xx" && (
+        {canSetUp && phone.vendor === "cisco-79xx" && <TftpSection phone={phone} brief />}
+        {canSetUp && phone.vendor !== "cisco-79xx" && (
           <button type="button" className={btn.small} onClick={onSetUp}>
             {t("phones.config")}
           </button>

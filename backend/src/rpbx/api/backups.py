@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from rpbx import backup, backup_copy, backup_jobs
 from rpbx.audit import audit
-from rpbx.auth.deps import client_ip, require
+from rpbx.auth.deps import client_ip, need, require
 from rpbx.call_settings import pbx_timezone
 from rpbx.config import Settings
 from rpbx.deps import get_session as get_db
@@ -29,7 +29,8 @@ from rpbx.models import CallRecording, User
 router = APIRouter(prefix="/backups", tags=["backups"])
 
 Db = Annotated[AsyncSession, Depends(get_db)]
-Admin = Annotated[User, Depends(require("system.manage"))]
+Admin = Annotated[User, Depends(require("system.backups"))]
+Restorer = Annotated[User, Depends(require("backups.restore"))]
 _HOST_KEY = re.compile(r"[a-z0-9@.-]{1,64} (?:[A-Za-z0-9+/]{4})+[A-Za-z0-9+/=]{0,4}")
 Name = Annotated[str, Path(pattern=f"^{backup.NAME.pattern}$")]
 
@@ -187,6 +188,11 @@ async def get_backups(request: Request, db: Db, _user: Admin) -> BackupsOut:
 @router.put("/settings", response_model=BackupsOut, summary="Schedule and pass phrase (admin)")
 async def put_settings(body: SettingsIn, request: Request, db: Db, user: Admin) -> BackupsOut:
     plan = await backup_jobs.schedule(db)
+    # Who chooses the pass phrase can read the next backup, with every secret in it.
+    if body.passphrase:
+        need(user, "backups.restore")
+    if body.recordings not in (None, plan.recordings):
+        need(user, "recordings.settings")
     if body.passphrase:
         backup.check_passphrase(body.passphrase)
         plan.passphrase_enc = request.app.state.secret_box.encrypt(body.passphrase)
@@ -313,7 +319,9 @@ async def upload(
     status_code=202,
     summary="Replace everything with this backup (admin)",
 )
-async def restore(name: Name, body: RestoreIn, request: Request, db: Db, user: Admin) -> BackupsOut:
+async def restore(
+    name: Name, body: RestoreIn, request: Request, db: Db, user: Restorer
+) -> BackupsOut:
     """Makes a backup of the present state first. Everybody is signed out when it is done."""
     path = backup.find(request.app.state.settings, name)
     audit(db, "backup.restore_started", actor=user, target=name, ip=client_ip(request))

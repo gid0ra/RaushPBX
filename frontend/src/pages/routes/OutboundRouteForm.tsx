@@ -7,10 +7,10 @@ import {
   outboundApi,
   type Pattern,
   PATTERN_FIELDS,
-  type Trunk,
   TRUNK_ERRORS,
   validateRoute,
 } from "../../api/trunks";
+import type { TrunkName } from "../../api/names";
 import { btn, inputClass } from "../../components/Dialog";
 import { describedBy, ErrorAlert, Field } from "../../components/Form";
 import { fields, FormGroup, FormPanel, Switch } from "../../components/FormPanel";
@@ -28,7 +28,7 @@ export function OutboundRouteForm({
   onClose,
 }: {
   route?: OutboundRoute;
-  trunks: Trunk[];
+  trunks: TrunkName[];
   unsaved: Unsaved;
   onClose: () => void;
 }) {

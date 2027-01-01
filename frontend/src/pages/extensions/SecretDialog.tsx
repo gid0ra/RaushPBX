@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { errorKey } from "../../api/client";
 import { EXTENSION_ERRORS, extensionsApi } from "../../api/extensions";
+import { useAuth } from "../../auth";
 import { btn, Dialog } from "../../components/Dialog";
 import { SecretView } from "../../components/SecretView";
 import { Spinner } from "../../components/Spinner";
@@ -23,6 +24,7 @@ export function SecretDialog({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
+  const { can } = useAuth();
   const [confirmRegenerate, setConfirmRegenerate] = useState(false);
   const reveal = useQuery({
     queryKey: ["extension-secret", number],
@@ -59,7 +61,7 @@ export function SecretDialog({
         )}
         {password ? <SecretView password={password} /> : !error && <Spinner />}
         <p className="text-sm text-ink2">{t("extensions.secretHelp")}</p>
-        {!confirmRegenerate ? (
+        {!can("extensions.secrets") ? null : !confirmRegenerate ? (
           <button type="button" onClick={() => setConfirmRegenerate(true)} className={btn.small}>
             {t("extensions.regenerate")}
           </button>

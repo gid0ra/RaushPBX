@@ -21,7 +21,7 @@ router = APIRouter(prefix="/settings/certificate", tags=["settings"])
 
 Db = Annotated[AsyncSession, Depends(get_db)]
 Viewer = Annotated[User, Depends(require("settings.view"))]
-Admin = Annotated[User, Depends(require("system.manage"))]
+Admin = Annotated[User, Depends(require("system.network"))]
 Pem = Annotated[str, Field(min_length=1, max_length=tls.MAX_PEM)]
 Problem = Literal[
     "address_changed", "name_changed", "own_expired", "own_expires", "own_address", "missing"

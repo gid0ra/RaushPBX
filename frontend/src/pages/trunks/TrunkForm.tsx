@@ -12,6 +12,7 @@ import {
   type TrunkType,
   validateTrunk,
 } from "../../api/trunks";
+import { useAuth } from "../../auth";
 import { btn, inputClass } from "../../components/Dialog";
 import { describedBy, ErrorAlert, Field } from "../../components/Form";
 import { fields, FormGroup, FormPanel, Switch, wide } from "../../components/FormPanel";
@@ -33,6 +34,7 @@ export function TrunkForm({
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const { can } = useAuth();
   const editing = !!trunk;
   const [template, setTemplate] = useState(TRUNK_TEMPLATES[0].id);
   const [v, setV] = useState({
@@ -60,6 +62,9 @@ export function TrunkForm({
 
   const hasPassword = !!trunk?.has_password && !removePassword;
   const errors = validateTrunk({ ...v, name: editing ? undefined : v.name, hasPassword });
+  // The saved password is not sent to another server by somebody who may not see it.
+  const moved = !!trunk && (v.host.trim() !== trunk.host || Number(v.port) !== trunk.port);
+  if (moved && hasPassword && !v.password && !can("trunks.secrets")) errors.password = "trunks.form.passwordAgain";
   const shown = touched ? errors : {};
 
   function applyTemplate(id: string) {

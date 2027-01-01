@@ -3,6 +3,7 @@ import { Navigate, useLocation } from "react-router";
 
 import { useAuth } from "../auth";
 import { NoAccessPage } from "../pages/NoAccessPage";
+import { menuFor } from "../menu";
 import { PAGE_PERMISSION, type PagePath } from "../permissions";
 import { Spinner } from "./Spinner";
 
@@ -16,5 +17,8 @@ export function RequireAuth({ page, children }: { page: PagePath; children: Reac
     const next = location.pathname + location.search;
     return <Navigate to={`/login?next=${encodeURIComponent(next)}`} replace />;
   }
-  return can(PAGE_PERMISSION[page]) ? children : <NoAccessPage />;
+  if (can(PAGE_PERMISSION[page])) return children;
+  // Without the dashboard the panel begins with the first page this user may open.
+  const first = menuFor((to) => can(PAGE_PERMISSION[to]))[0]?.entries[0].pages[0].to;
+  return page === "/" && first ? <Navigate to={first} replace /> : <NoAccessPage />;
 }

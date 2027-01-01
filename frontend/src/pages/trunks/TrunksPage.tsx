@@ -45,6 +45,7 @@ export function TrunksPage() {
   const { t, i18n } = useTranslation();
   const { can } = useAuth();
   const canManage = can("trunks.manage");
+  const canSeeSecrets = can("trunks.secrets");
   const queryClient = useQueryClient();
   const [open, setOpen] = useState<Open>(null);
   const list = useQuery({ queryKey: ["trunks", "list"], queryFn: trunksApi.list });
@@ -93,7 +94,7 @@ export function TrunksPage() {
                   <th className="p-3 text-start">{t("trunks.field.host")}</th>
                   <th className="p-3 text-start">{t("trunks.status")}</th>
                   <th className="extra p-3 text-start">{t("trunks.field.max_channels")}</th>
-                  {canManage && <th className="p-3 text-end">{t("extensions.actions")}</th>}
+                  {(canManage || canSeeSecrets) && <th className="p-3 text-end">{t("extensions.actions")}</th>}
                 </tr>
               </thead>
               <tbody>
@@ -111,20 +112,24 @@ export function TrunksPage() {
                       <TrunkStateLabel state={trunk.enabled ? stateOf(trunk.name) : "disabled"} />
                     </td>
                     <td data-label={t("trunks.field.max_channels")} className="extra p-3">{trunk.max_channels?.toLocaleString(i18n.language) ?? t("trunks.noLimit")}</td>
-                    {canManage && (
+                    {(canManage || canSeeSecrets) && (
                       <td className="p-3">
                         <div className="flex justify-end gap-2">
-                          <button type="button" className={btn.small} onClick={() => go({ kind: "edit", trunk })}>
-                            {t("common.edit")}
-                          </button>
-                          {trunk.has_password && (
+                          {canManage && (
+                            <button type="button" className={btn.small} onClick={() => go({ kind: "edit", trunk })}>
+                              {t("common.edit")}
+                            </button>
+                          )}
+                          {canSeeSecrets && trunk.has_password && (
                             <button type="button" className={btn.small} onClick={() => go({ kind: "secret", trunk })}>
                               {t("extensions.password")}
                             </button>
                           )}
-                          <button type="button" className={btn.small} onClick={() => go({ kind: "delete", trunk })}>
-                            {t("common.delete")}
-                          </button>
+                          {canManage && (
+                            <button type="button" className={btn.small} onClick={() => go({ kind: "delete", trunk })}>
+                              {t("common.delete")}
+                            </button>
+                          )}
                         </div>
                       </td>
                     )}

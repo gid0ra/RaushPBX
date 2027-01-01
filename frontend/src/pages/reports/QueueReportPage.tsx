@@ -18,7 +18,7 @@ import { KEEP, SinceNote, useReports } from "./SummaryPage";
 export function QueueReportPage() {
   const { t } = useTranslation();
   const { can } = useAuth();
-  const mayChange = can("system.manage");
+  const mayChange = can("system.settings");
   const period = usePeriod();
   const { range, before, number, setNumber } = period;
   const { now } = useReports(period);

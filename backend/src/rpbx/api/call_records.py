@@ -16,7 +16,7 @@ from rpbx import call_records as cr
 from rpbx.api.recordings import RecordingOut
 from rpbx.api.reports import Counts, Language, excel_response
 from rpbx.audit import audit
-from rpbx.auth.deps import client_ip, require
+from rpbx.auth.deps import client_ip, need, require
 from rpbx.call_settings import pbx_timezone
 from rpbx.deps import get_session as get_db
 from rpbx.errors import AppError
@@ -29,7 +29,8 @@ settings_router = APIRouter(prefix="/settings/call-records", tags=["settings"])
 
 Db = Annotated[AsyncSession, Depends(get_db)]
 Viewer = Annotated[User, Depends(require("reports.view"))]
-Admin = Annotated[User, Depends(require("system.manage"))]
+SettingsViewer = Annotated[User, Depends(require("reports.view", "settings.view"))]
+Admin = Annotated[User, Depends(require("system.settings"))]
 
 EXPORT_LIMIT = 100_000
 Direction = Literal["internal", "outbound", "inbound"]
@@ -354,7 +355,7 @@ async def export_calls_excel(
 
 
 @settings_router.get("", response_model=CallRecordSettings, summary="Call record settings")
-async def get_settings(db: Db, _user: Viewer) -> CallRecordSettings:
+async def get_settings(db: Db, _user: SettingsViewer) -> CallRecordSettings:
     return CallRecordSettings(retention_days=await cr.retention_days(db))
 
 
@@ -367,6 +368,10 @@ async def put_settings(
     days = cr.validate_retention(body.retention_days)
     old = await cr.retention_days(db)
     if days != old:
+        # A recording goes with its call at the latest: keeping calls shorter can delete recordings.
+        keep = (await call_recordings.load_settings(db)).keep_days
+        if min(days, keep) < min(old, keep):
+            need(user, "recordings.settings")
         row = await db.get(AppSetting, cr.RETENTION_KEY)
         if row is None:
             db.add(AppSetting(key=cr.RETENTION_KEY, value=days))

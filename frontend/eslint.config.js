@@ -28,6 +28,13 @@ export default tseslint.config(
           "jsx-attributes": {
             include: ["title", "alt", "placeholder", "label", "aria-label", "aria-description"],
           },
+          // The defaults of the plugin, and the permission names of can().
+          callees: {
+            exclude: [
+              "i18n(ext)?", "t", "require", "addEventListener", "removeEventListener", "postMessage",
+              "getElementById", "dispatch", "commit", "includes", "indexOf", "endsWith", "startsWith", "can",
+            ],
+          },
         },
       ],
     },

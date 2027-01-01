@@ -1,22 +1,19 @@
-import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
-import type { Extension } from "../api/extensions";
-import { type Destination, type DestType, hasTarget, type Menu, type TargetType } from "../api/ivr";
-import { callQueuesApi, ringGroupsApi } from "../api/queues";
+import { type Destination, type DestType, hasTarget, type TargetType } from "../api/ivr";
+import { type ExtensionName, type NumberName, useNameList } from "../api/names";
 import { inputClass } from "./Dialog";
 
-type Named = { number: string; name: string };
-type Lists = { extensions: Extension[]; menus: Pick<Menu, "number" | "name">[] };
+type Lists = { extensions: ExtensionName[]; menus: NumberName[] };
 
-/** Ring groups and queues for destination choices (shared cache with their pages). */
-export function useGroupsAndQueues(): { groups: Named[]; queues: Named[] } {
-  const groups = useQuery({ queryKey: ["ringGroups", "list"], queryFn: ringGroupsApi.list });
-  const queues = useQuery({ queryKey: ["queues", "list"], queryFn: callQueuesApi.list });
+/** Ring groups and queues for destination choices. */
+export function useGroupsAndQueues(): { groups: NumberName[]; queues: NumberName[] } {
+  const groups = useNameList("groups");
+  const queues = useNameList("queues");
   return { groups: groups.data ?? [], queues: queues.data ?? [] };
 }
 
-function choices(type: TargetType, { extensions, menus }: Lists, more: { groups: Named[]; queues: Named[] }) {
+function choices(type: TargetType, { extensions, menus }: Lists, more: { groups: NumberName[]; queues: NumberName[] }) {
   if (type === "extension" || type === "voicemail") {
     return extensions
       .filter((x) => type === "extension" || x.voicemail)

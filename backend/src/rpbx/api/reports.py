@@ -23,8 +23,9 @@ settings_router = APIRouter(prefix="/settings/reports", tags=["settings"])
 
 Db = Annotated[AsyncSession, Depends(get_db)]
 Viewer = Annotated[User, Depends(require("reports.view"))]
-Admin = Annotated[User, Depends(require("system.manage"))]
-QueueAdmin = Annotated[User, Depends(require("queues.manage"))]
+SettingsViewer = Annotated[User, Depends(require("reports.view", "settings.view"))]
+Admin = Annotated[User, Depends(require("system.settings"))]
+Follower = Annotated[User, Depends(require("reports.manage"))]
 Direction = Literal["internal", "outbound", "inbound"]
 Language = Annotated[Literal["en", "fa"], Query(description="Language of the headings")]
 
@@ -437,7 +438,7 @@ async def put_follow_up(
     body: FollowUpChange,
     request: Request,
     db: Db,
-    user: QueueAdmin,
+    user: Follower,
 ) -> FollowUp:
     now, changed = await report_survey.follow_up(db, event_id, body.done, user.username)
     if changed:
@@ -454,7 +455,7 @@ async def put_follow_up(
 
 
 @settings_router.get("", response_model=ReportSettings, summary="Report settings")
-async def get_settings(db: Db, _user: Viewer) -> ReportSettings:
+async def get_settings(db: Db, _user: SettingsViewer) -> ReportSettings:
     return ReportSettings(answer_target=await reports.answer_target(db))
 
 

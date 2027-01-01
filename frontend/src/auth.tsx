@@ -1,7 +1,8 @@
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
 
-import { ApiError, apiGet, apiPost, type Me, setUnauthorizedHandler } from "./api/client";
+import { ApiError, apiGet, apiPost, type Me, setForbiddenHandler, setUnauthorizedHandler } from "./api/client";
+import { NAMES_KEY } from "./api/names";
 import { setPbxZone } from "./format";
 import type { Permission } from "./permissions";
 
@@ -51,8 +52,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (queryClient.getQueryData(ME_KEY)) setExpired(true);
       queryClient.setQueryData(ME_KEY, null);
     });
-    return () => setUnauthorizedHandler(null);
+    setForbiddenHandler(() => void queryClient.invalidateQueries({ queryKey: ME_KEY }));
+    return () => {
+      setUnauthorizedHandler(null);
+      setForbiddenHandler(null);
+    };
   }, [queryClient]);
+
+  // Any change may be one of a name that another page shows.
+  useEffect(
+    () =>
+      queryClient.getMutationCache().subscribe((event) => {
+        if (event.type === "updated" && event.action.type === "success")
+          void queryClient.invalidateQueries({ queryKey: NAMES_KEY });
+      }),
+    [queryClient],
+  );
 
   const login = useCallback(
     async (username: string, password: string) => {

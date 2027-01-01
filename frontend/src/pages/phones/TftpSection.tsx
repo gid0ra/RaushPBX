@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { errorKey } from "../../api/client";
 import { extensionsApi } from "../../api/extensions";
 import { extensionsOf, type Phone, PHONE_ERRORS, phonesApi, type TftpState } from "../../api/phones";
+import { useAuth } from "../../auth";
 import { btn } from "../../components/Dialog";
 import { Spinner } from "../../components/Spinner";
 import { note } from "../../components/Form";
@@ -26,6 +27,7 @@ function clock(seconds: number) {
  * a phone that is set up already. */
 export function TftpSection({ phone, brief = false }: { phone: Phone; brief?: boolean }) {
   const { t, i18n } = useTranslation();
+  const { can } = useAuth();
   const queryClient = useQueryClient();
   const key = ["phone-tftp", phone.mac];
   const [until, setUntil] = useState<number | null>(null);
@@ -136,13 +138,13 @@ export function TftpSection({ phone, brief = false }: { phone: Phone; brief?: bo
             <button type="button" className={btn.small} disabled={open.isPending} onClick={() => open.mutate()}>
               {t(isOpen ? "phones.tftp.reopen" : "phones.tftp.openButton")}
             </button>
-            {isOpen && (
+            {isOpen && can("phones.manage") && (
               <button type="button" className={btn.small} disabled={close.isPending} onClick={() => close.mutate()}>
                 {t("phones.tftp.closeButton")}
               </button>
             )}
           </div>
-          {long && (
+          {long && can("extensions.secrets") && (
             <div className="space-y-2 text-sm">
               <p className="text-warn">
                 {t("phones.tftp.longPassword", { extension: long, length: data.password_lengths[long], max: SHORT_PASSWORD })}

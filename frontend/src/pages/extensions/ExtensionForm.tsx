@@ -13,6 +13,7 @@ import {
 } from "../../api/extensions";
 import type { RecordingRule as Rule } from "../../api/recordings";
 import { PERMISSIONS, type Permission, validateCallerId } from "../../api/trunks";
+import { useAuth } from "../../auth";
 import { inputClass } from "../../components/Dialog";
 import { describedBy, ErrorAlert, Field, Pill } from "../../components/Form";
 import { fields, FormGroup, FormPanel, Switch } from "../../components/FormPanel";
@@ -35,6 +36,7 @@ export function ExtensionForm({
   onCreated?: (number: string, password: string) => void;
 }) {
   const { t } = useTranslation();
+  const { can } = useAuth();
   const queryClient = useQueryClient();
   const editing = !!extension;
   const [number, setNumber] = useState("");
@@ -216,7 +218,9 @@ export function ExtensionForm({
               ))}
             </select>
           </Field>
-          <RecordingRule id="ext-recording" value={recording} onChange={setRecording} />
+          {can("recordings.settings") && (
+            <RecordingRule id="ext-recording" value={recording} onChange={setRecording} />
+          )}
         </div>
       </FormGroup>
       <FormGroup title={t("extensions.form.noAnswer")}>
@@ -227,7 +231,7 @@ export function ExtensionForm({
           checked={voicemail}
           onChange={setVoicemail}
         />
-        {voicemail && (
+        {voicemail && (!editing || can("extensions.secrets")) && (
           <div className={fields}>
             <Field id="ext-pin" label={t("extensions.form.pin")} error={shown.voicemail_pin} help={pinHelp}>
               <input

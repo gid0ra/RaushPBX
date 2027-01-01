@@ -18,8 +18,7 @@ import {
   formatSeconds,
   NUMBER_FILTER,
 } from "../../api/callRecords";
-import { menusApi } from "../../api/ivr";
-import { trunksApi } from "../../api/trunks";
+import { useNameList } from "../../api/names";
 import { useAuth } from "../../auth";
 import { Calculating, DownloadButton } from "../../components/Calculating";
 import { CallResult } from "../../components/CallResult";
@@ -122,8 +121,8 @@ export function CallRecordsPage() {
     refetchOnWindowFocus: fresh,
     enabled,
   });
-  const trunks = useQuery({ queryKey: ["trunks", "list"], queryFn: trunksApi.list });
-  const menus = useQuery({ queryKey: ["menus", "list"], queryFn: menusApi.list });
+  const trunks = useNameList("trunks");
+  const menus = useNameList("menus");
   const { groups, queues } = useGroupsAndQueues();
   // Menus, ring groups and queues all appear in the path of a call.
   const pathSteps = useMemo(

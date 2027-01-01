@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { ApiError } from "../api/client";
 import { type BackupFile, type Backups, BACKUPS_KEY, backupsApi, backupUrl } from "../api/backups";
+import { useAuth } from "../auth";
 import { ConfirmDelete } from "../components/ConfirmDelete";
 import { btn, Dialog, inputClass } from "../components/Dialog";
 import { card, ErrorAlert, Field, Ltr, note, rowClass, tableWrap, theadClass } from "../components/Form";
@@ -50,6 +51,7 @@ export function BackupSettings() {
 }
 
 function Files({ data }: { data: Backups }) {
+  const { can } = useAuth();
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const [deleting, setDeleting] = useState<string | null>(null);
@@ -143,14 +145,16 @@ function Files({ data }: { data: Backups }) {
                     <a href={backupUrl(file.name)} download className={btn.secondary}>
                       {t("system.backup.download")}
                     </a>
-                    <button
-                      type="button"
-                      className={btn.secondary}
-                      disabled={data.running}
-                      onClick={() => setRestoring(file)}
-                    >
-                      {t("system.backup.restore.button")}
-                    </button>
+                    {can("backups.restore") && (
+                      <button
+                        type="button"
+                        className={btn.secondary}
+                        disabled={data.running}
+                        onClick={() => setRestoring(file)}
+                      >
+                        {t("system.backup.restore.button")}
+                      </button>
+                    )}
                     <button type="button" className={btn.secondary} onClick={() => setDeleting(file.name)}>
                       {t("common.delete")}
                     </button>
@@ -234,6 +238,7 @@ function RestoreDialog({ name, when, onClose }: { name: string; when: string; on
 }
 
 function SettingsForm({ data }: { data: Backups }) {
+  const { can } = useAuth();
   const { t, i18n } = useTranslation();
   const [recordings, setRecordings] = useState(data.recordings);
   const queryClient = useQueryClient();
@@ -276,41 +281,45 @@ function SettingsForm({ data }: { data: Backups }) {
           {t("system.backup.saved")}
         </p>
       )}
-      <p className={`${note.warn} text-sm`}>
-        {t("system.backup.passphraseWarning")}
-      </p>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field
-          id={PASS_ID}
-          label={t(data.passphrase_set ? "system.backup.passphraseNew" : "system.backup.passphrase")}
-          error={problem === "short" ? "errors.backup.passphrase_too_short" : undefined}
-        >
-          <input
-            id={PASS_ID}
-            type="password"
-            dir="ltr"
-            autoComplete="new-password"
-            className={inputClass}
-            value={passphrase}
-            onChange={(e) => setPassphrase(e.target.value)}
-          />
-        </Field>
-        <Field
-          id={AGAIN_ID}
-          label={t("system.backup.passphraseAgain")}
-          error={problem === "different" ? "system.backup.passphraseDifferent" : undefined}
-        >
-          <input
-            id={AGAIN_ID}
-            type="password"
-            dir="ltr"
-            autoComplete="new-password"
-            className={inputClass}
-            value={again}
-            onChange={(e) => setAgain(e.target.value)}
-          />
-        </Field>
-      </div>
+      {can("backups.restore") && (
+        <>
+          <p className={`${note.warn} text-sm`}>
+            {t("system.backup.passphraseWarning")}
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field
+              id={PASS_ID}
+              label={t(data.passphrase_set ? "system.backup.passphraseNew" : "system.backup.passphrase")}
+              error={problem === "short" ? "errors.backup.passphrase_too_short" : undefined}
+            >
+              <input
+                id={PASS_ID}
+                type="password"
+                dir="ltr"
+                autoComplete="new-password"
+                className={inputClass}
+                value={passphrase}
+                onChange={(e) => setPassphrase(e.target.value)}
+              />
+            </Field>
+            <Field
+              id={AGAIN_ID}
+              label={t("system.backup.passphraseAgain")}
+              error={problem === "different" ? "system.backup.passphraseDifferent" : undefined}
+            >
+              <input
+                id={AGAIN_ID}
+                type="password"
+                dir="ltr"
+                autoComplete="new-password"
+                className={inputClass}
+                value={again}
+                onChange={(e) => setAgain(e.target.value)}
+              />
+            </Field>
+          </div>
+        </>
+      )}
       <label className="flex items-center gap-2">
         <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
         {t("system.backup.enabled")}
@@ -346,18 +355,20 @@ function SettingsForm({ data }: { data: Backups }) {
           </Field>
         </div>
       )}
-      <div>
-        <label className="flex items-center gap-2">
-          <input type="checkbox" checked={recordings} onChange={(e) => setRecordings(e.target.checked)} />
-          {t("system.backup.recordings")}
-        </label>
-        <p className="text-[0.8125rem] text-muted">
-          {t("system.backup.recordingsSize", {
-            size: formatGb(data.recordings_bytes, i18n.language),
-            keep: data.keep.toLocaleString(i18n.language),
-          })}
-        </p>
-      </div>
+      {can("recordings.settings") && (
+        <div>
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={recordings} onChange={(e) => setRecordings(e.target.checked)} />
+            {t("system.backup.recordings")}
+          </label>
+          <p className="text-[0.8125rem] text-muted">
+            {t("system.backup.recordingsSize", {
+              size: formatGb(data.recordings_bytes, i18n.language),
+              keep: data.keep.toLocaleString(i18n.language),
+            })}
+          </p>
+        </div>
+      )}
       <button type="submit" className={btn.primary} disabled={save.isPending || !time}>
         {save.isPending ? t("common.saving") : t("system.backup.save")}
       </button>

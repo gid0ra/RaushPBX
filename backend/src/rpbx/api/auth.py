@@ -14,7 +14,8 @@ from rpbx.auth.sessions import COOKIE_NAME, Session, create_session, delete_sess
 from rpbx.call_settings import pbx_timezone
 from rpbx.deps import get_session as get_db
 from rpbx.errors import AppError
-from rpbx.models import Role, User
+from rpbx.models import User
+from rpbx.permissions import ROLES
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -27,7 +28,8 @@ class LoginRequest(BaseModel):
 class UserOut(BaseModel):
     id: int
     username: str
-    role: Role
+    role: str = Field(description="admin, operator or the key of an own role")
+    role_name: str | None = Field(description="Name of an own role; the panel names the others")
     permissions: list[str] = Field(description="What the user may do; the panel shows only that")
     last_login_at: datetime | None
     timezone: str = Field(description="Time zone of the PBX: the panel shows every time in it")
@@ -38,6 +40,7 @@ async def _user_out(db: AsyncSession, user: User) -> UserOut:
         id=user.id,
         username=user.username,
         role=user.role,
+        role_name=None if user.role in ROLES else user.role_row.name,
         permissions=user.permissions,
         last_login_at=user.last_login_at,
         timezone=await pbx_timezone(db),
