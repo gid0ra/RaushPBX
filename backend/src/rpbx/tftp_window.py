@@ -2,17 +2,18 @@
 
 TFTP has no secret link, so the file with the SIP password (SEP<MAC>.cnf.xml or
 SIP<MAC>.cnf) is served only while an admin has opened it in the panel. It closes after
-WINDOW_SECONDS, or as soon as the phone's extension registers on Asterisk, whichever comes
-first. The state lives in Redis, shared by the API (opens, closes, shows) and rpbx-prov
-(serves the file, watches registrations).
+WINDOW_SECONDS, or as soon as all extensions of the phone have registered on Asterisk, whichever
+comes first. A disabled extension cannot register and is not waited for. The state lives in Redis,
+shared by the API (opens, closes, shows) and rpbx-prov (serves the file, watches registrations).
 
 "Registers" means a REGISTER Asterisk took after the window was opened: when it opens, the
-extension's current contacts (URI and expiry) are noted; a contact that is new, or whose
-expiry moved (a fresh REGISTER), closes it.
+extensions' current contacts (URI and expiry) are noted; a contact that is new, or whose
+expiry moved (a fresh REGISTER), counts.
 """
 
 import json
 import time
+from collections.abc import Collection, Sequence
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
@@ -41,9 +42,10 @@ def mac_of_key(key: str) -> str:
 
 @dataclass
 class Window:
-    number: str
+    # The phone's extensions by position, as in the file that may be fetched.
+    numbers: list[str | None]
     opened_at: float
-    # Contacts of the extension when the window opened; None = Asterisk could not be asked,
+    # Contacts of the extensions when the window opened; None = Asterisk could not be asked,
     # so only the time limit closes the window.
     contacts: list[str] | None
     fetched_ip: str | None = None
@@ -60,26 +62,34 @@ def contact_marks(events: list[dict[str, str]], number: str) -> list[str]:
     return sorted(marks)
 
 
-def registered_since(window: Window, events: list[dict[str, str]]) -> bool:
-    """True when the extension registered after the window opened."""
+def missing(
+    window: Window, events: list[dict[str, str]], enabled: Collection[str]
+) -> list[str] | None:
+    """The phone's extensions that have not registered since the window opened; those that are not
+    ``enabled`` are not waited for. None = there is nothing to wait for, or it is not known."""
     if window.contacts is None:
-        return False
-    return bool(set(contact_marks(events, window.number)) - set(window.contacts))
+        return None
+    wanted = [n for n in window.numbers if n and n in enabled]
+    if not wanted:
+        return None
+    return [n for n in wanted if not set(contact_marks(events, n)) - set(window.contacts)]
 
 
 async def open_window(
     redis: Redis,
     mac: str,
-    number: str,
+    numbers: Sequence[str | None],
     events: list[dict[str, str]] | None,
     *,
     owner: str | None = None,
 ) -> Window:
     """``owner``: only this address may fetch the file; otherwise the first one that asks."""
     window = Window(
-        number=number,
+        numbers=list(numbers),
         opened_at=time.time(),
-        contacts=None if events is None else contact_marks(events, number),
+        contacts=(
+            None if events is None else [m for n in numbers if n for m in contact_marks(events, n)]
+        ),
     )
     if owner:
         await redis.set(owner_key(mac), owner, ex=WINDOW_SECONDS)

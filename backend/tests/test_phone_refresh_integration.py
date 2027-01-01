@@ -15,7 +15,7 @@ from rpbx.crypto import SecretBox
 from rpbx.db import make_engine, make_sessionmaker
 from rpbx.main import create_app
 from rpbx.models import AuditLog, Phone
-from rpbx.provisioning import TftpFiles, create_prov_app
+from rpbx.provisioning import TftpFiles, close_registered_windows, create_prov_app
 
 from .test_trunks_integration import _clean, _query, _schema, login  # noqa: F401
 
@@ -353,3 +353,66 @@ def test_phones_of_an_earlier_version_get_no_false_warning(lan):
     marks = asyncio.run(_query(select(Phone.prov_fetched_mark)))
     numbers = asyncio.run(_query(select(Phone.prov_fetched_extensions)))
     assert marks[0] and numbers == [["1030"]]
+
+
+def test_second_extension_comes_and_goes(lan):
+    own, second = "SIP001EBE123456.cnf", _contact("1031", IP, CISCO_UA, "3000", "c2")
+    with TestClient(create_app(lan)) as api:
+        admin = login(api, "admin")
+        body = _setup(admin, CISCO, "cisco-79xx", "7940")
+        url = f"/api/phones/{CISCO}"
+        api.app.state.ami = ami = FakeAsterisk(_contact("1030", IP, CISCO_UA, "1000"))
+
+        def close():
+            return asyncio.run(_with(lan, lambda r, s: close_registered_windows(r, ami, s)))
+
+        out = admin.put(url, json={**body, "accounts": ["1030", "1031"]}).json()
+        assert out["settings_state"] == "never"
+        assert admin.post(f"{url}/tftp").json()["missing"] == ["1030", "1031"]
+        text = _tftp(lan, own)
+        assert b'line1_name: "1030"' in text and b'line2_name: "1031"' in text
+        assert _state(admin, CISCO) == "current"
+        # Open until both have registered.
+        ami.contacts = [_contact("1030", IP, CISCO_UA, "2000")]
+        assert close() == [] and admin.get(f"{url}/tftp").json()["missing"] == ["1031"]
+        ami.contacts.append(second)
+        assert close() == [CISCO] and not admin.get(f"{url}/tftp").json()["open"]
+        # A disabled extension is not waited for.
+        admin.post(f"{url}/tftp")
+        assert admin.patch("/api/extensions/1031", json={"enabled": False}).status_code == 200
+        ami.contacts = [_contact("1030", IP, CISCO_UA, "4000"), second]
+        assert close() == [CISCO]
+        admin.patch("/api/extensions/1031", json={"enabled": True})
+
+        # A change of the second one counts as old settings too, and so does its removal.
+        admin.put(url, json={**body, "accounts": ["1030"]})
+        assert _state(admin, CISCO) == "old"
+        update = admin.get(f"{url}/update").json()
+        assert update["old_extensions"] == ["1031"]
+        assert update["registered"] == ["1030", "1031"]
+        admin.post(f"{url}/update")
+        assert b'line2_name: "UNPROVISIONED"' in _tftp(lan, own)
+        assert _state(admin, CISCO) == "current"
+        assert _watch(lan, ami) == ["1031"]
+        assert [c["ObjectName"] for c in ami.contacts] == [f"1030;@{IP}"]
+
+
+def test_grandstream_second_account_is_switched_off(lan):
+    with TestClient(create_app(lan)) as api:
+        admin = login(api, "admin")
+        body = _setup(admin, GRAND, "grandstream", "GXP1625")
+        url = f"/api/phones/{GRAND}"
+        link = admin.get(f"{url}/provisioning").json()
+        # Never given: an account entered on the phone by hand is left alone.
+        assert "P401" not in _fetch(lan, link, GRAND)
+        admin.put(url, json={**body, "accounts": ["1030", "1031"]})
+        assert _state(admin, GRAND) == "old"
+        text = _fetch(lan, link, GRAND)
+        assert "<P401>1</P401>" in text and "<P404>1031</P404>" in text
+        admin.put(url, json={**body, "accounts": ["1030"]})
+        assert _state(admin, GRAND) == "old"
+        for _ in range(2):  # and in every later file
+            text = _fetch(lan, link, GRAND)
+            assert "<P401>0</P401>" in text and "<P404></P404>" in text
+            assert "<P406></P406>" in text and "<P35>1030</P35>" in text
+            assert _state(admin, GRAND) == "current"

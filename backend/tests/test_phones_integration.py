@@ -128,11 +128,16 @@ def test_csv_import_export(client):
     assert _upload(admin, good, dry_run=False).json()["created"] == 2
     assert _upload(admin, good, dry_run=True).json()["errors"][0]["code"] == "phone.exists"
     csv = admin.get("/api/phones/export").text
-    assert csv.splitlines()[0].lstrip("\ufeff") == "mac,vendor,model,extension,label,firmware"
-    assert "00:15:65:00:00:01,yealink,T31P,1001,,\n" in csv.replace("\r\n", "\n")
+    assert (
+        csv.splitlines()[0].lstrip("\ufeff")
+        == "mac,vendor,model,extension,label,firmware,more_extensions"
+    )
+    assert "00:15:65:00:00:01,yealink,T31P,1001,,,\n" in csv.replace("\r\n", "\n")
     assert _code(_upload(admin, "vendor\nyealink\n", dry_run=True)) == "csv.missing_columns"
     template = admin.get("/api/phones/import/template").text
-    assert template.lstrip("\ufeff").startswith("mac,vendor,model,extension,label,firmware")
+    assert template.lstrip("\ufeff").startswith(
+        "mac,vendor,model,extension,label,firmware,more_extensions"
+    )
 
 
 def test_config_file_is_rendered_and_audited(settings):
@@ -158,3 +163,83 @@ def test_config_file_is_rendered_and_audited(settings):
         _query(select(AuditLog.action).where(AuditLog.action == "phone.view_config"))
     )
     assert actions == ["phone.view_config"]
+
+
+def test_several_extensions(client):
+    admin = login(client, "admin")
+    for n in ("1001", "1002", "1003"):
+        admin.post("/api/extensions", json={"number": n, "display_name": f"Desk {n}"})
+    gxp = {"vendor": "grandstream", "model": "GXP1625"}
+    url = "/api/phones/c074ad000001"
+    body = {**gxp, "accounts": ["1001", "1002"]}
+    resp = admin.post("/api/phones", json={"mac": "c074ad000001", **body})
+    assert resp.status_code == 201, resp.text
+    out = resp.json()
+    assert out["extension"] == "1001" and out["accounts"] == ["1001", "1002"]
+    assert out["max_accounts"] == 2
+
+    # On one phone at most, and there only once; no more than the model has.
+    other = {"mac": "c074ad000002", **gxp}
+    for sent, code in (
+        ({"extension": "1002"}, "phone.extension_taken"),
+        ({"accounts": ["1003", "1003"]}, "phone.extension_twice"),
+        ({"accounts": ["1003", "1999"]}, "phone.unknown_extension"),
+        ({"accounts": ["1003", None, "1004"]}, "phone.unknown_extension"),
+    ):
+        assert _code(admin.post("/api/phones", json={**other, **sent})) == code
+    resp = admin.post("/api/phones", json={**other, "model": "GXP1610", "accounts": [None, "1003"]})
+    assert _code(resp) == "phone.too_many_accounts"
+    resp = admin.put(url, json={"vendor": "grandstream", "model": "GXP1610", "extension": "1001"})
+    assert _code(resp) == "phone.too_many_accounts"  # nothing is dropped without a word
+    assert admin.get("/api/phones").json()[0]["accounts"] == ["1001", "1002"]
+
+    # A client that knows only "extension" changes account 1 only.
+    assert admin.put(url, json={**gxp, "extension": "1003"}).json()["accounts"] == ["1003", "1002"]
+    assert _code(admin.put(url, json={**gxp, "extension": "1002"})) == "phone.extension_twice"
+    assert admin.put(url, json={**gxp, "extension": None}).json()["accounts"] == [None, "1002"]
+    status = admin.get("/api/status/extensions").json()["items"]
+    assert [e["number"] for e in status if e["has_phone"]] == ["1002"]
+    resp = admin.delete("/api/extensions/1002")
+    assert resp.status_code == 409 and "phone C0:74:AD:00:00:01" in resp.json()["error"]["message"]
+    # Two accounts change places.
+    admin.put(url, json={**gxp, "accounts": ["1001", "1002"]})
+    swapped = admin.put(url, json={**gxp, "accounts": ["1002", "1001"]})
+    assert swapped.status_code == 200 and swapped.json()["accounts"] == ["1002", "1001"]
+
+    csv = admin.get("/api/phones/export").text.replace("\r\n", "\n")
+    assert "C0:74:AD:00:00:01,grandstream,GXP1625,1002,,,1001\n" in csv
+    assert admin.put(url, json={**gxp, "accounts": ["1002"]}).json()["accounts"] == ["1002"]
+    assert admin.delete("/api/extensions/1001").status_code == 204
+    assert admin.delete(url).status_code == 204
+    assert admin.delete("/api/extensions/1002").status_code == 204
+
+
+def test_csv_with_several_extensions(client):
+    admin = login(client, "admin")
+    _setup(admin)
+    head = "mac,vendor,model,extension,label,firmware,more_extensions\n"
+    bad = head + (
+        "c074ad000001,grandstream,GXP1625,1001,,,1001\n"
+        "c074ad000002,grandstream,GXP1610,1001,,,1002\n"
+        "c074ad000003,grandstream,GXP1625,1001,,,1999\n"
+        "c074ad000004,grandstream,GXP1625,1001,,,1002\n"
+        "c074ad000005,grandstream,GXP1625,1002,,,\n"
+    )
+    errors = _upload(admin, bad, dry_run=True).json()["errors"]
+    assert [(e["row"], e["field"], e["code"]) for e in errors] == [
+        (1, "more_extensions", "phone.extension_twice"),
+        (2, "more_extensions", "phone.too_many_accounts"),
+        (2, "extension", "phone.duplicate_in_file"),
+        (3, "more_extensions", "phone.unknown_extension"),
+        (3, "extension", "phone.duplicate_in_file"),
+        (4, "extension", "phone.duplicate_in_file"),
+        (4, "more_extensions", "phone.duplicate_in_file"),
+        (5, "extension", "phone.duplicate_in_file"),
+    ]
+    good = head + "c074ad000001,grandstream,GXP1625,1001,,,1002\n"
+    assert _upload(admin, good, dry_run=False).json()["created"] == 1
+    assert admin.get("/api/phones").json()[0]["accounts"] == ["1001", "1002"]
+    exported = admin.get("/api/phones/export").text
+    admin.delete("/api/phones/c074ad000001")
+    assert _upload(admin, exported, dry_run=False).json()["created"] == 1  # as it came out
+    assert admin.get("/api/phones").json()[0]["accounts"] == ["1001", "1002"]

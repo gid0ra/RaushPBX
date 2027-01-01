@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
-import { isolatedMac, type Phone, PHONE_ERRORS, type PhoneUpdate, phonesApi } from "../../api/phones";
+import { extensionsOf, isolatedMac, type Phone, PHONE_ERRORS, type PhoneUpdate, phonesApi } from "../../api/phones";
 import { btn } from "../../components/Dialog";
 import { card, ErrorAlert, note } from "../../components/Form";
 import { overPage } from "../../components/FormPanel";
@@ -93,7 +93,7 @@ export function UpdatePanel({
               ? t("phones.update.registered", { numbers: numbers(data.registered) })
               : t("phones.update.notRegistered")}
           </p>
-          {!done && phone.extension && (
+          {!done && extensionsOf(phone).length > 0 && (
             <NextStep
               phone={phone}
               data={data}

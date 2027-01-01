@@ -199,28 +199,36 @@ def _contact(aor: str, uri: str, expires: str) -> dict[str, str]:
     }
 
 
-def test_window_closes_on_a_new_registration():
+def test_window_waits_for_every_extension():
     before = [
         _contact("1001", "sip:1001@192.0.2.50:5060", "1000"),
-        _contact("1002", "sip:1002@192.0.2.51:5060", "1000"),
+        _contact("1003", "sip:1003@192.0.2.51:5060", "1000"),
     ]
-    window = tftp_window.Window(
-        number="1001", opened_at=0, contacts=tftp_window.contact_marks(before, "1001")
-    )
-    assert window.contacts == ["sip:1001@192.0.2.50:5060|1000"]
-    assert not tftp_window.registered_since(window, before)
-    # Another extension registering does not count.
-    other = [*before, _contact("1002", "sip:1002@192.0.2.51:5060", "2000")]
-    assert not tftp_window.registered_since(window, other)
-    # The phone unregistering (contact gone) does not count either.
-    assert not tftp_window.registered_since(window, before[1:])
+
+    def window(*numbers):
+        marks = [m for n in numbers if n for m in tftp_window.contact_marks(before, n)]
+        return tftp_window.Window(numbers=list(numbers), opened_at=0, contacts=marks)
+
+    enabled = {"1001", "1002", "1003"}
+    one = window("1001")
+    assert one.contacts == ["sip:1001@192.0.2.50:5060|1000"]
+    assert tftp_window.missing(one, before, enabled) == ["1001"]
+    # Another extension registering does not count, nor does the phone unregistering.
+    other = [*before, _contact("1003", "sip:1003@192.0.2.51:5060", "2000")]
+    assert tftp_window.missing(one, other, enabled) == ["1001"]
+    assert tftp_window.missing(one, before[1:], enabled) == ["1001"]
     # A fresh REGISTER (expiry moved) or a new contact does.
-    assert tftp_window.registered_since(
-        window, [_contact("1001", "sip:1001@192.0.2.50:5060", "1100")]
-    )
-    assert tftp_window.registered_since(
-        window, [*before, _contact("1001", "sip:1001@192.0.2.77:5060", "1000")]
-    )
-    # Unknown contacts at opening: only the time limit closes the window.
-    blind = tftp_window.Window(number="1001", opened_at=0, contacts=None)
-    assert not tftp_window.registered_since(blind, other)
+    again = _contact("1001", "sip:1001@192.0.2.50:5060", "1100")
+    assert tftp_window.missing(one, [again], enabled) == []
+    moved = _contact("1001", "sip:1001@192.0.2.77:5060", "1000")
+    assert tftp_window.missing(one, [*before, moved], enabled) == []
+    # Two accounts: both, but not one that is disabled.
+    two = window("1001", "1002")
+    assert tftp_window.missing(two, [again], enabled) == ["1002"]
+    assert tftp_window.missing(two, [again], {"1001"}) == []
+    second = _contact("1002", "sip:1002@192.0.2.50:5060", "1100")
+    assert tftp_window.missing(two, [again, second], enabled) == []
+    # Nothing to wait for, or unknown contacts at opening: only the time limit closes the window.
+    assert tftp_window.missing(window(None, "1002"), before, set()) is None
+    blind = tftp_window.Window(numbers=["1001"], opened_at=0, contacts=None)
+    assert tftp_window.missing(blind, other, enabled) is None

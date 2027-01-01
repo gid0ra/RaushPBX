@@ -33,6 +33,7 @@ from rpbx.config import Settings
 from rpbx.crypto import SecretBox
 from rpbx.errors import AppError
 from rpbx.models import Extension, Phone
+from rpbx.phones import off_accounts
 from rpbx.status import contact_from_ami
 
 log = logging.getLogger(__name__)
@@ -49,16 +50,24 @@ SendState = Literal[
 ]
 SendResult = Literal["waiting", "fetched", "not_fetched"]
 
+
 # ------------------------------------------------------------------ fingerprint
-Account = tuple[str, str, str, bool]  # extension, display name, password, voicemail
+def mark(
+    box: SecretBox, server: str, accounts: Iterable[phone_config.Account], off: Iterable[int]
+) -> str:
+    """Of everything about the accounts in a phone's file, switched off ones too."""
+    listed: list[list] = [
+        [a.number, a.display_name, a.password, a.voicemail]
+        + ([a.position] if a.position > 1 else [])
+        for a in accounts
+    ]
+    listed += [["off", position] for position in off]
+    return box.fingerprint(json.dumps([server, phone_config.SIP_PORT, listed]))
 
 
-def mark(box: SecretBox, server: str, accounts: Iterable[Account]) -> str:
-    return box.fingerprint(json.dumps([server, phone_config.SIP_PORT, [list(a) for a in accounts]]))
-
-
-def extensions_of(phone: Phone) -> list[str]:
-    return [phone.extension] if phone.extension else []
+def given_accounts(phone: Phone) -> list[int]:
+    """Positions of the accounts the phone has or ever had from RaushPBX."""
+    return sorted({*(phone.prov_given_accounts or []), *(a.position for a in phone.accounts)})
 
 
 async def marks_now(
@@ -69,15 +78,17 @@ async def marks_now(
     server = await networks.pbx_address(db, settings)
     if server is None:
         return {}
-    numbers = {n for p in phones for n in extensions_of(p)}
+    numbers = {n for p in phones for n in p.numbers}
     rows = await db.scalars(select(Extension).where(Extension.number.in_(numbers)))
-    accounts: dict[str, Account] = {
-        e.number: (e.number, e.display_name, box.decrypt(e.secret_enc), e.voicemail) for e in rows
-    }
+    found = {e.number: (e, box.decrypt(e.secret_enc)) for e in rows}
     now: dict[str, str | None] = {}
     for phone in phones:
-        known = [accounts[n] for n in extensions_of(phone) if n in accounts]
-        now[phone.mac] = mark(box, server, known) if known else None
+        accounts = [
+            phone_config.Account(i, n, found[n][0].display_name, found[n][1], found[n][0].voicemail)
+            for i, n in enumerate(phone.by_position, start=1)
+            if n and n in found
+        ]
+        now[phone.mac] = mark(box, server, accounts, off_accounts(phone)) if accounts else None
     return now
 
 
@@ -91,8 +102,7 @@ def settings_state(box: SecretBox, phone: Phone, now: dict[str, str | None]) -> 
 
 def old_extensions(phone: Phone) -> list[str]:
     """Extensions in the phone's file that are not its own any more."""
-    now = extensions_of(phone)
-    return [n for n in phone.prov_fetched_extensions or [] if n not in now]
+    return [n for n in phone.prov_fetched_extensions or [] if n not in phone.numbers]
 
 
 async def remember_known(sessionmaker, settings: Settings, box: SecretBox) -> None:
@@ -110,7 +120,8 @@ async def remember_known(sessionmaker, settings: Settings, box: SecretBox) -> No
         for phone in unknown:
             if now.get(phone.mac):
                 phone.prov_fetched_mark = now[phone.mac]
-                phone.prov_fetched_extensions = extensions_of(phone)
+                phone.prov_fetched_extensions = phone.numbers
+                phone.prov_given_accounts = given_accounts(phone)
         await db.commit()
 
 
@@ -215,7 +226,7 @@ class Live:
 
 async def look(ami: AmiClient | None, phone: Phone) -> Live:
     had = phone.prov_fetched_extensions or []
-    numbers = list(dict.fromkeys([*had, *extensions_of(phone)]))
+    numbers = list(dict.fromkeys([*had, *phone.numbers]))
     if ami is None:
         return Live("no_asterisk")
     try:
@@ -224,7 +235,7 @@ async def look(ami: AmiClient | None, phone: Phone) -> Live:
         registered = [n for n in numbers if any(contact_from_ami(e)["aor"] == n for e in own)]
         if not can_notify(phone.vendor, phone.model):
             return Live("unsupported", registered=registered)
-        if not phone.extension:
+        if not phone.numbers:
             return Live("no_extension", registered=registered)
         if not own:
             return Live("not_registered")
@@ -260,7 +271,7 @@ async def send(redis: Redis, ami: AmiClient | None, phone: Phone) -> str:
     try:
         events = await ami.pjsip_contacts()
         # The phone may fetch its own file before it is asked to.
-        await tftp_window.open_window(redis, phone.mac, phone.extension or "", events, owner=ip)
+        await tftp_window.open_window(redis, phone.mac, phone.by_position, events, owner=ip)
         await redis.set(_sync_key(ip), secrets.token_hex(8), ex=tftp_window.WINDOW_SECONDS)
         await ami.notify(live.target["Uri"], "check-sync")
     except AmiError as exc:
@@ -310,7 +321,7 @@ async def fetched(
     redis: Redis, box: SecretBox, phone: Phone, ip: str, values: phone_config.PhoneSettings
 ) -> None:
     """Note on the phone (not committed) what it has just fetched."""
-    now = extensions_of(phone)
+    now = [a.number for a in values.accounts]
     old = [n for n in phone.prov_fetched_extensions or [] if n not in now]
     if old:
         moved = Moved(phone.vendor, old, now, ip, phone.prov_fetched_ip)
@@ -318,9 +329,9 @@ async def fetched(
         await redis.set(key, json.dumps(asdict(moved)), ex=_MOVED_SECONDS)
     phone.prov_fetched_at = datetime.now(UTC)
     phone.prov_fetched_ip = ip
-    account = (values.number, values.display_name, values.password, values.voicemail)
-    phone.prov_fetched_mark = mark(box, values.server, [account])
+    phone.prov_fetched_mark = mark(box, values.server, values.accounts, values.off)
     phone.prov_fetched_extensions = now
+    phone.prov_given_accounts = given_accounts(phone)
     await redis.delete(_sync_key(ip))
 
 
