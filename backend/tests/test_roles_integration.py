@@ -327,6 +327,29 @@ def test_recording_rules_are_for_admins(admin, other):
     assert nora.delete("/api/queues/2299").status_code == 204
 
 
+def test_the_web_password_of_a_phone_is_a_secret(admin, other):
+    role = _role(admin, "Phones", "phones.manage", "system.settings")
+    nora = _as(other, "nora", role["key"])
+    phone = {"vendor": "grandstream", "model": "GXP1625"}
+    url, default = "/api/phones/00:0B:82:00:00:01", "/api/settings/phones"
+    made = admin.post(
+        "/api/phones", json=phone | {"mac": "00:0B:82:00:00:01", "web_password": "First-pass-1"}
+    )
+    assert made.status_code == 201, made.text
+    try:
+        assert nora.put(url, json=phone | {"label": "Hall"}).status_code == 200
+        for password in ("Other-pass-2", ""):
+            assert nora.put(url, json=phone | {"web_password": password}).status_code == 403
+        assert nora.get(f"{url}/web-password").status_code == 403
+        kept = admin.get(f"{url}/web-password").json()["password"]
+        assert kept == "First-pass-1"
+        assert nora.put(default, json={"password": "Other-pass-2"}).status_code == 403
+        assert admin.put(default, json={"password": "Other-pass-2"}).status_code == 200
+        assert nora.put(default, json={"password": None}).status_code == 200
+    finally:
+        assert admin.delete(url).status_code == 204
+
+
 def test_backups_without_their_pass_phrase(admin, other):
     role = _role(admin, "Backups", "system.backups")
     nora = _as(other, "nora", role["key"])

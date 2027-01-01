@@ -2,6 +2,14 @@
 
 **English** · [فارسی](CHANGELOG.fa.md)
 
+## v0.11.0 (in development)
+
+### Added
+- Roles of your own (**System** → **Roles**): for each section nothing, see or change. Passwords, listening to voicemail and each part of the system settings are rights of their own. The API checks every request, not only the panel. Admin and Operator stay as they are, and every user keeps their role. Recordings and restoring a backup stay with Admin.
+
+### Changed
+- The last active admin can no longer be switched off or get another role, also not with `rpbx-admin`.
+
 ## v0.10.0 (in development)
 
 ### Added
