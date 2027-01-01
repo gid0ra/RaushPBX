@@ -18,6 +18,7 @@
 - **Hold music** of your own: upload tracks, play them in order or shuffled, and choose one for each queue and one for calls on hold. All tracks are made equally loud. No restart; a waiting caller keeps the old music. At most 100 MB together, part of every backup. **Nothing changes until an admin chooses music.**
 - **Ready-made hold music**: Handpan, Saxophone and Harmonica. New installations begin with the Handpan; **an update changes nothing until an admin chooses.**
 - Reports, tab **Trends**: the busiest hours of the week, the length of conversations, the answer rate of the last 8 weeks or 12 months, answers within the target per day, and a comparison of the queue members; for all calls or one queue. Every count leads to the list of its calls.
+- The Excel file of a report has a sheet **Charts** with real charts, in Persian from right to left. They are made from the numbers in the same file, can be edited and change with them.
 - This update restarts Asterisk once.
 
 ### Changed
@@ -27,6 +28,7 @@
 
 ### Fixed
 - In Persian, the title of an extension's panel shows number and name in the right order.
+- Reports no longer get slow after a few uses. With many calls the summary could take 20 seconds from the sixth time on.
 - A phone that dials a number that does not exist hears a message in the language of the phone prompts (it was only a busy tone), and the call is in the list as **Invalid number**. A call transferred to a wrong number is not lost: it stays with the phone that transfers, or comes back to it.
 
 ## v0.9.0 (in test, not released yet)

@@ -358,7 +358,7 @@ What the numbers mean:
 
 The line charts do not begin at 0 %: the lowest value of the scale is written beside them.
 
-- **Download Excel** saves the whole period: summary with the period before, days, hours, extensions, queues and members, with Shamsi and Gregorian dates.
+- **Download Excel** saves the whole period: summary with the period before, days, hours, extensions, queues and members, with Shamsi and Gregorian dates. The sheet **Charts** has real Excel charts of the numbers in the same file: incoming calls per day, answer rate of 8 weeks and 12 months, answers in time per day, length of conversations, and the calls and talk time of the queue members. You can edit them, and they change with the numbers. The hours of the week are a table with colours, because Excel has no such chart. The file looks back 12 months, so with very many calls it takes a few seconds longer.
 - **Print or PDF** prints the page without the menu and filters, always in light colours, with the table of every chart. Choose "Save as PDF" in the print window for a file; its name says which report, queue or extension and which period.
 
 ## 12. Sounds

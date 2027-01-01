@@ -6,6 +6,7 @@ the summary page; days and members count the calls of all queues, each call once
 everything is about the calls that entered it. Every count has a filter of the call list.
 """
 
+from collections.abc import Sequence
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -127,6 +128,7 @@ async def trends(db: AsyncSession, period: Period, queue: str = "") -> dict:
         "queue": queue,
         "queues": [{"number": n, "name": name} for n, name in sorted(queues.items())],
         "target": target,
+        "today": _today(period.zone),
         "calls_since": calls_since,
         "queues_since": queues_since,
         "hours": sorted(hours, key=lambda h: (h["weekday"], h["hour"])),
@@ -159,16 +161,17 @@ def spans(last: date, scale: str, persian: bool) -> list[tuple[date, date]]:
     return found[::-1]
 
 
-def rates_period(last: date, zone: str, scale: str, persian: bool) -> Period:
-    all_spans = spans(last, scale, persian)
-    return Period(all_spans[0][0], all_spans[-1][1], zone)
+def rates_period(last: date, zone: str, scales: Sequence[str], persian: bool) -> Period:
+    """All days of the weeks and months."""
+    days = [d for scale in scales for span in spans(last, scale, persian) for d in span]
+    return Period(min(days), max(days), zone)
 
 
 async def rates(
-    db: AsyncSession, last: date, zone: str, scale: str, persian: bool, queue: str = ""
-) -> dict:
-    """Answered calls and calls with a known result, per week or month up to ``last``."""
-    period = rates_period(last, zone, scale, persian)
+    db: AsyncSession, last: date, zone: str, scales: Sequence[str], persian: bool, queue: str = ""
+) -> dict[str, dict]:
+    """Answered calls and calls with a known result, per week or month up to ``last``, by scale."""
+    period = rates_period(last, zone, scales, persian)
     if queue:
         c = queue_visits(period, queue).cte("calls").prefix_with("MATERIALIZED").c
         counted = c.outcome != "refused"
@@ -186,17 +189,21 @@ async def rates(
     )
     days = {date.fromisoformat(d): (taken, total) for d, taken, total in rows}
     today = _today(zone)
+    since = await first_time(db, QueueEvent.time if queue else CallRecord.start)
     return {
-        "scale": scale,
-        "since": await first_time(db, QueueEvent.time if queue else CallRecord.start),
-        "spans": [
-            {
-                "first": first,
-                "last": end,
-                "answered": sum(n[0] for d, n in days.items() if first <= d <= end),
-                "total": sum(n[1] for d, n in days.items() if first <= d <= end),
-                "finished": end < today,
-            }
-            for first, end in spans(last, scale, persian)
-        ],
+        scale: {
+            "scale": scale,
+            "since": since,
+            "spans": [
+                {
+                    "first": first,
+                    "last": end,
+                    "answered": sum(n[0] for d, n in days.items() if first <= d <= end),
+                    "total": sum(n[1] for d, n in days.items() if first <= d <= end),
+                    "finished": end < today,
+                }
+                for first, end in spans(last, scale, persian)
+            ],
+        }
+        for scale in scales
     }
