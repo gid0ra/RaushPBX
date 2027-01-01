@@ -24,6 +24,16 @@ async def max_outbound_calls(db: AsyncSession) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
+CALL_MESSAGES_KEY = "calls.messages"
+
+
+async def call_messages(db: AsyncSession) -> bool:
+    """Whether callers hear why a call did not work. Set by the setup of a new installation; an
+    older one stays as it was until an admin switches it on."""
+    row = await db.get(AppSetting, CALL_MESSAGES_KEY)
+    return row is not None and row.value is True
+
+
 async def call_waiting_default(db: AsyncSession) -> bool:
     """Whether an extension that is in a call gets a second one; an extension can differ."""
     row = await db.get(AppSetting, CALL_WAITING_KEY)

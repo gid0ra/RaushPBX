@@ -289,3 +289,21 @@ def test_call_waiting(client, gen_dir):
     bad = admin.patch("/api/extensions/1001", json={"call_waiting": "x"})
     assert bad.status_code == 422
     assert bad.json()["error"]["code"] == "extension.invalid_call_waiting"
+
+
+def test_call_messages(client, gen_dir):
+    admin = as_user(client, "admin")
+    admin.post("/api/extensions", json={"number": "1001", "display_name": "E1001"})
+
+    def plan():
+        path = gen_dir / "extensions_rpbx.conf"
+        return path.read_text() if path.exists() else ""
+
+    # Without the setting (an installation from before it) nothing changes.
+    assert admin.get("/api/settings/calls").json()["call_messages"] is False
+    assert wait_for(lambda: "exten => 1001,1," in plan())
+    assert "[rpbx-offline]" not in plan()
+    assert admin.put("/api/settings/calls", json={"call_messages": True}).status_code == 200
+    assert wait_for(lambda: "[rpbx-offline]\nexten => 1001,1," in plan())
+    admin.put("/api/settings/calls", json={"call_messages": False})
+    assert wait_for(lambda: "[rpbx-offline]" not in plan())

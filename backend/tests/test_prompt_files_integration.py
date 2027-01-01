@@ -57,12 +57,12 @@ def _upload(c, no=INVALID, data=None, name="a.wav"):
 def test_the_list(client):
     admin = login(client, "admin")
     data = admin.get(URL).json()
-    assert data["language"] == "fa" and len(data["prompts"]) == 253
+    assert data["language"] == "fa" and len(data["prompts"]) == 255
     first = _prompt(admin, INVALID)
     assert (first["name"], first["state"], first["has_audio"]) == ("pbx-invalid", "default", True)
     assert first["text"].startswith("شماره") and not first["can_go_back"]
     assert _prompt(admin, 1)["state"] == "missing"
-    assert data["percent"] == 100 * 4 // 253
+    assert data["percent"] == 100 * 4 // 255
     english = admin.get("/api/prompts/files/asterisk-en").json()
     assert english["percent"] == 100 and english["prompts"][0]["text"].startswith("I am sorry")
     assert admin.get(f"{URL}/{INVALID}/audio/current").content == wav(1000)
@@ -177,11 +177,11 @@ def test_the_recording_sheet(client):
     resp = admin.get(f"{URL}/sheet.xlsx?lang=fa")
     book = load_workbook(io.BytesIO(resp.content))
     rows = list(book.worksheets[0].iter_rows(values_only=True))
-    assert len(rows) == 254 and book.worksheets[0].sheet_view.rightToLeft
+    assert len(rows) == 256 and book.worksheets[0].sheet_view.rightToLeft
     assert rows[2][:2] == ("002.wav", "pbx-invalid.wav") and rows[2][2].startswith("شماره")
     missing = admin.get(f"{URL}/sheet.xlsx?missing=true").content
     names = [r[1] for r in load_workbook(io.BytesIO(missing)).worksheets[0].values]
-    assert len(names) == 250 and "pbx-invalid.wav" not in names
+    assert len(names) == 252 and "pbx-invalid.wav" not in names
 
 
 @needs_ffmpeg

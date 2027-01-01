@@ -3,6 +3,11 @@
 ; [rpbx-menus] and [rpbx-voicemail] contexts declared in extensions.conf.
 ; An extension with voicemail sends calls it does not answer (busy, no answer, offline) to its
 ; mailbox: the "busy" or "unavailable" greeting, then the caller leaves a message.
+{% if messages %}
+; Without voicemail a caller who dialled the extension hears why it did not work. After a menu,
+; group or queue (RPBX_IVR_PATH) the call just ends as before, but a caller somebody handed over
+; (BLINDTRANSFER) is told.
+{% endif %}
 [rpbx-extensions](+)
 {% for e in extensions %}
 exten => {{ e.number }},1,NoOp(RaushPBX call ${CALLERID(num)} -> {{ e.number }})
@@ -22,7 +27,14 @@ exten => {{ e.number }},1,NoOp(RaushPBX call ${CALLERID(num)} -> {{ e.number }})
 {% if not e.call_waiting %}
  same => n,GotoIf($["${DIALSTATUS}" = "BUSY"]?rpbx-busy,{{ e.number }},1)
 {% endif %}
+{% if messages %}
+ same => n,GotoIf($["${DIALSTATUS}" = "ANSWER" | ("${RPBX_IVR_PATH}" != "" & "${BLINDTRANSFER}" = "")]?done)
+ same => n,GotoIf($["${DIALSTATUS}" = "BUSY"]?rpbx-busy,{{ e.number }},1)
+ same => n,GotoIf($["${DIALSTATUS}" = "NOANSWER"]?rpbx-no-answer,{{ e.number }},1:rpbx-offline,{{ e.number }},1)
+ same => n(done),Hangup()
+{% else %}
  same => n,Hangup()
+{% endif %}
 {% endif %}
 {% endfor %}
 {% if single %}
@@ -47,23 +59,42 @@ exten => s,1,Set(LOCAL(ext)=${GROUP(rpbx-ext)})
  same => n,Set(SHARED(RPBX_ONE_CALL,${ARG1})=${ext})
  same => n,SoftHangup(${CHANNEL})
  same => n,Return()
-
-; Busy, without voicemail: a sentence and the busy tone. The call is not answered, so a caller
-; from outside does not pay for it.
-[rpbx-busy]
-{% for e in single if not e.voicemail %}
-exten => {{ e.number }},1,Set(CDR(rpbx_result)=busy)
-{% if busy_sound != "none" %}
+{% endif %}
+{% macro told(sentence, english_end, number) %}
+{% if sentence in sentences %}
  same => n,Progress()
  same => n,Wait(0.5)
-{% if busy_sound == "sentence" %}
- same => n,Playback(rpbx-busy,noanswer)
-{% else %}
- same => n,Playback(vm-extension{% for d in e.number %}&digits/{{ d }}{% endfor %}&vm-isonphone,noanswer)
+ same => n,Playback({{ sentence }},noanswer)
+{% elif english %}
+ same => n,Progress()
+ same => n,Wait(0.5)
+ same => n,Playback(vm-extension{% for d in number %}&digits/{{ d }}{% endfor %}&{{ english_end }},noanswer)
 {% endif %}
-{% endif %}
- same => n,Busy(5)
+{% endmacro %}
+{% if told_busy %}
+
+; Without voicemail: a sentence, then the end with its own cause: busy 486, no answer and phone
+; off 480 (a wrong number is 404). The call is not answered, so a caller from outside does not
+; pay for it.
+[rpbx-busy]
+{% for e in told_busy %}
+exten => {{ e.number }},1,Set(CDR(rpbx_result)=busy)
+{{ told("rpbx-busy", "vm-isonphone", e.number) }} same => n,Busy(5)
  same => n,Hangup()
+{% endfor %}
+{% endif %}
+{% if messages and told_busy %}
+
+[rpbx-no-answer]
+{% for e in told_busy %}
+exten => {{ e.number }},1,Set(CDR(rpbx_result)=no-answer)
+{{ told("rpbx-no-answer", "vm-isunavail", e.number) }} same => n,Hangup(19)
+{% endfor %}
+
+[rpbx-offline]
+{% for e in told_busy %}
+exten => {{ e.number }},1,Set(CDR(rpbx_result)=failed)
+{{ told("rpbx-offline", "vm-isunavail", e.number) }} same => n,Hangup(20)
 {% endfor %}
 {% endif %}
 
@@ -125,9 +156,16 @@ exten => s,1,Gosub(rpbx-cdr-outbound,s,1(${RPBX_NUM}))
  same => n,Set(CDR(rpbx_result)=failed)
  same => n,Goto(failed)
 {% endif %}
+{% if messages %}
+; RPBX_FULL gets 1 for every trunk that was left out because of its own limit.
+ same => n,Set(RPBX_FULL=0)
+{% endif %}
 {% for t in r.trunks %}
  same => n,Set(DIALSTATUS=CONGESTION)
-{% if t.max_channels %}
+{% if t.max_channels and messages %}
+ same => n,Set(RPBX_FULL=${RPBX_FULL}$["${RPBX_CAT}" != "emergency" & ${GROUP_COUNT({{ t.id }}@rpbx-trunk)} >= {{ t.max_channels }}])
+ same => n,GotoIf(${RPBX_FULL:-1}?next{{ loop.index }})
+{% elif t.max_channels %}
  same => n,GotoIf($["${RPBX_CAT}" != "emergency" & ${GROUP_COUNT({{ t.id }}@rpbx-trunk)} >= {{ t.max_channels }}]?next{{ loop.index }})
 {% endif %}
  same => n,Set(CALLERID(num)=${IF($["${RPBX_OUT_CID}" != ""]?${RPBX_OUT_CID}:{{ t.caller_id or "${RPBX_ORIG_CID}" }})})
@@ -146,7 +184,12 @@ exten => s,1,Gosub(rpbx-cdr-outbound,s,1(${RPBX_NUM}))
  same => n,Busy(5)
  same => n,Hangup()
 ; The cause belongs to the last trunk tried; it is only right when the provider ended the call.
+{% if messages %}
+ same => n(nocall),GotoIf($[${RPBX_FULL} > 0]?full)
+ same => n,Set(CDR(rpbx_result)=failed)
+{% else %}
  same => n(nocall),Set(CDR(rpbx_result)=failed)
+{% endif %}
  same => n,ExecIf($[0${HANGUPCAUSE} > 0]?Set(CDR(rpbx_cause)=${HANGUPCAUSE}))
  same => n(failed),Congestion(5)
  same => n,Hangup()
@@ -154,6 +197,10 @@ exten => s,1,Gosub(rpbx-cdr-outbound,s,1(${RPBX_NUM}))
  same => n,Playback(cannot-complete-as-dialed,noanswer)
  same => n,Congestion(5)
  same => n,Hangup()
+{% if messages %}
+ same => n(full),Set(CDR(rpbx_result)=limit)
+ same => n,Log(NOTICE,RaushPBX call refused: ${CHANNEL} -> ${RPBX_NUM}, no trunk of {{ r.name }} has a free line)
+{% endif %}
  same => n(allbusy),Progress()
  same => n,Playback(all-circuits-busy-now,noanswer)
  same => n,Congestion(5)

@@ -3,7 +3,7 @@
 import hashlib
 import ipaddress
 import re
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from importlib.resources import files
 
@@ -83,9 +83,10 @@ class RenderedExtension:
 TRUNK_PREFIX = "trunk-"
 
 
-# How a caller hears that an extension with call waiting off is in a call: the sentence of the
-# voice, the English prompts of Asterisk, or only the busy tone (a voice without the sentence).
-BUSY_SOUNDS = ("sentence", "english", "none")
+# What a caller hears when an extension without voicemail cannot be reached. A voice that does not
+# have a sentence uses the prompts of Asterisk ("extension 1 0 0 1 is on the phone") when it is
+# English; in other languages these pieces do not fit together, so only the tone is left.
+SENTENCES = ("rpbx-busy", "rpbx-no-answer", "rpbx-offline")
 # Option of Dial and Queue, see [rpbx-one-call] in the template.
 _ONE_CALL = "b(rpbx-one-call^s^1(${CHANNEL}))"
 
@@ -435,7 +436,9 @@ def render(
     timezone: str = "UTC",
     language: str = "en",
     busy_sentence: bool = False,
-    busy_sound: str = "english",
+    messages: bool = False,
+    sentences: Collection[str] = (),
+    english: bool = True,
     say: Say = Say(),  # noqa: B008 - frozen
 ) -> dict[str, str]:
     """Return {file name: content} for all generated files, sorted for stable output.
@@ -449,9 +452,10 @@ def render(
     hours (an inbound route may only use one of them), ``groups`` ring groups, ``queues`` call
     queues. ``phone_networks`` are the IPv4 subnets SIP is accepted from (besides the providers).
     ``timezone`` is used for the time of a voicemail message. ``busy_sentence``: the
-    voice has "all agents are busy" (rpbx.queue_voice). ``busy_sound`` is
-    one of BUSY_SOUNDS. ``language`` is the language code of every
-    call and ``say`` how numbers are spoken (rpbx.voices).
+    voice has "all agents are busy" (rpbx.queue_voice). ``messages``: callers
+    hear why an extension or a full trunk could not be reached. ``sentences`` are those of
+    SENTENCES the voice has, ``english`` whether it speaks English. ``language`` is the
+    language code of every call and ``say`` how numbers are spoken (rpbx.voices).
     """
     if max_outbound is not None and not (
         type(max_outbound) is int and 1 <= max_outbound <= route_rules.MAX_OUTBOUND_CALLS
@@ -461,8 +465,8 @@ def render(
         raise ValueError(f"invalid time zone {timezone!r}")
     if not _LANGUAGE_RE.fullmatch(language):
         raise ValueError(f"invalid language {language!r}")
-    if busy_sound not in BUSY_SOUNDS:
-        raise ValueError(f"invalid busy sound {busy_sound!r}")
+    if not set(sentences) <= set(SENTENCES):
+        raise ValueError(f"invalid sentences {sorted(sentences)}")
     if inbound_default is not None:
         if not isinstance(inbound_default, RenderedDest) or inbound_default.type == "repeat":
             raise ValueError("invalid default destination for inbound calls")
@@ -509,7 +513,10 @@ def render(
             single=single,
             single_numbers={e.number for e in single},
             one_call=_ONE_CALL,
-            busy_sound=busy_sound,
+            told_busy=[e for e in rows if not e.voicemail and (messages or not e.call_waiting)],
+            messages=messages,
+            sentences=sentences,
+            english=english,
             queue_refused="|".join(f"^{s}$" for s in QUEUE_REFUSED_STATUSES),
             language=language,
         ),

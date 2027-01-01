@@ -195,6 +195,8 @@
   "queue-thereare",
   "queue-youarenext",
   "rpbx-busy",
+  "rpbx-no-answer",
+  "rpbx-offline",
   "rpbx-queue-all-busy",
   "rpbx-survey-ask",
   "rpbx-survey-invalid",

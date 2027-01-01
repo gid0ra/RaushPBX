@@ -81,7 +81,7 @@ def test_zip_from_upload_to_use(client):
     assert [(p["name"], p["error"]) for p in report["prompts"]] == [
         ("pbx-invalid", None), ("digits/3", "sound.invalid_file")
     ]  # fmt: skip
-    assert (report["unknown"], report["ignored"], report["missing"]) == (["pr/other.wav"], 1, 252)
+    assert (report["unknown"], report["ignored"], report["missing"]) == (["pr/other.wav"], 1, 254)
     assert admin.get(f"/api/prompts/files/{voice}").json()["percent"] == 0
     assert admin.get(f"/api/prompts/zips/{token}/2/after").content[:4] == b"RIFF"
     assert _code(admin.get(f"/api/prompts/zips/{token}/1/after")) == (404, "prompts.no_audio")

@@ -276,7 +276,6 @@ def cancel(sounds_dir: Path, token: str) -> None:
 
 # ---------------------------------------------------------------------- first position in a queue
 ALL_BUSY = "rpbx-queue-all-busy"
-BUSY = "rpbx-busy"  # an extension that is in a call
 _POSITION_STARTS = ("queue-thereare", "queue-youarenext")
 _PAUSE = bytes(2 * recordings.RATE * 4 // 10)  # 0.4 s
 

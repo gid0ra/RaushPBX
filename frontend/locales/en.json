@@ -1147,6 +1147,8 @@
   "routes.settings.max": "Outside calls at the same time (all trunks)",
   "routes.settings.maxHelp": "1–1000; empty = no limit. Emergency calls are never blocked.",
   "routes.settings.maxInvalid": "A number from 1 to 1000, or empty.",
+  "routes.settings.messages": "Tell callers why a call did not work",
+  "routes.settings.messagesHelp": "A short message when an extension is in a call, does not answer or its phone is off, and when all lines of a route are busy. Voicemail comes first. Calls from a voice menu, ring group or queue get no message.",
   "routes.settings.saved": "Saved.",
   "routes.settings.title": "Call settings",
   "routes.thenTrunk": " → ",

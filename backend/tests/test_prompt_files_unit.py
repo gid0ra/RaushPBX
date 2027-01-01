@@ -39,7 +39,8 @@ def test_numbers_never_change_their_meaning():
     table = prompt_files.table()
     assert [p.no for p in table] == list(range(1, len(table) + 1))
     assert len({p.name for p in table}) == len(table)
-    fixed = {1: "rpbx-busy", 83: "digits/0", 253: "rpbx-queue-all-busy", 294: "digits/h-30"}
+    fixed = {1: "rpbx-busy", 83: "digits/0", 253: "rpbx-queue-all-busy", 294: "digits/h-30", 295: "rpbx-offline",
+             296: "rpbx-no-answer"}  # fmt: skip
     assert {no: table[no - 1].name for no in fixed} == fixed
 
 

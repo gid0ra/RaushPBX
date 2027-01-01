@@ -18,7 +18,7 @@ from rpbx.audit import audit
 from rpbx.auth import ratelimit
 from rpbx.auth.deps import client_ip
 from rpbx.auth.passwords import MIN_PANEL_PASSWORD_LENGTH, hash_password
-from rpbx.call_settings import TIMEZONE_KEY
+from rpbx.call_settings import CALL_MESSAGES_KEY, TIMEZONE_KEY
 from rpbx.config import Settings
 from rpbx.deps import get_session as get_db
 from rpbx.errors import AppError
@@ -203,6 +203,7 @@ async def finish(body: SetupIn, request: Request, db: Db, tasks: BackgroundTasks
         networks.MANAGEMENT_KEY: networks.as_strings(management),
         TIMEZONE_KEY: timezone,
         voices.VOICE_KEY: voice.id,
+        CALL_MESSAGES_KEY: True,
         setup.LANGUAGE_KEY: body.language,
         setup.CODE_KEY: None,
     }.items():

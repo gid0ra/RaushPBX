@@ -18,6 +18,8 @@ Scenarios (the test provider is tests/trunksim on 127.0.0.1:5090, account 9000):
                    02155550009 -> voicemail of 1098
   networks         as cisco, phone networks 127.0.1.0/24 and 127.0.2.0/24 only
   waiting          as trunk, extensions 1097, 1098 and 1099; 1099 has call waiting off
+  messages         as trunk, extensions 1096 (voicemail) to 1099, callers hear why a call failed;
+                   ring group 2100 (1099, then 1097); route 9 over sim, at most 1 call
   cisco   as trunk, extension 1096 used by a Cisco 79xx phone (no force_rport), 1097 not
 """
 
@@ -173,6 +175,18 @@ def main() -> None:
             )
             for n in ("1097", "1098", "1099")
         ]
+    elif scenario == "messages":
+        exts = [
+            RenderedExtension(
+                n, f"Smoke {n}", f"Smoke{n}Password-123", voicemail_pin="1234" if n == "1096" else None
+            )
+            for n in ("1096", "1097", "1098", "1099")
+        ]
+        after = RenderedDest("extension", "1097")
+        groups = [RenderedGroup("2100", ("1099",), "ringall", 20, after)]
+        routes.append(
+            RenderedRoute("outside", (RoutePattern("9", "X."),), (RouteTrunk("sim", None, 1),))
+        )
     elif scenario in ("cisco", "networks"):
         exts = [
             RenderedExtension("1096", "Smoke Cisco", "Smoke1096Password", fixed_port=True),
@@ -199,6 +213,7 @@ def main() -> None:
         ),
         timezone="Asia/Tehran",
         language="rpbx/voices/xx_test" if scenario == "voice" else "en",
+        messages=scenario == "messages",
     )
     for name, content in files.items():
         (out / name).write_text(content, encoding="utf-8")
