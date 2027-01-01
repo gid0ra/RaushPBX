@@ -1375,7 +1375,7 @@
   "system.backup.restore.title": "پشتیبان {{when}} بازیابی شود؟",
   "system.backup.restore.upload": "آوردن فایل پشتیبان",
   "system.backup.restore.uploading": "در حال بارگذاری…",
-  "system.backup.restore.warning": "همه تنظیمات، کاربرها، گزارش تماس، صداها و پیغام‌های این سرور جایگزین می‌شوند. گوشی‌ها و تماس‌های بیرونی مدت کوتاهی قطع می‌شوند.",
+  "system.backup.restore.warning": "همه تنظیمات، کاربرها، گزارش تماس، صداها و پیغام‌های این سرور جایگزین می‌شوند، و ضبط مکالمه‌ها هم اگر در پشتیبان باشد. گوشی‌ها و تماس‌های بیرونی مدت کوتاهی قطع می‌شوند.",
   "system.backup.running": "در حال پشتیبان‌گیری…",
   "system.backup.save": "ذخیره",
   "system.backup.saved": "ذخیره شد.",

@@ -1375,7 +1375,7 @@
   "system.backup.restore.title": "Restore the backup of {{when}}?",
   "system.backup.restore.upload": "Bring in a backup file",
   "system.backup.restore.uploading": "Uploading…",
-  "system.backup.restore.warning": "All settings, users, call records, sounds and voicemail on this server are replaced. Phones and outside calls are interrupted for a short time.",
+  "system.backup.restore.warning": "All settings, users, call records, sounds and voicemail on this server are replaced, and the recordings of calls if the backup holds any. Phones and outside calls are interrupted for a short time.",
   "system.backup.running": "Making a backup…",
   "system.backup.save": "Save",
   "system.backup.saved": "Saved.",

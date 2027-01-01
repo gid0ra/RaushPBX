@@ -263,7 +263,9 @@ class BackupJobs:
         error = None
         try:
             if own is not None:
-                safety = await backup.create(self._settings, own)
+                # Everything that gets replaced has to be in it, whatever is set for other backups.
+                replaced = await asyncio.to_thread(backup.holds_recordings, path, passphrase)
+                safety = await backup.create(self._settings, own, replaced or None)
                 log.info("restore: %s has the state from before", safety.name)
             await backup.restore(self._settings, path, passphrase, actor)
         except AppError as exc:

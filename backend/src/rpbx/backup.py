@@ -96,9 +96,11 @@ def areas(settings: Settings) -> dict[str, Area]:
     }
     known = {name: Area(Path(path), only) for name, (path, only) in found.items() if path}
     if settings.recordings_dir:
-        store = call_recordings.Folders(settings.recordings_dir).store
-        if store.is_dir():  # made by the API at its start
+        try:
+            store = call_recordings.Folders(settings.recordings_dir).checked_store()
             known[RECORDINGS] = Area(store)
+        except OSError as exc:  # no reason not to start; _included refuses where it matters
+            log.warning("backup: no folder for recordings of calls (%s)", exc)
     return known
 
 
@@ -107,6 +109,8 @@ def _included(settings: Settings, manifest: dict[str, Any]) -> dict[str, Area]:
     known = areas(settings)
     if not manifest.get(RECORDINGS):
         known.pop(RECORDINGS, None)
+    elif settings.recordings_dir and RECORDINGS not in known:
+        raise _error("failed", "The folder for recordings of calls is not usable", 500)
     return known
 
 
@@ -424,8 +428,8 @@ def _publish(part: Path, moment: datetime) -> Path:
         return target
 
 
-async def create(settings: Settings, passphrase: str) -> Path:
-    """Write a new backup into the backup directory."""
+async def create(settings: Settings, passphrase: str, recordings: bool | None = None) -> Path:
+    """Write a new backup into the backup directory. ``recordings``: of calls too; None = as set."""
     check_passphrase(passphrase)
     with _one_at_a_time(settings) as backups:
         now = datetime.now(UTC)
@@ -438,7 +442,9 @@ async def create(settings: Settings, passphrase: str) -> Path:
                         "version": __version__,
                         "created": now.isoformat(timespec="seconds"),
                         "device": socket.gethostname(),
-                        RECORDINGS: await _with_recordings(db),
+                        RECORDINGS: await _with_recordings(db)
+                        if recordings is None
+                        else recordings,
                         **await _describe(db),
                     }
                     add("manifest.json", json.dumps(manifest).encode())
@@ -494,6 +500,26 @@ def try_passphrase(path: Path, passphrase: str) -> None:
         raise _error("wrong_passphrase", "Wrong pass phrase") from None
     except age.AgeError as exc:
         raise _wrong(str(exc)) from exc
+
+
+def holds_recordings(path: Path, passphrase: str) -> bool:
+    """Does this backup replace the recordings of calls? Reads only its beginning."""
+    try:
+        with (
+            open(path, "rb") as encrypted,
+            io.BufferedReader(age.Reader(encrypted, passphrase)) as plain,
+            gzip.GzipFile(fileobj=plain) as packed,
+            tarfile.open(fileobj=packed, mode="r|") as tar,
+        ):
+            info = tar.next()
+            data = tar.extractfile(info) if info and info.name == "manifest.json" else None
+            manifest = json.loads(data.read()) if data else None
+    except age.WrongPassphrase:
+        raise _error("wrong_passphrase", "Wrong pass phrase") from None
+    except (age.AgeError, tarfile.TarError, OSError, EOFError, zlib.error, ValueError) as exc:
+        raise _wrong(str(exc)) from exc
+    _check_manifest(manifest)
+    return bool(manifest.get(RECORDINGS))
 
 
 async def receive(settings: Settings, name: str, stream: AsyncIterator[bytes]) -> Path:

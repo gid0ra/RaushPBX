@@ -14,9 +14,10 @@ from fastapi.testclient import TestClient
 from pyrage import passphrase as other_age
 from sqlalchemy import make_url
 
-from rpbx import age, backup, cli
+from rpbx import age, backup, backup_jobs, cli
 from rpbx.config import Settings
 from rpbx.crypto import SecretBox
+from rpbx.db import make_engine, make_sessionmaker
 from rpbx.db.migrate import downgrade, upgrade
 from rpbx.errors import AppError
 from rpbx.main import create_app
@@ -189,6 +190,41 @@ def test_recordings_only_when_asked(first, second):
     assert found(store) == {"202701/a-1767261600000/mix.ogg": b"from the backup"}
     assert (store / "202701").stat().st_mode & 0o777 == 0o700
     assert (store / ".in/raw.sln16").exists() and not (store / ".restore").exists()
+
+
+def test_the_backup_before_a_restore_has_what_is_replaced(first, second, monkeypatch):
+    first, _ = with_recording(first, "a-1767261600000", b"from the backup")
+    second, store = with_recording(second, "b-1767261600001", b"made here")
+    sql(second, "DELETE FROM app_settings WHERE key = 'backup.settings'")  # recordings: off
+    sql(second, "INSERT INTO users (username, password_hash, role) VALUES ('own', 'x', 'admin')")
+    file = asyncio.run(backup.create(first, PASS, recordings=True))
+    monkeypatch.setattr(backup_jobs, "restart", lambda: None)
+
+    async def run():
+        engine = make_engine(second.database_url)
+        jobs = backup_jobs.BackupJobs(
+            second, make_sessionmaker(engine), SecretBox(second.secret_key)
+        )
+        await jobs._restore(file, PASS, PASS, "test")
+        await engine.dispose()
+
+    asyncio.run(run())
+    assert list(found(store).values()) == [b"from the backup"]
+    [safety] = backup.files(second)
+    assert backup.holds_recordings(safety, PASS)
+    restore(second, safety)
+    assert found(store) == {"202701/b-1767261600001/mix.ogg": b"made here"}
+
+
+def test_a_linked_folder_for_recordings_is_not_used(first, tmp_path):
+    first, store = with_recording(first, "a-1767261600000", b"mine")
+    store.rename(tmp_path / "elsewhere")
+    store.symlink_to(tmp_path / "elsewhere")
+    assert backup.RECORDINGS not in backup.areas(first)
+    with pytest.raises(AppError, match="not usable"):
+        asyncio.run(backup.create(first, PASS, recordings=True))
+    assert backup.files(first) == []
+    asyncio.run(backup.create(first, PASS))
 
 
 @pytest.mark.parametrize("wanted", [True, False])
