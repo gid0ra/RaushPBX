@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { errorKey } from "../../api/client";
 import { extensionsApi } from "../../api/extensions";
-import { type Phone, PHONE_ERRORS, phonesApi, type TftpState } from "../../api/phones";
+import { extensionsOf, type Phone, PHONE_ERRORS, phonesApi, type TftpState } from "../../api/phones";
 import { btn } from "../../components/Dialog";
 import { Spinner } from "../../components/Spinner";
 import { note } from "../../components/Form";
@@ -63,7 +63,7 @@ export function TftpSection({ phone, brief = false }: { phone: Phone; brief?: bo
     onSuccess: apply,
   });
   const shorten = useMutation({
-    mutationFn: () => extensionsApi.regenerate(phone.extension ?? "", SHORT_PASSWORD),
+    mutationFn: (extension: string) => extensionsApi.regenerate(extension, SHORT_PASSWORD),
     onSuccess: () => {
       setConfirmShort(false);
       void queryClient.invalidateQueries({ queryKey: key });
@@ -71,6 +71,8 @@ export function TftpSection({ phone, brief = false }: { phone: Phone; brief?: bo
   });
 
   const data = state.data;
+  // The first extension of the phone with a long password; after it the next one.
+  const long = extensionsOf(phone).find((n) => (data?.password_lengths[n] ?? 0) > SHORT_PASSWORD);
   const error = state.error ?? open.error ?? close.error ?? shorten.error;
   const left = until === null ? 0 : Math.max(0, Math.round((until - now) / 1000));
   const isOpen = !!data?.open && left > 0;
@@ -114,6 +116,9 @@ export function TftpSection({ phone, brief = false }: { phone: Phone; brief?: bo
                   {t("phones.tftp.open", clock(left))}
                 </p>
                 <p>{t(data.registration_check ? "phones.tftp.closesOnRegister" : "phones.tftp.noRegisterCheck")}</p>
+                {data.missing && data.missing.length > 0 && extensionsOf(phone).length > 1 && (
+                  <p>{t("phones.tftp.missing", { numbers: data.missing.map((n) => `\u2066${n}\u2069`).join(" · ") })}</p>
+                )}
                 <p>
                   {data.fetched_at
                     ? t("phones.lastFetch", {
@@ -137,20 +142,20 @@ export function TftpSection({ phone, brief = false }: { phone: Phone; brief?: bo
               </button>
             )}
           </div>
-          {data.password_length !== null && data.password_length > SHORT_PASSWORD && (
+          {long && (
             <div className="space-y-2 text-sm">
               <p className="text-warn">
-                {t("phones.tftp.longPassword", { length: data.password_length, max: SHORT_PASSWORD })}
+                {t("phones.tftp.longPassword", { extension: long, length: data.password_lengths[long], max: SHORT_PASSWORD })}
               </p>
               {confirmShort ? (
                 <div className={`${note.ask} space-y-2`}>
-                  <p>{t("phones.tftp.shortConfirm", { extension: phone.extension })}</p>
+                  <p>{t("phones.tftp.shortConfirm", { extension: long })}</p>
                   <div className="flex gap-2">
                     <button
                       type="button"
                       className={btn.danger}
                       disabled={shorten.isPending}
-                      onClick={() => shorten.mutate()}
+                      onClick={() => shorten.mutate(long)}
                     >
                       {t("phones.tftp.shortButton", { max: SHORT_PASSWORD })}
                     </button>

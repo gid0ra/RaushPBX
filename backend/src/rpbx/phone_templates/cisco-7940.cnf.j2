@@ -1,4 +1,4 @@
-# RaushPBX: settings for {{ MAC }} (extension {{ number }}), Cisco 7940/7960 with SIP firmware.
+# RaushPBX: settings for {{ MAC }} (extension {{ numbers }}), Cisco 7940/7960 with SIP firmware.
 # Generated; changes on the phone are overwritten. Shared settings are in SIPDefault.cnf.
 {% if firmware %}
 image_version: "{{ firmware }}"
@@ -6,18 +6,24 @@ image_version: "{{ firmware }}"
 phone_label: "{{ number }}"
 proxy1_address: "{{ server }}"
 proxy1_port: {{ sip_port }}
-line1_name: "{{ number }}"
-line1_shortname: "{{ number }}"
-line1_displayname: "{{ display_name | replace('"', '') }}"
-line1_authname: "{{ number }}"
-line1_password: "{{ password | replace('"', '') }}"
-messages_uri: "{{ voicemail_number if voicemail else "" }}"
-# A phone keeps old values in its memory until a file replaces them: clear what another PBX set.
-outbound_proxy: ""
-{% for line in range(2, lines + 1) %}
+{% for line in range(1, lines + 1) %}
+{% set a = accounts.get(line) %}
+{% if a %}
+line{{ line }}_name: "{{ a.number }}"
+line{{ line }}_shortname: "{{ a.number }}"
+line{{ line }}_displayname: "{{ a.display_name | replace('"', '') }}"
+line{{ line }}_authname: "{{ a.number }}"
+line{{ line }}_password: "{{ a.password | replace('"', '') }}"
+{% else %}
 line{{ line }}_name: "UNPROVISIONED"
 line{{ line }}_shortname: ""
 line{{ line }}_displayname: ""
 line{{ line }}_authname: "UNPROVISIONED"
 line{{ line }}_password: "UNPROVISIONED"
+{% endif %}
+{% if line == 1 %}
+messages_uri: "{{ voicemail_number if accounts.values() | selectattr("voicemail") | list else "" }}"
+# A phone keeps old values in its memory until a file replaces them: clear what another PBX set.
+outbound_proxy: ""
+{% endif %}
 {% endfor %}

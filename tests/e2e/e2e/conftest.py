@@ -91,7 +91,7 @@ def _cleanup(api: Api) -> None:
         if s["name"].startswith(SCHEDULE_PREFIX):
             api.delete(f"/schedules/{s['id']}")
     for p in api.get("/phones"):
-        if p.get("extension") in EXTENSIONS:
+        if set(p["accounts"]) & set(EXTENSIONS):
             api.delete(f"/phones/{p['mac']}")
     for number in EXTENSIONS:
         api.delete(f"/extensions/{number}")

@@ -58,14 +58,58 @@ def test_vendor_model_label():
 def test_cisco_79xx_change_needs_apply():
     from rpbx.api.phones import _needs_apply
 
-    assert _needs_apply(None, ("cisco-79xx", "1001"))
-    assert not _needs_apply(None, ("cisco-79xx", None))
-    assert not _needs_apply(None, ("yealink", "1001"))
-    assert _needs_apply(("cisco-79xx", "1001"), ("yealink", "1001"))
-    assert _needs_apply(("yealink", "1001"), ("cisco-79xx", "1001"))
-    assert _needs_apply(("cisco-79xx", "1001"), ("cisco-79xx", "1002"))
-    assert not _needs_apply(("cisco-79xx", "1001"), ("cisco-79xx", "1001"))
-    assert _needs_apply(("cisco-79xx", "1001"), None)
+    assert _needs_apply(None, ("cisco-79xx", ["1001"]))
+    assert not _needs_apply(None, ("cisco-79xx", []))
+    assert not _needs_apply(None, ("yealink", ["1001"]))
+    assert _needs_apply(("cisco-79xx", ["1001"]), ("yealink", ["1001"]))
+    assert _needs_apply(("yealink", ["1001"]), ("cisco-79xx", ["1001"]))
+    assert _needs_apply(("cisco-79xx", ["1001"]), ("cisco-79xx", ["1002"]))
+    assert not _needs_apply(("cisco-79xx", ["1001"]), ("cisco-79xx", ["1001"]))
+    assert _needs_apply(("cisco-79xx", ["1001"]), None)
+
+
+def test_accounts_by_model():
+    for vendor, model, most in (
+        ("grandstream", "GXP1625", 2),
+        ("grandstream", "Grandstream gxp 1625", 2),
+        ("grandstream", "GXP1610", 1),
+        ("grandstream", "", 1),
+        ("yealink", "GXP1625", 1),
+        ("cisco-79xx", "CP-7940G", 2),
+        ("cisco-79xx", "7960", 1),
+        ("cisco-79xx", "17940", 1),
+    ):
+        assert phones.max_accounts(vendor, model) == most, model
+    phones.check_accounts("grandstream", "GXP1625", ["1001", "1002"])
+    phones.check_accounts("yealink", "", ["1001", None])
+    for numbers, code in (
+        (["1001", "1001"], "phone.extension_twice"),
+        (["1001", "1002", "1003"], "phone.too_many_accounts"),
+        ([None, None, "1003"], "phone.too_many_accounts"),
+    ):
+        with pytest.raises(AppError) as exc:
+            phones.check_accounts("grandstream", "GXP1625", numbers)
+        assert exc.value.code == code
+
+
+def test_accounts_of_a_phone():
+    phone = Phone(mac="c074ad000001", vendor="grandstream", extension="1001")
+    assert phone.by_position == ["1001"] and phone.numbers == ["1001"]
+    phone.set_accounts(["1001", "1002"])
+    phone.extension = "1003"  # account 2 stays
+    assert phone.by_position == ["1003", "1002"]
+    phone.extension = None
+    assert phone.by_position == [None, "1002"] and phone.numbers == ["1002"]
+    phone.prov_given_accounts = [1, 2]
+    assert phones.off_accounts(phone) == (1,)
+    phone.set_accounts(["1002", None])
+    assert phone.extension == "1002" and phone.by_position == ["1002"]
+    assert phones.off_accounts(phone) == (2,)
+    phone.set_accounts([])
+    assert phone.extension is None and phone.by_position == []
+    for numbers in ([], ["1001"], ["1001", "1002"], [None, "1002"], ["1001", None, "1003"]):
+        more = phones.split_more(phones.more_extensions(numbers))
+        assert more == numbers[1:]
 
 
 def test_fixed_port_stays_until_the_phone_has_fetched():

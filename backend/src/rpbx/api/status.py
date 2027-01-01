@@ -16,7 +16,7 @@ from rpbx.asterisk.render import TRUNK_PREFIX
 from rpbx.auth.deps import require
 from rpbx.call_settings import pbx_timezone
 from rpbx.deps import get_session as get_db
-from rpbx.models import CallQueue, Extension, Menu, Phone, RingGroup, Trunk, User
+from rpbx.models import CallQueue, Extension, Menu, PhoneAccount, RingGroup, Trunk, User
 from rpbx.server_state import DiskLevel
 
 router = APIRouter(prefix="/status", tags=["status"])
@@ -86,7 +86,7 @@ async def _per_extension(request: Request, db: AsyncSession):
     for c in contacts["contacts"]:
         by_aor[c["aor"]].append(c)
     rows = (await db.scalars(select(Extension).order_by(Extension.number))).all()
-    with_phone = set(await db.scalars(select(Phone.extension).where(Phone.extension.is_not(None))))
+    with_phone = set(await db.scalars(select(PhoneAccount.extension)))
     up = contacts["state"] == "up"
     items = [
         ExtensionStatusOut(

@@ -39,13 +39,25 @@ Viewer = Annotated[User, Depends(require("phones.view"))]
 Admin = Annotated[User, Depends(require("phones.manage"))]
 Mac = Annotated[str, Path(max_length=20, description="MAC address, with or without separators")]
 
-CSV_COLUMNS = ["mac", "vendor", "model", "extension", "label", "firmware"]
+CSV_COLUMNS = ["mac", "vendor", "model", "extension", "label", "firmware", "more_extensions"]
 
 
 class PhoneIn(BaseModel):
     vendor: str = Field(max_length=32, examples=["yealink"])
     model: str = Field(default="", max_length=64, examples=["T54W"])
-    extension: str | None = Field(default=None, max_length=8, examples=["1001"])
+    extension: str | None = Field(
+        default=None,
+        max_length=8,
+        description="Extension of account 1; further accounts stay as they are",
+        examples=["1001"],
+    )
+    accounts: list[Annotated[str, Field(max_length=8)] | None] | None = Field(
+        default=None,
+        max_length=16,
+        description="Extensions of all accounts in order, null = account not in use. When sent, it "
+        "counts instead of `extension`",
+        examples=[["1001", "1002"]],
+    )
     label: str = Field(default="", max_length=200, examples=["Reception desk"])
     firmware: str = Field(
         default="",
@@ -82,7 +94,11 @@ class PhoneOut(BaseModel):
     mac: str = Field(description="12 lowercase hex digits")
     vendor: str
     model: str
-    extension: str | None
+    extension: str | None = Field(description="Extension of account 1")
+    accounts: list[str | None] = Field(
+        description="Extensions of the accounts in order, null = account not in use"
+    )
+    max_accounts: int = Field(description="Accounts this brand and model can have")
     label: str
     firmware: str
     has_link: bool = Field(description="The phone has a provisioning link")
@@ -148,6 +164,8 @@ def _out(
         vendor=p.vendor,
         model=p.model,
         extension=p.extension,
+        accounts=p.by_position,
+        max_accounts=phones.max_accounts(p.vendor, p.model),
         label=p.label,
         firmware=p.firmware,
         has_link=p.prov_token_hash is not None,
@@ -173,7 +191,10 @@ async def _apply_body(db: AsyncSession, phone: Phone, body: PhoneIn) -> None:
     phone.model = phones.validate_model(body.model)
     phone.label = phones.validate_label(body.label)
     phone.firmware = phones.validate_firmware(body.firmware)
-    phone.extension = await phones.check_extension(db, body.extension, mac=phone.mac)
+    wanted = [body.extension, *phone.by_position[1:]] if body.accounts is None else body.accounts
+    numbers = [await phones.check_extension(db, n, mac=phone.mac) for n in wanted]
+    phones.check_accounts(phone.vendor, phone.model, numbers)
+    phone.set_accounts(numbers)
 
 
 def _apply_web_password(request: Request, phone: Phone, sent: str | None) -> str | None:
@@ -219,18 +240,19 @@ def _set_token(request: Request, phone: Phone) -> str:
 CISCO_79XX = "cisco-79xx"
 
 
-def _needs_apply(
-    before: tuple[str, str | None] | None, after: tuple[str, str | None] | None
-) -> bool:
-    """A Cisco 79xx phone's extension gets its own SIP settings (no force_rport, see
-    rpbx.asterisk.render): regenerate when such a phone comes, goes, or changes extension."""
+def _needs_apply(before: tuple[str, list[str]] | None, after: tuple[str, list[str]] | None) -> bool:
+    """A Cisco 79xx phone's extensions get their own SIP settings (no force_rport, see
+    rpbx.asterisk.render): regenerate when such a phone comes, goes, or changes extensions."""
     if before == after:
         return False
     return any(v is not None and v[0] == CISCO_79XX and v[1] for v in (before, after))
 
 
 def _details(p: Phone) -> dict:
-    return {"vendor": p.vendor, "model": p.model, "extension": p.extension, "firmware": p.firmware}
+    details = {"vendor": p.vendor, "model": p.model, "extension": p.extension}
+    if len(p.by_position) > 1:
+        details["accounts"] = p.by_position
+    return {**details, "firmware": p.firmware}
 
 
 @router.get("", response_model=list[PhoneOut], summary="List phones")
@@ -255,7 +277,7 @@ async def create_phone(body: PhoneCreate, request: Request, db: Db, user: Admin)
     _audit_web_password(db, request, user, phone, web_change)
     await db.commit()
     await db.refresh(phone)
-    if _needs_apply(None, (phone.vendor, phone.extension)):
+    if _needs_apply(None, (phone.vendor, phone.numbers)):
         request_apply(request)
     return await _one(request, db, phone)
 
@@ -265,7 +287,15 @@ async def export_phones(db: Db, _: Viewer) -> Response:
     rows = await db.scalars(select(Phone).order_by(Phone.extension.nulls_last(), Phone.mac))
     body = csv_io.render(
         [
-            [phones.format_mac(p.mac), p.vendor, p.model, p.extension or "", p.label, p.firmware]
+            [
+                phones.format_mac(p.mac),
+                p.vendor,
+                p.model,
+                p.extension or "",
+                p.label,
+                p.firmware,
+                phones.more_extensions(p.by_position),
+            ]
             for p in rows
         ],
         CSV_COLUMNS,
@@ -281,9 +311,10 @@ async def export_phones(db: Db, _: Viewer) -> Response:
 async def import_template(_: Viewer) -> Response:
     body = csv_io.render(
         [
-            ["00:15:65:AB:CD:01", "yealink", "T54W", "1001", "Reception", ""],
-            ["C0:74:AD:00:00:02", "grandstream", "GRP2614", "1002", "", ""],
-            ["00:1E:BE:00:00:03", "cisco-79xx", "7962", "1003", "", "SIP42.9-4-2SR3-1S"],
+            ["00:15:65:AB:CD:01", "yealink", "T54W", "1001", "Reception", "", ""],
+            ["C0:74:AD:00:00:02", "grandstream", "GRP2614", "1002", "", "", ""],
+            ["00:1E:BE:00:00:03", "cisco-79xx", "7962", "1003", "", "SIP42.9-4-2SR3-1S", ""],
+            ["C0:74:AD:00:00:04", "grandstream", "GXP1625", "1004", "", "", "1005"],
         ],
         CSV_COLUMNS,
     )
@@ -304,9 +335,7 @@ async def import_phones(
     request: Request,
     db: Db,
     user: Admin,
-    file: Annotated[
-        UploadFile, File(description="UTF-8 CSV file: mac,vendor,model,extension,label,firmware")
-    ],
+    file: Annotated[UploadFile, File(description="UTF-8 CSV file: " + ",".join(CSV_COLUMNS))],
     dry_run: Annotated[bool, Query(description="Only check the file")] = True,
 ) -> ImportReport | JSONResponse:
     text = csv_io.decode(await file.read(csv_io.MAX_BYTES + 1))
@@ -352,12 +381,24 @@ async def import_phones(
                 setattr(phone, field, fn(values.get(field, "")))
             except AppError as exc:
                 fail(field, exc)
-        try:
-            phone.extension = await phones.check_extension(
-                db, values.get("extension"), mac=getattr(phone, "mac", None)
-            )
-        except AppError as exc:
-            fail("extension", exc)
+        numbers: list[str | None] = []
+        for field, listed in (
+            ("extension", [values.get("extension")]),
+            ("more_extensions", phones.split_more(values.get("more_extensions", ""))),
+        ):
+            for number in listed:
+                try:
+                    numbers.append(
+                        await phones.check_extension(db, number, mac=getattr(phone, "mac", None))
+                    )
+                except AppError as exc:
+                    fail(field, exc)
+        if not row_errors:
+            try:
+                phones.check_accounts(phone.vendor, phone.model, numbers)
+                phone.set_accounts(numbers)
+            except AppError as exc:
+                fail("more_extensions", exc)
         mac = getattr(phone, "mac", None)
         if mac:
             if mac in seen_mac:
@@ -379,13 +420,14 @@ async def import_phones(
                     )
                 )
             seen_mac.setdefault(mac, i)
-        ext = getattr(phone, "extension", None)
-        if ext:
-            if ext in seen_ext:
+        for position, ext in enumerate(numbers):
+            if not ext:
+                continue
+            if seen_ext.get(ext, i) != i:
                 row_errors.append(
                     ImportRowError(
                         row=i,
-                        field="extension",
+                        field="more_extensions" if position else "extension",
                         code="phone.duplicate_in_file",
                         message=f"Also in row {seen_ext[ext]}",
                     )
@@ -403,6 +445,7 @@ async def import_phones(
         return JSONResponse(status_code=422, content=report.model_dump())
     if dry_run:
         return report
+    needs_apply = any(_needs_apply(None, (p.vendor, p.numbers)) for p in valid)
     for phone in valid:
         _set_token(request, phone)
     db.add_all(valid)
@@ -415,7 +458,7 @@ async def import_phones(
     )
     await db.commit()
     report.created = len(valid)
-    if any(_needs_apply(None, (p.vendor, p.extension)) for p in valid):
+    if needs_apply:
         request_apply(request)
     return report
 
@@ -423,10 +466,10 @@ async def import_phones(
 @router.put("/{mac}", response_model=PhoneOut, summary="Change a phone (admin)")
 async def update_phone(mac: Mac, body: PhoneIn, request: Request, db: Db, user: Admin) -> PhoneOut:
     phone = await _get(db, mac)
-    before = (phone.vendor, phone.model, phone.extension)
+    before = (phone.vendor, phone.model, phone.by_position)
     await _apply_body(db, phone, body)
     web_change = _apply_web_password(request, phone, body.web_password)
-    after = (phone.vendor, phone.model, phone.extension)
+    after = (phone.vendor, phone.model, phone.by_position)
     if after != before:
         await tftp_window.close_window(request.app.state.redis, phone.mac)
     audit(
@@ -473,7 +516,7 @@ async def delete_phone(mac: Mac, request: Request, db: Db, user: Admin) -> Respo
     phone = await _get(db, mac)
     await tftp_window.close_window(request.app.state.redis, phone.mac)
     await phone_refresh.forget_sent(request.app.state.redis, phone.mac)
-    gone = (phone.vendor, phone.extension)
+    gone = (phone.vendor, phone.numbers)
     await db.delete(phone)
     audit(db, "phone.delete", actor=user, target=phone.mac, ip=client_ip(request))
     await db.commit()
@@ -637,13 +680,20 @@ class TftpOut(BaseModel):
     open: bool = Field(description="The phone may fetch its own file now")
     expires_in: int | None = Field(description="Seconds until the file closes by itself")
     registration_check: bool | None = Field(
-        description="The file also closes when the extension registers (false: Asterisk could "
-        "not be asked when it was opened, so only the time limit closes it)"
+        description="The file also closes when the phone's extensions have registered (false: "
+        "Asterisk could not be asked when it was opened, so only the time limit closes it)"
+    )
+    missing: list[str] | None = Field(
+        description="While open: extensions that have not registered yet. The file closes when "
+        "there are none. null = not known"
     )
     fetched_at: datetime | None = Field(description="Last fetch of the file while open")
     fetched_ip: str | None
     password_length: int | None = Field(
-        description="Length of the extension's SIP password (older firmware may refuse long ones)"
+        description="Length of the longest SIP password (older firmware may refuse long ones)"
+    )
+    password_lengths: dict[str, int] = Field(
+        description="Length of the SIP password of each of the phone's extensions"
     )
 
 
@@ -654,15 +704,27 @@ async def _tftp_phone(db: AsyncSession, mac: str) -> Phone:
     return phone
 
 
+async def _contacts(request: Request) -> list[dict[str, str]] | None:
+    """Registrations on Asterisk; None = it cannot be asked."""
+    ami = getattr(request.app.state, "ami", None)
+    try:
+        return None if ami is None else await ami.pjsip_contacts()
+    except AmiError:
+        return None
+
+
 async def _tftp_state(request: Request, db: AsyncSession, phone: Phone) -> TftpOut:
     settings = request.app.state.settings
     state = await tftp_window.get_window(request.app.state.redis, phone.mac)
     window, ttl = state if state else (None, None)
-    ext = (
-        await db.scalar(select(Extension).where(Extension.number == phone.extension))
-        if phone.extension
-        else None
-    )
+    rows = (await db.scalars(select(Extension).where(Extension.number.in_(phone.numbers)))).all()
+    box = request.app.state.secret_box
+    lengths = {e.number: len(box.decrypt(e.secret_enc)) for e in rows}
+    missing = None
+    if window is not None and window.contacts is not None:
+        events = await _contacts(request)
+        if events is not None:
+            missing = tftp_window.missing(window, events, [e.number for e in rows if e.enabled])
     return TftpOut(
         server=await networks.pbx_address(db, settings),
         file_name=phone_config.file_name(phone.vendor, phone.mac, phone.model),
@@ -673,9 +735,9 @@ async def _tftp_state(request: Request, db: AsyncSession, phone: Phone) -> TftpO
             datetime.fromtimestamp(window.fetched_at, UTC) if window and window.fetched_at else None
         ),
         fetched_ip=window.fetched_ip if window else None,
-        password_length=(
-            len(request.app.state.secret_box.decrypt(ext.secret_enc)) if ext is not None else None
-        ),
+        missing=missing,
+        password_length=max(lengths.values(), default=None),
+        password_lengths=lengths,
     )
 
 
@@ -687,30 +749,27 @@ async def get_tftp(mac: Mac, request: Request, db: Db, _: Viewer) -> TftpOut:
 @router.post(
     "/{mac}/tftp",
     response_model=TftpOut,
-    summary="Let a Cisco 79xx phone fetch its own file for 15 minutes, until its extension "
-    "registers (admin, audited)",
+    summary="Let a Cisco 79xx phone fetch its own file for 15 minutes, until its extensions "
+    "have registered (admin, audited)",
 )
 async def open_tftp(mac: Mac, request: Request, db: Db, user: Admin) -> TftpOut:
     phone = await _tftp_phone(db, mac)
     await phones.phone_settings(
         db, request.app.state.settings, request.app.state.secret_box, phone
     )  # refuses a phone without extension or without a known PBX address
-    ami = getattr(request.app.state, "ami", None)
-    events = None
-    if ami is not None:
-        try:
-            events = await ami.pjsip_contacts()
-        except AmiError:
-            events = None
-    number = phone.extension or ""  # phone_settings above refused a phone without one
-    window = await tftp_window.open_window(request.app.state.redis, phone.mac, number, events)
+    window = await tftp_window.open_window(
+        request.app.state.redis, phone.mac, phone.by_position, await _contacts(request)
+    )
     audit(
         db,
         "phone.tftp_open",
         actor=user,
         target=phone.mac,
         ip=client_ip(request),
-        details={"extension": phone.extension, "registration_check": window.contacts is not None},
+        details={
+            "extension": ", ".join(phone.numbers),
+            "registration_check": window.contacts is not None,
+        },
     )
     await db.commit()
     return await _tftp_state(request, db, phone)
@@ -795,7 +854,7 @@ async def send_update(mac: Mac, request: Request, db: Db, user: Admin) -> Update
         actor=user,
         target=phone.mac,
         ip=client_ip(request),
-        details={"extension": phone.extension, "to": ip},
+        details={"extension": ", ".join(phone.numbers), "to": ip},
     )
     await db.commit()
     return await _update_state(request, db, phone)

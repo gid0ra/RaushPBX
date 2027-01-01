@@ -140,18 +140,26 @@ def phone_timezone(name: str, year: int | None = None) -> PhoneTimezone:
 
 
 @dataclass(frozen=True)
-class PhoneSettings:
-    mac: str
+class Account:
+    position: int  # the phone's account or line, from 1
     number: str
     display_name: str
     password: str
     voicemail: bool
+
+
+@dataclass(frozen=True)
+class PhoneSettings:
+    mac: str
+    accounts: tuple[Account, ...]  # by position, at least one
     server: str
     timezone: PhoneTimezone
     ntp_server: str = DEFAULT_NTP_SERVER
     # The phone's provisioning link http://<pbx>:8485/p/<token>/ (phones.provision_link): written
     # into the settings so the phone keeps fetching them from there.
     provision_url: str | None = None
+    # Accounts to write as switched off and empty (phones.off_accounts).
+    off: tuple[int, ...] = ()
     model: str = ""
     # Cisco 79xx: firmware load name the phone should run; empty = keep its own.
     firmware: str = ""
@@ -181,6 +189,7 @@ def _env(template: str) -> Environment:
 
 def render(vendor: str, s: PhoneSettings) -> str:
     template, _ = FILES[_files_key(vendor, s.model)]
+    first = s.accounts[0]
     return (
         _env(template)
         .get_template(template)
@@ -189,10 +198,15 @@ def render(vendor: str, s: PhoneSettings) -> str:
             MAC=s.mac.upper(),
             firmware=s.firmware,
             lines=6 if "796" in s.model else 2,  # line keys of a 7960 and a 7940
-            number=s.number,
-            display_name=s.display_name,
-            password=s.password,
-            voicemail=s.voicemail,
+            # Templates of brands with one account use these.
+            number=first.number,
+            display_name=first.display_name,
+            password=first.password,
+            voicemail=first.voicemail,
+            # Templates of phones with several accounts (rpbx.phones.ACCOUNTS).
+            accounts={a.position: a for a in s.accounts},
+            off=s.off,
+            numbers=", ".join(a.number for a in s.accounts),
             voicemail_number=VOICEMAIL_NUMBER,
             server=s.server,
             sip_port=SIP_PORT,

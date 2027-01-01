@@ -22,6 +22,7 @@
 - The Excel file of a report has a sheet **Charts** with real charts, in Persian from right to left. They are made from the numbers in the same file, can be edited and change with them.
 - A phone can get another extension without being set up again: its link stays, the list shows **Old settings** until the phone has fetched the new ones, and a panel beside the list shows the next step for the brand. Cisco 7940 and 7960 can be told from the panel to fetch their settings (never during a call). When a phone has fetched them, its registration with the old extension ends; other devices of that extension stay.
 - **Survey after a call in a queue**: when the member hangs up first, a caller from outside can give a score from 1 to 5, which is shown with the call in the call records. It needs the main switch (**Call routes** → **Call settings**), the switch of the queue, and a voice with the three sentences. **Off until an admin switches it on.**
+- **Several extensions on one phone**: the Grandstream GXP1625 and the Cisco 7940 can have two, each on its own line and with its own number. The file of a Cisco 79xx phone stays open until all its extensions have registered. CSV files have a new, optional last column `more_extensions`; files of before still work.
 - This update restarts Asterisk once.
 
 ### Changed
