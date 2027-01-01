@@ -152,6 +152,47 @@ describe("Routes page", () => {
     expect(within(warning).getByRole("link")).toHaveAttribute("href", "/system/prompts");
   });
 
+  it("says that changes are not saved and asks before the page is left", async () => {
+    const { settings } = backend(ADMIN);
+    renderAt("/routes");
+    const option = await screen.findByRole("checkbox", { name: en["routes.settings.messages"] });
+    expect(screen.queryByText(en["unsaved.note"])).not.toBeInTheDocument();
+    await userEvent.click(option);
+    expect(screen.getByText(en["unsaved.note"])).toBeInTheDocument();
+    const unload = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(true);
+
+    const leave = () => userEvent.click(screen.getAllByRole("link", { name: en["nav.extensions"] })[0]);
+    await leave();
+    const dialog = await screen.findByRole("dialog", { name: en["unsaved.title"] });
+    await userEvent.click(within(dialog).getByRole("button", { name: en["unsaved.stay"] }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(window.location.pathname).toBe("/routes");
+    expect(option).toBeChecked();
+
+    await leave();
+    await userEvent.click(await screen.findByRole("button", { name: en["unsaved.leave"] }));
+    await waitFor(() => expect(window.location.pathname).toBe("/extensions"));
+    expect(settings().call_messages).toBe(false);
+  });
+
+  it("does not ask when the changes are saved or taken back", async () => {
+    backend(ADMIN);
+    renderAt("/routes");
+    const option = await screen.findByRole("checkbox", { name: en["routes.settings.messages"] });
+    await userEvent.click(option);
+    await userEvent.click(option);
+    expect(screen.queryByText(en["unsaved.note"])).not.toBeInTheDocument();
+    await userEvent.click(option);
+    await userEvent.click(screen.getByRole("button", { name: en["common.save"] }));
+    expect(await screen.findByText(en["routes.settings.saved"])).toBeInTheDocument();
+    expect(screen.queryByText(en["unsaved.note"])).not.toBeInTheDocument();
+    await userEvent.click(screen.getAllByRole("link", { name: en["nav.extensions"] })[0]);
+    await waitFor(() => expect(window.location.pathname).toBe("/extensions"));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
   it("saves the call settings", async () => {
     const { settings } = backend(ADMIN);
     renderAt("/routes");
