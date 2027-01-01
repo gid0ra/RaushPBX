@@ -131,7 +131,7 @@ def test_the_score_of_a_call(client):
         "ANSWERED", 20, "1001", uniqueid="X.1", rpbx_picked_up=int(t(22, 10).timestamp())
     )
     # As Asterisk writes it: after the agent has left, the time of the survey is a record of its own.
-    survey = _record("ANSWERED", 9, uniqueid="X.1", lastapp="Hangup") | {
+    survey = _record("ANSWERED", 9, uniqueid="X.1", lastapp="Hangup", dcontext="rpbx-survey") | {
         "start": t(22, 10, 0, 20), "answer": t(22, 10, 0, 20), "end": t(22, 10, 0, 29),
     }  # fmt: skip
     other = _record("ANSWERED", 5, "1001", uniqueid="Y.1", linkedid="Y", rpbx_from="0913")
@@ -147,6 +147,8 @@ def test_the_score_of_a_call(client):
     assert calls["0913"]["scores"] == []
     # The survey is no time of conversation.
     assert (calls["0912"]["talk"], calls["0912"]["extension"]) == (20, "1001")
+    # Nor a second attempt.
+    assert calls["0912"]["records"] == 1
     # No answer, and anything that is no score.
     for value in ("none", "0", "6", "55", ""):
         calls = scores(_event("RPBXSURVEY", 29, data1=value, data2="9"))
