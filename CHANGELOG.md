@@ -32,6 +32,7 @@
 - The settings of an extension, queue, ring group, voice menu, office hours, trunk, call route and phone open beside the list instead of a window over it: two columns, switches, one short sentence for each option, and **Save** always in sight. The panel says when something is not saved and asks before changes are lost.
 
 ### Fixed
+- Incoming calls of providers that send the account name as the number called, and the real number only in the To header, go to the destination of that number. They always went to the default destination.
 - Saving a change in the panel no longer disturbs calls in progress. Until now a caller could miss that the other side answered or was busy, a phone could miss that the call had ended, and a phone that had just registered could be unreachable for up to a minute.
 - In Persian, the title of an extension's panel shows number and name in the right order.
 - Reports no longer get slow after a few uses. With many calls the summary could take 20 seconds from the sixth time on.
