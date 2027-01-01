@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { errorKey } from "../../api/client";
 import { isolatedMac, type Phone, PHONE_ERRORS, phonesApi } from "../../api/phones";
+import { useAuth } from "../../auth";
 import { btn, Dialog } from "../../components/Dialog";
 import { Spinner } from "../../components/Spinner";
 import { TftpSection } from "./TftpSection";
@@ -17,6 +18,7 @@ export function ConfigDialog({ phone, onClose }: { phone: Phone; onClose: () => 
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const [confirm, setConfirm] = useState<"renew" | "revoke" | null>(null);
+  const { can } = useAuth();
   const [showFile, setShowFile] = useState(false);
   // Cisco 79xx phones fetch over TFTP, not through a link.
   const tftp = phone.vendor === "cisco-79xx";
@@ -124,7 +126,7 @@ export function ConfigDialog({ phone, onClose }: { phone: Phone; onClose: () => 
                 >
                   {t(vendorUrl ? "phones.renew" : "phones.makeLink")}
                 </button>
-                {vendorUrl && (
+                {vendorUrl && can("phones.manage") && (
                   <button type="button" className={btn.small} onClick={() => setConfirm("revoke")}>
                     {t("phones.revoke")}
                   </button>

@@ -213,7 +213,7 @@ function LowScores({ data, period: { range } }: CardProps) {
   const { t, i18n } = useTranslation();
   const { num } = useNumbers();
   const { can } = useAuth();
-  const mayMark = can("queues.manage");
+  const mayMark = can("reports.manage");
   const queryClient = useQueryClient();
   const mark = useMutation({
     mutationFn: ({ id, done }: { id: number; done: boolean }) => reportsApi.followUp(id, done),

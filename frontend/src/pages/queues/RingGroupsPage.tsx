@@ -2,8 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { type Extension, extensionsApi } from "../../api/extensions";
-import { cleanDest, type Destination, menusApi } from "../../api/ivr";
+import { type ExtensionName, useNameList } from "../../api/names";
+import { cleanDest, type Destination } from "../../api/ivr";
 import {
   GROUP_MAX,
   GROUP_MIN,
@@ -29,7 +29,7 @@ import { PageHead } from "../../components/PageHead";
 type Open = { kind: "create" } | { kind: "edit"; group: RingGroup } | { kind: "delete"; group: RingGroup } | null;
 
 /** Members as "1001 · Reception, 1002 · Sales". */
-export function useMemberText(extensions: Extension[]) {
+export function useMemberText(extensions: ExtensionName[]) {
   const { t } = useTranslation();
   return (members: string[]) =>
     members
@@ -47,8 +47,8 @@ export function RingGroupsPage() {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState<Open>(null);
   const groups = useQuery({ queryKey: ["ringGroups", "list"], queryFn: ringGroupsApi.list });
-  const menus = useQuery({ queryKey: ["menus", "list"], queryFn: menusApi.list });
-  const extensions = useQuery({ queryKey: ["extensions", "all"], queryFn: extensionsApi.all });
+  const menus = useNameList("menus");
+  const extensions = useNameList("extensions");
   const lists = { extensions: extensions.data ?? [], menus: menus.data ?? [] };
   const destLabel = useDestLabel(lists);
   const memberText = useMemberText(lists.extensions);
@@ -159,7 +159,7 @@ function GroupForm({
 }: {
   group?: RingGroup;
   groups: RingGroup[];
-  extensions: Extension[];
+  extensions: ExtensionName[];
   menus: { number: string; name: string }[];
   unsaved: Unsaved;
   onClose: () => void;

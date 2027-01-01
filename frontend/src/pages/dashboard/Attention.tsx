@@ -57,12 +57,11 @@ export function Attention({
 }) {
   const { t, i18n } = useTranslation();
   const { can } = useAuth();
-  const canManage = can("system.manage");
-  const certificate = useQuery({ queryKey: CERTIFICATE_KEY, queryFn: certificateApi.get, enabled: canManage });
-  const backups = useQuery({ queryKey: BACKUPS_KEY, queryFn: backupsApi.get, enabled: canManage });
-  const update = useQuery({ queryKey: UPDATE_KEY, queryFn: updateApi.get, enabled: canManage });
-  const prompts = useQuery({ queryKey: PROMPTS_KEY, queryFn: promptsApi.get, enabled: canManage });
-  const recordings = useQuery({ queryKey: RECORDING_SETTINGS_KEY, queryFn: recordingsApi.settings, enabled: canManage });
+  const certificate = useQuery({ queryKey: CERTIFICATE_KEY, queryFn: certificateApi.get, enabled: can("system.network") });
+  const backups = useQuery({ queryKey: BACKUPS_KEY, queryFn: backupsApi.get, enabled: can("system.backups") });
+  const update = useQuery({ queryKey: UPDATE_KEY, queryFn: updateApi.get, enabled: can("system.update") });
+  const prompts = useQuery({ queryKey: PROMPTS_KEY, queryFn: promptsApi.get, enabled: can("system.settings") });
+  const recordings = useQuery({ queryKey: RECORDING_SETTINGS_KEY, queryFn: recordingsApi.settings, enabled: can("recordings.settings") });
   const queryClient = useQueryClient();
   const noThanks = useMutation({
     mutationFn: promptsApi.noThanks,
@@ -183,7 +182,8 @@ export function Attention({
     });
   items.sort((a, b) => ORDER[a.level] - ORDER[b.level]);
 
-  const adminKnown = !canManage || [certificate, backups, update].every((q) => q.isSuccess);
+  // Nothing is asked where the role has no say.
+  const adminKnown = [certificate, backups, update].every((q) => q.isSuccess || (q.isPending && q.fetchStatus === "idle"));
   return (
     <Panel title={t("dashboard.attention")} testId="attention" className={className}>
       {items.length > 0 ? (

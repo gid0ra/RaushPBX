@@ -38,7 +38,7 @@ from rpbx.schedules import DEFAULT_TIMEZONE, validate_timezone
 router = APIRouter(prefix="/settings", tags=["settings"])
 
 Db = Annotated[AsyncSession, Depends(get_db)]
-Viewer = Annotated[User, Depends(require("settings.view", "routes.view", "hours.view"))]
+Viewer = Annotated[User, Depends(require("settings.view", "routes.view", "hours.view", "queues.view"))]
 Admin = Annotated[User, Depends(require("system.settings"))]
 
 

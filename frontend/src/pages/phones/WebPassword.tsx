@@ -12,6 +12,7 @@ import {
   WEB_PASSWORD_VENDORS,
   type WebPasswordState,
 } from "../../api/phones";
+import { useAuth } from "../../auth";
 import { btn, inputClass } from "../../components/Dialog";
 import { card, describedBy, ErrorAlert, Field, note } from "../../components/Form";
 import { FormGroup } from "../../components/FormPanel";
@@ -129,9 +130,17 @@ export function WebPasswordSection({
   error?: string;
 }) {
   const { t } = useTranslation();
+  const { can } = useAuth();
   if (!WEB_PASSWORD_VENDORS.includes(vendor)) return null;
   const state = phone?.web_password;
   const removing = change === "";
+  // A new phone has nothing to protect yet.
+  if (phone && !can("phones.secrets"))
+    return state ? (
+      <FormGroup title={t("phones.web.title")}>
+        <WebPasswordStatus state={state} vendor={vendor} />
+      </FormGroup>
+    ) : null;
   return (
     <FormGroup title={t("phones.web.title")}>
       {state && <WebPasswordStatus state={state} vendor={vendor} />}
@@ -174,6 +183,7 @@ const DEFAULT_KEY = ["settings", "phones"] as const;
 /** Admin: the optional default password for the web pages of all phones. */
 export function PhoneWebPasswordSettings() {
   const { t, i18n } = useTranslation();
+  const canSet = useAuth().can("phones.secrets");
   const queryClient = useQueryClient();
   const query = useQuery({ queryKey: DEFAULT_KEY, queryFn: phonesApi.defaultWebPassword });
   const [password, setPassword] = useState("");
@@ -213,15 +223,17 @@ export function PhoneWebPasswordSettings() {
             })
           : t("phones.web.defaultOff")}
       </p>
-      {enabled && <Reveal key={set_at} load={phonesApi.revealDefaultWebPassword} label={t("phones.web.show")} />}
-      <PasswordInput
-        id="phone-web-default"
-        label={t(enabled ? "phones.web.new" : "phones.web.field")}
-        help={t("phones.web.rule.all")}
-        error={touched && invalid ? "phones.web.rule.all" : undefined}
-        value={password}
-        onChange={setPassword}
-      />
+      {enabled && canSet && <Reveal key={set_at} load={phonesApi.revealDefaultWebPassword} label={t("phones.web.show")} />}
+      {canSet && (
+        <PasswordInput
+          id="phone-web-default"
+          label={t(enabled ? "phones.web.new" : "phones.web.field")}
+          help={t("phones.web.rule.all")}
+          error={touched && invalid ? "phones.web.rule.all" : undefined}
+          value={password}
+          onChange={setPassword}
+        />
+      )}
       {confirmOff ? (
         <div className={`${note.ask} space-y-2`}>
           <p>{t("phones.web.offConfirm")}</p>
@@ -241,9 +253,11 @@ export function PhoneWebPasswordSettings() {
               {t("phones.web.off")}
             </button>
           )}
-          <button type="submit" disabled={save.isPending} className={btn.primary}>
-            {save.isPending ? t("common.saving") : t("common.save")}
-          </button>
+          {canSet && (
+            <button type="submit" disabled={save.isPending} className={btn.primary}>
+              {save.isPending ? t("common.saving") : t("common.save")}
+            </button>
+          )}
         </div>
       )}
     </form>

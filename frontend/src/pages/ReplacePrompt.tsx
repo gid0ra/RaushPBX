@@ -2,8 +2,8 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { extensionsApi } from "../api/extensions";
 import { formatDuration, MAX_UPLOAD_BYTES } from "../api/ivr";
+import { useNameList } from "../api/names";
 import { type PendingSound, type Prompt, PROMPT_FILE_ERRORS, promptFilesApi, type SoundReport } from "../api/promptFiles";
 import { btn, Dialog, inputClass } from "../components/Dialog";
 import { describedBy, EmptyNote, ErrorAlert, Field, note } from "../components/Form";
@@ -317,7 +317,7 @@ function FromMicrophone({ voice, no, onSound, onCancel }: SourceProps) {
 
 function FromPhone({ voice, no, onArmed, onSound, onCancel }: SourceProps & { onArmed: (token: string) => void }) {
   const { t, i18n } = useTranslation();
-  const extensions = useQuery({ queryKey: ["extensions", "all"], queryFn: extensionsApi.all });
+  const extensions = useNameList("extensions");
   const enabled = (extensions.data ?? []).filter((x) => x.enabled);
   const [chosen, setChosen] = useState("");
   const extension = chosen || enabled[0]?.number || "";

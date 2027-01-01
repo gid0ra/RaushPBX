@@ -27,7 +27,7 @@ from rpbx.api.asterisk import request_apply
 from rpbx.api.phone_settings import WebPasswordOut
 from rpbx.asterisk.ami import AmiError
 from rpbx.audit import audit
-from rpbx.auth.deps import client_ip, require
+from rpbx.auth.deps import client_ip, need, require
 from rpbx.deps import get_session as get_db
 from rpbx.errors import AppError
 from rpbx.models import Extension, Phone, User
@@ -469,6 +469,8 @@ async def update_phone(mac: Mac, body: PhoneIn, request: Request, db: Db, user: 
     phone = await _get(db, mac)
     before = (phone.vendor, phone.model, phone.by_position)
     await _apply_body(db, phone, body)
+    if body.web_password is not None:  # whoever sets it can open the phone's web page
+        need(user, "phones.secrets")
     web_change = _apply_web_password(request, phone, body.web_password)
     after = (phone.vendor, phone.model, phone.by_position)
     if after != before:

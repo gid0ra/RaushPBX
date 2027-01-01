@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 
-import { type Extension, extensionsApi } from "../../api/extensions";
+import { type ExtensionName, useNameList } from "../../api/names";
 import {
   extensionsOf,
   formatMac,
@@ -51,10 +51,11 @@ export function PhonesPage() {
   const { t, i18n } = useTranslation();
   const { can } = useAuth();
   const canManage = can("phones.manage");
+  const canSeeSecrets = can("phones.secrets");
   const queryClient = useQueryClient();
   const [open, setOpen] = useState<Open>(null);
   const phones = useQuery({ queryKey: [...PHONES_KEY, "list"], queryFn: phonesApi.list });
-  const extensions = useQuery({ queryKey: ["extensions", "all"], queryFn: extensionsApi.all });
+  const extensions = useNameList("extensions");
   const names = new Map((extensions.data ?? []).map((x) => [x.number, x.display_name]));
   const close = () => setOpen(null);
   const unsaved = useUnsaved();
@@ -72,10 +73,12 @@ export function PhonesPage() {
             <button type="button" className={btn.secondary} onClick={() => go({ kind: "import" })}>
               {t("import.open")}
             </button>
-            <button type="button" className={btn.secondary} onClick={() => go({ kind: "softphone" })}>
-              {t("phones.softphone")}
-            </button>
           </>
+        )}
+        {canSeeSecrets && (
+          <button type="button" className={btn.secondary} onClick={() => go({ kind: "softphone" })}>
+            {t("phones.softphone")}
+          </button>
         )}
         <a href={PHONES_EXPORT_URL} download className={btn.secondary}>
           {t("phones.export")}
@@ -89,6 +92,7 @@ export function PhonesPage() {
               key={open.phone.mac}
               phone={open.phone}
               canManage={canManage}
+              canSetUp={canSeeSecrets}
               onSetUp={() => setOpen({ kind: "config", phone: open.phone })}
               onClose={close}
             />
@@ -121,7 +125,7 @@ export function PhonesPage() {
                   <th className="p-3 text-start">{t("phones.field.extension")}</th>
                   <th className="extra p-3 text-start">{t("phones.field.label")}</th>
                   <th className="extra p-3 text-start">{t("phones.field.fetched")}</th>
-                  {canManage && <th className="p-3 text-end">{t("extensions.actions")}</th>}
+                  {(canManage || canSeeSecrets) && <th className="p-3 text-end">{t("extensions.actions")}</th>}
                 </tr>
               </thead>
               <tbody>
@@ -168,20 +172,24 @@ export function PhonesPage() {
                         <span className="text-muted">{t("phones.neverFetchedShort")}</span>
                       )}
                     </td>
-                    {canManage && (
+                    {(canManage || canSeeSecrets) && (
                       <td className="p-3">
                         <div className="flex justify-end gap-2">
-                          {extensionsOf(phone).length > 0 && (
+                          {canSeeSecrets && extensionsOf(phone).length > 0 && (
                             <button type="button" className={btn.small} onClick={() => go({ kind: "config", phone })}>
                               {t("phones.config")}
                             </button>
                           )}
-                          <button type="button" className={btn.small} onClick={() => go({ kind: "edit", phone })}>
-                            {t("common.edit")}
-                          </button>
-                          <button type="button" className={btn.small} onClick={() => go({ kind: "delete", phone })}>
-                            {t("common.delete")}
-                          </button>
+                          {canManage && (
+                            <>
+                              <button type="button" className={btn.small} onClick={() => go({ kind: "edit", phone })}>
+                                {t("common.edit")}
+                              </button>
+                              <button type="button" className={btn.small} onClick={() => go({ kind: "delete", phone })}>
+                                {t("common.delete")}
+                              </button>
+                            </>
+                          )}
                         </div>
                       </td>
                     )}
@@ -248,7 +256,7 @@ function PhoneForm({
 }: {
   phone?: Phone;
   phones: Phone[];
-  extensions: Extension[];
+  extensions: ExtensionName[];
   unsaved: Unsaved;
   onSaved: (phone: Phone) => void;
   onClose: () => void;

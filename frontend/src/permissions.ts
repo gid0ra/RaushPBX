@@ -19,12 +19,13 @@ export const PAGE_PERMISSION = {
   "/reports/trends": "reports.view",
   "/calls": "reports.view",
   "/recordings": "recordings.listen",
-  "/system": "system.manage",
-  "/system/update": "system.manage",
-  "/system/network": "system.manage",
-  "/system/backups": "system.manage",
-  "/system/calls": "system.manage",
+  "/system": "system.settings",
+  "/system/update": "system.update",
+  "/system/network": "system.network",
+  "/system/backups": "system.backups",
+  "/system/calls": "system.settings",
   "/system/prompts": "sounds.manage",
+  "/system/roles": "users.manage",
 } as const;
 
 export type PagePath = keyof typeof PAGE_PERMISSION;
@@ -33,5 +34,9 @@ export type PagePath = keyof typeof PAGE_PERMISSION;
 export type Permission =
   | (typeof PAGE_PERMISSION)[PagePath]
   | "settings.view"
-  | `recordings.${"listen" | "download" | "delete"}`
+  | "reports.manage"
+  | "backups.restore"
+  | "voicemail.listen"
+  | `${"extensions" | "phones" | "trunks"}.secrets`
+  | `recordings.${"settings" | "listen" | "download" | "delete"}`
   | `${"extensions" | "phones" | "trunks" | "routes" | "menus" | "groups" | "queues" | "voicemail" | "sounds" | "hours"}.manage`;

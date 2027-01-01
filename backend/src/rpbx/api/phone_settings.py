@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from rpbx import web_password
 from rpbx.audit import audit
-from rpbx.auth.deps import client_ip, require
+from rpbx.auth.deps import client_ip, need, require
 from rpbx.deps import get_session as get_db
 from rpbx.errors import AppError
 from rpbx.models import User
@@ -58,6 +58,7 @@ async def put_default(
     body: DefaultWebPasswordIn, request: Request, db: Db, user: Admin
 ) -> DefaultWebPassword:
     if body.password is not None:
+        need(user, "phones.secrets")  # whoever sets it can open the web pages of the phones
         web_password.validate(body.password, web_password.RULES)
     if await web_password.store_default(db, request.app.state.secret_box, body.password):
         audit(

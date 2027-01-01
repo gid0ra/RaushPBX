@@ -60,7 +60,7 @@ export function SchedulesPage() {
         )}
       </PageHead>
       <p className="text-sm text-ink2">{t("hours.intro")}</p>
-      {settings.data && <TimezoneForm key={settings.data.timezone} initial={settings.data.timezone} readOnly={!can("system.manage")} />}
+      {settings.data && <TimezoneForm key={settings.data.timezone} initial={settings.data.timezone} readOnly={!can("system.settings")} />}
       {schedules.isError && <ErrorAlert error={schedules.error} known={IVR_ERRORS} />}
       <Beside
         panel={

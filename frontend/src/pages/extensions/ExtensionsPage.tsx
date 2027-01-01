@@ -109,7 +109,7 @@ export function ExtensionsPage() {
         <a href={EXPORT_URL} download className={btn.secondary}>
           {t("extensions.export")}
         </a>
-        {canManage && (
+        {can("extensions.secrets") && (
           <a href={EXPORT_WITH_SECRETS_URL} download className={btn.secondary}>
             {t("extensions.exportSecrets")}
           </a>

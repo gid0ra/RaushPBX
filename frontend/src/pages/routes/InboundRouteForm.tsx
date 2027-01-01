@@ -2,8 +2,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { Extension } from "../../api/extensions";
-import { cleanDest, type Destination, type Menu, type Schedule } from "../../api/ivr";
+import type { ExtensionName, NumberName, ScheduleName } from "../../api/names";
+import { cleanDest, type Destination } from "../../api/ivr";
 import { cleanDid, type InboundRoute, inboundApi, TRUNK_ERRORS, validateInbound } from "../../api/trunks";
 import { DestinationPicker } from "../../components/DestinationPicker";
 import { inputClass } from "../../components/Dialog";
@@ -22,9 +22,9 @@ export function InboundRouteForm({
   onClose,
 }: {
   route?: InboundRoute;
-  extensions: Extension[];
-  menus: Menu[];
-  schedules: Schedule[];
+  extensions: ExtensionName[];
+  menus: NumberName[];
+  schedules: ScheduleName[];
   unsaved: Unsaved;
   onClose: () => void;
 }) {

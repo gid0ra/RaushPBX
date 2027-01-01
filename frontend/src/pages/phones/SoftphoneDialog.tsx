@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { errorKey } from "../../api/client";
-import type { Extension } from "../../api/extensions";
+import type { ExtensionName } from "../../api/names";
 import { PHONE_ERRORS, phonesApi } from "../../api/phones";
 import { btn, Dialog, inputClass } from "../../components/Dialog";
 import { Field } from "../../components/Form";
@@ -12,7 +12,7 @@ const pad2 = (n: number) => (n < 10 ? `0${n}` : `${n}`);
 
 /** One-time setup link and QR code for a softphone app (admin). The link works once, for a
  * few minutes, on the phone network only; the QR code holds the link, not the password. */
-export function SoftphoneDialog({ extensions, onClose }: { extensions: Extension[]; onClose: () => void }) {
+export function SoftphoneDialog({ extensions, onClose }: { extensions: ExtensionName[]; onClose: () => void }) {
   const { t } = useTranslation();
   const [number, setNumber] = useState(extensions[0]?.number ?? "");
   const [until, setUntil] = useState(0);

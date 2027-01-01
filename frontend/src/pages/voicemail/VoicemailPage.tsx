@@ -22,7 +22,7 @@ import { PageHead } from "../../components/PageHead";
 export function VoicemailPage() {
   const { t, i18n } = useTranslation();
   const { can } = useAuth();
-  const canManage = can("voicemail.manage");
+  const canOpen = can("voicemail.manage") || can("voicemail.listen");
   const [selected, setSelected] = useState<Mailbox | null>(null);
   const mailboxes = useQuery({
     queryKey: ["voicemail", "mailboxes"],
@@ -35,7 +35,7 @@ export function VoicemailPage() {
     <section className="space-y-4">
       <PageHead title={t("voicemail.title")} />
       <p className="text-sm text-ink2">{t("voicemail.intro")}</p>
-      {!canManage && <p className="text-sm text-ink2">{t("voicemail.adminOnly")}</p>}
+      {!canOpen && <p className="text-sm text-ink2">{t("voicemail.adminOnly")}</p>}
       {mailboxes.isError && <ErrorAlert error={mailboxes.error} known={VOICEMAIL_ERRORS} />}
       {mailboxes.isPending ? (
         <Spinner />
@@ -50,7 +50,7 @@ export function VoicemailPage() {
                 <th className="p-3 text-start">{t("extensions.name")}</th>
                 <th className="p-3 text-start">{t("voicemail.new")}</th>
                 <th className="p-3 text-start">{t("voicemail.old")}</th>
-                {canManage && <th className="p-3 text-end">{t("extensions.actions")}</th>}
+                {canOpen && <th className="p-3 text-end">{t("extensions.actions")}</th>}
               </tr>
             </thead>
             <tbody>
@@ -66,7 +66,7 @@ export function VoicemailPage() {
                     {num(box.new)}
                   </td>
                   <td data-label={t("voicemail.old")} className="p-3">{num(box.old)}</td>
-                  {canManage && (
+                  {canOpen && (
                     <td className="p-3">
                       <div className="flex justify-end">
                         <button
@@ -86,13 +86,15 @@ export function VoicemailPage() {
           </table>
         </div>
       )}
-      {canManage && selected && <Messages key={selected.number} mailbox={selected} />}
+      {canOpen && selected && <Messages key={selected.number} mailbox={selected} />}
     </section>
   );
 }
 
 function Messages({ mailbox }: { mailbox: Mailbox }) {
   const { t, i18n } = useTranslation();
+  const { can } = useAuth();
+  const canListen = can("voicemail.listen");
   const queryClient = useQueryClient();
   const [deleting, setDeleting] = useState<VoicemailMessage | null>(null);
   const messages = useQuery({
@@ -127,7 +129,7 @@ function Messages({ mailbox }: { mailbox: Mailbox }) {
                 <th className="p-3 text-start">{t("voicemail.from")}</th>
                 <th className="p-3 text-start">{t("voicemail.length")}</th>
                 <th className="p-3 text-start">{t("voicemail.status")}</th>
-                <th className="p-3 text-start">{t("voicemail.listen")}</th>
+                {canListen && <th className="p-3 text-start">{t("voicemail.listen")}</th>}
                 <th className="p-3 text-end">{t("extensions.actions")}</th>
               </tr>
             </thead>
@@ -155,18 +157,20 @@ function Messages({ mailbox }: { mailbox: Mailbox }) {
                   <td data-label={t("voicemail.status")} className={`p-3 ${msg.folder === "new" ? "font-semibold text-info" : ""}`}>
                     {t(`voicemail.folder.${msg.folder}`)}
                   </td>
-                  <td data-label={t("voicemail.listen")} className="p-3">
-                    <audio
-                      controls
-                      preload="none"
-                      src={voicemailApi.audioUrl(mailbox.number, msg.id)}
-                      aria-label={t("voicemail.playLabel", { when: when(msg.received_at) })}
-                      className="h-8 max-w-56"
-                      onPlay={() => {
-                        if (msg.folder === "new" && !heard.isPending) heard.mutate(msg.id);
-                      }}
-                    />
-                  </td>
+                  {canListen && (
+                    <td data-label={t("voicemail.listen")} className="p-3">
+                      <audio
+                        controls
+                        preload="none"
+                        src={voicemailApi.audioUrl(mailbox.number, msg.id)}
+                        aria-label={t("voicemail.playLabel", { when: when(msg.received_at) })}
+                        className="h-8 max-w-56"
+                        onPlay={() => {
+                          if (msg.folder === "new" && !heard.isPending) heard.mutate(msg.id);
+                        }}
+                      />
+                    </td>
+                  )}
                   <td className="p-3">
                     <div className="flex justify-end gap-2">
                       {msg.folder === "new" && (
@@ -179,9 +183,11 @@ function Messages({ mailbox }: { mailbox: Mailbox }) {
                           {t("voicemail.markHeard")}
                         </button>
                       )}
-                      <button type="button" className={btn.small} onClick={() => setDeleting(msg)}>
-                        {t("common.delete")}
-                      </button>
+                      {can("voicemail.manage") && (
+                        <button type="button" className={btn.small} onClick={() => setDeleting(msg)}>
+                          {t("common.delete")}
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>

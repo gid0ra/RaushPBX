@@ -29,6 +29,7 @@ settings_router = APIRouter(prefix="/settings/call-records", tags=["settings"])
 
 Db = Annotated[AsyncSession, Depends(get_db)]
 Viewer = Annotated[User, Depends(require("reports.view"))]
+SettingsViewer = Annotated[User, Depends(require("reports.view", "settings.view"))]
 Admin = Annotated[User, Depends(require("system.settings"))]
 
 EXPORT_LIMIT = 100_000
@@ -354,7 +355,7 @@ async def export_calls_excel(
 
 
 @settings_router.get("", response_model=CallRecordSettings, summary="Call record settings")
-async def get_settings(db: Db, _user: Viewer) -> CallRecordSettings:
+async def get_settings(db: Db, _user: SettingsViewer) -> CallRecordSettings:
     return CallRecordSettings(retention_days=await cr.retention_days(db))
 
 
