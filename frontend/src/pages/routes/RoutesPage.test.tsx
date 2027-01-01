@@ -163,7 +163,7 @@ describe("Routes page", () => {
     window.dispatchEvent(unload);
     expect(unload.defaultPrevented).toBe(true);
 
-    const leave = () => userEvent.click(screen.getAllByRole("link", { name: en["nav.extensions"] })[0]);
+    const leave = () => userEvent.click(screen.getAllByRole("link", { name: en["nav.extensionsPhones"] })[0]);
     await leave();
     const dialog = await screen.findByRole("dialog", { name: en["unsaved.title"] });
     await userEvent.click(within(dialog).getByRole("button", { name: en["unsaved.stay"] }));
@@ -188,7 +188,7 @@ describe("Routes page", () => {
     await userEvent.click(screen.getByRole("button", { name: en["common.save"] }));
     expect(await screen.findByText(en["routes.settings.saved"])).toBeInTheDocument();
     expect(screen.queryByText(en["unsaved.note"])).not.toBeInTheDocument();
-    await userEvent.click(screen.getAllByRole("link", { name: en["nav.extensions"] })[0]);
+    await userEvent.click(screen.getAllByRole("link", { name: en["nav.extensionsPhones"] })[0]);
     await waitFor(() => expect(window.location.pathname).toBe("/extensions"));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
