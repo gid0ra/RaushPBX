@@ -82,6 +82,8 @@ class RenderedExtension:
 
 
 TRUNK_PREFIX = "trunk-"
+# The endpoint a NOTIFY to a phone is sent from (see the template).
+NOTIFY_ENDPOINT = "rpbx-notify"
 
 
 # What a caller hears when an extension without voicemail cannot be reached. A voice that does not
@@ -521,6 +523,7 @@ def render(
     return {
         PJSIP_FILE: _template(PJSIP_FILE).render(
             extensions=rows,
+            notify_endpoint=NOTIFY_ENDPOINT,
             trunks=trunk_rows,
             acl_permits=permits,
             phone_networks=phone_nets,

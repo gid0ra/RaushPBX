@@ -82,6 +82,9 @@ fi
 ax "dialplan show 600@internal" | has "Echo"
 ax "dialplan show rpbx-extensions" | has "Context 'rpbx-extensions'"
 
+step "a phone can be told to fetch its settings (needs pjsip_notify.conf)"
+ax "module show like res_pjsip_notify" | has "Running"
+
 step "sample of the English voice for the panel"
 test "$(docker exec "$NAME" stat -c '%s %U' /var/lib/rpbx/recordings/samples/en.ulaw)" = "57279 asterisk"
 # Written without root's rights: a link planted by the API cannot reach a file of root.

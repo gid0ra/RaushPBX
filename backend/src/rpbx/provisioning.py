@@ -33,7 +33,16 @@ from fastapi.responses import PlainTextResponse
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
-from rpbx import call_settings, networks, phone_config, phones, softphone, tftp, tftp_window
+from rpbx import (
+    call_settings,
+    networks,
+    phone_config,
+    phone_refresh,
+    phones,
+    softphone,
+    tftp,
+    tftp_window,
+)
 from rpbx.asterisk.ami import AmiClient, AmiError
 from rpbx.audit import audit
 from rpbx.config import Settings, get_settings
@@ -42,13 +51,12 @@ from rpbx.db import make_engine, make_sessionmaker
 from rpbx.errors import AppError
 from rpbx.log import configure_logging
 from rpbx.models import Extension, Phone
+from rpbx.phone_refresh import user_agent_macs
 from rpbx.refusals import RefusalLimit, hidden_path
 
 log = logging.getLogger(__name__)
 
 TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{32}$")
-# A MAC address in a phone's User-Agent (Yealink, Grandstream and Cisco send theirs).
-_UA_MAC = re.compile(r"(?<![0-9A-Fa-f])((?:[0-9A-Fa-f]{2}[:-]?){5}[0-9A-Fa-f]{2})(?![0-9A-Fa-f])")
 BAD_TOKEN_LIMIT = 20  # unknown links from one address within BAD_TOKEN_WINDOW seconds
 BAD_TOKEN_WINDOW = 600
 CONTENT_TYPES = {".cfg": "text/plain", ".xml": "application/xml", ".txt": "text/plain"}
@@ -70,10 +78,6 @@ def accepted_files(vendor: str, mac: str) -> set[str]:
     if vendor == "grandstream":
         names.add(f"cfg{mac}")  # older Grandstream firmware asks without .xml
     return names
-
-
-def user_agent_macs(user_agent: str) -> set[str]:
-    return {re.sub(r"[:-]", "", m).lower() for m in _UA_MAC.findall(user_agent or "")}
 
 
 def _not_found() -> Response:
@@ -189,8 +193,9 @@ def create_prov_app(settings: Settings | None = None) -> FastAPI:
                 log.warning("phone %s: settings could not be rendered", phone.mac)
                 answer = PlainTextResponse("Error\n", status_code=500)
                 return await refuse(request, ip, "not_rendered", answer, target=phone.mac)
-            phone.prov_fetched_at = datetime.now(UTC)
-            phone.prov_fetched_ip = ip
+            await phone_refresh.fetched(
+                request.app.state.redis, request.app.state.secret_box, phone, ip, values
+            )
             if values.web_password_set_at is not None:
                 phone.web_password_fetched = values.web_password_set_at
             audit(
@@ -297,6 +302,11 @@ class TftpFiles:
         match = _CISCO_PHONE_FILE.match(name)
         if match:
             return await self._phone_file(name, match.group(1).lower(), ip)
+        if name.lower() == "syncinfo.xml":
+            sync = await phone_refresh.sync_file(self.redis, ip)
+            if sync is None:
+                raise tftp.Refused("not_found")
+            return sync
         common = phone_config.cisco_common_file(name)
         if common is not None:
             return await self._common_file(common)
@@ -379,8 +389,7 @@ class TftpFiles:
             except AppError as exc:
                 raise tftp.Refused(exc.code) from exc
             await tftp_window.record_fetch(self.redis, mac, window, ip, name)
-            phone.prov_fetched_at = datetime.now(UTC)
-            phone.prov_fetched_ip = ip
+            await phone_refresh.fetched(self.redis, self.box, phone, ip, values)
             audit(
                 db,
                 "phone.provision",
@@ -422,12 +431,16 @@ async def close_registered_windows(redis, ami, sessionmaker) -> list[str]:
     return closed
 
 
-async def _watch_windows(redis, ami, sessionmaker) -> None:
+async def _watch_phones(redis, ami, sessionmaker) -> None:
     while True:
         try:
             await close_registered_windows(redis, ami, sessionmaker)
         except Exception:
             log.exception("tftp windows: check failed")
+        try:
+            await phone_refresh.end_old_registrations(redis, ami, sessionmaker)
+        except Exception:
+            log.exception("old registrations: check failed")
         await asyncio.sleep(WATCH_SECONDS)
 
 
@@ -473,20 +486,6 @@ async def _serve(settings: Settings, host: str, http_sock: socket.socket, udp_so
     server = uvicorn.Server(config)
     engine = make_engine(settings.database_url)
     sessionmaker = make_sessionmaker(engine)
-    moved = asyncio.create_task(_watch_address(settings, sessionmaker, host, server))
-    try:
-        if udp_sock is None:
-            await server.serve(sockets=[http_sock])
-        else:
-            await _serve_with_tftp(settings, host, server, sessionmaker, http_sock, udp_sock)
-    finally:
-        moved.cancel()
-        await engine.dispose()
-
-
-async def _serve_with_tftp(
-    settings: Settings, host: str, server: uvicorn.Server, sessionmaker, http_sock, udp_sock
-) -> None:
     redis = aioredis.from_url(settings.redis_url, decode_responses=True)
     ami = (
         AmiClient(settings.ami_host, settings.ami_port, settings.ami_user, settings.ami_password)
@@ -495,7 +494,32 @@ async def _serve_with_tftp(
     )
     if ami is None:
         log.warning("rpbx-prov: no AMI password; TFTP files close only after 15 minutes")
-    files = TftpFiles(settings, sessionmaker, redis, SecretBox(settings.secret_key))
+    moved = asyncio.create_task(_watch_address(settings, sessionmaker, host, server))
+    watcher = asyncio.create_task(_watch_phones(redis, ami, sessionmaker))
+    try:
+        if udp_sock is None:
+            await server.serve(sockets=[http_sock])
+        else:
+            files = TftpFiles(settings, sessionmaker, redis, SecretBox(settings.secret_key))
+            await _serve_with_tftp(settings, host, server, sessionmaker, http_sock, udp_sock, files)
+    finally:
+        moved.cancel()
+        watcher.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await watcher
+        await redis.aclose()
+        await engine.dispose()
+
+
+async def _serve_with_tftp(
+    settings: Settings,
+    host: str,
+    server: uvicorn.Server,
+    sessionmaker,
+    http_sock,
+    udp_sock,
+    files: "TftpFiles",
+) -> None:
     phone_networks = networks.PhoneNetworks(sessionmaker, settings)
     await phone_networks.refresh()
     networks_watcher = asyncio.create_task(phone_networks.watch())
@@ -504,18 +528,13 @@ async def _serve_with_tftp(
         lambda: tftp.TftpServer(files, host, phone_networks.allows, on_refused=files.refused),
         sock=udp_sock,
     )
-    watcher = asyncio.create_task(_watch_windows(redis, ami, sessionmaker))
     log.info("rpbx-prov: TFTP on %s:%s", host, udp_sock.getsockname()[1])
     try:
         await server.serve(sockets=[http_sock])
     finally:
         networks_watcher.cancel()
-        watcher.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await watcher
         await tftp_server.close()
         transport.close()
-        await redis.aclose()
 
 
 async def _pbx_address(settings: Settings) -> str | None:

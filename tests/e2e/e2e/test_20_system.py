@@ -161,6 +161,150 @@ def test_grandstream_fetches_twice(request, pw, admin):
         admin.delete(f"/phones/{mac}")
 
 
+def _rings(caller: Phone, number: str, *phones: lib.CiscoSim) -> list[bool]:
+    """Calls the number; which of the phones got the call."""
+    before = [len(p.invites) for p in phones]
+    at = caller.call(number)
+    caller.wait_disconnected(at, 20)
+    return [len(p.invites) > n for p, n in zip(phones, before, strict=True)]
+
+
+def _update(admin, mac: str) -> dict:
+    return admin.get(f"/phones/{mac}/update")
+
+
+def _contacts(ami, number: str, agent: str) -> int:
+    """Registrations of an extension by phones with this User-Agent."""
+    events = ami.events("PJSIPShowContacts", "ContactListComplete")
+    return sum(
+        e.get("ObjectName", "").startswith(f"{number};") and e.get("UserAgent") == agent
+        for e in events
+    )
+
+
+@pytest.mark.item(6)
+def test_cisco_7940_new_extension(request, pw, admin, ami):
+    """Cisco 7940 gets another extension: told by the panel, fetches, registers with the new one"""
+    a, b, mac = "1919", "1918", f"001ebe{random.getrandbits(24):06x}"
+    own, agent = f"./SIP{mac.upper()}.cnf", "Cisco-CP7940G/8.0"
+    body = {"vendor": "cisco-79xx", "model": "7940"}
+
+    def start() -> lib.CiscoSim:
+        """What the phone does when it starts: it knows nothing but its file."""
+        content, err = lib.tftp_get(own)
+        assert content, f"own file not served: {err}"
+        file = dict(re.findall(r'^(\w+): "?([^"\n]*)"?$', content.decode(), re.M))
+        phone = lib.CiscoSim(file["line1_authname"], file["line1_password"], 5070, agent)
+        phone.register()
+        return phone
+
+    admin.post("/phones", {"mac": mac, **body, "extension": a})
+    admin.apply()
+    sims: list[lib.CiscoSim] = []
+    try:
+        admin.post(f"/phones/{mac}/tftp")
+        phone = start()
+        sims.append(phone)
+        assert _update(admin, mac)["settings_state"] == "current"
+
+        admin.put(f"/phones/{mac}", {**body, "extension": b})
+        admin.apply()
+        with Phone("1900", pw["1900"]) as caller:
+            # It did not restart: still its old extension, and the panel says so.
+            state = _update(admin, mac)
+            assert (state["settings_state"], state["registered"]) == ("old", [a]), state
+            assert _rings(caller, a, phone) == [True]
+            # It registers again meanwhile: the answer still goes to its own port.
+            assert phone.register() == "named"
+
+            # Not during a call.
+            phone.rings = True
+            before = len(phone.invites)
+            at = caller.call(a)
+            lib.wait_for(lambda: len(phone.invites) > before, 10, 0.2, "the phone rings")
+            lib.wait_for(lambda: _update(admin, mac)["send"] == "in_call", 10, 0.3, "in a call")
+            admin.call("POST", f"/phones/{mac}/update", ok=(409,))
+            caller.hangup()
+            caller.wait_disconnected(at, 10)
+            lib.wait_for(lambda: _update(admin, mac)["send"] == "ready", 10, 0.3, "call ended")
+            assert phone.notifies == []
+            assert lib.tftp_get("syncinfo.xml")[0] is None
+
+            # Told to fetch: only this phone, not another device of its old extension.
+            other = lib.CiscoSim(a, pw[a], 5071, "Other/1.0")
+            sims.append(other)
+            other.register()
+            admin.post(f"/phones/{mac}/update")
+            lib.wait_for(lambda: phone.notifies, 10, 0.2, "NOTIFY at the phone")
+            assert phone.notifies == ["check-sync"] and other.notifies == []
+            sync, err = lib.tftp_get("syncinfo.xml")
+            assert sync and re.fullmatch(rb'<IMAGE VERSION="\*" SYNC="\w+"/>\n', sync), err
+            assert _update(admin, mac)["result"] == "waiting"
+
+            # It restarts: does not sign off, fetches, registers with the new one.
+            sims.remove(phone)
+            phone.close(unregister=False)
+            phone = start()
+            sims.append(phone)
+            assert phone.user == b, "the file still has the old extension"
+            lib.wait_for(lambda: _contacts(ami, a, agent) == 0, 20, 0.5, "old registration ended")
+            assert _contacts(ami, a, other.agent) == 1, "another device lost its registration"
+            state = _update(admin, mac)
+            assert (state["settings_state"], state["result"]) == ("current", "fetched"), state
+            assert state["registered"] == [b], state
+            assert _rings(caller, b, phone, other) == [True, False]
+            assert _rings(caller, a, phone, other) == [False, True]
+        # The old extension is free for another phone.
+        free = f"001ebe{random.getrandbits(24):06x}"
+        admin.post("/phones", {"mac": free, **body, "extension": a})
+        admin.delete(f"/phones/{free}")
+        note(request, "told once, refused in a call; old registration ended, other device kept its own")
+    finally:
+        for sim in sims:
+            sim.close()
+        admin.delete(f"/phones/{mac}")
+
+
+@pytest.mark.item(6)
+def test_grandstream_new_extension(request, pw, admin, ami):
+    """Grandstream gets another extension: switched off and on, with the same link"""
+    a, b, mac = "1917", "1916", f"c074ad{random.getrandbits(24):06x}"
+    agent = "Grandstream GXP1625 1.0.7.81"
+    body = {"vendor": "grandstream", "model": "GXP1625"}
+    admin.post("/phones", {"mac": mac, **body, "extension": a})
+    link = admin.get(f"/phones/{mac}/provisioning")["file_url"]
+
+    def start() -> lib.CiscoSim:
+        ua = {"User-Agent": f"Grandstream Model HW GXP1625 SW 1.0.7.81 DevId {mac}"}
+        answer = requests.get(link, headers=ua, timeout=5)
+        assert answer.status_code == 200, answer.status_code
+        file = dict(re.findall(r"<(P\d+)>([^<]*)</", answer.text))
+        phone = lib.CiscoSim(file["P36"], file["P34"], 5070, agent)
+        phone.register()
+        return phone
+
+    phone = start()
+    try:
+        admin.put(f"/phones/{mac}", {**body, "extension": b})
+        state = _update(admin, mac)
+        assert (state["settings_state"], state["registered"]) == ("old", [a]), state
+        with Phone("1900", pw["1900"]) as caller:
+            assert _rings(caller, a, phone) == [True]
+            phone.close(unregister=False)
+            phone = start()
+            assert phone.user == b, "the file still has the old extension"
+            lib.wait_for(lambda: _contacts(ami, a, agent) == 0, 20, 0.5, "old registration ended")
+            state = _update(admin, mac)
+            assert (state["settings_state"], state["registered"]) == ("current", [b]), state
+            assert _rings(caller, b, phone) == [True]
+            assert _rings(caller, a, phone) == [False]
+        assert admin.get(f"/phones/{mac}/provisioning")["file_url"] == link
+        note(request, "same link; old registration ended after the fetch; calls reach the new one")
+    finally:
+        phone.close()
+        admin.delete(f"/phones/{mac}")
+
+
 # ------------------------------------------------------------------------------- item 7
 @pytest.mark.item(7)
 def test_20_calls(request, pw):

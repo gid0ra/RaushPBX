@@ -38,8 +38,11 @@ class AriClient:
 
     async def pjsip_endpoints(self) -> set[str]:
         """Endpoints Asterisk has seen since it started. Removed ones stay in this list until a
-        restart, so use ``endpoint_configured`` to know whether one is really configured."""
-        resp = await self._request("GET", "/endpoints/PJSIP")
+        restart, so use ``endpoint_configured`` to know whether one is really configured.
+        Before it has seen the first one (new installation) the answer is 404."""
+        resp = await self._request("GET", "/endpoints/PJSIP", ok_statuses=(404,))
+        if resp.status_code == 404:
+            return set()
         return {e["resource"] for e in resp.json()}
 
     async def endpoint_configured(self, endpoint: str) -> bool:

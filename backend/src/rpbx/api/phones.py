@@ -16,6 +16,7 @@ from rpbx import (
     csv_io,
     networks,
     phone_config,
+    phone_refresh,
     phones,
     provisioning,
     softphone,
@@ -87,6 +88,13 @@ class PhoneOut(BaseModel):
     has_link: bool = Field(description="The phone has a provisioning link")
     fetched_at: datetime | None = Field(description="Last time the phone fetched its settings")
     fetched_ip: str | None
+    settings_state: phone_refresh.SettingsState = Field(
+        description="old = the phone has not fetched its settings since they changed; "
+        "never = it has never fetched any"
+    )
+    old_extensions: list[str] = Field(
+        description="Extensions the phone had at its last fetch and has no more in the panel"
+    )
     web_password: WebPasswordState | None = Field(
         description="State of the web page password; null = not for this brand"
     )
@@ -121,7 +129,20 @@ def _web_state(p: Phone, default: web_password.Current | None) -> WebPasswordSta
     )
 
 
-def _out(p: Phone, default: web_password.Current | None) -> PhoneOut:
+async def _outs(request: Request, db: AsyncSession, rows: list[Phone]) -> list[PhoneOut]:
+    box = request.app.state.secret_box
+    default = await web_password.default(db)
+    now = await phone_refresh.marks_now(db, request.app.state.settings, box, rows)
+    return [_out(p, default, phone_refresh.settings_state(box, p, now)) for p in rows]
+
+
+async def _one(request: Request, db: AsyncSession, phone: Phone) -> PhoneOut:
+    return (await _outs(request, db, [phone]))[0]
+
+
+def _out(
+    p: Phone, default: web_password.Current | None, state: phone_refresh.SettingsState
+) -> PhoneOut:
     return PhoneOut(
         mac=p.mac,
         vendor=p.vendor,
@@ -132,6 +153,8 @@ def _out(p: Phone, default: web_password.Current | None) -> PhoneOut:
         has_link=p.prov_token_hash is not None,
         fetched_at=p.prov_fetched_at,
         fetched_ip=p.prov_fetched_ip,
+        settings_state=state,
+        old_extensions=phone_refresh.old_extensions(p),
         web_password=_web_state(p, default),
         created_at=p.created_at,
         updated_at=p.updated_at,
@@ -211,10 +234,9 @@ def _details(p: Phone) -> dict:
 
 
 @router.get("", response_model=list[PhoneOut], summary="List phones")
-async def list_phones(db: Db, _: Viewer) -> list[PhoneOut]:
+async def list_phones(request: Request, db: Db, _: Viewer) -> list[PhoneOut]:
     rows = await db.scalars(select(Phone).order_by(Phone.extension.nulls_last(), Phone.mac))
-    default = await web_password.default(db)
-    return [_out(p, default) for p in rows]
+    return await _outs(request, db, list(rows))
 
 
 @router.post("", response_model=PhoneOut, status_code=201, summary="Add a phone (admin)")
@@ -235,7 +257,7 @@ async def create_phone(body: PhoneCreate, request: Request, db: Db, user: Admin)
     await db.refresh(phone)
     if _needs_apply(None, (phone.vendor, phone.extension)):
         request_apply(request)
-    return _out(phone, await web_password.default(db))
+    return await _one(request, db, phone)
 
 
 @router.get("/export", summary="Export phones as CSV")
@@ -420,7 +442,7 @@ async def update_phone(mac: Mac, body: PhoneIn, request: Request, db: Db, user: 
     await db.refresh(phone)
     if _needs_apply((before[0], before[2]), (after[0], after[2])):
         request_apply(request)
-    return _out(phone, await web_password.default(db))
+    return await _one(request, db, phone)
 
 
 @router.get(
@@ -450,6 +472,7 @@ async def reveal_web_password(mac: Mac, request: Request, db: Db, user: Admin) -
 async def delete_phone(mac: Mac, request: Request, db: Db, user: Admin) -> Response:
     phone = await _get(db, mac)
     await tftp_window.close_window(request.app.state.redis, phone.mac)
+    await phone_refresh.forget_sent(request.app.state.redis, phone.mac)
     gone = (phone.vendor, phone.extension)
     await db.delete(phone)
     audit(db, "phone.delete", actor=user, target=phone.mac, ip=client_ip(request))
@@ -711,3 +734,68 @@ async def close_tftp(mac: Mac, request: Request, db: Db, user: Admin) -> Respons
         )
         await db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+class UpdateOut(BaseModel):
+    settings_state: phone_refresh.SettingsState
+    old_extensions: list[str]
+    fetched_at: datetime | None
+    registered: list[str] = Field(
+        description="Extensions this phone is registered with now, old ones included"
+    )
+    send: phone_refresh.SendState = Field(
+        description="ready = the phone can be told to fetch its settings; otherwise why not"
+    )
+    sent_at: datetime | None = Field(description="When it was told last (kept for an hour)")
+    result: phone_refresh.SendResult | None = Field(
+        description="What came of it, decided by the phone's fetch: sent alone is not success"
+    )
+
+
+async def _update_state(request: Request, db: AsyncSession, phone: Phone) -> UpdateOut:
+    state = request.app.state
+    now = await phone_refresh.marks_now(db, state.settings, state.secret_box, [phone])
+    live = await phone_refresh.look(getattr(state, "ami", None), phone)
+    sent_at, result = await phone_refresh.sent(state.redis, phone)
+    return UpdateOut(
+        settings_state=phone_refresh.settings_state(state.secret_box, phone, now),
+        old_extensions=phone_refresh.old_extensions(phone),
+        fetched_at=phone.prov_fetched_at,
+        registered=live.registered,
+        send=live.send,
+        sent_at=sent_at,
+        result=result,
+    )
+
+
+@router.get(
+    "/{mac}/update",
+    response_model=UpdateOut,
+    summary="Does the phone have its current settings, and can it be told to fetch them?",
+)
+async def get_update(mac: Mac, request: Request, db: Db, _: Viewer) -> UpdateOut:
+    return await _update_state(request, db, await _get(db, mac))
+
+
+@router.post(
+    "/{mac}/update",
+    response_model=UpdateOut,
+    summary="Tell the phone to fetch its settings; never during a call (admin, audited)",
+)
+async def send_update(mac: Mac, request: Request, db: Db, user: Admin) -> UpdateOut:
+    phone = await _get(db, mac)
+    state = request.app.state
+    if phone_refresh.can_notify(phone.vendor, phone.model):
+        # Refuses a phone whose file could not be made.
+        await phones.phone_settings(db, state.settings, state.secret_box, phone)
+    ip = await phone_refresh.send(state.redis, getattr(state, "ami", None), phone)
+    audit(
+        db,
+        "phone.send_settings",
+        actor=user,
+        target=phone.mac,
+        ip=client_ip(request),
+        details={"extension": phone.extension, "to": ip},
+    )
+    await db.commit()
+    return await _update_state(request, db, phone)

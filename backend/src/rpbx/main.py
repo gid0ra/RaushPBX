@@ -57,6 +57,7 @@ from rpbx.firewall import refresh_loop
 from rpbx.log import configure_logging
 from rpbx.music import cleanup_loop
 from rpbx.networks import expiry_loop
+from rpbx.phone_refresh import remember_known_once
 from rpbx.queue_voice import first_position_loop
 from rpbx.report_slots import ReportSlots
 from rpbx.server_state import ServerMonitor
@@ -116,6 +117,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         first_positions = None
         if app.state.ami:
             first_positions = asyncio.create_task(first_position_loop(app.state.ami))
+        known_phones = asyncio.create_task(
+            remember_known_once(app.state.sessionmaker, settings, app.state.secret_box)
+        )
         cdr_cleanup = asyncio.create_task(retention_loop(app.state.sessionmaker))
         app.state.backups = BackupJobs(settings, app.state.sessionmaker, app.state.secret_box)
         app.state.backups.start()
@@ -171,6 +175,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if certificate:
                 certificate.cancel()
             cdr_cleanup.cancel()
+            known_phones.cancel()
             if cdr_refresh:
                 cdr_refresh.cancel()
             if app.state.applier:

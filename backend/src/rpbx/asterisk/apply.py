@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Literal, Protocol
 
 from redis.asyncio import Redis
+from redis.exceptions import RedisError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -24,6 +25,7 @@ from rpbx import music as hold_music
 from rpbx import own_voices, prompt_files, ready_music, voices
 from rpbx.asterisk import files
 from rpbx.asterisk.render import (
+    NOTIFY_ENDPOINT,
     SENTENCES,
     RenderedDest,
     RenderedExtension,
@@ -95,6 +97,9 @@ UNVERIFIED_MARKER = ".unverified"
 VERIFY_DELAY = 0.3
 
 # Delete the lock only if we still own it.
+# Set by another process that has changed something Asterisk's configuration depends on.
+WANTED_KEY = "rpbx:asterisk:apply-wanted"
+WANTED_LOOK_SECONDS = 5.0
 _RELEASE = "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) end"
 
 
@@ -143,6 +148,7 @@ async def resolve_ipv4(host: str) -> list[str]:
 
 
 async def _reload_and_verify(ari: Ari, expected: set[str], sleep=asyncio.sleep) -> None:
+    expected = expected | {NOTIFY_ENDPOINT}  # in every configuration
     for module in RELOAD_MODULES:
         await ari.reload_module(module)
     # Every expected endpoint must be configured; every other one Asterisk knows (it keeps removed
@@ -215,6 +221,16 @@ async def write_and_reload(
         raise ApplyFailed(str(exc), rolled_back=True) from exc
     marker.unlink(missing_ok=True)
     return True
+
+
+def _fixed_port(phones: Collection[Phone]) -> set[str]:
+    """Extensions of Cisco 79xx phones (see endpoint-fixed-port in pjsip.conf). One that such a
+    phone had before stays until the phone has fetched its new file (rpbx.phone_refresh): it goes
+    on working with it. Unless another phone has the extension now."""
+    cisco = [p for p in phones if p.vendor == "cisco-79xx"]
+    now = {p.extension for p in phones if p.extension}
+    before = {n for p in cisco for n in p.prov_fetched_extensions or []}
+    return {p.extension for p in cisco if p.extension} | (before - now)
 
 
 def _names(language: str) -> frozenset[str]:
@@ -404,6 +420,16 @@ class Applier:
         """Ask for an apply soon. Cheap; call it after every committed extension change."""
         self._pending.set()
 
+    async def _wait(self) -> None:
+        """Until an apply is asked for here or, through Redis, by rpbx_prov."""
+        while True:
+            try:
+                return await asyncio.wait_for(self._pending.wait(), timeout=WANTED_LOOK_SECONDS)
+            except TimeoutError:
+                with contextlib.suppress(RedisError):
+                    if await self.redis.getdel(WANTED_KEY):
+                        return
+
     async def _run(self) -> None:
         failures = 0
         while True:
@@ -413,7 +439,7 @@ class Applier:
                 with contextlib.suppress(TimeoutError):
                     await asyncio.wait_for(self._pending.wait(), timeout=delay)
             else:
-                await self._pending.wait()
+                await self._wait()
             await asyncio.sleep(self.debounce)
             self._pending.clear()
             try:
@@ -431,15 +457,7 @@ class Applier:
     async def _render(self) -> tuple[dict[str, str], set[str], int]:
         async with self.sessionmaker() as db:
             rows = (await db.scalars(select(Extension).where(Extension.enabled))).all()
-            fixed_port = set(
-                (
-                    await db.scalars(
-                        select(Phone.extension).where(
-                            Phone.vendor == "cisco-79xx", Phone.extension.is_not(None)
-                        )
-                    )
-                ).all()
-            )
+            fixed_port = _fixed_port((await db.scalars(select(Phone))).all())
             waiting = await call_waiting_default(db)
             messages = await call_messages(db)
             exts = [
@@ -651,7 +669,11 @@ class Applier:
             contents, expected, trunk_count = await self._render()
             try:
                 changed = await write_and_reload(
-                    self.directory, contents, expected, self.ari, force=force
+                    self.directory,
+                    contents,
+                    expected,
+                    self.ari,
+                    force=force,
                 )
             except ApplyFailed as exc:
                 await self._audit(

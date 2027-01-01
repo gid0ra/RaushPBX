@@ -22,8 +22,9 @@ function clock(seconds: number) {
 }
 
 /** Cisco 79xx over TFTP (admin): open the phone's own file for 15 minutes (it closes earlier
- * when the extension registers), and how to point the phone at the PBX. */
-export function TftpSection({ phone }: { phone: Phone }) {
+ * when the extension registers), and how to point the phone at the PBX. `brief`: only the file, for
+ * a phone that is set up already. */
+export function TftpSection({ phone, brief = false }: { phone: Phone; brief?: boolean }) {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const key = ["phone-tftp", phone.mac];
@@ -77,7 +78,7 @@ export function TftpSection({ phone }: { phone: Phone }) {
 
   return (
     <section className="space-y-3" aria-labelledby="phone-tftp-title">
-      <h3 id="phone-tftp-title" className="font-semibold">
+      <h3 id="phone-tftp-title" className={brief ? "sr-only" : "font-semibold"}>
         {t("phones.tftp.title")}
       </h3>
       {error && (
@@ -88,10 +89,12 @@ export function TftpSection({ phone }: { phone: Phone }) {
       {state.isPending && <Spinner />}
       {data && (
         <>
-          <p className="text-sm text-ink2">
-            {t(data.file_name.startsWith("SIP") ? "phones.tftp.help7940" : "phones.tftp.help", { server })}
-          </p>
-          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+          {!brief && (
+            <p className="text-sm text-ink2">
+              {t(data.file_name.startsWith("SIP") ? "phones.tftp.help7940" : "phones.tftp.help", { server })}
+            </p>
+          )}
+          <dl className={brief ? "hidden" : "grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm"}>
             <dt>{t("phones.tftp.server")}</dt>
             <dd dir="ltr" className="text-start font-mono" data-testid="tftp-server">
               {server}
@@ -103,7 +106,7 @@ export function TftpSection({ phone }: { phone: Phone }) {
           </dl>
           <div
             data-testid="tftp-state"
-            className={`rounded-md p-3 text-sm ${isOpen ? OPEN_BOX : CLOSED_BOX}`}
+            className={`rounded-md p-3 text-sm ${isOpen ? OPEN_BOX : CLOSED_BOX} ${brief && !isOpen ? "hidden" : ""}`}
           >
             {isOpen ? (
               <>
@@ -163,7 +166,7 @@ export function TftpSection({ phone }: { phone: Phone }) {
               )}
             </div>
           )}
-          <p className="text-sm text-ink2">{t("phones.tftp.firmwareHelp")}</p>
+          {!brief && <p className="text-sm text-ink2">{t("phones.tftp.firmwareHelp")}</p>}
         </>
       )}
     </section>
