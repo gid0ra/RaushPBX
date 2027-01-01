@@ -7,6 +7,7 @@ import { CERTIFICATE_KEY, certificateApi } from "../../api/certificate";
 import type { ExtensionStatus } from "../../api/extensions";
 import { formatWait, type QueueStatus } from "../../api/queues";
 import { PROMPTS_KEY, promptsApi } from "../../api/prompts";
+import { RECORDING_SETTINGS_KEY, recordingsApi } from "../../api/recordings";
 import type { ServerState, Status } from "../../api/status";
 import type { TrunkStatus } from "../../api/trunks";
 import { checkedByHand, UPDATE_KEY, updateApi } from "../../api/update";
@@ -61,6 +62,7 @@ export function Attention({
   const backups = useQuery({ queryKey: BACKUPS_KEY, queryFn: backupsApi.get, enabled: canManage });
   const update = useQuery({ queryKey: UPDATE_KEY, queryFn: updateApi.get, enabled: canManage });
   const prompts = useQuery({ queryKey: PROMPTS_KEY, queryFn: promptsApi.get, enabled: canManage });
+  const recordings = useQuery({ queryKey: RECORDING_SETTINGS_KEY, queryFn: recordingsApi.settings, enabled: canManage });
   const queryClient = useQueryClient();
   const noThanks = useMutation({
     mutationFn: promptsApi.noThanks,
@@ -140,6 +142,15 @@ export function Attention({
       level: "warn",
       text: t("dashboard.backupNotice"),
       link: { to: "/system/backups", label: "dashboard.backupOpen" },
+    });
+  const room = recordings.data?.level;
+  if (room && room !== "ok" && (recordings.data?.all || recordings.data?.used_bytes))
+    items.push({
+      id: "recordings-notice",
+      level: room === "near" ? "warn" : "bad",
+      text: t("dashboard.recordingsNotice"),
+      detail: t(`recordings.level.${room}`),
+      link: can("recordings.listen") ? { to: "/recordings", label: "dashboard.recordingsOpen" } : undefined,
     });
   if (certificate.data?.https && certificate.data.problems.length)
     items.push({

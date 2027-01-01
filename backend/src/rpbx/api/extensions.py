@@ -21,6 +21,7 @@ from rpbx.extensions import (
     validate_call_waiting,
     validate_display_name,
     validate_number,
+    validate_recording,
     validate_sip_password,
     validate_voicemail_pin,
 )
@@ -43,6 +44,7 @@ class ExtensionOut(BaseModel):
     call_permission: str = "national"
     outbound_caller_id: str | None = None
     call_waiting: str = "default"
+    recording: str = "default"
     enabled: bool
     voicemail: bool = False
     created_at: datetime
@@ -79,6 +81,12 @@ class ExtensionCreate(BaseModel):
         max_length=16,
         description="A second call during a call: default (the call settings), on or off",
     )
+    recording: str = Field(
+        default="default",
+        max_length=16,
+        description="Recording of its calls: default (the main switch), always, ask (key code) "
+        "or never, which wins over every other rule in a call",
+    )
     enabled: bool = True
     voicemail: bool = False
     voicemail_pin: str | None = Field(
@@ -95,6 +103,7 @@ class ExtensionUpdate(BaseModel):
     )
     call_permission: str | None = Field(default=None, max_length=16)
     call_waiting: str | None = Field(default=None, max_length=16)
+    recording: str | None = Field(default=None, max_length=16)
     voicemail: bool | None = None
     voicemail_pin: str | None = Field(default=None, max_length=8)
 
@@ -169,6 +178,7 @@ async def create_extension(
         ),
         call_permission=validate_permission(body.call_permission),
         call_waiting=validate_call_waiting(body.call_waiting),
+        recording=validate_recording(body.recording),
         enabled=body.enabled,
         voicemail=body.voicemail,
     )
@@ -185,7 +195,11 @@ async def create_extension(
         actor=user,
         target=number,
         ip=client_ip(request),
-        details={"call_permission": ext.call_permission, "voicemail": ext.voicemail},
+        details={
+            "call_permission": ext.call_permission,
+            "voicemail": ext.voicemail,
+            "recording": ext.recording,
+        },
     )
     await db.commit()
     request_apply(request)
@@ -227,6 +241,12 @@ async def update_extension(
             details["call_waiting"] = {"from": ext.call_waiting, "to": waiting}
             ext.call_waiting = waiting
             changed.append("call_waiting")
+    if body.recording is not None:
+        recording = validate_recording(body.recording)
+        if recording != ext.recording:
+            details["recording"] = {"from": ext.recording, "to": recording}
+            ext.recording = recording
+            changed.append("recording")
     if body.voicemail_pin is not None:
         pin = validate_voicemail_pin(body.voicemail_pin, number)
         ext.voicemail_pin_enc = box(request).encrypt(pin)

@@ -307,3 +307,42 @@ def test_call_messages(client, gen_dir):
     assert wait_for(lambda: "[rpbx-offline]\nexten => 1001,1," in plan())
     admin.put("/api/settings/calls", json={"call_messages": False})
     assert wait_for(lambda: "[rpbx-offline]" not in plan())
+
+
+def test_recording_rules(client, gen_dir):
+    admin = as_user(client, "admin")
+    for number in ("1001", "1002"):
+        body = {"number": number, "display_name": f"E{number}"}
+        assert admin.post("/api/extensions", json=body).json()["recording"] == "default"
+    queue = {"number": "2200", "name": "Support", "members": ["1001"]}
+    assert admin.post("/api/queues", json=queue).json()["recording"] == "default"
+
+    def text(name):
+        path = gen_dir / name
+        return path.read_text() if path.exists() else ""
+
+    # Off: no phone and no call knows about recording.
+    assert wait_for(lambda: "[1002]" in pjsip(gen_dir) and "2200" in text("queues_rpbx.conf"))
+    assert "RPBX_RULE" not in pjsip(gen_dir)
+    assert "U(rpbx-rec-picked-up)" not in text("extensions_rpbx.conf")
+
+    changed = admin.patch("/api/extensions/1001", json={"recording": "always"})
+    assert changed.json()["recording"] == "always"
+    assert wait_for(lambda: "set_var = RPBX_RULE=always\n" in pjsip(gen_dir))
+    assert "set_var = RPBX_RULE=default\n" in pjsip(gen_dir)
+    updates = select(AuditLog).where(AuditLog.action == "extension.update")
+    rows = asyncio.run(_query(updates))
+    assert rows[-1].details["recording"] == {"from": "default", "to": "always"}
+
+    put = {k: v for k, v in queue.items() if k != "number"}
+    assert admin.put("/api/queues/2200", json={**put, "recording": "never"}).status_code == 200
+    assert wait_for(lambda: "RPBX_RULE_QUEUE=never" in text("extensions_rpbx.conf"))
+    # A program that does not know the field changes nothing.
+    assert admin.put("/api/queues/2200", json=put).json()["recording"] == "never"
+
+    for answer in (
+        admin.patch("/api/extensions/1001", json={"recording": "x"}),
+        admin.put("/api/queues/2200", json={**put, "recording": "x"}),
+    ):
+        assert answer.status_code == 422
+        assert answer.json()["error"]["code"] == "recording.invalid_rule"

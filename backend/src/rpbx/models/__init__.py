@@ -4,6 +4,7 @@ from rpbx.models.app_setting import AppSetting
 from rpbx.models.audit import AuditLog
 from rpbx.models.call_queue import CallQueue
 from rpbx.models.call_record import CallRecord
+from rpbx.models.call_recording import CallRecording
 from rpbx.models.extension import Extension
 from rpbx.models.inbound_route import InboundRoute
 from rpbx.models.menu import Menu
@@ -22,6 +23,7 @@ __all__ = [
     "AuditLog",
     "CallQueue",
     "CallRecord",
+    "CallRecording",
     "Extension",
     "InboundRoute",
     "Menu",

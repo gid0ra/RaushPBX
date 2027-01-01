@@ -12,7 +12,12 @@ from jinja2 import Environment, StrictUndefined
 from rpbx import routes as route_rules
 from rpbx import trunks as trunk_rules
 from rpbx.errors import AppError
-from rpbx.extensions import FORBIDDEN_NAME_CHARS, SIP_PASSWORD_CONFIG_RE, VOICEMAIL_PIN_RE
+from rpbx.extensions import (
+    FORBIDDEN_NAME_CHARS,
+    RECORDING,
+    SIP_PASSWORD_CONFIG_RE,
+    VOICEMAIL_PIN_RE,
+)
 from rpbx.voices import Say
 
 PJSIP_FILE = "pjsip_rpbx.conf"
@@ -53,6 +58,8 @@ class RenderedExtension:
     fixed_port: bool = False
     # False: a second call to the extension gets "busy" while it is in a call.
     call_waiting: bool = True
+    # Recording of its calls, one of RECORDING.
+    record: str = "default"
 
     def __post_init__(self) -> None:
         # The API validates these on input; check again so a bad row can never inject config.
@@ -70,6 +77,8 @@ class RenderedExtension:
             raise ValueError(f"invalid call permission for extension {self.number}")
         if self.voicemail_pin is not None and not VOICEMAIL_PIN_RE.match(self.voicemail_pin):
             raise ValueError(f"invalid voicemail PIN for extension {self.number}")
+        if self.record not in RECORDING:
+            raise ValueError(f"invalid recording rule for extension {self.number}")
 
     @property
     def voicemail(self) -> bool:
@@ -92,6 +101,8 @@ NOTIFY_ENDPOINT = "rpbx-notify"
 SENTENCES = ("rpbx-busy", "rpbx-no-answer", "rpbx-offline")
 # Option of Dial and Queue, see [rpbx-one-call] in the template.
 _ONE_CALL = "b(rpbx-one-call^s^1(${CHANNEL}))"
+# The same place without that limit, when calls may be recorded: [rpbx-rec-from].
+_FROM_CALLER = "b(rpbx-rec-from^s^1(${CHANNEL}))"
 
 
 @dataclass(frozen=True)
@@ -395,6 +406,7 @@ class RenderedQueue:
     fallback: RenderedDest
     # Id of a RenderedMusic; None: the music of the image.
     music_id: int | None = None
+    record: str = "default"
 
     def __post_init__(self) -> None:
         if not (_digits(self.number) and len(self.number) <= 8):
@@ -405,6 +417,8 @@ class RenderedQueue:
             raise ValueError(f"queue {self.number}: a member is listed twice")
         if self.announce not in ("off", "busy", "always"):
             raise ValueError(f"invalid announcement for queue {self.number}")
+        if self.record not in RECORDING:
+            raise ValueError(f"invalid recording rule for queue {self.number}")
         if self.strategy not in QUEUE_STRATEGIES:
             raise ValueError(f"invalid strategy for queue {self.number}")
         for value, low, high in (
@@ -438,6 +452,37 @@ class RenderedMusic:
             raise ValueError(f"invalid folder of music {self.id}")
 
 
+@dataclass(frozen=True)
+class RenderedCallRecording:
+    """Recording of calls. ``all``: the main switch. The dialplan is there also when nothing is
+    recorded, so that switching off reaches calls that are going on; calls enter it only while it is
+    ``active``."""
+
+    all: bool
+    active: bool  # the switch is on, or a rule can start a recording
+    queue_key: bool = False  # a queue records on request
+    folder: str = "/var/lib/rpbx/recordings/calls"  # in the Asterisk container
+    fresh: int = 900  # seconds: how long the sign of the API (the file "on") counts
+
+    def has_key(self, extension: RenderedExtension) -> bool:
+        return extension.record != "never" and (self.queue_key or extension.record == "ask")
+
+    def queue(self, queue: RenderedQueue) -> str:
+        return "" if queue.record == "default" else queue.record
+
+
+def call_recording(
+    switch: bool, extensions: Iterable[RenderedExtension], queues: Iterable[RenderedQueue]
+) -> RenderedCallRecording:
+    starts = ("always", "ask")
+    queues = list(queues)
+    return RenderedCallRecording(
+        all=switch,
+        active=switch or any(x.record in starts for x in (*extensions, *queues)),
+        queue_key=any(q.record == "ask" for q in queues),
+    )
+
+
 def _template(name: str):
     source = files("rpbx.asterisk").joinpath("templates", f"{name}.j2").read_text("utf-8")
     return _env.from_string(source)
@@ -467,6 +512,7 @@ def render(
     say: Say = Say(),  # noqa: B008 - frozen
     music: Iterable[RenderedMusic] = (),
     hold_music: int | None = None,
+    calls: RenderedCallRecording | None = None,
 ) -> dict[str, str]:
     """Return {file name: content} for all generated files, sorted for stable output.
 
@@ -484,7 +530,7 @@ def render(
     SENTENCES the voice has, ``english`` whether it speaks English. ``language`` is the
     language code of every call and ``say`` how numbers are spoken (rpbx.voices).
     ``music`` is what queues may play, ``hold_music`` the one for calls on hold (None = the
-    music of the image).
+    music of the image). ``calls``: recording of calls (see ``call_recording``).
     """
     if max_outbound is not None and not (
         type(max_outbound) is int and 1 <= max_outbound <= route_rules.MAX_OUTBOUND_CALLS
@@ -519,6 +565,7 @@ def render(
     trunk_rows = sorted(trunks, key=lambda t: t.name)
     addresses = {ipaddress.IPv4Address(ip) for ip in acl_permits}
     permits = [str(ip) for ip in sorted(addresses)]
+    active = calls is not None and calls.active
     phone_nets = [str(ipaddress.IPv4Network(n)) for n in phone_networks]
     return {
         PJSIP_FILE: _template(PJSIP_FILE).render(
@@ -530,6 +577,7 @@ def render(
             public_address=public_address,
             language=language,
             hold_music=hold_music,
+            calls=calls,
         ),
         DIALPLAN_FILE: _template(DIALPLAN_FILE).render(
             extensions=rows,
@@ -554,6 +602,10 @@ def render(
             english=english,
             queue_refused="|".join(f"^{s}$" for s in QUEUE_REFUSED_STATUSES),
             language=language,
+            calls=calls,
+            record=calls if active else None,
+            picked_up="rpbx-rec-picked-up" if active else "rpbx-picked-up",
+            from_caller=_FROM_CALLER if active else "",
         ),
         QUEUES_FILE: _template(QUEUES_FILE).render(queues=queue_rows),
         VOICEMAIL_FILE: _template(VOICEMAIL_FILE).render(

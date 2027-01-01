@@ -313,7 +313,37 @@ Menu **Reports**, tab **Call records**, for admins and operators. Nobody can cha
 - When you come from a number of a report, a line above the list says which calls are shown; **Remove** takes this extra filter away. The filters are in the address of the page, so a link to it shows the same list.
 - **Download Excel** and **Download CSV** save the filtered list (at most 100,000 calls), with the same times.
 - Records are kept **365 days**; older ones are deleted once a day. An admin can change this under **System** → **Calls and phones** (30–3650 days).
-- The content of calls is not recorded.
+- What is said in a call is recorded only when an admin has switched this on; see [Recordings](#recordings).
+
+### Recordings
+
+Menu **Recordings**, only for admins: an operator sees no recording, no button and no filter. At first nothing is recorded.
+
+**Before you begin:** in many countries people must know that their call is recorded, or must agree. Check the law that applies to you and tell your staff and callers. RaushPBX does not play an announcement yet.
+
+**What is recorded**
+- **Recording settings** → **Record all calls** is the main switch. It asks you to confirm that recording is allowed.
+- Each extension and each queue can have a rule of its own (**Edit** → **Recording of calls**): as in the settings, **always**, **on request** or **never**. In one call **never** wins over everything else, then always, then on request. While somebody with "never" is in the call, nobody is recorded; the list and the player say so.
+- **On request**: the person with this rule presses `*1` during the call to start, and again to stop.
+- Recording begins when two people talk. Ringing, voice menus, hold music of a queue, voicemail and calls to the PBX itself (`600`, `*97`, `*77`) are not recorded. A transferred call stays one recording.
+- A new rule is used from the next call on.
+
+**Listen and download**
+- The play button is in **Recordings** and next to each call in **Call records**. Each side has its own colour. You can download one file with everybody, or a ZIP file with one file for each side.
+- Every listen, download and deletion is written to the audit log.
+- A recording shows up some seconds after the call; a long one takes longer, because it is compressed at low priority.
+- The files are Ogg Opus. Safari plays them from version 18.4 on; download the file for an older one.
+
+**Space and time**
+- Recordings are deleted after the number of days in the settings (90 at first), and never later than the call record. Two people need about 32 MB for an hour.
+- At 80 % of the limit in GB the panel warns. When the limit is reached, or less than 3 GB is free on the disk, new calls are not recorded; **the calls themselves go on**.
+- After a power cut the part that was already written is kept and marked as **incomplete**.
+- Recordings are not in the backups.
+
+**Good to know**
+- Somebody who is on hold is still recorded.
+- In a three-way conference made by the phone itself, the phone mixes the voices: a person with "never" can then be heard in the recording of the person whose phone makes the conference.
+- When the main switch is turned off during a call, that call can be recorded until it ends.
 
 ### Sales manager's report
 

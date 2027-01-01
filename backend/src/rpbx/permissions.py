@@ -2,7 +2,8 @@
 (``rpbx.auth.deps.require``), and the panel gets the user's list from ``/api/auth/me`` to build its
 menu, pages and buttons. The panel's list is for comfort only; the API decides.
 
-A permission is ``<area>.view`` (read) or ``<area>.manage`` (change, and read what is secret)."""
+A permission is ``<area>.view`` (read) or ``<area>.manage`` (change, and read what is secret).
+Recordings of calls have three of their own: they are more private than anything else here."""
 
 AREAS = (
     "extensions",
@@ -31,7 +32,8 @@ MANAGE = frozenset(
         *(f"{area}.manage" for area in AREAS),
     }
 )
-ALL = VIEW | MANAGE
+RECORDINGS = frozenset({"recordings.listen", "recordings.download", "recordings.delete"})
+ALL = VIEW | MANAGE | RECORDINGS
 
 # The operator is read-only (see "Product decisions" in CLAUDE.md).
 ROLES: dict[str, frozenset[str]] = {"admin": ALL, "operator": VIEW}

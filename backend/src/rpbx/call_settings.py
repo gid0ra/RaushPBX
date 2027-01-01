@@ -40,6 +40,16 @@ async def call_waiting_default(db: AsyncSession) -> bool:
     return row is None or row.value is not False
 
 
+# {"all": bool, ...}, see rpbx.call_recordings. Missing: off, and only an admin switches it on.
+RECORDING_KEY = "recording.calls"
+
+
+async def record_all_calls(db: AsyncSession) -> bool:
+    """The main switch: every call is recorded, except where a rule says otherwise."""
+    row = await db.get(AppSetting, RECORDING_KEY)
+    return row is not None and isinstance(row.value, dict) and row.value.get("all") is True
+
+
 HANGUP = {"type": "hangup"}
 
 

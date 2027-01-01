@@ -15,6 +15,7 @@ from rpbx.audit import audit
 from rpbx.auth.deps import client_ip, require
 from rpbx.deps import get_session as get_db
 from rpbx.errors import AppError
+from rpbx.extensions import validate_recording
 from rpbx.models import CallQueue, User
 from rpbx.trunks import validate_label
 
@@ -56,6 +57,12 @@ class QueueIn(BaseModel):
     announce_position: bool | None = Field(
         default=None, deprecated=True, description="Before v0.10: false = off, true = busy"
     )
+    recording: str | None = Field(
+        default=None,
+        max_length=16,
+        description="Recording of its calls: default (the main switch), always, ask (key code) or "
+        "never. Without it a change keeps what was chosen",
+    )
     fallback: Destination = Field(
         default_factory=lambda: Destination(type="hangup"),
         description="After the longest wait, when the queue is full, or when no member can "
@@ -70,6 +77,7 @@ class QueueCreate(QueueIn):
 class QueueOut(QueueCreate):
     announce: Announce
     announce_position: bool = Field(deprecated=True)
+    recording: str
     created_at: datetime
     updated_at: datetime
 
@@ -88,6 +96,7 @@ def _out(q: CallQueue) -> QueueOut:
         music_id=q.music_id,
         announce=q.announce,  # type: ignore[arg-type]
         announce_position=q.announce != "off",
+        recording=q.recording,
         fallback=Destination(**q.fallback),
         created_at=q.created_at,
         updated_at=q.updated_at,
@@ -133,11 +142,16 @@ async def _apply_body(
         queue.music_id = await music.choose(db, body.music_id, [t.id for t in tunes])
     queue.announce = _announce(queue, body)
     queue.fallback = fallback
+    if body.recording is not None:
+        queue.recording = validate_recording(body.recording)
+    elif queue.recording is None:  # a new one
+        queue.recording = "default"
     changed = {
         "members": queue.members,
         "music_id": queue.music_id,
         "announce": queue.announce,
         "fallback": fallback,
+        "recording": queue.recording,
     }
     return body.model_dump(exclude={"fallback", "announce_position"}) | changed
 

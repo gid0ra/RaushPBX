@@ -20,6 +20,10 @@ Scenarios (the test provider is tests/trunksim on 127.0.0.1:5090, account 9000):
   waiting          as trunk, extensions 1097, 1098 and 1099; 1099 has call waiting off
   messages         as trunk, extensions 1096 (voicemail) to 1099, callers hear why a call failed;
                    ring group 2100 (1099, then 1097); route 9 over sim, at most 1 call
+  recording        extensions 1095 to 1099, calls are recorded, but never those of 1097; 1099 on
+                   request (*1); ring group 2100 (1096, 1098); queues 2200 (1096) and 2201
+                   (1096), which is never recorded
+  recording-off    the same with the main switch off and no rules
   cisco   as trunk, extension 1096 used by a Cisco 79xx phone (no force_rport), 1097 not
 """
 
@@ -43,6 +47,7 @@ from rpbx.asterisk.render import (
     RenderedTrunk,
     RoutePattern,
     RouteTrunk,
+    call_recording,
     render,
 )
 
@@ -66,7 +71,7 @@ def main() -> None:
     )
     trunks, routes, max_outbound = [sim], [], None
     exts, inbound, inbound_default, recording, menus = [], [], None, None, []
-    schedules, groups, queues = [], [], []
+    schedules, groups, queues, calls = [], [], [], None
     if scenario in ("routes", "limits"):
         # Same account, so the provider's challenge is answered; caller ID 666 is refused.
         trunks.append(
@@ -193,6 +198,26 @@ def main() -> None:
             RenderedExtension("1096", "Smoke Cisco", "Smoke1096Password", fixed_port=True),
             RenderedExtension("1097", "Smoke 1097", "Smoke1097Password"),
         ]
+    elif scenario in ("recording", "recording-off"):
+        on = scenario == "recording"
+        trunks = []
+        rules = {"1097": "never", "1099": "ask", "2201": "never"} if on else {}
+        exts = [
+            RenderedExtension(
+                n, f"Smoke {n}", f"Smoke{n}Password-123", call_waiting=n != "1098",
+                record=rules.get(n, "default"),
+            )
+            for n in ("1095", "1096", "1097", "1098", "1099")
+        ]  # fmt: skip
+        groups = [RenderedGroup("2100", ("1096", "1098"), "ringall", 20, RenderedDest("hangup"))]
+        queues = [
+            RenderedQueue(
+                n, ("1096",), "ringall", 20, 60, 0, 0, True, "off", RenderedDest("hangup"),
+                record=rules.get(n, "default"),
+            )
+            for n in ("2200", "2201")
+        ]  # fmt: skip
+        calls = call_recording(on, exts, queues)
     elif scenario not in ("trunk", "nat"):
         sys.exit(f"unknown scenario {scenario}")
     files = render(
@@ -217,6 +242,7 @@ def main() -> None:
         messages=scenario == "messages",
         music=[RenderedMusic(5, ("a" * 32, "b" * 32), any_start=True)] if scenario == "menu" else [],
         hold_music=5 if scenario == "menu" else None,
+        calls=calls,
     )
     for name, content in files.items():
         (out / name).write_text(content, encoding="utf-8")

@@ -24,7 +24,7 @@ export function fakeApi(routes: Record<string, Handler | Reply>) {
 
 const AREAS = ["extensions", "phones", "trunks", "routes", "menus", "groups", "queues", "voicemail", "sounds", "hours"];
 const VIEW = ["dashboard.view", "reports.view", "settings.view", ...AREAS.map((a) => `${a}.view`)];
-const MANAGE = ["system.manage", ...AREAS.map((a) => `${a}.manage`)];
+const MANAGE = ["system.manage", "recordings.listen", "recordings.download", "recordings.delete", ...AREAS.map((a) => `${a}.manage`)];
 
 export const ADMIN = { id: 1, username: "admin", role: "admin", permissions: [...VIEW, ...MANAGE], last_login_at: null, timezone: "Asia/Tehran" };
 export const OPERATOR = { id: 2, username: "oper", role: "operator", permissions: VIEW, last_login_at: null, timezone: "Asia/Tehran" };

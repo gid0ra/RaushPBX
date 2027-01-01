@@ -16,6 +16,7 @@ ARI_PW=ci-ari-password
 AMI_PW=ci-ami-password
 ARI=http://127.0.0.1:8482/ari
 GEN="$(mktemp -d)"
+REC="$(mktemp -d)"
 
 cleanup() {
   status=$?
@@ -25,7 +26,7 @@ cleanup() {
     echo "--- call records"; cdr "select * from cdr order by id" 2>&1 | tail -40 || true
   fi
   docker rm -f "$NAME" "$SIM" "$PG" >/dev/null 2>&1 || true
-  sudo rm -rf "$GEN"
+  sudo rm -rf "${GEN:?}" "${REC:?}"
   exit "$status"
 }
 trap cleanup EXIT
@@ -42,6 +43,7 @@ has() { grep -c -- "$1" >/dev/null; }
 # Same ownership as deploy/prepare-host.sh: written by uid 2001, read by group 2000 (asterisk).
 sudo chown 2001:2000 "$GEN"
 sudo chmod 2750 "$GEN"
+sudo install -d -o 2001 -g 2000 -m 2770 "$REC" "$REC/calls" "$REC/calls/live" "$REC/calls/done"
 
 step "database for call records (schema and the rpbx_cdr role from the backend)"
 # Same authentication as rpbx_db (deploy/postgres/pg_hba.conf): a password also on loopback.
@@ -66,6 +68,7 @@ docker run -d --name "$NAME" --network host \
   -e RPBX_AMI_PASSWORD="$AMI_PW" \
   -e RPBX_CDR_DB_PASSWORD="$CDR_PW" \
   -v "$GEN:/etc/asterisk/rpbx:ro" \
+  -v "$REC:/var/lib/rpbx/recordings" \
   "$IMAGE" >/dev/null
 
 step "waiting for Asterisk"
@@ -774,6 +777,14 @@ sip_register 1096 Smoke1096Password 192.0.2.10 | has "^refused SIP/2.0 4"
 if ax "pjsip show contacts" | has "192.0.2.10"; then echo "contact outside the LAN"; exit 1; fi
 # Any other extension keeps force_rport: the answer goes back to the port it came from.
 test "$(sip_register 1097 Smoke1097Password)" = source
+
+step "recording of calls: who, when, and through every kind of transfer"
+sudo touch "$REC/calls/on"
+apply_conf recording
+ax "features show" | has "rpbx-rec-key"
+sudo python3 "$REPO/tests/asterisk/recording.py" "$REC/calls"
+apply_conf recording-off
+sudo python3 "$REPO/tests/asterisk/recording.py" "$REC/calls" off
 
 step "phone networks: phones register from two subnets, not from others"
 apply_conf networks

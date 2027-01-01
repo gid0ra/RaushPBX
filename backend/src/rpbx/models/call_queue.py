@@ -37,6 +37,8 @@ class CallQueue(Base):
     )
     # Tell callers their place in the queue: off, busy (while no member is free) or always.
     announce: Mapped[str] = mapped_column(String(8), nullable=False, server_default="off")
+    # Recording of the calls that come through it, as for an extension.
+    recording: Mapped[str] = mapped_column(String(8), nullable=False, server_default="default")
     fallback: Mapped[dict[str, Any]] = mapped_column(
         JSONB, nullable=False, server_default='{"type": "hangup"}'
     )
