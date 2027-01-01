@@ -380,7 +380,7 @@ function CallSettingsForm({
             <ul className="list-disc ps-5">
               {missing.map((name) => (
                 <li key={name}>
-                  {t(`callMessages.${name}`)} (<Ltr>{name}</Ltr>)
+                  {t(`callMessages.${name}`)} (<bdi dir="ltr">{name}</bdi>)
                 </li>
               ))}
             </ul>
