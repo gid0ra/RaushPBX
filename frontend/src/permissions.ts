@@ -10,6 +10,7 @@ export const PAGE_PERMISSION = {
   "/queues": "queues.view",
   "/voicemail": "voicemail.view",
   "/sounds": "sounds.view",
+  "/music": "sounds.view",
   "/hours": "hours.view",
   "/reports": "reports.view",
   "/reports/queues": "reports.view",

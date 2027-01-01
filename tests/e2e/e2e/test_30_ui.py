@@ -33,6 +33,7 @@ PAGES = {
     "queues": "/queues",
     "voicemail": "/voicemail",
     "sounds": "/sounds",
+    "music": "/music",
     "hours": "/hours",
     "reports": "/reports",
     "reports-queues": "/reports/queues",

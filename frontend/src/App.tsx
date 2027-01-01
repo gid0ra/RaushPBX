@@ -9,6 +9,7 @@ import { CallRecordsPage } from "./pages/calls/CallRecordsPage";
 import { HomePage } from "./pages/HomePage";
 import { MenusPage } from "./pages/ivr/MenusPage";
 import { SchedulesPage } from "./pages/ivr/SchedulesPage";
+import { MusicPage } from "./pages/ivr/MusicPage";
 import { SoundsPage } from "./pages/ivr/SoundsPage";
 import { ExtensionsPage } from "./pages/extensions/ExtensionsPage";
 import { LoginPage } from "./pages/LoginPage";
@@ -41,6 +42,7 @@ const PAGES: Record<PagePath, () => ReactNode> = {
   "/trunks": TrunksPage,
   "/routes": RoutesPage,
   "/sounds": SoundsPage,
+  "/music": MusicPage,
   "/menus": MenusPage,
   "/ring-groups": RingGroupsPage,
   "/queues": QueuesPage,

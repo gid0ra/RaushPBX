@@ -22,6 +22,18 @@ function backend(me: object) {
   const sent: { key: string; body: unknown }[] = [];
   const json = (init?: RequestInit) => JSON.parse(String(init?.body));
   fakeApi({
+    "GET /music": {
+      status: 200,
+      body: {
+        music: [
+          { id: 7, name: "Calm", shuffle: false, tracks: [{ id: 1, label: "One", duration_ms: 1000, bytes: 1 }], queues: [], hold: false },
+          { id: 8, name: "Empty", shuffle: false, tracks: [], queues: [], hold: false },
+        ],
+        hold_music_id: null,
+        used_bytes: 1,
+        max_bytes: 100,
+      },
+    },
     "GET /auth/me": { status: 200, body: me },
     "GET /extensions": { status: 200, body: { items: [E("1001", "Reception"), E("1002", "Sales"), E("1003", "Boss")], total: 3, page: 1, page_size: 200 } },
     "GET /menus": { status: 200, body: [] },
@@ -127,7 +139,12 @@ describe("Queues page", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: en["common.save"] }));
     expect(within(dialog).getByText(en["queues.form.maxWaitInvalid"])).toBeInTheDocument();
     await userEvent.type(within(dialog).getByLabelText(en["queues.field.maxWait"]), "0");
+    await waitFor(() => expect(within(dialog).getByRole("option", { name: "Calm" })).toBeInTheDocument());
+    // Music without a track cannot be chosen.
+    expect(within(dialog).queryByRole("option", { name: "Empty" })).not.toBeInTheDocument();
+    await userEvent.selectOptions(within(dialog).getByLabelText(en["queues.field.whichMusic"]), "Calm");
     await userEvent.click(within(dialog).getByLabelText(en["queues.field.music"]));
+    expect(within(dialog).queryByLabelText(en["queues.field.whichMusic"])).not.toBeInTheDocument();
     await userEvent.selectOptions(within(dialog).getByLabelText(en["queues.field.announcePosition"]), "busy");
     expect(within(dialog).getByText(en["queues.announceHelp.busy"])).toBeInTheDocument();
     await userEvent.selectOptions(within(dialog).getByLabelText(en["members.addLabel"]), "1003");
@@ -147,6 +164,7 @@ describe("Queues page", () => {
         max_callers: 0,
         wrapup_time: 0,
         music: false,
+        music_id: 7,
         announce: "busy",
         fallback: { type: "hangup" },
       },
