@@ -363,14 +363,14 @@ exten => s,1,Set(RPBX_IVR_STEPS=$[0${RPBX_IVR_STEPS} + 1])
 {% endif %}
 {% if record %}
  same => n,Gosub(rpbx-rec-caller,s,1)
- same => n,Set(RPBX_REC_QUEUE={{ record.queue(q) }})
+ same => n,Set(RPBX_RULE_QUEUE={{ record.queue(q) }})
 {% endif %}
  same => n,Queue(rpbx-{{ q.number }},{{ "" if q.music else "r" }}{{ one_call if q.members | select("in", single_numbers) | list else from_caller }},,,{{ q.max_wait }},,{{ picked_up }})
 {% if language != "en" %}
  same => n,Set(CHANNEL(language)=${CHANNEL(language):0:-6})
 {% endif %}
 {% if record %}
- same => n,Set(RPBX_REC_QUEUE=)
+ same => n,Set(RPBX_RULE_QUEUE=)
 {% endif %}
  same => n,NoOp(RaushPBX queue {{ q.number }}: ${QUEUESTATUS})
  same => n,ExecIf($["${QUEUESTATUS}" =~ "{{ queue_refused }}"]?QueueLog(rpbx-{{ q.number }},${UNIQUEID},NONE,RPBXREFUSED,${QUEUESTATUS}))
@@ -410,8 +410,8 @@ exten => s,1,Set(LOCAL(today)=${STRFTIME(${EPOCH},{{ s.tz }},%Y%m%d)})
 ; dialplan, but the phone that hands over leaves, and its hangup handler (set by its PJSIP
 ; endpoint) looks whom the other side talks to now. Every pair gets files of its own; the API puts
 ; the parts of a call together.
-;   RPBX_REC              rule of the endpoint: default, always, ask or never
-;   RPBX_REC_QUEUE        rule of the queue the caller is or was in
+;   RPBX_RULE             rule of the endpoint: default, always, ask or never
+;   RPBX_RULE_QUEUE       rule of the queue the caller is or was in
 ;   SHARED(RPBX_REC_PEER) the other channel of the pair
 ;   SHARED(RPBX_REC_ON)   set while this channel is recorded
 ;   SHARED(RPBX_REC_KEY)  the key code was pressed: record (on request)
@@ -484,10 +484,10 @@ exten => s,1,Set(LOCAL(peer)=${SHARED(RPBX_REC_PEER)})
 ; "always", then "on request". Empty: a channel is older than the switch and has no rule and no
 ; hangup handler, so it is not recorded.
 [rpbx-rec-rule]
-exten => s,1,Set(LOCAL(a)=${IMPORT(${ARG1},RPBX_REC)})
- same => n,Set(LOCAL(b)=${IMPORT(${ARG2},RPBX_REC)})
+exten => s,1,Set(LOCAL(a)=${IMPORT(${ARG1},RPBX_RULE)})
+ same => n,Set(LOCAL(b)=${IMPORT(${ARG2},RPBX_RULE)})
  same => n,GotoIf($["${a}" = "" | "${b}" = ""]?none)
- same => n,Set(LOCAL(rules)=/${a}/${b}/${IMPORT(${ARG1},RPBX_REC_QUEUE)}/${IMPORT(${ARG2},RPBX_REC_QUEUE)}/)
+ same => n,Set(LOCAL(rules)=/${a}/${b}/${IMPORT(${ARG1},RPBX_RULE_QUEUE)}/${IMPORT(${ARG2},RPBX_RULE_QUEUE)}/)
  same => n,GotoIf($["${rules}" =~ "/never/"]?never)
  same => n,GotoIf($["${rules}" =~ "/always/"]?always)
  same => n,GotoIf($["${rules}" =~ "/ask/"]?ask)
@@ -530,7 +530,7 @@ exten => s,1,Set(LOCAL(lock)=${LOCK(rpbx-rec)})
  same => n(done),Set(LOCAL(lock)=${UNLOCK(rpbx-rec)})
  same => n,Return()
  same => n(never),Gosub(rpbx-rec-name,s,1(${x},${y},${ms}))
- same => n,Set(LOCAL(who)=${IF($["${IMPORT(${x},RPBX_REC)}" = "never"]?${IMPORT(${x},CHANNEL(endpoint))}:${IF($["${IMPORT(${y},RPBX_REC)}" = "never"]?${IMPORT(${y},CHANNEL(endpoint))}:queue)})})
+ same => n,Set(LOCAL(who)=${IF($["${IMPORT(${x},RPBX_RULE)}" = "never"]?${IMPORT(${x},CHANNEL(endpoint))}:${IF($["${IMPORT(${y},RPBX_RULE)}" = "never"]?${IMPORT(${y},CHANNEL(endpoint))}:queue)})})
  same => n,System(: > {{ calls.folder }}/done/${GOSUB_RETVAL}${FILTER(-0-9a-z_,${who})}.never)
  same => n,Goto(done)
 

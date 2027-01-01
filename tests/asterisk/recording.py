@@ -294,6 +294,15 @@ def main():
     ask.taken()
     expect(folder, "on request", [("1095", 2.3), ("1099", 2.3)])
 
+    # The other side has no key, also when it is the one that was called.
+    call = ask.call("1095")
+    time.sleep(0.5)
+    a.press("*1")
+    time.sleep(1)
+    ask.bye(call)
+    a.taken()
+    expect(folder, "on request, by the other side", [])
+
     # Without a fresh sign of the API (disk full, or the API is down) nothing new begins.
     os.utime(folder / "on", (0, 0))
     plain(a, b)

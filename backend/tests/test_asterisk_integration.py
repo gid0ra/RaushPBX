@@ -323,20 +323,20 @@ def test_recording_rules(client, gen_dir):
 
     # Off: no phone and no call knows about recording.
     assert wait_for(lambda: "[1002]" in pjsip(gen_dir) and "2200" in text("queues_rpbx.conf"))
-    assert "RPBX_REC" not in pjsip(gen_dir)
+    assert "RPBX_RULE" not in pjsip(gen_dir)
     assert "U(rpbx-rec-picked-up)" not in text("extensions_rpbx.conf")
 
     changed = admin.patch("/api/extensions/1001", json={"recording": "always"})
     assert changed.json()["recording"] == "always"
-    assert wait_for(lambda: "set_var = RPBX_REC=always\n" in pjsip(gen_dir))
-    assert "set_var = RPBX_REC=default\n" in pjsip(gen_dir)
+    assert wait_for(lambda: "set_var = RPBX_RULE=always\n" in pjsip(gen_dir))
+    assert "set_var = RPBX_RULE=default\n" in pjsip(gen_dir)
     updates = select(AuditLog).where(AuditLog.action == "extension.update")
     rows = asyncio.run(_query(updates))
     assert rows[-1].details["recording"] == {"from": "default", "to": "always"}
 
     put = {k: v for k, v in queue.items() if k != "number"}
     assert admin.put("/api/queues/2200", json={**put, "recording": "never"}).status_code == 200
-    assert wait_for(lambda: "RPBX_REC_QUEUE=never" in text("extensions_rpbx.conf"))
+    assert wait_for(lambda: "RPBX_RULE_QUEUE=never" in text("extensions_rpbx.conf"))
     # A program that does not know the field changes nothing.
     assert admin.put("/api/queues/2200", json=put).json()["recording"] == "never"
 

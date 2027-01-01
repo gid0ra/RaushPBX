@@ -1387,7 +1387,7 @@ def _section(plan: str, name: str) -> str:
 
 def test_recording_of_calls_switched_off_changes_no_call():
     out = _recorded(False, e1002="never")
-    assert "RPBX_REC" not in out[PJSIP_FILE]
+    assert "RPBX_RULE" not in out[PJSIP_FILE]
     plan = out[DIALPLAN_FILE]
     calls, rest = plan.split("recording of calls", 1)
     assert "rpbx-rec-" not in calls
@@ -1402,8 +1402,8 @@ def test_recording_of_calls_reaches_every_way_to_a_phone():
     sip = out[PJSIP_FILE]
     # Extensions and trunks: a rule, and the handler that sees a transfer.
     assert sip.count("set_var = CHANNEL(hangup_handler_push)=rpbx-rec-left,s,1\n") == 4
-    assert sip.count("set_var = RPBX_REC=default\n") == 3
-    assert sip.count("set_var = RPBX_REC=never\n") == 1
+    assert sip.count("set_var = RPBX_RULE=default\n") == 3
+    assert sip.count("set_var = RPBX_RULE=never\n") == 1
     assert "DYNAMIC_FEATURES" not in sip
     plan = out[DIALPLAN_FILE]
     who = "b(rpbx-rec-from^s^1(${CHANNEL}))"
@@ -1418,8 +1418,8 @@ def test_recording_of_calls_reaches_every_way_to_a_phone():
     assert "U(rpbx-picked-up)" not in plan
     # The rule of a queue ends with the queue.
     queue = _section(plan, "rpbx-queue-2200")
-    assert queue.index("RPBX_REC_QUEUE=never") < queue.index("Queue(rpbx-2200")
-    assert queue.index("Queue(rpbx-2200") < queue.index("Set(RPBX_REC_QUEUE=)\n")
+    assert queue.index("RPBX_RULE_QUEUE=never") < queue.index("Queue(rpbx-2200")
+    assert queue.index("Queue(rpbx-2200") < queue.index("Set(RPBX_RULE_QUEUE=)\n")
     assert '("${rule}" = "default" & 1)' in plan
 
 
@@ -1442,7 +1442,7 @@ def test_recording_keeps_the_limit_of_one_call():
 )
 def test_a_rule_records_without_the_main_switch(rules, keys):
     sip = _recorded(False, **rules)[PJSIP_FILE]
-    assert sip.count("set_var = RPBX_REC=") == 4
+    assert sip.count("set_var = RPBX_RULE=") == 4
     assert sip.count("set_var = DYNAMIC_FEATURES=rpbx-rec-key\n") == keys
 
 
