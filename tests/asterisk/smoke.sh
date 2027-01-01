@@ -591,6 +591,12 @@ call 905590002@rpbx-smoke-national 20  # the provider holds 0559... calls for 15
 sim_log "RPBX-SIM-IN 05590002"
 said 503 limit 05551998 call "${ONE[@]}" 905551998
 
+step "a change saved in the panel leaves calls in progress and a new registration alone"
+# Asterisk reads a file again only when it changed.
+LOAD="echo '; changed' | sudo tee -a $GEN/pjsip_rpbx.conf >/dev/null
+  curl -fsS -X PUT -u rpbx:$ARI_PW $ARI/asterisk/modules/res_pjsip.so"
+phone reload "${ONE[@]}" "${TWO[@]}" "$LOAD" | tee /dev/stderr | has "^answered=200 told=yes busy=486$"
+
 step "voice menus: a key, direct dial, and no key (tries, then the fallback menu)"
 apply_conf menu
 ax "dialplan show 2000@internal" | has "rpbx-ivr-2000"
