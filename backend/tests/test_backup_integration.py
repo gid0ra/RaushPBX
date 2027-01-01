@@ -154,6 +154,60 @@ def test_restore_on_another_device(first, second):
         assert client.get("/api/settings/calls").json()["timezone"] == "Asia/Tehran"
 
 
+def with_recording(settings, name, data):
+    """The device with a folder for recordings, as the API makes it, and one recording."""
+    store = Path(settings.sounds_dir).parent / "recordings/calls/store"
+    call = store / "202701" / name
+    call.mkdir(parents=True)
+    (store / ".in").mkdir()
+    (store / ".in/raw.sln16").write_bytes(b"not finished")
+    store.chmod(0o700)
+    (call / "mix.ogg").write_bytes(data)
+    return settings.model_copy(update={"recordings_dir": str(store.parents[1])}), store
+
+
+def found(store):
+    return {p.relative_to(store).as_posix(): p.read_bytes() for p in store.rglob("*.ogg")}
+
+
+def test_recordings_only_when_asked(first, second):
+    first, _ = with_recording(first, "a-1767261600000", b"from the backup")
+    second, store = with_recording(second, "b-1767261600001", b"made here")
+    without = asyncio.run(backup.create(first, PASS))
+    assert b"from the backup" not in other_age.decrypt(without.read_bytes(), PASS)
+    with tarfile.open(
+        fileobj=io.BytesIO(other_age.decrypt(without.read_bytes(), PASS)), mode="r:gz"
+    ) as tar:
+        assert not any(n.startswith("recordings") for n in tar.getnames())
+    # Recordings that are not in the backup must not be lost with a restore.
+    restore(second, without)
+    assert found(store) == {"202701/b-1767261600001/mix.ogg": b"made here"}
+
+    sql(first, "INSERT INTO app_settings (key, value) VALUES ('backup.settings', $1)",
+        json.dumps({"recordings": True}))  # fmt: skip
+    restore(second, asyncio.run(backup.create(first, PASS)))
+    assert found(store) == {"202701/a-1767261600000/mix.ogg": b"from the backup"}
+    assert (store / "202701").stat().st_mode & 0o777 == 0o700
+    assert (store / ".in/raw.sln16").exists() and not (store / ".restore").exists()
+
+
+@pytest.mark.parametrize("wanted", [True, False])
+def test_failed_restore_keeps_the_recordings(first, second, monkeypatch, wanted):
+    first, _ = with_recording(first, "a-1767261600000", b"from the backup")
+    second, store = with_recording(second, "b-1767261600001", b"made here")
+    sql(first, "INSERT INTO app_settings (key, value) VALUES ('backup.settings', $1)",
+        json.dumps({"recordings": wanted}))  # fmt: skip
+    file = asyncio.run(backup.create(first, PASS))
+
+    async def broken(*_args):
+        raise OSError("no")
+
+    monkeypatch.setattr(backup, "_switch_database", broken)
+    with pytest.raises(AppError):
+        restore(second, file)
+    assert found(store) == {"202701/b-1767261600001/mix.ogg": b"made here"}
+
+
 def test_phone_web_passwords_move_with_a_restore(first, second):
     box = SecretBox(first.secret_key)
     now = datetime.now(UTC)

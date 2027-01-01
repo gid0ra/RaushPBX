@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, Path, Query, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from rpbx import backup, backup_copy, backup_jobs
@@ -23,7 +24,7 @@ from rpbx.call_settings import pbx_timezone
 from rpbx.config import Settings
 from rpbx.deps import get_session as get_db
 from rpbx.errors import AppError
-from rpbx.models import User
+from rpbx.models import CallRecording, User
 
 router = APIRouter(prefix="/backups", tags=["backups"])
 
@@ -56,6 +57,8 @@ class BackupsOut(BaseModel):
     enabled: bool = Field(description="Make backups by the schedule")
     time: str = Field(description="HH:MM in the time zone of the phone system")
     weekday: int | None = Field(description="0 = Monday; empty = every day")
+    recordings: bool = Field(description="Recordings of calls are in new backups too")
+    recordings_bytes: int = Field(description="About how much larger that makes each backup")
     timezone: str
     keep: int = backup_jobs.KEEP
     last_at: datetime | None
@@ -79,6 +82,9 @@ class SettingsIn(BaseModel):
     weekday: Literal[0, 1, 2, 3, 4, 5, 6] | None = None
     passphrase: str | None = Field(
         default=None, max_length=200, description="For new backups; empty = keep the present one"
+    )
+    recordings: bool | None = Field(
+        default=None, description="Recordings of calls too; empty = no change"
     )
 
 
@@ -137,6 +143,10 @@ async def _state(request: Request, db: AsyncSession) -> BackupsOut:
         enabled=plan.enabled,
         time=plan.time,
         weekday=plan.weekday,
+        recordings=plan.recordings,
+        recordings_bytes=int(
+            await db.scalar(select(func.coalesce(func.sum(CallRecording.bytes), 0))) or 0
+        ),
         timezone=zone,
         last_at=last.at,
         last_error=last.error,
@@ -185,6 +195,8 @@ async def put_settings(body: SettingsIn, request: Request, db: Db, user: Admin) 
     if (plan.enabled, plan.time, plan.weekday) != (body.enabled, body.time, body.weekday):
         plan.since = datetime.now(UTC).isoformat()  # not at once for a moment that is over
     plan.enabled, plan.time, plan.weekday = body.enabled, body.time, body.weekday
+    if body.recordings is not None:
+        plan.recordings = body.recordings
     await backup_jobs.store(db, backup_jobs.SETTINGS_KEY, plan)
     audit(
         db,
@@ -195,6 +207,7 @@ async def put_settings(body: SettingsIn, request: Request, db: Db, user: Admin) 
         details={
             **body.model_dump(include={"enabled", "time", "weekday"}),
             "passphrase_changed": bool(body.passphrase),
+            "recordings": plan.recordings,
         },
     )
     await db.commit()

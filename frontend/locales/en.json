@@ -1364,6 +1364,8 @@
   "system.backup.passphraseFirst": "Set a pass phrase below first.",
   "system.backup.passphraseNew": "New pass phrase (empty = no change)",
   "system.backup.passphraseWarning": "Without the pass phrase nobody can open a backup, not even you. Keep it somewhere other than on this server. After a change, older backups still need the old one.",
+  "system.backup.recordings": "Recordings of calls too",
+  "system.backup.recordingsSize": "Makes each backup about {{size}} GB larger now; {{keep}} backups are kept.",
   "system.backup.restore.button": "Restore",
   "system.backup.restore.confirm": "Replace everything",
   "system.backup.restore.failed": "The last restore changed nothing ({{when}}).",

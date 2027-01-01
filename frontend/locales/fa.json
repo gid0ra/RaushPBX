@@ -1364,6 +1364,8 @@
   "system.backup.passphraseFirst": "اول در پایین یک عبارت عبور تعیین کنید.",
   "system.backup.passphraseNew": "عبارت عبور تازه (خالی = بدون تغییر)",
   "system.backup.passphraseWarning": "بدون عبارت عبور هیچ‌کس نمی‌تواند پشتیبان را باز کند، حتی خود شما. آن را جایی غیر از همین سرور نگه دارید. بعد از تغییر، پشتیبان‌های قبلی همان عبارت قبلی را لازم دارند.",
+  "system.backup.recordings": "ضبط مکالمه‌ها هم",
+  "system.backup.recordingsSize": "هر پشتیبان اکنون حدود {{size}} گیگابایت بزرگ‌تر می‌شود؛ {{keep}} پشتیبان نگه داشته می‌شود.",
   "system.backup.restore.button": "بازیابی",
   "system.backup.restore.confirm": "همه چیز جایگزین شود",
   "system.backup.restore.failed": "آخرین بازیابی چیزی را تغییر نداد ({{when}}).",

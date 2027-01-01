@@ -30,7 +30,7 @@ from rpbx.models import AppSetting
 
 log = logging.getLogger(__name__)
 
-SETTINGS_KEY = "backup.settings"
+SETTINGS_KEY = backup.SETTINGS_KEY
 TARGET_KEY = "backup.target"
 KEEP = 7
 RETRY = timedelta(hours=1)  # a copy that failed
@@ -42,6 +42,7 @@ class Schedule:
     enabled: bool = False
     time: str = "03:00"
     weekday: int | None = None  # 0 = Monday; None = every day
+    recordings: bool = False  # recordings of calls too; read by rpbx.backup
     since: str | None = None  # the schedule counts from here
     passphrase_enc: str | None = None
 

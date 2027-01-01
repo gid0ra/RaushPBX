@@ -54,6 +54,14 @@ def old_files(settings, count):
     return names
 
 
+def test_recordings_are_a_choice_of_their_own(client):
+    url = "/api/backups/settings"
+    assert client.get("/api/backups").json()["recordings"] is False
+    assert client.put(url, json=PLAN | {"recordings": True}).json()["recordings"] is True
+    assert client.put(url, json=PLAN).json()["recordings"] is True  # not named, not changed
+    assert client.put(url, json=PLAN | {"recordings": False}).json()["recordings"] is False
+
+
 def test_make_download_and_delete(client):
     assert client.post("/api/backups").json()["error"]["code"] == "backup.passphrase_needed"
     short = client.put("/api/backups/settings", json=PLAN | {"passphrase": "short"})
