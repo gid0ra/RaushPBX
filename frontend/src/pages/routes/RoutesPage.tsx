@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
 
 import { type Extension, extensionsApi } from "../../api/extensions";
 import { cleanDest, type Destination, destinationComplete, type Menu, menusApi, schedulesApi } from "../../api/ivr";
@@ -269,6 +270,7 @@ function CallSettingsForm({
   const [fallback, setFallback] = useState<Destination>(initial.inbound_default);
   const [waiting, setWaiting] = useState(initial.call_waiting);
   const [messages, setMessages] = useState(initial.call_messages);
+  const missing = initial.call_messages_missing ?? [];
   const [saved, setSaved] = useState(false);
   const maxError = validateMaxOutbound(max) ? undefined : "routes.settings.maxInvalid";
   const fallbackError = destinationComplete(fallback) ? undefined : "destination.needed";
@@ -359,6 +361,23 @@ function CallSettingsForm({
         <p id="settings-messages-help" className="text-sm text-muted">
           {t("routes.settings.messagesHelp")}
         </p>
+        {messages && missing.length > 0 && (
+          <div role="status" className="mt-1 text-sm text-warn">
+            <p>{t("routes.settings.messagesMissing")}</p>
+            <ul className="list-disc ps-5">
+              {missing.map((name) => (
+                <li key={name}>
+                  {t(`callMessages.${name}`)} (<Ltr>{name}</Ltr>)
+                </li>
+              ))}
+            </ul>
+            {!readOnly && (
+              <Link to="/system/prompts" className="underline">
+                {t("routes.settings.messagesFix")}
+              </Link>
+            )}
+          </div>
+        )}
       </div>
       {!readOnly && (
         <div className="flex justify-end">

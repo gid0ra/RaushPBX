@@ -56,7 +56,10 @@ function backend(me: object) {
       return { status: 200, body: settings };
     },
   });
-  return { outbound, inbound, sent, settings: () => settings };
+  const change = (values: Record<string, unknown>) => {
+    settings = { ...settings, ...values };
+  };
+  return { outbound, inbound, sent, settings: () => settings, change };
 }
 
 function renderAt(path: string) {
@@ -134,6 +137,19 @@ describe("Routes page", () => {
     await userEvent.click(within(row).getByRole("button", { name: en["common.delete"] }));
     await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: en["common.delete"] }));
     await waitFor(() => expect(screen.queryByTestId("inbound-02155550000")).not.toBeInTheDocument());
+  });
+
+  it("warns about messages the chosen voice does not have", async () => {
+    const { change } = backend(ADMIN);
+    change({ call_messages_missing: ["rpbx-offline"] });
+    renderAt("/routes");
+    const option = await screen.findByRole("checkbox", { name: en["routes.settings.messages"] });
+    expect(screen.queryByText(en["routes.settings.messagesMissing"])).not.toBeInTheDocument();
+    await userEvent.click(option);
+    const warning = screen.getByText(en["routes.settings.messagesMissing"]).parentElement as HTMLElement;
+    expect(warning).toHaveTextContent(`${en["callMessages.rpbx-offline"]} (rpbx-offline)`);
+    expect(warning).not.toHaveTextContent("rpbx-busy");
+    expect(within(warning).getByRole("link")).toHaveAttribute("href", "/system/prompts");
   });
 
   it("saves the call settings", async () => {

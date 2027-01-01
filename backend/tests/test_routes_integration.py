@@ -149,6 +149,7 @@ def test_call_settings(client):
         "timezone": "Asia/Tehran",
         "call_waiting": True,
         "call_messages": False,
+        "call_messages_missing": [],
     }
     assert admin.get("/api/settings/calls").json() == defaults
     resp = admin.put("/api/settings/calls", json={"max_outbound_calls": 4})

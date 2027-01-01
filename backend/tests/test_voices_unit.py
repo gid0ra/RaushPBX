@@ -205,3 +205,20 @@ def test_unpack(tmp_path):
     assert (target / "test-zip" / "licenses" / "VOICE.txt").read_text() == "licence"
     assert not (tmp_path / "outside.txt").exists() and not list(target.rglob("other.sh"))
     assert [v.id for v in voices.installed(str(target))] == ["asterisk-en", "test-zip"]
+
+
+def test_sentences_a_caller_does_not_hear(tmp_path):
+    root = tmp_path / "packages"
+    package(root, "test-one", files=["rpbx-busy", "rpbx-offline", "digits/3"], sample=["digits/3"])
+    (root / "test-one/sounds/rpbx-offline.wav").unlink()
+    package(root, "test-two", files=["rpbx-no-answer", "digits/3"], sample=["digits/3"])
+    package(root, "test-three", files=["rpbx-offline"], sample=["rpbx-offline"], language="yy")
+    found = voices.installed(str(root))
+    one = voices.find(found, "test-one")
+    names = ("rpbx-busy", "rpbx-no-answer", "rpbx-offline")
+    missing = voices.silent(one, found, (), names)
+    assert missing == ["rpbx-no-answer", "rpbx-offline"]
+    # The same answer as the folder Asterisk gets.
+    assert missing == [n for n in names if n not in voices.assemble(one, found)]
+    assert voices.silent(one, found, {"rpbx-offline"}, names) == ["rpbx-no-answer"]
+    assert voices.silent(voices.ENGLISH_VOICE, found, (), names) == []

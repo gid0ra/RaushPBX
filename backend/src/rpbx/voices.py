@@ -241,6 +241,28 @@ def own_pieces_missing(
     return pieces, pieces - frozenset(own)
 
 
+def _sources(voice: Voice, voices: Sequence[Voice]) -> list[Voice]:
+    """Where its sentences come from: the voice itself, then others of its language."""
+    others = (v for v in voices if v.folder and v.language == voice.language and v.id != voice.id)
+    return [voice, *others]
+
+
+def silent(
+    voice: Voice, voices: Sequence[Voice], own: Collection[str], sentences: Collection[str]
+) -> list[str]:
+    """Which of these whole sentences a caller does not hear in ``voice``: no sound is there, as
+    ``assemble`` finds them. English always has something to say (the prompts of Asterisk)."""
+    if voice.language == "en":
+        return []
+    sources = _sources(voice, voices)
+    return [
+        name
+        for name in sentences
+        if name not in own
+        and not (name in voice.files and any(source.has([name]) for source in sources))
+    ]
+
+
 def assemble(
     voice: Voice,
     voices: Sequence[Voice],
@@ -250,8 +272,7 @@ def assemble(
     """{prompt: file} for the folder of ``voice``, sentence by sentence (see above). ``own``: the
     admin's files. They are another speaker, so pieces of sentences wait until all are there."""
     own = own or {}
-    sources = [voice, *(v for v in voices if v.folder and v.language == voice.language
-                        and v.id != voice.id)]  # fmt: skip
+    sources = _sources(voice, voices)
     pieces = {f for f in voice.files if is_piece(f)}
     out: dict[str, Path] = {}
     needed, missing = own_pieces_missing(voice, own, listed)
