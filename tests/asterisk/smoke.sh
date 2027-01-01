@@ -659,7 +659,7 @@ expect 1 "rpbx_to='1098' and rpbx_result='voicemail'"
 vm_events() { cdr "select count(*) from queue_log where event = 'RPBXVOICEMAIL' and agent = '1098' and coalesce(nullif(data1, ''), split_part(data, '|', 1)) = '$1'"; }
 test "$(vm_events yes)" = 1
 test "$(vm_events no)" = 0
-test "$(cdr "select count(*) from queue_log q join cdr c on c.uniqueid = q.callid where q.event = 'RPBXVOICEMAIL' and c.rpbx_result = 'voicemail'")" = 1
+test "$(cdr "select count(*) from queue_log q join cdr c on c.uniqueid = q.callid where q.event = 'RPBXVOICEMAIL' and q.agent = '1098' and c.rpbx_result = 'voicemail'")" = 1
 ax "channel originate Local/1098@internal extension s@rpbx-smoke-vm-short" >/dev/null
 for _ in $(seq 1 20); do [ "$(vm_events no)" = 1 ] && break; sleep 1; done
 test "$(vm_events no)" = 1  # hung up during the greeting
