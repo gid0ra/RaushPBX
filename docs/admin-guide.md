@@ -144,9 +144,9 @@ Dial `600` for the echo test (you hear yourself) or another extension number.
 **Import CSV** opens a wizard. Use **Download a template** for the right format:
 
 ```csv
-number,display_name,password,enabled
-1001,Reception,,true
-1002,Sales,,true
+number,display_name,password,enabled,call_waiting
+1001,Reception,,true,default
+1002,Sales,,true,default
 ```
 
 | Column | Required | Rule |
@@ -155,6 +155,7 @@ number,display_name,password,enabled
 | `display_name` | yes | 1–64 characters, without `" < > ; \` |
 | `password` | no | empty = generated; otherwise 16–64 characters with letters and digits |
 | `enabled` | no | `true` / `false` (also `yes`/`no`, `1`/`0`); empty = true |
+| `call_waiting` | no | `default`, `on` or `off` (section 9, *A second call during a call*); empty = default |
 
 The file must be UTF-8, at most 1 MB and 2000 rows. After you choose the file, it is **checked first** and every problem is listed by row. Nothing is saved until the file is clean and you press **Import**. Fix the file and choose it again.
 
@@ -239,7 +240,22 @@ Calls to other numbers go to the **default destination** in **Call settings** at
 ### Call settings
 
 - **Outside calls at the same time (all trunks)**: an overall limit; empty = no limit.
+- **Extensions get a second call while they are in a call**: on at first. Each extension can differ, see [below](#a-second-call-during-a-call).
 - Emergency numbers (`110`, `112`, `115`, `125`) are never blocked by a limit or a permission.
+
+### A second call during a call
+
+An extension that is in a call can get a second one: the phone shows it, and the user can put the first call on hold. Switch this off for all extensions in the **Call settings** above, or for one in its dialog (**Extensions** → **Edit** → **Second call during a call**: as in the call settings, on or off). It is the PBX that decides, so it works the same for every phone and app, also with two devices on one extension.
+
+When it is off, an extension counts as busy while it has any call: talking, on hold, ringing, or a call it makes itself. Then:
+
+| A call comes | What happens |
+|---|---|
+| directly, from a voice menu, from outside or by transfer | With voicemail: the "busy" greeting, then a message. Without: a sentence that the extension is in a call, then the busy tone. A caller from outside does not pay for it, unless a voice menu or queue has taken the call before. The call list shows **Busy** |
+| from a ring group | Only the free members ring. When none is free, the next destination of the group follows at once |
+| from a queue | The member is not rung and the caller waits. A queue never rings a member who is in a call, also when this setting is on |
+
+Calls the extension makes itself always work, so holding a call, asking a colleague and transferring are the same as before. If the phone has its own switch for call waiting, leave it on.
 
 ## 10. Call permissions
 

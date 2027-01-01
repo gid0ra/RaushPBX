@@ -13,6 +13,7 @@
 - A complete voice of your own: add it on the same page and fill it with a ZIP file. The panel shows a report first and then uses all sounds in one step, or none.
 - Call queues tell callers their place **never**, **always** or **only when all members are busy**. In the last one they first hear once that all are busy. Queues that announced the place before are set to **only when all members are busy**, which is what they did.
 - An installation can have a name (user menu, browser tab, sign-in page), and a test installation shows a band on every page (`RPBX_TEST_INSTALLATION=on` in `.env`).
+- A second call to an extension that is in a call can be switched off, for all extensions (**Call routes** → **Call settings**) and for each one. The caller gets the voicemail, or a sentence that the extension is in a call; ring groups ring only the free members. It works in the PBX, for every phone. It stays on after the update. The CSV file of extensions has a new optional column `call_waiting`.
 - This update restarts Asterisk once.
 
 ### Fixed

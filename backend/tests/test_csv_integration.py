@@ -145,3 +145,15 @@ def test_operator_cannot_import_or_export_secrets(client):
         client.get("/api/extensions/export", params={"include_secrets": "true"}).status_code == 403
     )
     assert client.get("/api/extensions/import/template").status_code == 200
+
+
+def test_call_waiting_survives_export_and_import(client):
+    login(client)
+    body = "number,display_name,call_waiting\n1001,Reception,off\n1002,Sales,\n"
+    assert upload(client, body, dry_run=False).json()["created"] == 2
+    exported = client.get("/api/extensions/export").content.decode("utf-8-sig")
+    assert "1001,Reception,,true,off" in exported and "1002,Sales,,true,default" in exported
+    for number in ("1001", "1002"):
+        assert client.delete(f"/api/extensions/{number}").status_code == 204
+    assert upload(client, exported, dry_run=False).json()["created"] == 2
+    assert client.get("/api/extensions/1001").json()["call_waiting"] == "off"

@@ -3,7 +3,14 @@ import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { errorKey } from "../../api/client";
-import { type Extension, EXTENSION_ERRORS, extensionsApi, validateExtension } from "../../api/extensions";
+import {
+  CALL_WAITING,
+  type CallWaiting,
+  type Extension,
+  EXTENSION_ERRORS,
+  extensionsApi,
+  validateExtension,
+} from "../../api/extensions";
 import { PERMISSIONS, type Permission, validateCallerId } from "../../api/trunks";
 import { btn, Dialog, inputClass } from "../../components/Dialog";
 import { note } from "../../components/Form";
@@ -27,6 +34,7 @@ export function ExtensionFormDialog({
   const [password, setPassword] = useState("");
   const [permission, setPermission] = useState<Permission>(extension?.call_permission ?? "national");
   const [callerId, setCallerId] = useState(extension?.outbound_caller_id ?? "");
+  const [callWaiting, setCallWaiting] = useState<CallWaiting>(extension?.call_waiting ?? "default");
   const [voicemail, setVoicemail] = useState(extension?.voicemail ?? false);
   const [pin, setPin] = useState("");
   const [touched, setTouched] = useState(false);
@@ -48,6 +56,7 @@ export function ExtensionFormDialog({
         enabled,
         call_permission: permission,
         outbound_caller_id: callerId.trim() || null,
+        call_waiting: callWaiting,
         voicemail,
         ...(voicemail && pin ? { voicemail_pin: pin } : {}),
       };
@@ -197,6 +206,27 @@ export function ExtensionFormDialog({
               {t("extensions.form.callerIdHelp")}
             </span>
           )}
+        </div>
+        <div>
+          <label htmlFor="ext-waiting" className="text-sm font-medium">
+            {t("extensions.form.callWaiting")}
+          </label>
+          <select
+            id="ext-waiting"
+            className={inputClass}
+            value={callWaiting}
+            onChange={(e) => setCallWaiting(e.target.value as CallWaiting)}
+            aria-describedby="ext-waiting-help"
+          >
+            {CALL_WAITING.map((w) => (
+              <option key={w} value={w}>
+                {t(`callWaiting.${w}`)}
+              </option>
+            ))}
+          </select>
+          <span id="ext-waiting-help" className="text-sm text-muted">
+            {t("extensions.form.callWaitingHelp")}
+          </span>
         </div>
         <div className="space-y-2">
           <label className="flex items-center gap-2">

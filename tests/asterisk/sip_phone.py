@@ -10,6 +10,10 @@ Usage: sip_phone.py call <extension> <password> <number>
        sip_phone.py attended <the same>
          the same, but 2 calls the number first and hands 1 over while it hears the message there;
          prints for example "message=3.4 rang=yes caller=connected" (rang = 2 got the call back)
+       sip_phone.py waiting <extension> <password> <extension 2> <password 2> <3> <password 3>
+         1 calls 2, which has call waiting off; 3 calls 2 meanwhile; then 2 calls 3 itself and
+         hands 1 over to 3; then 3 calls 2 again; prints for example
+         "second=486 audio=5.2 own=200 caller=connected after=200"
 """
 
 import hashlib
@@ -219,16 +223,23 @@ class Phone:
             self.send("ACK", dialog["uri"], dialog, dialog["cseq"], branch=dialog["branch"])
 
 
-def call(user: str, password: str, number: str):
-    phone = Phone(user, password, "127.0.0.2")
-    phone.register()
+def dial(phone: Phone, number: str) -> tuple[dict, str, str]:
+    """Calls the number: the dialog, the last response before the final one, and the final one."""
     dialog, answer = phone.invite(number)
     early = "none"
     while answer.startswith("SIP/2.0 1"):
         early = answer.split()[1]
         phone.take_sdp(answer)
         answer = phone.wait(r"SIP/2\.0 (?!100)", 40)
+    phone.take_sdp(answer)
     phone.ack(dialog, answer)
+    return dialog, early, answer
+
+
+def call(user: str, password: str, number: str):
+    phone = Phone(user, password, "127.0.0.2")
+    phone.register()
+    dialog, early, answer = dial(phone, number)
     if answer.startswith("SIP/2.0 2"):
         time.sleep(1)
         phone.request("BYE", dialog["uri"], dialog)
@@ -299,5 +310,38 @@ def attended(user: str, password: str, user2: str, password2: str, number: str):
     b.register(0)
 
 
+def waiting(user: str, password: str, user2: str, password2: str, user3: str, password3: str):
+    a, b, dialog = two_phones(user, password, user2, password2)
+    c = Phone(user3, password3, "127.0.0.4")
+    c.register()
+    _, _, refused = dial(c, user2)
+    audio = c.loud * 0.02
+    first, b.ringing = b.ringing, None
+    second, _, own = dial(b, user3)
+    time.sleep(1)
+    tags = [re.search(r"tag=([^;]+)", t).group(1) for t in (second["to"], second["from"])]
+    replaces = f"{second['id']}%3Bto-tag%3D{tags[0]}%3Bfrom-tag%3D{tags[1]}"
+    refer_to = f"Refer-To: <sip:{user3}@127.0.0.1?Replaces={replaces}>"
+    b.request("REFER", first["uri"], first, [refer_to])
+    time.sleep(2)
+    before = a.loud
+    time.sleep(2)
+    connected = not a.ended and a.loud - before > 60
+    # Free again: the calls 2 handed over are not its own any more.
+    third, _, after = dial(c, user2)
+    print(
+        f"second={refused.split()[1]} audio={audio:.1f} own={own.split()[1]} "
+        f"caller={'connected' if connected else 'ended'} after={after.split()[1]}"
+    )
+    if after.startswith("SIP/2.0 2"):
+        c.request("BYE", third["uri"], third)
+    if not a.ended:
+        a.request("BYE", dialog["uri"], dialog)
+    for phone in (a, b, c):
+        phone.register(0)
+
+
 if __name__ == "__main__":
-    {"call": call, "transfer": transfer, "attended": attended}[sys.argv[1]](*sys.argv[2:])
+    {"call": call, "transfer": transfer, "attended": attended, "waiting": waiting}[sys.argv[1]](
+        *sys.argv[2:]
+    )

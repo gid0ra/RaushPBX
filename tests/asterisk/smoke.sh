@@ -542,6 +542,23 @@ phone call 1098 Smoke1098Password-123 1999 | has "^early=183 .* final=404$"
 ast_log "Playing 'pbx-invalid\..*' (language '$VOICE')"
 docker exec "$NAME" rm -r /var/lib/asterisk/sounds/rpbx/voices
 
+step "call waiting off: one call at a time, also after a transfer"
+apply_conf waiting
+ax "pjsip show endpoint 1099" | has "GROUP(rpbx-ext) *: 1099"
+result="$(phone waiting 1098 Smoke1098Password-123 1099 Smoke1099Password-123 1097 Smoke1097Password-123)"
+echo "$result"
+echo "$result" | has "^second=486 audio=[2-9]\.[0-9] own=200 caller=connected after=200$"
+ast_log "Playing 'vm-isonphone\."
+expect 1 "rpbx_from='1097' and rpbx_to='1099' and rpbx_result='busy'"
+# A transfer to a wrong number still leaves the other party with, or brings it back to, that phone.
+PAIR=(1098 Smoke1098Password-123 1099 Smoke1099Password-123)
+test "$(phone transfer "${PAIR[@]}" 1999)" = "transfer=404 caller=connected"
+out="$(phone attended "${PAIR[@]}" 1999)"
+echo "$out"
+echo "$out" | has "rang=yes caller=connected$"
+sleep 1
+if ax "group show channels" | has "rpbx-ext"; then echo "a mark of an ended call is left"; exit 1; fi
+
 step "voice menus: a key, direct dial, and no key (tries, then the fallback menu)"
 apply_conf menu
 ax "dialplan show 2000@internal" | has "rpbx-ivr-2000"

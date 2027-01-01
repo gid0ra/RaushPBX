@@ -7,15 +7,65 @@
 {% for e in extensions %}
 exten => {{ e.number }},1,NoOp(RaushPBX call ${CALLERID(num)} -> {{ e.number }})
  same => n,Gosub(rpbx-cdr-extension,s,1({{ e.number }}))
+{% if e.call_waiting %}
  same => n,Dial(PJSIP/{{ e.number }},30,U(rpbx-picked-up))
+{% else %}
+ same => n,Set(SHARED(RPBX_ONE_CALL)=)
+ same => n,Dial(PJSIP/{{ e.number }},30,{{ one_call }}U(rpbx-picked-up))
+ same => n,ExecIf($["${SHARED(RPBX_ONE_CALL)}" != ""]?Set(DIALSTATUS=BUSY))
+{% endif %}
 {% if e.voicemail %}
  same => n,GotoIf($["${DIALSTATUS}" = "ANSWER"]?done)
  same => n,Goto(rpbx-voicemail,{{ e.number }},${IF($["${DIALSTATUS}" = "BUSY"]?busy:1)})
  same => n(done),Hangup()
 {% else %}
+{% if not e.call_waiting %}
+ same => n,GotoIf($["${DIALSTATUS}" = "BUSY"]?rpbx-busy,{{ e.number }},1)
+{% endif %}
  same => n,Hangup()
 {% endif %}
 {% endfor %}
+{% if single %}
+
+; Call waiting off: one call at a time for an extension. Its PJSIP endpoint puts every channel of
+; the extension into the group rpbx-ext, also for its own calls. This runs on the channel to a
+; called phone before the phone rings (option b of Dial and Queue): when the extension has another
+; channel, this one is taken back. The lock lets calls that arrive at the same moment pass one
+; after another, and a refused channel leaves the group before the next one counts: one rings.
+; ARG1 is the caller's channel, which is told that the extension is busy.
+[rpbx-one-call]
+exten => s,1,Set(LOCAL(ext)=${GROUP(rpbx-ext)})
+ same => n,GotoIf($["${ext}" = ""]?ok)
+ same => n,GotoIf($["${LOCK(rpbx-ext-${ext})}" != "1"]?refuse)
+ same => n,GotoIf($[${GROUP_COUNT(${ext}@rpbx-ext)} > 1]?busy)
+ same => n,Set(LOCAL(unlocked)=${UNLOCK(rpbx-ext-${ext})})
+ same => n(ok),Return()
+ same => n(busy),Set(GROUP(rpbx-ext)=refused)
+ same => n,Set(LOCAL(unlocked)=${UNLOCK(rpbx-ext-${ext})})
+ same => n(refuse),Set(GROUP(rpbx-ext)=refused)
+ same => n,NoOp(RaushPBX extension ${ext} is in a call and has call waiting off)
+ same => n,Set(SHARED(RPBX_ONE_CALL,${ARG1})=${ext})
+ same => n,SoftHangup(${CHANNEL})
+ same => n,Return()
+
+; Busy, without voicemail: a sentence and the busy tone. The call is not answered, so a caller
+; from outside does not pay for it.
+[rpbx-busy]
+{% for e in single if not e.voicemail %}
+exten => {{ e.number }},1,Set(CDR(rpbx_result)=busy)
+{% if busy_sound != "none" %}
+ same => n,Progress()
+ same => n,Wait(0.5)
+{% if busy_sound == "sentence" %}
+ same => n,Playback(rpbx-busy,noanswer)
+{% else %}
+ same => n,Playback(vm-extension{% for d in e.number %}&digits/{{ d }}{% endfor %}&vm-isonphone,noanswer)
+{% endif %}
+{% endif %}
+ same => n,Busy(5)
+ same => n,Hangup()
+{% endfor %}
+{% endif %}
 
 ; Leave a message: from an unanswered call above, or a destination "voicemail". Most callers just
 ; hang up after speaking, and the call record is closed by then. So a hangup handler writes to the
@@ -212,11 +262,11 @@ exten => s,1,Set(RPBX_IVR_STEPS=$[0${RPBX_IVR_STEPS} + 1])
  same => n,NoOp(RaushPBX ring group {{ g.number }} for ${CALLERID(num)})
  same => n,Gosub(rpbx-cdr-menu,s,1({{ g.number }}))
 {% if g.members and g.strategy == "ringall" %}
- same => n,Dial({% for m in g.members %}PJSIP/{{ m }}{{ "&" if not loop.last }}{% endfor %},{{ g.ring_time }},U(rpbx-picked-up))
+ same => n,Dial({% for m in g.members %}PJSIP/{{ m }}{{ "&" if not loop.last }}{% endfor %},{{ g.ring_time }},{{ one_call if g.members | select("in", single_numbers) | list }}U(rpbx-picked-up))
  same => n,GotoIf($["${DIALSTATUS}" = "ANSWER"]?done)
 {% else %}
 {% for m in g.members %}
- same => n,Dial(PJSIP/{{ m }},{{ g.ring_time }},U(rpbx-picked-up))
+ same => n,Dial(PJSIP/{{ m }},{{ g.ring_time }},{{ one_call if m in single_numbers }}U(rpbx-picked-up))
  same => n,GotoIf($["${DIALSTATUS}" = "ANSWER"]?done)
 {% endfor %}
 {% endif %}
@@ -252,7 +302,7 @@ exten => s,1,Set(RPBX_IVR_STEPS=$[0${RPBX_IVR_STEPS} + 1])
  same => n,Set(CHANNEL(language)=${CHANNEL(language)}_queue)
 {% endif %}
 {% endif %}
- same => n,Queue(rpbx-{{ q.number }},{{ "" if q.music else "r" }},,,{{ q.max_wait }},,rpbx-picked-up)
+ same => n,Queue(rpbx-{{ q.number }},{{ "" if q.music else "r" }}{{ one_call if q.members | select("in", single_numbers) | list }},,,{{ q.max_wait }},,rpbx-picked-up)
 {% if language != "en" %}
  same => n,Set(CHANNEL(language)=${CHANNEL(language):0:-6})
 {% endif %}

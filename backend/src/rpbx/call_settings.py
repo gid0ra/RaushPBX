@@ -12,6 +12,7 @@ from rpbx.schedules import DEFAULT_TIMEZONE
 MAX_OUTBOUND_KEY = "calls.max_outbound"
 INBOUND_DEFAULT_KEY = "calls.inbound_default"
 TIMEZONE_KEY = "calls.timezone"
+CALL_WAITING_KEY = "calls.call_waiting"
 # Calls to a number without an inbound route go here until an admin changes it.
 INBOUND_DEFAULT = "1001"
 
@@ -21,6 +22,12 @@ async def max_outbound_calls(db: AsyncSession) -> int | None:
     row = await db.scalar(select(AppSetting).where(AppSetting.key == MAX_OUTBOUND_KEY))
     value = row.value if row else None
     return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+async def call_waiting_default(db: AsyncSession) -> bool:
+    """Whether an extension that is in a call gets a second one; an extension can differ."""
+    row = await db.get(AppSetting, CALL_WAITING_KEY)
+    return row is None or row.value is not False
 
 
 HANGUP = {"type": "hangup"}

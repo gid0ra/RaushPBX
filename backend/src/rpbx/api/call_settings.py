@@ -12,10 +12,12 @@ from rpbx.api.menus import Destination
 from rpbx.audit import audit
 from rpbx.auth.deps import client_ip, require
 from rpbx.call_settings import (
+    CALL_WAITING_KEY,
     HANGUP,
     INBOUND_DEFAULT_KEY,
     MAX_OUTBOUND_KEY,
     TIMEZONE_KEY,
+    call_waiting_default,
     inbound_default,
     max_outbound_calls,
     pbx_timezone,
@@ -47,6 +49,10 @@ class CallSettings(BaseModel):
     timezone: str = Field(
         default=DEFAULT_TIMEZONE, description="Time zone of office hours (IANA name)"
     )
+    call_waiting: bool = Field(
+        default=True,
+        description="An extension in a call gets a second one (extensions can differ)",
+    )
 
 
 class CallSettingsUpdate(BaseModel):
@@ -58,6 +64,7 @@ class CallSettingsUpdate(BaseModel):
         default=None, max_length=8, description="Up to v0.3; empty = refuse"
     )
     timezone: str | None = Field(default=None, max_length=64, examples=["Asia/Tehran"])
+    call_waiting: bool | None = None
 
 
 async def _current(db: AsyncSession) -> CallSettings:
@@ -67,6 +74,7 @@ async def _current(db: AsyncSession) -> CallSettings:
         inbound_default=Destination(**dest),
         inbound_default_extension=dest["target"] if dest["type"] == "extension" else None,
         timezone=await pbx_timezone(db),
+        call_waiting=await call_waiting_default(db),
     )
 
 
@@ -117,6 +125,9 @@ async def put_call_settings(
         if tz != old.timezone:
             await _store(db, TIMEZONE_KEY, tz, delete_when_none=False)
             changes["timezone"] = {"from": old.timezone, "to": tz}
+    if body.call_waiting is not None and body.call_waiting != old.call_waiting:
+        await _store(db, CALL_WAITING_KEY, body.call_waiting, delete_when_none=False)
+        changes["call_waiting"] = {"from": old.call_waiting, "to": body.call_waiting}
     if changes:
         audit(
             db,
