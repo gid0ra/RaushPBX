@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 
@@ -18,7 +18,7 @@ import {
 } from "../../api/phones";
 import { useAuth } from "../../auth";
 import { ConfirmDelete } from "../../components/ConfirmDelete";
-import { btn, Dialog, inputClass } from "../../components/Dialog";
+import { btn, inputClass } from "../../components/Dialog";
 import { describedBy, EmptyNote, ErrorAlert, Field, Ltr, rowClass, tableWrap, theadClass } from "../../components/Form";
 import { ImportDialog } from "../../components/ImportDialog";
 import { Spinner } from "../../components/Spinner";
@@ -26,6 +26,8 @@ import { formatTime } from "../../format";
 import { ConfigDialog } from "./ConfigDialog";
 import { SoftphoneDialog } from "./SoftphoneDialog";
 import { type WebPasswordChange, webPasswordError, WebPasswordSection } from "./WebPassword";
+import { Beside, fields, FormPanel } from "../../components/FormPanel";
+import { type Unsaved, useUnsaved } from "../../components/Unsaved";
 import { PageHead } from "../../components/PageHead";
 
 type Open =
@@ -51,6 +53,8 @@ export function PhonesPage() {
   const extensions = useQuery({ queryKey: ["extensions", "all"], queryFn: extensionsApi.all });
   const names = new Map((extensions.data ?? []).map((x) => [x.number, x.display_name]));
   const close = () => setOpen(null);
+  const unsaved = useUnsaved();
+  const go = (next: Open) => unsaved.leave(() => setOpen(next));
   const refresh = () => void queryClient.invalidateQueries({ queryKey: PHONES_KEY });
 
   return (
@@ -58,13 +62,13 @@ export function PhonesPage() {
       <PageHead title={t("phones.title")}>
         {canManage && (
           <>
-            <button type="button" className={btn.primary} onClick={() => setOpen({ kind: "create" })}>
+            <button type="button" className={btn.primary} onClick={() => go({ kind: "create" })}>
               {t("phones.create")}
             </button>
-            <button type="button" className={btn.secondary} onClick={() => setOpen({ kind: "import" })}>
+            <button type="button" className={btn.secondary} onClick={() => go({ kind: "import" })}>
               {t("import.open")}
             </button>
-            <button type="button" className={btn.secondary} onClick={() => setOpen({ kind: "softphone" })}>
+            <button type="button" className={btn.secondary} onClick={() => go({ kind: "softphone" })}>
               {t("phones.softphone")}
             </button>
           </>
@@ -74,92 +78,100 @@ export function PhonesPage() {
         </a>
       </PageHead>
       <p className="text-sm text-ink2">{t("phones.intro")}</p>
-      {phones.isError && <ErrorAlert error={phones.error} known={PHONE_ERRORS} />}
-      {phones.isPending ? (
-        <Spinner />
-      ) : phones.data?.length === 0 ? (
-        <EmptyNote>{t("phones.empty")}</EmptyNote>
-      ) : (
-        <div className={tableWrap}>
-          <table className="stack w-full text-sm">
-            <thead className={theadClass}>
-              <tr>
-                <th className="p-3 text-start">{t("phones.field.mac")}</th>
-                <th className="p-3 text-start">{t("phones.field.vendor")}</th>
-                <th className="p-3 text-start">{t("phones.field.model")}</th>
-                <th className="p-3 text-start">{t("phones.field.extension")}</th>
-                <th className="p-3 text-start">{t("phones.field.label")}</th>
-                <th className="p-3 text-start">{t("phones.field.fetched")}</th>
-                {canManage && <th className="p-3 text-end">{t("extensions.actions")}</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {phones.data?.map((phone) => (
-                <tr key={phone.mac} className={rowClass} data-testid={`phone-${phone.mac}`}>
-                  <td data-label={t("phones.field.mac")} className="p-3">
-                    <Ltr className="font-mono">{formatMac(phone.mac)}</Ltr>
-                  </td>
-                  <td data-label={t("phones.field.vendor")} className="p-3">{t(`phones.vendor.${phone.vendor}`)}</td>
-                  <td data-label={t("phones.field.model")} className="p-3">
-                    <Ltr>{phone.model}</Ltr>
-                  </td>
-                  <td data-label={t("phones.field.extension")} className="p-3">
-                    {phone.extension ? (
-                      <>
-                        <Link to={`/extensions?n=${phone.extension}`} className="me-2 font-semibold text-link">
-                          <bdi dir="ltr">{phone.extension}</bdi>
-                        </Link>
-                        {names.get(phone.extension)}
-                      </>
-                    ) : (
-                      <span className="text-muted">{t("phones.unassigned")}</span>
-                    )}
-                  </td>
-                  <td data-label={t("phones.field.label")} className="p-3">{phone.label}</td>
-                  <td data-label={t("phones.field.fetched")} className="p-3">
-                    {phone.fetched_at ? (
-                      <>
-                        {formatTime(phone.fetched_at, i18n.language, SHORT_TIME)}
-                        <span className="ms-2 text-muted">
-                          <bdi dir="ltr">{phone.fetched_ip}</bdi>
-                        </span>
-                      </>
-                    ) : (
-                      <span className="text-muted">{t("phones.neverFetchedShort")}</span>
-                    )}
-                  </td>
-                  {canManage && (
-                    <td className="p-3">
-                      <div className="flex justify-end gap-2">
-                        {phone.extension && (
-                          <button type="button" className={btn.small} onClick={() => setOpen({ kind: "config", phone })}>
-                            {t("phones.config")}
-                          </button>
-                        )}
-                        <button type="button" className={btn.small} onClick={() => setOpen({ kind: "edit", phone })}>
-                          {t("common.edit")}
-                        </button>
-                        <button type="button" className={btn.small} onClick={() => setOpen({ kind: "delete", phone })}>
-                          {t("common.delete")}
-                        </button>
-                      </div>
-                    </td>
-                  )}
+      <Beside
+        panel={
+          (open?.kind === "create" || open?.kind === "edit") && (
+            <PhoneForm
+              key={open.kind === "edit" ? open.phone.mac : "new"}
+              phone={open.kind === "edit" ? open.phone : undefined}
+              phones={phones.data ?? []}
+              extensions={extensions.data ?? []}
+              unsaved={unsaved}
+              onClose={close}
+            />
+          )
+        }
+      >
+        {phones.isError && <ErrorAlert error={phones.error} known={PHONE_ERRORS} />}
+        {phones.isPending ? (
+          <Spinner />
+        ) : phones.data?.length === 0 ? (
+          <EmptyNote>{t("phones.empty")}</EmptyNote>
+        ) : (
+          <div className={tableWrap}>
+            <table className="stack w-full text-sm">
+              <thead className={theadClass}>
+                <tr>
+                  <th className="p-3 text-start">{t("phones.field.mac")}</th>
+                  <th className="extra p-3 text-start">{t("phones.field.vendor")}</th>
+                  <th className="p-3 text-start">{t("phones.field.model")}</th>
+                  <th className="p-3 text-start">{t("phones.field.extension")}</th>
+                  <th className="extra p-3 text-start">{t("phones.field.label")}</th>
+                  <th className="extra p-3 text-start">{t("phones.field.fetched")}</th>
+                  {canManage && <th className="p-3 text-end">{t("extensions.actions")}</th>}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+              </thead>
+              <tbody>
+                {phones.data?.map((phone) => (
+                  <tr key={phone.mac} className={`${rowClass} ${open?.kind === "edit" && open.phone.mac === phone.mac ? "bg-sel text-on-sel" : ""}`} data-testid={`phone-${phone.mac}`}>
+                    <td data-label={t("phones.field.mac")} className="p-3">
+                      <Ltr className="font-mono">{formatMac(phone.mac)}</Ltr>
+                    </td>
+                    <td data-label={t("phones.field.vendor")} className="extra p-3">{t(`phones.vendor.${phone.vendor}`)}</td>
+                    <td data-label={t("phones.field.model")} className="p-3">
+                      <Ltr>{phone.model}</Ltr>
+                    </td>
+                    <td data-label={t("phones.field.extension")} className="p-3">
+                      {phone.extension ? (
+                        <>
+                          <Link to={`/extensions?n=${phone.extension}`} className="me-2 font-semibold text-link">
+                            <bdi dir="ltr">{phone.extension}</bdi>
+                          </Link>
+                          {names.get(phone.extension)}
+                        </>
+                      ) : (
+                        <span className="text-muted">{t("phones.unassigned")}</span>
+                      )}
+                    </td>
+                    <td data-label={t("phones.field.label")} className="extra p-3">{phone.label}</td>
+                    <td data-label={t("phones.field.fetched")} className="extra p-3">
+                      {phone.fetched_at ? (
+                        <>
+                          {formatTime(phone.fetched_at, i18n.language, SHORT_TIME)}
+                          <span className="ms-2 text-muted">
+                            <bdi dir="ltr">{phone.fetched_ip}</bdi>
+                          </span>
+                        </>
+                      ) : (
+                        <span className="text-muted">{t("phones.neverFetchedShort")}</span>
+                      )}
+                    </td>
+                    {canManage && (
+                      <td className="p-3">
+                        <div className="flex justify-end gap-2">
+                          {phone.extension && (
+                            <button type="button" className={btn.small} onClick={() => go({ kind: "config", phone })}>
+                              {t("phones.config")}
+                            </button>
+                          )}
+                          <button type="button" className={btn.small} onClick={() => go({ kind: "edit", phone })}>
+                            {t("common.edit")}
+                          </button>
+                          <button type="button" className={btn.small} onClick={() => go({ kind: "delete", phone })}>
+                            {t("common.delete")}
+                          </button>
+                        </div>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Beside>
 
-      {(open?.kind === "create" || open?.kind === "edit") && (
-        <PhoneDialog
-          phone={open.kind === "edit" ? open.phone : undefined}
-          phones={phones.data ?? []}
-          extensions={extensions.data ?? []}
-          onClose={close}
-        />
-      )}
+      {unsaved.question}
       {open?.kind === "softphone" && <SoftphoneDialog extensions={extensions.data ?? []} onClose={close} />}
       {open?.kind === "config" && <ConfigDialog phone={open.phone} onClose={close} />}
       {open?.kind === "delete" && (
@@ -204,15 +216,17 @@ export function validatePhone(v: {
   return errors;
 }
 
-function PhoneDialog({
+function PhoneForm({
   phone,
   phones,
   extensions,
+  unsaved,
   onClose,
 }: {
   phone?: Phone;
   phones: Phone[];
   extensions: Extension[];
+  unsaved: Unsaved;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -258,8 +272,7 @@ function PhoneDialog({
     },
   });
 
-  function onSubmit(e: FormEvent) {
-    e.preventDefault();
+  function onSubmit() {
     setTouched(true);
     if (Object.keys(errors).length === 0 && !webError) save.mutate();
   }
@@ -275,12 +288,16 @@ function PhoneDialog({
   const extensionChoices = free.map((x) => ({ value: x.number, text: `${x.number} · ${x.display_name}` }));
 
   return (
-    <Dialog
+    <FormPanel
       title={editing ? t("phones.editTitle", { mac: isolatedMac(phone.mac) }) : t("phones.createTitle")}
+      values={{ mac, vendor, model, extension, label, firmware, webPassword }}
+      unsaved={unsaved}
+      saving={save.isPending}
+      onSubmit={onSubmit}
       onClose={onClose}
     >
-      <form onSubmit={onSubmit} noValidate className="space-y-4">
-        {save.isError && <ErrorAlert error={save.error} known={PHONE_ERRORS} />}
+      {save.isError && <ErrorAlert error={save.error} known={PHONE_ERRORS} />}
+      <div className={fields}>
         {!editing && (
           <Field id="phone-mac" label={t("phones.field.mac")} error={shown.mac} help={t("phones.form.macHelp")}>
             <input
@@ -359,22 +376,14 @@ function PhoneDialog({
         <Field id="phone-label" label={t("phones.field.label")} error={shown.label}>
           <input id="phone-label" className={inputClass} value={label} onChange={(e) => setLabel(e.target.value)} {...aria.label} />
         </Field>
-        <WebPasswordSection
-          phone={phone}
-          vendor={vendor}
-          change={webPassword}
-          onChange={setWebPassword}
-          error={touched ? webError : undefined}
-        />
-        <div className="flex justify-end gap-2 pt-2">
-          <button type="button" onClick={onClose} className={btn.secondary}>
-            {t("common.cancel")}
-          </button>
-          <button type="submit" disabled={save.isPending} className={btn.primary}>
-            {save.isPending ? t("common.saving") : t("common.save")}
-          </button>
-        </div>
-      </form>
-    </Dialog>
+      </div>
+      <WebPasswordSection
+        phone={phone}
+        vendor={vendor}
+        change={webPassword}
+        onChange={setWebPassword}
+        error={touched ? webError : undefined}
+      />
+    </FormPanel>
   );
 }

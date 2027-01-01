@@ -14,6 +14,7 @@ import {
 } from "../../api/phones";
 import { btn, inputClass } from "../../components/Dialog";
 import { card, describedBy, ErrorAlert, Field, note } from "../../components/Form";
+import { FormGroup } from "../../components/FormPanel";
 import { SecretView } from "../../components/SecretView";
 import { formatTime } from "../../format";
 
@@ -84,7 +85,7 @@ function PasswordInput({
     <>
       {generate.isError && <ErrorAlert error={generate.error} known={PHONE_ERRORS} />}
       <Field id={id} label={label} error={error} help={help}>
-        <div className="flex gap-2">
+        <div className="flex items-center gap-2">
           <input
             id={id}
             className={`${inputClass} font-mono`}
@@ -132,8 +133,7 @@ export function WebPasswordSection({
   const state = phone?.web_password;
   const removing = change === "";
   return (
-    <fieldset className="space-y-3 rounded-md border border-line p-3">
-      <legend className="px-1 text-sm font-semibold">{t("phones.web.title")}</legend>
+    <FormGroup title={t("phones.web.title")}>
       {state && <WebPasswordStatus state={state} vendor={vendor} />}
       {phone && state?.source && (
         <Reveal load={() => phonesApi.webPassword(phone.mac)} label={t("phones.web.show")} />
@@ -165,7 +165,7 @@ export function WebPasswordSection({
           )}
         </>
       )}
-    </fieldset>
+    </FormGroup>
   );
 }
 

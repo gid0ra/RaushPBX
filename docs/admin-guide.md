@@ -100,6 +100,8 @@ This works the same in Windows PowerShell, macOS and Linux. Then open **http://1
 | Replace phone prompts; upload, record, rename and delete sounds and hold music; create, edit and delete voice menus, office hours, ring groups and queues; change the time zone | ✓ | |
 | System page (apply configuration, network (NAT), call record retention) | ✓ | |
 
+**New** and **Edit** on the pages of extensions, queues, ring groups, voice menus, office hours, trunks, call routes and phones open the settings beside the list (on a phone: over the page). **Save** is always in sight, and the panel asks before unsaved changes are lost.
+
 ## 5. Dashboard
 
 Refreshes every 5 seconds and shows:
@@ -124,7 +126,7 @@ Menu **Extensions**. Numbers are **1000–1999**.
 - **New extension**: number and name. Leave the password empty to get a strong one. The password is shown once after saving; copy it into the phone.
 - **Click a row** to see everything about the extension beside the list (on a phone, over the page): what is registered and from which address, its desk phone, what it may call, voicemail with its messages, the queues and ring groups it belongs to, and links to its report and its calls. The buttons below are in this panel; operators see it without them.
 - **Password**: shows the current SIP password (every view is written to the audit log). **New password** creates a new one; the phone stops working until you enter the new password.
-- **Edit**: change the name or turn the extension off. A disabled extension cannot register. Voicemail is turned on here too (section 17).
+- **Edit**: opens the settings beside the list: name, number shown outside, outside calls (section 10), second call during a call, voicemail (section 17), and whether the extension is on. An extension that is off cannot register. A line next to **Save** says when something is not saved yet, and the panel asks before changes are lost. **Cancel** drops them.
 - **Delete**: removes the extension; its phone stops working.
 
 Changes reach Asterisk within a few seconds without dropping calls. If Asterisk rejects a change, the previous configuration is restored.
@@ -265,7 +267,7 @@ With **Tell callers why a call did not work** in the call settings, a caller hea
 
 ### A second call during a call
 
-An extension that is in a call can get a second one: the phone shows it, and the user can put the first call on hold. Switch this off for all extensions in the **Call settings** above, or for one in its dialog (**Extensions** → **Edit** → **Second call during a call**: as in the call settings, on or off). It is the PBX that decides, so it works the same for every phone and app, also with two devices on one extension.
+An extension that is in a call can get a second one: the phone shows it, and the user can put the first call on hold. Switch this off for all extensions in the **Call settings** above, or for one in its settings (**Extensions** → **Edit** → **Second call during a call**: as in the call settings, on or off). It is the PBX that decides, so it works the same for every phone and app, also with two devices on one extension.
 
 When it is off, an extension counts as busy while it has any call: talking, on hold, ringing, or a call it makes itself. Then:
 
@@ -279,7 +281,7 @@ Calls the extension makes itself always work, so holding a call, asking a collea
 
 ## 10. Call permissions
 
-Each extension has an **Outside calls** setting in its dialog:
+Each extension has an **Outside calls** setting (**Extensions** → **Edit**):
 
 | Setting | May call |
 |---|---|

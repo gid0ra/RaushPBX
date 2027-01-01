@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { Extension } from "../api/extensions";
 import { MAX_MEMBERS } from "../api/queues";
 import { btn, inputClass } from "./Dialog";
+import { FormGroup } from "./FormPanel";
 
 const UP = "↑";
 const DOWN = "↓";
@@ -41,8 +42,7 @@ export function MembersEditor({
   const describe = error ? `${id}-error` : `${id}-help`;
 
   return (
-    <fieldset className="space-y-2 rounded-md border border-line p-3" aria-describedby={describe}>
-      <legend className="px-1 text-sm font-medium">{label}</legend>
+    <FormGroup title={label} describedBy={describe}>
       {members.length === 0 ? (
         <p className="text-sm text-muted">{t("members.none")}</p>
       ) : (
@@ -85,7 +85,7 @@ export function MembersEditor({
         </ol>
       )}
       {free.length > 0 && !full && (
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <select
             id={`${id}-add`}
             aria-label={t("members.addLabel")}
@@ -105,14 +105,14 @@ export function MembersEditor({
         </div>
       )}
       {error ? (
-        <span id={`${id}-error`} className="block text-sm text-bad">
+        <span id={`${id}-error`} className="block text-[0.8125rem] text-bad">
           {t(error)}
         </span>
       ) : (
-        <span id={`${id}-help`} className="block text-sm text-muted">
+        <span id={`${id}-help`} className="block text-[0.8125rem] text-muted">
           {help}
         </span>
       )}
-    </fieldset>
+    </FormGroup>
   );
 }

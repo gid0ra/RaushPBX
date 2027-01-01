@@ -15,7 +15,8 @@ import { callQueuesApi, ringGroupsApi } from "../../api/queues";
 import { voicemailApi } from "../../api/voicemail";
 import { useAuth } from "../../auth";
 import { btn } from "../../components/Dialog";
-import { card, Dot, ErrorAlert, Ltr } from "../../components/Form";
+import { card, Dot, ErrorAlert, Ltr, type Tone } from "../../components/Form";
+import { overPage } from "../../components/FormPanel";
 import { Spinner } from "../../components/Spinner";
 import { formatTime } from "../../format";
 import type { Open } from "./ExtensionsPage";
@@ -26,6 +27,14 @@ export const STATE_DOT: Record<ExtensionState, string> = {
   offline: "bg-off",
   disabled: "bg-off",
   unknown: "bg-off",
+};
+
+export const STATE_TONE: Record<ExtensionState, Tone> = {
+  online: "good",
+  unreachable: "warn",
+  offline: "off",
+  disabled: "off",
+  unknown: "off",
 };
 
 export const stateOf = (ext: Extension, status: ExtensionStatus | undefined): ExtensionState =>
@@ -70,7 +79,7 @@ export function ExtensionPanel({
       onKeyDown={(e) => {
         if (e.key === "Escape") onClose();
       }}
-      className={`${card} w-96 shrink-0 space-y-4 p-5 max-xl:fixed max-xl:inset-y-0 max-xl:end-0 max-xl:z-40 max-xl:w-full max-xl:max-w-md max-xl:overflow-y-auto max-xl:rounded-none max-xl:shadow-xl`}
+      className={`${card} w-96 shrink-0 space-y-4 p-5 max-xl:max-w-md max-xl:overflow-y-auto ${overPage}`}
     >
       <div className="flex items-start gap-3">
         <div className="me-auto min-w-0">

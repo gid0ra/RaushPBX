@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -12,14 +12,24 @@ import {
   type TrunkType,
   validateTrunk,
 } from "../../api/trunks";
-import { btn, Dialog, inputClass } from "../../components/Dialog";
+import { btn, inputClass } from "../../components/Dialog";
 import { describedBy, ErrorAlert, Field } from "../../components/Form";
+import { fields, FormGroup, FormPanel, Switch, wide } from "../../components/FormPanel";
+import type { Unsaved } from "../../components/Unsaved";
 import { TRUNK_TEMPLATES } from "./templates";
 
 const orNull = (v: string) => (v.trim() ? v.trim() : null);
 
 /** Create (no `trunk`) or edit a trunk. */
-export function TrunkFormDialog({ trunk, onClose }: { trunk?: Trunk; onClose: () => void }) {
+export function TrunkForm({
+  trunk,
+  unsaved,
+  onClose,
+}: {
+  trunk?: Trunk;
+  unsaved: Unsaved;
+  onClose: () => void;
+}) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const editing = !!trunk;
@@ -92,8 +102,7 @@ export function TrunkFormDialog({ trunk, onClose }: { trunk?: Trunk; onClose: ()
     },
   });
 
-  function onSubmit(e: FormEvent) {
-    e.preventDefault();
+  function onSubmit() {
     setTouched(true);
     if (Object.keys(errors).length === 0) save.mutate();
   }
@@ -126,7 +135,7 @@ export function TrunkFormDialog({ trunk, onClose }: { trunk?: Trunk; onClose: ()
       ? t("trunks.form.optional")
       : undefined;
 
-  const fields = {
+  const input = {
     name: text("name", { help: t("trunks.form.nameHelp") }),
     label: text("label", { ltr: false }),
     host: text("host", { help: t("trunks.form.hostHelp") }),
@@ -141,28 +150,38 @@ export function TrunkFormDialog({ trunk, onClose }: { trunk?: Trunk; onClose: ()
   const passwordAria = describedBy("trunk-password", shown.password, passwordHelp);
 
   return (
-    <Dialog title={editing ? t("trunks.editTitle", { name: trunk.name }) : t("trunks.createTitle")} onClose={onClose}>
-      <form onSubmit={onSubmit} noValidate className="space-y-4">
-        {save.isError && <ErrorAlert error={save.error} known={TRUNK_ERRORS} />}
-        {!editing && (
-          <Field id="trunk-template" label={t("trunks.templates.label")} help={tpl ? t(tpl.note) : undefined}>
-            <select
-              id="trunk-template"
-              className={inputClass}
-              value={template}
-              onChange={(e) => applyTemplate(e.target.value)}
-              aria-describedby="trunk-template-help"
-            >
-              {TRUNK_TEMPLATES.map((x) => (
-                <option key={x.id} value={x.id}>
-                  {t(`trunks.templates.${x.id}`)}
-                </option>
-              ))}
-            </select>
-          </Field>
-        )}
-        {!editing && fields.name}
-        {fields.label}
+    <FormPanel
+      title={editing ? t("trunks.editTitle", { name: trunk.name }) : t("trunks.createTitle")}
+      initial={trunk?.label.trim().charAt(0)}
+      values={{ ...v, removePassword }}
+      unsaved={unsaved}
+      saving={save.isPending}
+      onSubmit={onSubmit}
+      onClose={onClose}
+    >
+      {save.isError && <ErrorAlert error={save.error} known={TRUNK_ERRORS} />}
+      {!editing && (
+        <Field id="trunk-template" label={t("trunks.templates.label")} help={tpl ? t(tpl.note) : undefined}>
+          <select
+            id="trunk-template"
+            className={inputClass}
+            value={template}
+            onChange={(e) => applyTemplate(e.target.value)}
+            aria-describedby="trunk-template-help"
+          >
+            {TRUNK_TEMPLATES.map((x) => (
+              <option key={x.id} value={x.id}>
+                {t(`trunks.templates.${x.id}`)}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
+      <div className={fields}>
+        {!editing && input.name}
+        {input.label}
+      </div>
+      <FormGroup title={t("trunks.group.connection")}>
         <fieldset>
           <legend className="text-sm font-medium">{t("trunks.field.type")}</legend>
           <div className="mt-1 flex flex-wrap gap-4">
@@ -173,37 +192,45 @@ export function TrunkFormDialog({ trunk, onClose }: { trunk?: Trunk; onClose: ()
               </label>
             ))}
           </div>
-          <p className="text-sm text-muted">{t(`trunks.typeHelp.${v.type}`)}</p>
+          <p className="text-[0.8125rem] text-muted">{t(`trunks.typeHelp.${v.type}`)}</p>
         </fieldset>
-        <div className="grid gap-4 sm:grid-cols-3">
-          <div className="sm:col-span-2">{fields.host}</div>
-          {fields.port}
-        </div>
-        {fields.username}
-        <Field
-          id="trunk-password"
-          label={t("trunks.field.password")}
-          error={shown.password}
-          help={passwordHelp}
-        >
-          <input
+        <div className={fields}>
+          {input.host}
+          {input.port}
+          {input.username}
+          <Field
             id="trunk-password"
-            type="password"
-            className={inputClass}
-            dir="ltr"
-            autoComplete="new-password"
-            value={v.password}
-            disabled={removePassword}
-            onChange={(e) => set("password", e.target.value)}
-            {...passwordAria}
-          />
-        </Field>
+            label={t("trunks.field.password")}
+            error={shown.password}
+            help={passwordHelp}
+          >
+            <input
+              id="trunk-password"
+              type="password"
+              className={inputClass}
+              dir="ltr"
+              autoComplete="new-password"
+              value={v.password}
+              disabled={removePassword}
+              onChange={(e) => set("password", e.target.value)}
+              {...passwordAria}
+            />
+          </Field>
+        </div>
         {trunk?.has_password && v.type === "ip" && (
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={removePassword} onChange={(e) => setRemovePassword(e.target.checked)} />
-            <span>{t("trunks.form.removePassword")}</span>
-          </label>
+          <Switch
+            id="trunk-remove-password"
+            label={t("trunks.form.removePassword")}
+            checked={removePassword}
+            onChange={setRemovePassword}
+          />
         )}
+      </FormGroup>
+      <FormGroup title={t("extensions.panel.calls")}>
+        <div className={fields}>
+          {input.caller_id}
+          {input.max_channels}
+        </div>
         <fieldset>
           <legend className="text-sm font-medium">{t("trunks.field.codecs")}</legend>
           <div className="mt-1 flex flex-wrap gap-4" dir="ltr">
@@ -227,33 +254,22 @@ export function TrunkFormDialog({ trunk, onClose }: { trunk?: Trunk; onClose: ()
           </div>
           {shown.codecs && <span className="text-sm text-bad">{t(shown.codecs)}</span>}
         </fieldset>
-        <div className="grid gap-4 sm:grid-cols-2">
-          {fields.caller_id}
-          {fields.max_channels}
-        </div>
+      </FormGroup>
+      <FormGroup title={t("trunks.group.more")}>
         <button type="button" className={btn.small} onClick={() => setAdvanced(!advanced)} aria-expanded={advanced}>
           {advanced ? t("trunks.form.hideAdvanced") : t("trunks.form.showAdvanced")}
         </button>
         {advanced && (
-          <div className="space-y-4">
-            {fields.auth_username}
-            {fields.from_user}
-            {fields.from_domain}
+          <div className={fields}>
+            <div className={wide}>{input.auth_username}</div>
+            {input.from_user}
+            {input.from_domain}
           </div>
         )}
-        <label className="flex items-center gap-2">
-          <input type="checkbox" checked={v.enabled} onChange={(e) => set("enabled", e.target.checked)} />
-          <span>{t("trunks.field.enabled")}</span>
-        </label>
-        <div className="flex justify-end gap-2 pt-2">
-          <button type="button" onClick={onClose} className={btn.secondary}>
-            {t("common.cancel")}
-          </button>
-          <button type="submit" disabled={save.isPending} className={btn.primary}>
-            {save.isPending ? t("common.saving") : t("common.save")}
-          </button>
-        </div>
-      </form>
-    </Dialog>
+      </FormGroup>
+      <FormGroup title={t("trunks.status")}>
+        <Switch id="trunk-enabled" label={t("trunks.field.enabled")} checked={v.enabled} onChange={(on) => set("enabled", on)} />
+      </FormGroup>
+    </FormPanel>
   );
 }

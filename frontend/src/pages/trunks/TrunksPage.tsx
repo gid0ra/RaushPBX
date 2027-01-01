@@ -9,7 +9,9 @@ import { btn, Dialog } from "../../components/Dialog";
 import { Dot, EmptyNote, ErrorAlert, Ltr, rowClass, tableWrap, theadClass } from "../../components/Form";
 import { SecretView } from "../../components/SecretView";
 import { Spinner } from "../../components/Spinner";
-import { TrunkFormDialog } from "./TrunkFormDialog";
+import { TrunkForm } from "./TrunkForm";
+import { Beside } from "../../components/FormPanel";
+import { useUnsaved } from "../../components/Unsaved";
 import { PageHead } from "../../components/PageHead";
 
 export const TRUNK_DOT: Record<TrunkState, string> = {
@@ -50,78 +52,92 @@ export function TrunksPage() {
   const stateOf = (name: string): TrunkState =>
     status.data?.items.find((s) => s.name === name)?.state ?? "unknown";
   const close = () => setOpen(null);
+  const unsaved = useUnsaved();
+  const go = (next: Open) => unsaved.leave(() => setOpen(next));
 
   return (
     <section className="space-y-4">
       <PageHead title={t("trunks.title")}>
         {canManage && (
-          <button type="button" className={btn.primary} onClick={() => setOpen({ kind: "create" })}>
+          <button type="button" className={btn.primary} onClick={() => go({ kind: "create" })}>
             {t("trunks.create")}
           </button>
         )}
       </PageHead>
       <p className="text-sm text-ink2">{t("trunks.intro")}</p>
 
-      {list.isError && <ErrorAlert error={list.error} known={TRUNK_ERRORS} />}
-      {list.isPending ? (
-        <Spinner />
-      ) : list.data && list.data.length === 0 ? (
-        <EmptyNote>{t("trunks.empty")}</EmptyNote>
-      ) : (
-        <div className={tableWrap}>
-          <table className="stack w-full text-sm">
-            <thead className={theadClass}>
-              <tr>
-                <th className="p-3 text-start">{t("trunks.field.label")}</th>
-                <th className="p-3 text-start">{t("trunks.field.type")}</th>
-                <th className="p-3 text-start">{t("trunks.field.host")}</th>
-                <th className="p-3 text-start">{t("trunks.status")}</th>
-                <th className="p-3 text-start">{t("trunks.field.max_channels")}</th>
-                {canManage && <th className="p-3 text-end">{t("extensions.actions")}</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {list.data?.map((trunk) => (
-                <tr key={trunk.name} className={rowClass} data-testid={`trunk-${trunk.name}`}>
-                  <td data-label={t("trunks.field.label")} className="p-3">
-                    <span className="block font-medium">{trunk.label}</span>
-                    <Ltr className="text-xs text-muted">{trunk.name}</Ltr>
-                  </td>
-                  <td data-label={t("trunks.field.type")} className="p-3">{t(`trunks.type.${trunk.type}`)}</td>
-                  <td data-label={t("trunks.field.host")} className="p-3">
-                    <Ltr>{`${trunk.host}:${trunk.port}`}</Ltr>
-                  </td>
-                  <td data-label={t("trunks.status")} className="p-3">
-                    <TrunkStateLabel state={trunk.enabled ? stateOf(trunk.name) : "disabled"} />
-                  </td>
-                  <td data-label={t("trunks.field.max_channels")} className="p-3">{trunk.max_channels?.toLocaleString(i18n.language) ?? t("trunks.noLimit")}</td>
-                  {canManage && (
-                    <td className="p-3">
-                      <div className="flex justify-end gap-2">
-                        <button type="button" className={btn.small} onClick={() => setOpen({ kind: "edit", trunk })}>
-                          {t("common.edit")}
-                        </button>
-                        {trunk.has_password && (
-                          <button type="button" className={btn.small} onClick={() => setOpen({ kind: "secret", trunk })}>
-                            {t("extensions.password")}
-                          </button>
-                        )}
-                        <button type="button" className={btn.small} onClick={() => setOpen({ kind: "delete", trunk })}>
-                          {t("common.delete")}
-                        </button>
-                      </div>
-                    </td>
-                  )}
+      <Beside
+        panel={
+          (open?.kind === "create" || open?.kind === "edit") && (
+            <TrunkForm
+              key={open.kind === "edit" ? open.trunk.name : "new"}
+              trunk={open.kind === "edit" ? open.trunk : undefined}
+              unsaved={unsaved}
+              onClose={close}
+            />
+          )
+        }
+      >
+        {list.isError && <ErrorAlert error={list.error} known={TRUNK_ERRORS} />}
+        {list.isPending ? (
+          <Spinner />
+        ) : list.data && list.data.length === 0 ? (
+          <EmptyNote>{t("trunks.empty")}</EmptyNote>
+        ) : (
+          <div className={tableWrap}>
+            <table className="stack w-full text-sm">
+              <thead className={theadClass}>
+                <tr>
+                  <th className="p-3 text-start">{t("trunks.field.label")}</th>
+                  <th className="extra p-3 text-start">{t("trunks.field.type")}</th>
+                  <th className="p-3 text-start">{t("trunks.field.host")}</th>
+                  <th className="p-3 text-start">{t("trunks.status")}</th>
+                  <th className="extra p-3 text-start">{t("trunks.field.max_channels")}</th>
+                  {canManage && <th className="p-3 text-end">{t("extensions.actions")}</th>}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      <p className="text-xs text-muted">{t("dashboard.refreshNote")}</p>
+              </thead>
+              <tbody>
+                {list.data?.map((trunk) => (
+                  <tr key={trunk.name} className={`${rowClass} ${open?.kind === "edit" && open.trunk.name === trunk.name ? "bg-sel text-on-sel" : ""}`} data-testid={`trunk-${trunk.name}`}>
+                    <td data-label={t("trunks.field.label")} className="p-3">
+                      <span className="block font-medium">{trunk.label}</span>
+                      <Ltr className="text-xs text-muted">{trunk.name}</Ltr>
+                    </td>
+                    <td data-label={t("trunks.field.type")} className="extra p-3">{t(`trunks.type.${trunk.type}`)}</td>
+                    <td data-label={t("trunks.field.host")} className="p-3">
+                      <Ltr>{`${trunk.host}:${trunk.port}`}</Ltr>
+                    </td>
+                    <td data-label={t("trunks.status")} className="p-3">
+                      <TrunkStateLabel state={trunk.enabled ? stateOf(trunk.name) : "disabled"} />
+                    </td>
+                    <td data-label={t("trunks.field.max_channels")} className="extra p-3">{trunk.max_channels?.toLocaleString(i18n.language) ?? t("trunks.noLimit")}</td>
+                    {canManage && (
+                      <td className="p-3">
+                        <div className="flex justify-end gap-2">
+                          <button type="button" className={btn.small} onClick={() => go({ kind: "edit", trunk })}>
+                            {t("common.edit")}
+                          </button>
+                          {trunk.has_password && (
+                            <button type="button" className={btn.small} onClick={() => go({ kind: "secret", trunk })}>
+                              {t("extensions.password")}
+                            </button>
+                          )}
+                          <button type="button" className={btn.small} onClick={() => go({ kind: "delete", trunk })}>
+                            {t("common.delete")}
+                          </button>
+                        </div>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <p className="text-xs text-muted">{t("dashboard.refreshNote")}</p>
+      </Beside>
 
-      {open?.kind === "create" && <TrunkFormDialog onClose={close} />}
-      {open?.kind === "edit" && <TrunkFormDialog trunk={open.trunk} onClose={close} />}
+      {unsaved.question}
       {open?.kind === "delete" && (
         <ConfirmDelete
           title={t("trunks.deleteTitle", { name: open.trunk.label })}

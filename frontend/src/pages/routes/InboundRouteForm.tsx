@@ -1,26 +1,30 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { Extension } from "../../api/extensions";
 import { cleanDest, type Destination, type Menu, type Schedule } from "../../api/ivr";
 import { cleanDid, type InboundRoute, inboundApi, TRUNK_ERRORS, validateInbound } from "../../api/trunks";
 import { DestinationPicker } from "../../components/DestinationPicker";
-import { btn, Dialog, inputClass } from "../../components/Dialog";
+import { inputClass } from "../../components/Dialog";
 import { describedBy, ErrorAlert, Field } from "../../components/Form";
+import { fields, FormGroup, FormPanel, Switch } from "../../components/FormPanel";
+import type { Unsaved } from "../../components/Unsaved";
 
 /** Create (no `route`) or edit an inbound route. */
-export function InboundRouteDialog({
+export function InboundRouteForm({
   route,
   extensions,
   menus,
   schedules,
+  unsaved,
   onClose,
 }: {
   route?: InboundRoute;
   extensions: Extension[];
   menus: Menu[];
   schedules: Schedule[];
+  unsaved: Unsaved;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -66,16 +70,23 @@ export function InboundRouteDialog({
     schedule: describedBy("inbound-schedule", undefined, true),
   };
 
-  function onSubmit(e: FormEvent) {
-    e.preventDefault();
+  function onSubmit() {
     setTouched(true);
     if (Object.keys(errors).length === 0) save.mutate();
   }
 
   return (
-    <Dialog title={editing ? t("inbound.editTitle", { did: route.did }) : t("inbound.createTitle")} onClose={onClose}>
-      <form onSubmit={onSubmit} noValidate className="space-y-4">
-        {save.isError && <ErrorAlert error={save.error} known={TRUNK_ERRORS} />}
+    <FormPanel
+      title={editing ? t("inbound.editTitle", { did: route.did }) : t("inbound.createTitle")}
+      initial={route?.label.trim().charAt(0)}
+      values={{ did, label, destination, schedule, closed, enabled }}
+      unsaved={unsaved}
+      saving={save.isPending}
+      onSubmit={onSubmit}
+      onClose={onClose}
+    >
+      {save.isError && <ErrorAlert error={save.error} known={TRUNK_ERRORS} />}
+      <div className={fields}>
         {!editing && (
           <Field id="inbound-did" label={t("inbound.field.did")} error={shown.did} help={t("inbound.form.didHelp")}>
             <input
@@ -98,6 +109,8 @@ export function InboundRouteDialog({
             {...aria.label}
           />
         </Field>
+      </div>
+      <FormGroup title={t("inbound.group.where")}>
         <DestinationPicker
           id="inbound-destination"
           label={t("inbound.field.destination")}
@@ -132,19 +145,10 @@ export function InboundRouteDialog({
             {...lists}
           />
         )}
-        <label className="flex items-center gap-2">
-          <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
-          <span>{t("trunks.field.enabled")}</span>
-        </label>
-        <div className="flex justify-end gap-2 pt-2">
-          <button type="button" onClick={onClose} className={btn.secondary}>
-            {t("common.cancel")}
-          </button>
-          <button type="submit" disabled={save.isPending} className={btn.primary}>
-            {save.isPending ? t("common.saving") : t("common.save")}
-          </button>
-        </div>
-      </form>
-    </Dialog>
+      </FormGroup>
+      <FormGroup title={t("trunks.status")}>
+        <Switch id="inbound-enabled" label={t("trunks.field.enabled")} checked={enabled} onChange={setEnabled} />
+      </FormGroup>
+    </FormPanel>
   );
 }

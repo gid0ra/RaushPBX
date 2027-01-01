@@ -126,6 +126,23 @@ describe("Queues page", () => {
     await act(() => i18n.changeLanguage("en"));
   });
 
+  it("asks before changes are lost, and sends a switch that was turned off", async () => {
+    const { sent } = backend(ADMIN);
+    renderAt("/queues");
+    const row = await screen.findByTestId("queue-2200");
+    await userEvent.click(within(row).getByRole("button", { name: en["common.edit"] }));
+    const form = await screen.findByTestId("form-panel");
+    await userEvent.click(within(form).getByRole("switch", { name: en["queues.field.music"] }));
+    expect(within(form).getByRole("status")).toHaveTextContent(en["unsaved.short"]);
+    // The list stays usable, but another form opens only after the question.
+    await userEvent.click(screen.getByRole("button", { name: en["queues.create"] }));
+    await userEvent.click(await screen.findByRole("button", { name: en["unsaved.stay"] }));
+    expect(within(form).getByRole("switch", { name: en["queues.field.music"] })).not.toBeChecked();
+    await userEvent.click(within(form).getByRole("button", { name: en["common.save"] }));
+    await waitFor(() => expect(screen.queryByTestId("form-panel")).not.toBeInTheDocument());
+    expect(sent[0].body).toMatchObject({ music: false });
+  });
+
   it("edits a queue and shows a refused delete", async () => {
     const { sent } = backend(ADMIN);
     renderAt("/queues");

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { type Extension, extensionsApi } from "../../api/extensions";
@@ -20,9 +20,11 @@ import {
 import { useAuth } from "../../auth";
 import { ConfirmDelete } from "../../components/ConfirmDelete";
 import { DestinationPicker, useDestLabel } from "../../components/DestinationPicker";
-import { btn, Dialog, inputClass } from "../../components/Dialog";
+import { btn, inputClass } from "../../components/Dialog";
 import { describedBy, EmptyNote, ErrorAlert, Field, Ltr, rowClass, tableWrap, theadClass } from "../../components/Form";
 import { Spinner } from "../../components/Spinner";
+import { Beside, fields, FormGroup, FormPanel, Switch } from "../../components/FormPanel";
+import { type Unsaved, useUnsaved } from "../../components/Unsaved";
 import { PageHead } from "../../components/PageHead";
 
 type Open = { kind: "create" } | { kind: "edit"; menu: Menu } | { kind: "delete"; menu: Menu } | null;
@@ -40,86 +42,96 @@ export function MenusPage() {
   const destLabel = useDestLabel(lists);
   const soundLabel = (id: number | null) => sounds.data?.find((s) => s.id === id)?.label ?? "";
   const close = () => setOpen(null);
+  const unsaved = useUnsaved();
+  const go = (next: Open) => unsaved.leave(() => setOpen(next));
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["menus"] });
 
   return (
     <section className="space-y-4">
       <PageHead title={t("menus.title")}>
         {canManage && (
-          <button type="button" className={btn.primary} onClick={() => setOpen({ kind: "create" })}>
+          <button type="button" className={btn.primary} onClick={() => go({ kind: "create" })}>
             {t("menus.create")}
           </button>
         )}
       </PageHead>
       <p className="text-sm text-ink2">{t("menus.intro")}</p>
-      {menus.isError && <ErrorAlert error={menus.error} known={IVR_ERRORS} />}
-      {menus.isPending ? (
-        <Spinner />
-      ) : menus.data?.length === 0 ? (
-        <EmptyNote>{t("menus.empty")}</EmptyNote>
-      ) : (
-        <div className={tableWrap}>
-          <table className="stack w-full text-sm">
-            <thead className={theadClass}>
-              <tr>
-                <th className="p-3 text-start">{t("menus.field.number")}</th>
-                <th className="p-3 text-start">{t("menus.field.name")}</th>
-                <th className="p-3 text-start">{t("menus.field.greeting")}</th>
-                <th className="p-3 text-start">{t("menus.field.keys")}</th>
-                <th className="p-3 text-start">{t("menus.field.fallback")}</th>
-                {canManage && <th className="p-3 text-end">{t("extensions.actions")}</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {menus.data?.map((menu) => (
-                <tr key={menu.number} className={rowClass} data-testid={`menu-${menu.number}`}>
-                  <td data-label={t("menus.field.number")} className="p-3">
-                    <Ltr className="font-semibold">{menu.number}</Ltr>
-                  </td>
-                  <td data-label={t("menus.field.name")} className="p-3">{menu.name}</td>
-                  <td data-label={t("menus.field.greeting")} className="p-3">{soundLabel(menu.greeting_sound_id) || t("menus.noGreeting")}</td>
-                  <td data-label={t("menus.field.keys")} className="p-3">
-                    <ul className="space-y-0.5">
-                      {menu.options.map((o) => (
-                        <li key={o.key}>
-                          <span className="me-1 inline-block min-w-4 font-semibold">
-                            <bdi dir="ltr">{o.key}</bdi>
-                          </span>
-                          {destLabel(o)}
-                        </li>
-                      ))}
-                      {menu.direct_dial && <li>{t("menus.directDialOn")}</li>}
-                    </ul>
-                  </td>
-                  <td data-label={t("menus.field.fallback")} className="p-3">{destLabel(menu.fallback)}</td>
-                  {canManage && (
-                    <td className="p-3">
-                      <div className="flex justify-end gap-2">
-                        <button type="button" className={btn.small} onClick={() => setOpen({ kind: "edit", menu })}>
-                          {t("common.edit")}
-                        </button>
-                        <button type="button" className={btn.small} onClick={() => setOpen({ kind: "delete", menu })}>
-                          {t("common.delete")}
-                        </button>
-                      </div>
-                    </td>
-                  )}
+      <Beside
+        panel={
+          (open?.kind === "create" || open?.kind === "edit") && (
+            <MenuForm
+              key={open.kind === "edit" ? open.menu.number : "new"}
+              menu={open.kind === "edit" ? open.menu : undefined}
+              sounds={sounds.data ?? []}
+              extensions={extensions.data ?? []}
+              menus={menus.data ?? []}
+              unsaved={unsaved}
+              onClose={close}
+            />
+          )
+        }
+      >
+        {menus.isError && <ErrorAlert error={menus.error} known={IVR_ERRORS} />}
+        {menus.isPending ? (
+          <Spinner />
+        ) : menus.data?.length === 0 ? (
+          <EmptyNote>{t("menus.empty")}</EmptyNote>
+        ) : (
+          <div className={tableWrap}>
+            <table className="stack w-full text-sm">
+              <thead className={theadClass}>
+                <tr>
+                  <th className="p-3 text-start">{t("menus.field.number")}</th>
+                  <th className="p-3 text-start">{t("menus.field.name")}</th>
+                  <th className="extra p-3 text-start">{t("menus.field.greeting")}</th>
+                  <th className="p-3 text-start">{t("menus.field.keys")}</th>
+                  <th className="extra p-3 text-start">{t("menus.field.fallback")}</th>
+                  {canManage && <th className="p-3 text-end">{t("extensions.actions")}</th>}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+              </thead>
+              <tbody>
+                {menus.data?.map((menu) => (
+                  <tr key={menu.number} className={`${rowClass} ${open?.kind === "edit" && open.menu.number === menu.number ? "bg-sel text-on-sel" : ""}`} data-testid={`menu-${menu.number}`}>
+                    <td data-label={t("menus.field.number")} className="p-3">
+                      <Ltr className="font-semibold">{menu.number}</Ltr>
+                    </td>
+                    <td data-label={t("menus.field.name")} className="p-3">{menu.name}</td>
+                    <td data-label={t("menus.field.greeting")} className="extra p-3">{soundLabel(menu.greeting_sound_id) || t("menus.noGreeting")}</td>
+                    <td data-label={t("menus.field.keys")} className="p-3">
+                      <ul className="space-y-0.5">
+                        {menu.options.map((o) => (
+                          <li key={o.key}>
+                            <span className="me-1 inline-block min-w-4 font-semibold">
+                              <bdi dir="ltr">{o.key}</bdi>
+                            </span>
+                            {destLabel(o)}
+                          </li>
+                        ))}
+                        {menu.direct_dial && <li>{t("menus.directDialOn")}</li>}
+                      </ul>
+                    </td>
+                    <td data-label={t("menus.field.fallback")} className="extra p-3">{destLabel(menu.fallback)}</td>
+                    {canManage && (
+                      <td className="p-3">
+                        <div className="flex justify-end gap-2">
+                          <button type="button" className={btn.small} onClick={() => go({ kind: "edit", menu })}>
+                            {t("common.edit")}
+                          </button>
+                          <button type="button" className={btn.small} onClick={() => go({ kind: "delete", menu })}>
+                            {t("common.delete")}
+                          </button>
+                        </div>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Beside>
 
-      {(open?.kind === "create" || open?.kind === "edit") && (
-        <MenuDialog
-          menu={open.kind === "edit" ? open.menu : undefined}
-          sounds={sounds.data ?? []}
-          extensions={extensions.data ?? []}
-          menus={menus.data ?? []}
-          onClose={close}
-        />
-      )}
+      {unsaved.question}
       {open?.kind === "delete" && (
         <ConfirmDelete
           title={t("menus.deleteTitle", { number: open.menu.number })}
@@ -140,17 +152,19 @@ function nextNumber(menus: Menu[]): string {
   return "";
 }
 
-function MenuDialog({
+function MenuForm({
   menu,
   sounds,
   extensions,
   menus,
+  unsaved,
   onClose,
 }: {
   menu?: Menu;
   sounds: Sound[];
   extensions: Extension[];
   menus: Menu[];
+  unsaved: Unsaved;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -195,8 +209,7 @@ function MenuDialog({
     },
   });
 
-  function onSubmit(e: FormEvent) {
-    e.preventDefault();
+  function onSubmit() {
     setTouched(true);
     if (Object.keys(errors).length === 0) save.mutate();
   }
@@ -231,92 +244,94 @@ function MenuDialog({
   const invalidField = soundSelect("menu-invalid", t("menus.field.invalid"), invalid, setInvalid, t("menus.form.invalidHelp"));
 
   return (
-    <Dialog title={editing ? t("menus.editTitle", { number: menu.number }) : t("menus.createTitle")} onClose={onClose} wide>
-      <form onSubmit={onSubmit} noValidate className="space-y-4">
-        {save.isError && <ErrorAlert error={save.error} known={IVR_ERRORS} />}
-        <div className="grid gap-4 sm:grid-cols-2">
-          {!editing && (
-            <Field id="menu-number" label={t("menus.field.number")} error={shown.number} help={t("menus.form.numberHelp")}>
-              <input
-                id="menu-number"
-                className={inputClass}
-                dir="ltr"
-                inputMode="numeric"
-                value={number}
-                onChange={(e) => setNumber(e.target.value)}
-                {...aria.number}
-              />
-            </Field>
-          )}
-          <Field id="menu-name" label={t("menus.field.name")} error={shown.name}>
+    <FormPanel
+      title={editing ? t("menus.editTitle", { number: menu.number }) : t("menus.createTitle")}
+      initial={menu?.name.trim().charAt(0)}
+      values={{ number, name, greeting, invalid, timeout, tries, directDial, options, fallback }}
+      unsaved={unsaved}
+      saving={save.isPending}
+      onSubmit={onSubmit}
+      onClose={onClose}
+    >
+      {save.isError && <ErrorAlert error={save.error} known={IVR_ERRORS} />}
+      <div className={fields}>
+        {!editing && (
+          <Field id="menu-number" label={t("menus.field.number")} error={shown.number} help={t("menus.form.numberHelp")}>
             <input
-              id="menu-name"
+              id="menu-number"
               className={inputClass}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              {...aria.name}
+              dir="ltr"
+              inputMode="numeric"
+              value={number}
+              onChange={(e) => setNumber(e.target.value)}
+              {...aria.number}
             />
           </Field>
-        </div>
-        {greetingField}
+        )}
+        <Field id="menu-name" label={t("menus.field.name")} error={shown.name}>
+          <input
+            id="menu-name"
+            className={inputClass}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            {...aria.name}
+          />
+        </Field>
+      </div>
+      {greetingField}
 
-        <fieldset className="space-y-3 rounded-md border border-line p-3">
-          <legend className="px-1 text-sm font-medium">{t("menus.field.keys")}</legend>
-          {options.length === 0 && <p className="text-sm text-muted">{t("menus.form.noKeys")}</p>}
-          {options.map((o, i) => (
-            <div key={i} className="flex flex-wrap items-end gap-2" data-testid={`option-${i}`}>
-              <div>
-                <label htmlFor={`menu-key-${i}`} className="text-sm font-medium">
-                  {t("menus.field.key")}
-                </label>
-                <select
-                  id={`menu-key-${i}`}
-                  dir="ltr"
-                  className={`${inputClass} w-20`}
-                  value={o.key}
-                  onChange={(e) => setOption(i, { ...o, key: e.target.value })}
-                >
-                  {KEYS.filter((k) => k === o.key || !options.some((x) => x.key === k)).map((k) => (
-                    <option key={k} value={k}>
-                      {k}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="min-w-60 flex-1">
-                <DestinationPicker
-                  id={`menu-dest-${i}`}
-                  label={t("menus.form.keyGoesTo", { key: o.key })}
-                  value={o}
-                  onChange={(d) => setOption(i, { key: o.key, ...d })}
-                  allowRepeat
-                  error={shown[`option-${i}`]}
-                  {...lists}
-                />
-              </div>
-              <button
-                type="button"
-                className={btn.small}
-                aria-label={t("menus.form.removeKey", { key: o.key })}
-                onClick={() => setOptions(options.filter((_, j) => j !== i))}
+      <FormGroup title={t("menus.field.keys")}>
+        {options.length === 0 && <p className="text-sm text-muted">{t("menus.form.noKeys")}</p>}
+        {options.map((o, i) => (
+          <div key={i} className="flex flex-wrap items-end gap-2" data-testid={`option-${i}`}>
+            <div>
+              <label htmlFor={`menu-key-${i}`} className="text-sm font-medium">
+                {t("menus.field.key")}
+              </label>
+              <select
+                id={`menu-key-${i}`}
+                dir="ltr"
+                className={`${inputClass} w-20`}
+                value={o.key}
+                onChange={(e) => setOption(i, { ...o, key: e.target.value })}
               >
-                {t("common.remove")}
-              </button>
+                {KEYS.filter((k) => k === o.key || !options.some((x) => x.key === k)).map((k) => (
+                  <option key={k} value={k}>
+                    {k}
+                  </option>
+                ))}
+              </select>
             </div>
-          ))}
-          {freeKeys.length > 0 && (
-            <button type="button" className={btn.small} onClick={addOption}>
-              {t("menus.form.addKey")}
+            <div className="min-w-60 flex-1">
+              <DestinationPicker
+                id={`menu-dest-${i}`}
+                label={t("menus.form.keyGoesTo", { key: o.key })}
+                value={o}
+                onChange={(d) => setOption(i, { key: o.key, ...d })}
+                allowRepeat
+                error={shown[`option-${i}`]}
+                {...lists}
+              />
+            </div>
+            <button
+              type="button"
+              className={btn.small}
+              aria-label={t("menus.form.removeKey", { key: o.key })}
+              onClick={() => setOptions(options.filter((_, j) => j !== i))}
+            >
+              {t("common.remove")}
             </button>
-          )}
-        </fieldset>
-
-        <label className="flex items-center gap-2">
-          <input type="checkbox" checked={directDial} onChange={(e) => setDirectDial(e.target.checked)} />
-          <span>{t("menus.field.directDial")}</span>
-        </label>
-
-        <div className="grid gap-4 sm:grid-cols-2">
+          </div>
+        ))}
+        {freeKeys.length > 0 && (
+          <button type="button" className={btn.small} onClick={addOption}>
+            {t("menus.form.addKey")}
+          </button>
+        )}
+        <Switch id="menu-direct" label={t("menus.field.directDial")} checked={directDial} onChange={setDirectDial} />
+      </FormGroup>
+      <FormGroup title={t("menus.group.noKey")}>
+        <div className={fields}>
           <Field id="menu-timeout" label={t("menus.field.timeout")} error={shown.timeout} help={t("menus.form.timeoutHelp")}>
             <input
               id="menu-timeout"
@@ -348,18 +363,9 @@ function MenuDialog({
           onChange={setFallback}
           error={shown.fallback}
           {...lists}
+          help={t("menus.form.fallbackHelp")}
         />
-        <p className="text-sm text-muted">{t("menus.form.fallbackHelp")}</p>
-
-        <div className="flex justify-end gap-2 pt-2">
-          <button type="button" onClick={onClose} className={btn.secondary}>
-            {t("common.cancel")}
-          </button>
-          <button type="submit" disabled={save.isPending} className={btn.primary}>
-            {save.isPending ? t("common.saving") : t("common.save")}
-          </button>
-        </div>
-      </form>
-    </Dialog>
+      </FormGroup>
+    </FormPanel>
   );
 }

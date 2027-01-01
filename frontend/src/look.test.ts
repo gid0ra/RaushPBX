@@ -47,6 +47,7 @@ const MARKS = [
   ["ctl", "panel"],
   ["off", "panel"],
   ["accent", "soft"],
+  ["accent", "panel"],
   ["chart1", "panel"],
   ["chart2", "panel"],
   ["chart3", "panel"],

@@ -19,17 +19,19 @@ import { ImportDialog } from "../../components/ImportDialog";
 import { Spinner } from "../../components/Spinner";
 import { DeleteDialog } from "./DeleteDialog";
 import { ExtensionPanel, STATE_DOT, stateOf } from "./ExtensionPanel";
-import { ExtensionFormDialog } from "./ExtensionFormDialog";
+import { ExtensionForm } from "./ExtensionForm";
 import { PinDialog } from "./PinDialog";
 import { SecretDialog } from "./SecretDialog";
 import { Dot, EmptyNote, rowClass, tableWrap, theadClass } from "../../components/Form";
+import { Beside } from "../../components/FormPanel";
+import { useUnsaved } from "../../components/Unsaved";
 import { PageHead } from "../../components/PageHead";
 
 export const PAGE_SIZE = 25;
 const EXTENSIONS_KEY = ["extensions"] as const;
 const EXTENSION = /^\d{1,8}$/;
 
-/** The dialog that is open. */
+/** The form or dialog that is open. */
 export type Open =
   | { kind: "create" }
   | { kind: "edit"; extension: Extension }
@@ -78,6 +80,8 @@ export function ExtensionsPage() {
   const total = list.data?.total ?? 0;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const close = () => setOpen(null);
+  const unsaved = useUnsaved();
+  const { leave } = unsaved;
 
   // The chosen extension is in the address, so other pages can link to it.
   const [params, setParams] = useSearchParams();
@@ -94,10 +98,10 @@ export function ExtensionsPage() {
       <PageHead title={t("extensions.title")}>
         {canManage && (
           <>
-            <button type="button" className={btn.primary} onClick={() => setOpen({ kind: "create" })}>
+            <button type="button" className={btn.primary} onClick={() => leave(() => setOpen({ kind: "create" }))}>
               {t("extensions.create")}
             </button>
-            <button type="button" className={btn.secondary} onClick={() => setOpen({ kind: "import" })}>
+            <button type="button" className={btn.secondary} onClick={() => leave(() => setOpen({ kind: "import" }))}>
               {t("import.open")}
             </button>
           </>
@@ -112,22 +116,50 @@ export function ExtensionsPage() {
         )}
       </PageHead>
 
-      <div>
-        <label htmlFor="ext-search" className="sr-only">
-          {t("extensions.search")}
-        </label>
-        <input
-          id="ext-search"
-          type="search"
-          className={`${inputClass} max-w-sm`}
-          placeholder={t("extensions.search")}
-          value={searchInput}
-          onChange={(e) => setSearchInput(e.target.value)}
-        />
-      </div>
-
-      <div className="flex items-start gap-5">
-        <div className="min-w-0 flex-1 space-y-4">
+      <Beside
+        panel={
+          open?.kind === "create" ? (
+            <ExtensionForm
+              key="new"
+              unsaved={unsaved}
+              onClose={close}
+              onCreated={(number, password) => setOpen({ kind: "secret", number, initial: password })}
+            />
+          ) : open?.kind === "edit" ? (
+            <ExtensionForm
+              key={open.extension.number}
+              extension={open.extension}
+              status={statusByNumber.get(open.extension.number)}
+              unsaved={unsaved}
+              onClose={close}
+            />
+          ) : (
+            number && (
+              <ExtensionPanel
+                key={number}
+                number={number}
+                listed={list.data?.items.find((x) => x.number === number)}
+                status={statusByNumber.get(number)}
+                onOpen={setOpen}
+                onClose={deselect}
+              />
+            )
+          )
+        }
+      >
+        <div>
+          <label htmlFor="ext-search" className="sr-only">
+            {t("extensions.search")}
+          </label>
+          <input
+            id="ext-search"
+            type="search"
+            className={`${inputClass} max-w-sm`}
+            placeholder={t("extensions.search")}
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+          />
+        </div>
           {list.isError && (
             <p role="alert" className="text-bad">
               {t(errorKey(list.error, EXTENSION_ERRORS))}
@@ -147,9 +179,9 @@ export function ExtensionsPage() {
                     <th className="p-3 text-start">{t("extensions.number")}</th>
                     <th className="p-3 text-start">{t("extensions.name")}</th>
                     <th className="p-3 text-start">{t("extensions.status")}</th>
-                    <th className="p-3 text-start max-sm:hidden">{t("extensions.device")}</th>
-                    <th className="p-3 text-start max-sm:hidden">{t("extensions.form.permission")}</th>
-                    <th className="p-3 text-start max-sm:hidden">{t("extensions.voicemail")}</th>
+                    <th className="extra p-3 text-start max-sm:hidden">{t("extensions.device")}</th>
+                    <th className="extra p-3 text-start max-sm:hidden">{t("extensions.form.permission")}</th>
+                    <th className="extra p-3 text-start max-sm:hidden">{t("extensions.voicemail")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -159,7 +191,12 @@ export function ExtensionsPage() {
                       ext={ext}
                       status={statusByNumber.get(ext.number)}
                       selected={ext.number === number}
-                      onSelect={() => select(ext.number)}
+                      onSelect={() =>
+                        leave(() => {
+                          close();
+                          select(ext.number);
+                        })
+                      }
                     />
                   ))}
                 </tbody>
@@ -189,26 +226,9 @@ export function ExtensionsPage() {
             </nav>
           )}
           <p className="text-sm text-muted">{t("extensions.total", { count: total })}</p>
-        </div>
-        {number && (
-          <ExtensionPanel
-            key={number}
-            number={number}
-            listed={list.data?.items.find((x) => x.number === number)}
-            status={statusByNumber.get(number)}
-            onOpen={setOpen}
-            onClose={deselect}
-          />
-        )}
-      </div>
+      </Beside>
 
-      {open?.kind === "create" && (
-        <ExtensionFormDialog
-          onClose={close}
-          onCreated={(number, password) => setOpen({ kind: "secret", number, initial: password })}
-        />
-      )}
-      {open?.kind === "edit" && <ExtensionFormDialog extension={open.extension} onClose={close} />}
+      {unsaved.question}
       {open?.kind === "delete" && <DeleteDialog extension={open.extension} onClose={close} onDeleted={() => select("")} />}
       {open?.kind === "secret" && (
         <SecretDialog number={open.number} initial={open.initial} onClose={close} />
@@ -267,15 +287,15 @@ function Row({
           {t(`extensions.state.${state}`)}
         </span>
       </td>
-      <td className="p-3 max-sm:hidden">
+      <td className="extra p-3 max-sm:hidden">
         {contact ? (
           <span dir="ltr" className="block text-start">
             {contact.user_agent || contact.ip}
           </span>
         ) : null}
       </td>
-      <td className="p-3 max-sm:hidden">{ext.call_permission ? t(`permission.${ext.call_permission}`) : null}</td>
-      <td className="p-3 max-sm:hidden">{ext.voicemail ? t("extensions.voicemailOn") : null}</td>
+      <td className="extra p-3 max-sm:hidden">{ext.call_permission ? t(`permission.${ext.call_permission}`) : null}</td>
+      <td className="extra p-3 max-sm:hidden">{ext.voicemail ? t("extensions.voicemailOn") : null}</td>
     </tr>
   );
 }

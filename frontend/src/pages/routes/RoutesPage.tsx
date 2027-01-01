@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 
@@ -27,14 +27,16 @@ import {
   ErrorAlert,
   Field,
   Ltr,
+  note,
   rowClass,
   tableWrap,
   theadClass,
 } from "../../components/Form";
 import { Spinner } from "../../components/Spinner";
-import { UnsavedChanges } from "../../components/UnsavedChanges";
-import { InboundRouteDialog } from "./InboundRouteDialog";
-import { OutboundRouteDialog } from "./OutboundRouteDialog";
+import { Beside, Switch } from "../../components/FormPanel";
+import { useUnsaved } from "../../components/Unsaved";
+import { InboundRouteForm } from "./InboundRouteForm";
+import { OutboundRouteForm } from "./OutboundRouteForm";
 import { PageHead } from "../../components/PageHead";
 
 type Open =
@@ -60,6 +62,9 @@ export function RoutesPage() {
   const menus = useQuery({ queryKey: ["menus", "list"], queryFn: menusApi.list });
   const schedules = useQuery({ queryKey: ["schedules", "list"], queryFn: schedulesApi.list });
   const close = () => setOpen(null);
+  const [settingsDirty, setSettingsDirty] = useState(false);
+  const unsaved = useUnsaved(settingsDirty);
+  const go = (next: Open) => unsaved.leave(() => setOpen(next));
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["routes"] });
   const trunkLabel = (n: string) => trunks.data?.find((x) => x.name === n)?.label ?? n;
   const lists = { extensions: extensions.data ?? [], menus: menus.data ?? [] };
@@ -68,160 +73,186 @@ export function RoutesPage() {
   const canRoute = !!(extensions.data?.length || menus.data?.length);
 
   return (
-    <section className="space-y-10">
+    <section className="space-y-6">
       <PageHead title={t("routes.title")} />
 
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <h2 className="me-auto text-lg font-semibold">{t("routes.outbound")}</h2>
-          {canManage && (
-            <button
-              type="button"
-              className={btn.primary}
-              disabled={!trunks.data?.length}
-              onClick={() => setOpen({ kind: "out-create" })}
-            >
-              {t("routes.create")}
-            </button>
-          )}
-        </div>
-        <p className="text-sm text-ink2">{t("routes.intro")}</p>
-        {canManage && trunks.data?.length === 0 && <EmptyNote>{t("routes.needTrunk")}</EmptyNote>}
-        {outbound.isError && <ErrorAlert error={outbound.error} known={TRUNK_ERRORS} />}
-        {outbound.isPending ? (
-          <Spinner />
-        ) : outbound.data?.length === 0 ? (
-          <EmptyNote>{t("routes.empty")}</EmptyNote>
-        ) : (
-          <div className={tableWrap}>
-            <table className="stack w-full text-sm">
-              <thead className={theadClass}>
-                <tr>
-                  <th className="p-3 text-start">{t("routes.field.position")}</th>
-                  <th className="p-3 text-start">{t("trunks.field.label")}</th>
-                  <th className="p-3 text-start">{t("routes.field.patterns")}</th>
-                  <th className="p-3 text-start">{t("routes.field.trunks")}</th>
-                  <th className="p-3 text-start">{t("trunks.status")}</th>
-                  {canManage && <th className="p-3 text-end">{t("extensions.actions")}</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {outbound.data?.map((route) => (
-                  <tr key={route.name} className={rowClass} data-testid={`route-${route.name}`}>
-                    <td data-label={t("routes.field.position")} className="p-3">{route.position.toLocaleString(i18n.language)}</td>
-                    <td data-label={t("trunks.field.label")} className="p-3">{route.label}</td>
-                    <td data-label={t("routes.field.patterns")} className="p-3">
-                      <div>
-                        {route.patterns.map((p, i) => (
-                          <Ltr key={i}>
-                            {`${p.prefix ? `${p.prefix} + ` : ""}${p.match}${p.prepend ? ` → ${p.prepend}…` : ""}`}
-                          </Ltr>
-                        ))}
-                      </div>
-                    </td>
-                    <td data-label={t("routes.field.trunks")} className="p-3">{route.trunks.map(trunkLabel).join(t("routes.thenTrunk"))}</td>
-                    <td data-label={t("trunks.status")} className="p-3">{route.enabled ? t("routes.active") : t("routes.inactive")}</td>
-                    {canManage && (
-                      <td className="p-3">
-                        <div className="flex justify-end gap-2">
-                          <button type="button" className={btn.small} onClick={() => setOpen({ kind: "out-edit", route })}>
-                            {t("common.edit")}
-                          </button>
-                          <button type="button" className={btn.small} onClick={() => setOpen({ kind: "out-delete", route })}>
-                            {t("common.delete")}
-                          </button>
+      <Beside
+        panel={
+          open?.kind === "out-create" || open?.kind === "out-edit" ? (
+            <OutboundRouteForm
+              key={open.kind === "out-edit" ? `out-${open.route.name}` : "out-new"}
+              route={open.kind === "out-edit" ? open.route : undefined}
+              trunks={trunks.data ?? []}
+              unsaved={unsaved}
+              onClose={close}
+            />
+          ) : open?.kind === "in-create" || open?.kind === "in-edit" ? (
+            <InboundRouteForm
+              key={open.kind === "in-edit" ? `in-${open.route.did}` : "in-new"}
+              route={open.kind === "in-edit" ? open.route : undefined}
+              extensions={extensions.data ?? []}
+              menus={menus.data ?? []}
+              schedules={schedules.data ?? []}
+              unsaved={unsaved}
+              onClose={close}
+            />
+          ) : null
+        }
+      >
+        <div className="space-y-10">
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 className="me-auto text-lg font-semibold">{t("routes.outbound")}</h2>
+            {canManage && (
+              <button
+                type="button"
+                className={btn.primary}
+                disabled={!trunks.data?.length}
+                onClick={() => go({ kind: "out-create" })}
+              >
+                {t("routes.create")}
+              </button>
+            )}
+          </div>
+          <p className="text-sm text-ink2">{t("routes.intro")}</p>
+          {canManage && trunks.data?.length === 0 && <EmptyNote>{t("routes.needTrunk")}</EmptyNote>}
+          {outbound.isError && <ErrorAlert error={outbound.error} known={TRUNK_ERRORS} />}
+          {outbound.isPending ? (
+            <Spinner />
+          ) : outbound.data?.length === 0 ? (
+            <EmptyNote>{t("routes.empty")}</EmptyNote>
+          ) : (
+            <div className={tableWrap}>
+              <table className="stack w-full text-sm">
+                <thead className={theadClass}>
+                  <tr>
+                    <th className="extra p-3 text-start">{t("routes.field.position")}</th>
+                    <th className="p-3 text-start">{t("trunks.field.label")}</th>
+                    <th className="p-3 text-start">{t("routes.field.patterns")}</th>
+                    <th className="extra p-3 text-start">{t("routes.field.trunks")}</th>
+                    <th className="extra p-3 text-start">{t("trunks.status")}</th>
+                    {canManage && <th className="p-3 text-end">{t("extensions.actions")}</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {outbound.data?.map((route) => (
+                    <tr key={route.name} className={`${rowClass} ${open?.kind === "out-edit" && open.route.name === route.name ? "bg-sel text-on-sel" : ""}`} data-testid={`route-${route.name}`}>
+                      <td data-label={t("routes.field.position")} className="extra p-3">{route.position.toLocaleString(i18n.language)}</td>
+                      <td data-label={t("trunks.field.label")} className="p-3">{route.label}</td>
+                      <td data-label={t("routes.field.patterns")} className="p-3">
+                        <div>
+                          {route.patterns.map((p, i) => (
+                            <Ltr key={i}>
+                              {`${p.prefix ? `${p.prefix} + ` : ""}${p.match}${p.prepend ? ` → ${p.prepend}…` : ""}`}
+                            </Ltr>
+                          ))}
                         </div>
                       </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <h2 className="me-auto text-lg font-semibold">{t("inbound.title")}</h2>
-          {canManage && (
-            <button
-              type="button"
-              className={btn.primary}
-              disabled={!canRoute}
-              onClick={() => setOpen({ kind: "in-create" })}
-            >
-              {t("inbound.create")}
-            </button>
+                      <td data-label={t("routes.field.trunks")} className="extra p-3">{route.trunks.map(trunkLabel).join(t("routes.thenTrunk"))}</td>
+                      <td data-label={t("trunks.status")} className="extra p-3">{route.enabled ? t("routes.active") : t("routes.inactive")}</td>
+                      {canManage && (
+                        <td className="p-3">
+                          <div className="flex justify-end gap-2">
+                            <button type="button" className={btn.small} onClick={() => go({ kind: "out-edit", route })}>
+                              {t("common.edit")}
+                            </button>
+                            <button type="button" className={btn.small} onClick={() => go({ kind: "out-delete", route })}>
+                              {t("common.delete")}
+                            </button>
+                          </div>
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </div>
-        <p className="text-sm text-ink2">{t("inbound.intro")}</p>
-        {inbound.isError && <ErrorAlert error={inbound.error} known={TRUNK_ERRORS} />}
-        {inbound.isPending ? (
-          <Spinner />
-        ) : inbound.data?.length === 0 ? (
-          <EmptyNote>{t("inbound.empty")}</EmptyNote>
-        ) : (
-          <div className={tableWrap}>
-            <table className="stack w-full text-sm">
-              <thead className={theadClass}>
-                <tr>
-                  <th className="p-3 text-start">{t("inbound.field.did")}</th>
-                  <th className="p-3 text-start">{t("trunks.field.label")}</th>
-                  <th className="p-3 text-start">{t("inbound.field.destination")}</th>
-                  <th className="p-3 text-start">{t("inbound.field.schedule")}</th>
-                  <th className="p-3 text-start">{t("trunks.status")}</th>
-                  {canManage && <th className="p-3 text-end">{t("extensions.actions")}</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {inbound.data?.map((route) => (
-                  <tr key={route.did} className={rowClass} data-testid={`inbound-${route.did}`}>
-                    <td data-label={t("inbound.field.did")} className="p-3">
-                      <Ltr className="font-semibold">{route.did}</Ltr>
-                    </td>
-                    <td data-label={t("trunks.field.label")} className="p-3">{route.label}</td>
-                    <td data-label={t("inbound.field.destination")} className="p-3">{destLabel(route.destination)}</td>
-                    <td data-label={t("inbound.field.schedule")} className="p-3">
-                      {route.schedule_id == null
-                        ? t("inbound.form.alwaysOpen")
-                        : t("inbound.closedGoesTo", {
-                            name: scheduleName(route.schedule_id),
-                            dest: destLabel(route.closed_destination),
-                          })}
-                    </td>
-                    <td data-label={t("trunks.status")} className="p-3">{route.enabled ? t("routes.active") : t("routes.inactive")}</td>
-                    {canManage && (
-                      <td className="p-3">
-                        <div className="flex justify-end gap-2">
-                          <button type="button" className={btn.small} onClick={() => setOpen({ kind: "in-edit", route })}>
-                            {t("common.edit")}
-                          </button>
-                          <button type="button" className={btn.small} onClick={() => setOpen({ kind: "in-delete", route })}>
-                            {t("common.delete")}
-                          </button>
-                        </div>
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 className="me-auto text-lg font-semibold">{t("inbound.title")}</h2>
+            {canManage && (
+              <button
+                type="button"
+                className={btn.primary}
+                disabled={!canRoute}
+                onClick={() => go({ kind: "in-create" })}
+              >
+                {t("inbound.create")}
+              </button>
+            )}
           </div>
+          <p className="text-sm text-ink2">{t("inbound.intro")}</p>
+          {inbound.isError && <ErrorAlert error={inbound.error} known={TRUNK_ERRORS} />}
+          {inbound.isPending ? (
+            <Spinner />
+          ) : inbound.data?.length === 0 ? (
+            <EmptyNote>{t("inbound.empty")}</EmptyNote>
+          ) : (
+            <div className={tableWrap}>
+              <table className="stack w-full text-sm">
+                <thead className={theadClass}>
+                  <tr>
+                    <th className="p-3 text-start">{t("inbound.field.did")}</th>
+                    <th className="p-3 text-start">{t("trunks.field.label")}</th>
+                    <th className="p-3 text-start">{t("inbound.field.destination")}</th>
+                    <th className="extra p-3 text-start">{t("inbound.field.schedule")}</th>
+                    <th className="extra p-3 text-start">{t("trunks.status")}</th>
+                    {canManage && <th className="p-3 text-end">{t("extensions.actions")}</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {inbound.data?.map((route) => (
+                    <tr key={route.did} className={`${rowClass} ${open?.kind === "in-edit" && open.route.did === route.did ? "bg-sel text-on-sel" : ""}`} data-testid={`inbound-${route.did}`}>
+                      <td data-label={t("inbound.field.did")} className="p-3">
+                        <Ltr className="font-semibold">{route.did}</Ltr>
+                      </td>
+                      <td data-label={t("trunks.field.label")} className="p-3">{route.label}</td>
+                      <td data-label={t("inbound.field.destination")} className="p-3">{destLabel(route.destination)}</td>
+                      <td data-label={t("inbound.field.schedule")} className="extra p-3">
+                        {route.schedule_id == null
+                          ? t("inbound.form.alwaysOpen")
+                          : t("inbound.closedGoesTo", {
+                              name: scheduleName(route.schedule_id),
+                              dest: destLabel(route.closed_destination),
+                            })}
+                      </td>
+                      <td data-label={t("trunks.status")} className="extra p-3">{route.enabled ? t("routes.active") : t("routes.inactive")}</td>
+                      {canManage && (
+                        <td className="p-3">
+                          <div className="flex justify-end gap-2">
+                            <button type="button" className={btn.small} onClick={() => go({ kind: "in-edit", route })}>
+                              {t("common.edit")}
+                            </button>
+                            <button type="button" className={btn.small} onClick={() => go({ kind: "in-delete", route })}>
+                              {t("common.delete")}
+                            </button>
+                          </div>
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        {settings.data && (
+          <CallSettingsForm
+            initial={settings.data}
+            extensions={extensions.data ?? []}
+            menus={menus.data ?? []}
+            readOnly={!can("system.manage")}
+            onDirty={setSettingsDirty}
+          />
         )}
-      </div>
+        </div>
+      </Beside>
 
-      {settings.data && (
-        <CallSettingsForm
-          initial={settings.data}
-          extensions={extensions.data ?? []}
-          menus={menus.data ?? []}
-          readOnly={!can("system.manage")}
-        />
-      )}
-
-      {open?.kind === "out-create" && <OutboundRouteDialog trunks={trunks.data ?? []} onClose={close} />}
-      {open?.kind === "out-edit" && <OutboundRouteDialog route={open.route} trunks={trunks.data ?? []} onClose={close} />}
+      {unsaved.question}
       {open?.kind === "out-delete" && (
         <ConfirmDelete
           title={t("routes.deleteTitle", { name: open.route.label })}
@@ -230,15 +261,6 @@ export function RoutesPage() {
           onDone={refresh}
           onClose={close}
           known={TRUNK_ERRORS}
-        />
-      )}
-      {(open?.kind === "in-create" || open?.kind === "in-edit") && (
-        <InboundRouteDialog
-          route={open.kind === "in-edit" ? open.route : undefined}
-          extensions={extensions.data ?? []}
-          menus={menus.data ?? []}
-          schedules={schedules.data ?? []}
-          onClose={close}
         />
       )}
       {open?.kind === "in-delete" && (
@@ -266,11 +288,14 @@ function CallSettingsForm({
   extensions,
   menus,
   readOnly,
+  onDirty,
 }: {
   initial: CallSettings;
   extensions: Extension[];
   menus: Menu[];
   readOnly: boolean;
+  /** The page asks before it is left. */
+  onDirty: (dirty: boolean) => void;
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -286,6 +311,7 @@ function CallSettingsForm({
       !sameDest(fallback, initial.inbound_default) ||
       waiting !== initial.call_waiting ||
       messages !== initial.call_messages);
+  useEffect(() => onDirty(dirty), [dirty, onDirty]);
   const maxError = validateMaxOutbound(max) ? undefined : "routes.settings.maxInvalid";
   const fallbackError = destinationComplete(fallback) ? undefined : "destination.needed";
   const save = useMutation({
@@ -347,34 +373,24 @@ function CallSettingsForm({
         </div>
       </div>
       <div>
-        <label className="flex items-center gap-2">
-          <input
-            type="checkbox"
-            checked={waiting}
-            disabled={readOnly}
-            onChange={(e) => setWaiting(e.target.checked)}
-            aria-describedby="settings-waiting-help"
-          />
-          <span>{t("routes.settings.callWaiting")}</span>
-        </label>
-        <p id="settings-waiting-help" className="text-sm text-muted">
-          {t("routes.settings.callWaitingHelp")}
-        </p>
+        <Switch
+          id="settings-waiting"
+          label={t("routes.settings.callWaiting")}
+          help={t("routes.settings.callWaitingHelp")}
+          checked={waiting}
+          disabled={readOnly}
+          onChange={setWaiting}
+        />
       </div>
       <div>
-        <label className="flex items-center gap-2">
-          <input
-            type="checkbox"
-            checked={messages}
-            disabled={readOnly}
-            onChange={(e) => setMessages(e.target.checked)}
-            aria-describedby="settings-messages-help"
-          />
-          <span>{t("routes.settings.messages")}</span>
-        </label>
-        <p id="settings-messages-help" className="text-sm text-muted">
-          {t("routes.settings.messagesHelp")}
-        </p>
+        <Switch
+          id="settings-messages"
+          label={t("routes.settings.messages")}
+          help={t("routes.settings.messagesHelp")}
+          checked={messages}
+          disabled={readOnly}
+          onChange={setMessages}
+        />
         {messages && missing.length > 0 && (
           <div role="status" className="mt-1 text-sm text-warn">
             <p>{t("routes.settings.messagesMissing")}</p>
@@ -393,7 +409,11 @@ function CallSettingsForm({
           </div>
         )}
       </div>
-      <UnsavedChanges dirty={dirty} />
+      {dirty && (
+        <p role="status" className={`${note.warn} text-sm`}>
+          {t("unsaved.note")}
+        </p>
+      )}
       {!readOnly && (
         <div className="flex justify-end">
           <button type="submit" disabled={save.isPending} className={btn.primary}>

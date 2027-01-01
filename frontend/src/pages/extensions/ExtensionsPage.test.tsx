@@ -325,8 +325,48 @@ describe("Extensions page", () => {
     await userEvent.click(name);
     await userEvent.type(name, "Rec");
     expect(name).toHaveFocus();
+    // Something was typed: it asks before that is lost.
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(screen.getByRole("button", { name: en["unsaved.stay"] }));
+    expect(name).toHaveValue("Rec");
+    await userEvent.click(name);
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(screen.getByRole("button", { name: en["unsaved.leave"] }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("says that changes are not saved, and asks before another extension is opened", async () => {
+    const { db } = backend(ADMIN);
+    renderAt("/extensions");
+    await userEvent.click(within(await openPanel("1002")).getByRole("button", { name: en["common.edit"] }));
+    const form = screen.getByTestId("form-panel");
+    expect(within(form).getByRole("status")).toBeEmptyDOMElement();
+    const on = within(form).getByRole("switch", { name: en["extensions.form.enabled"] });
+    expect(on).toHaveAccessibleDescription(en["extensions.form.enabledHelp"]);
+    await userEvent.click(on);
+    expect(within(form).getByRole("status")).toHaveTextContent(en["unsaved.short"]);
+    // Back as it was: nothing to save.
+    await userEvent.click(on);
+    expect(within(form).getByRole("status")).toBeEmptyDOMElement();
+
+    await userEvent.click(on);
+    await userEvent.click(screen.getByTestId("ext-1001"));
+    await userEvent.click(screen.getByRole("button", { name: en["unsaved.stay"] }));
+    expect(on).not.toBeChecked();
+    await userEvent.click(screen.getByTestId("ext-1001"));
+    await userEvent.click(screen.getByRole("button", { name: en["unsaved.leave"] }));
+    await waitFor(() => expect(screen.getByTestId("ext-panel")).toHaveTextContent("1001"));
+    expect(screen.queryByTestId("form-panel")).not.toBeInTheDocument();
+    expect(db.get("1002")).toMatchObject({ enabled: true });
+  });
+
+  it("closes the form without a question when nothing was changed", async () => {
+    backend(ADMIN);
+    renderAt("/extensions");
+    await userEvent.click(within(await openPanel("1002")).getByRole("button", { name: en["common.edit"] }));
     await userEvent.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByTestId("ext-panel")).toHaveTextContent("1002");
   });
 
   it("works in Persian", async () => {

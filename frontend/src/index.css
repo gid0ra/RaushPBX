@@ -178,9 +178,51 @@ body {
   color: var(--rp-muted);
 }
 
+/* A checkbox drawn as a switch; the knob moves to the end of the line in both directions. */
+.switch {
+  appearance: none;
+  flex: none;
+  width: 2.75rem;
+  height: 1.625rem;
+  padding: 0.1875rem;
+  border-radius: 999px;
+  background: var(--rp-ctl);
+  cursor: pointer;
+}
+.switch::before {
+  content: "";
+  display: block;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 999px;
+  background: var(--rp-panel);
+}
+.switch:checked {
+  background: var(--rp-accent);
+}
+.switch:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.switch:checked::before {
+  margin-inline-start: 1.125rem;
+}
+@media (forced-colors: active) {
+  .switch {
+    appearance: auto;
+  }
+}
+
 /* Second mark, besides the colour, for a series of a chart. */
 .chart-stripes {
   background-image: repeating-linear-gradient(135deg, transparent 0 3px, var(--rp-panel) 3px 4.5px);
+}
+
+/* Beside an open panel there is room for the main columns of a list only. */
+@media (80rem <= width < 110rem) {
+  .has-panel .extra {
+    display: none;
+  }
 }
 
 /* On a phone each row of a list is a block, with the title of the column beside each value:
