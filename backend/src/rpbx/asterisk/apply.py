@@ -38,6 +38,7 @@ from rpbx.asterisk.render import (
     RenderedTrunk,
     RoutePattern,
     RouteTrunk,
+    call_recording,
     render,
 )
 from rpbx.audit import audit
@@ -47,6 +48,7 @@ from rpbx.call_settings import (
     inbound_default,
     max_outbound_calls,
     pbx_timezone,
+    record_all_calls,
 )
 from rpbx.config import Settings
 from rpbx.crypto import SecretBox
@@ -361,6 +363,7 @@ async def _queues(
                 q.announce,
                 fallback,
                 q.music_id if q.music_id in music_ids else None,
+                q.recording,
             )
         )
     return out
@@ -456,6 +459,7 @@ class Applier:
                     ),
                     fixed_port=e.number in fixed_port,
                     call_waiting=waiting if e.call_waiting == "default" else e.call_waiting == "on",
+                    record=e.recording,
                 )
                 for e in rows
             ]
@@ -557,6 +561,7 @@ class Applier:
             music_ids = {m.id for m in music}
             hold = await hold_music.hold_music(db)
             queues = await _queues(db, enabled_numbers, resolve, music_ids)
+            record_all = await record_all_calls(db)
             armed = await current_recording(db)
             recording = (
                 RenderedRecording(
@@ -599,6 +604,7 @@ class Applier:
             say=say,
             music=music,
             hold_music=hold if hold in music_ids else None,
+            calls=call_recording(record_all, exts, queues),
         )
         return contents, expected, len(trunks)
 

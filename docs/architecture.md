@@ -137,6 +137,16 @@ All containers belong to the Compose project `rpbx` and use host networking. Eve
 - `rpbx_api` sets the password of `rpbx_cdr` at start from `RPBX_CDR_DB_PASSWORD`. It sends a SCRAM verifier, never the password. It then unloads and loads `cdr_pgsql` through ARI, because the module reads the table's columns only when it connects at load time.
 - The API deletes records older than the retention setting (`cdr.retention_days`, default 365) shortly after start, then daily.
 
+## Recording of calls
+
+- Asterisk starts and stops a recording itself, in the moment two channels are connected or parted; the API is not needed for that. The dialplan is generated (`[rpbx-rec-…]` in `extensions_rpbx.conf`); calls enter it only while the main switch is on or a rule can start a recording.
+- Each channel is recorded alone with `MixMonitor`, and only what its own phone says (option `r`). So the voice of an extension with the rule **never** is in no file, whatever happens to the call.
+- A call is looked at in pairs. `[rpbx-rec-pair]` decides for two channels that talk to each other and runs when a phone picks up and when a channel has left. An attended transfer runs no dialplan, but the phone that hands over leaves, and its hangup handler (set by the PJSIP endpoint) looks whom the other side talks to now. In the test this takes 20 to 50 ms.
+- Rules: **never** wins over everything, then **always**, then **on request**, then the main switch. A queue has a rule too; it counts while the caller is in the queue and for the call that comes out of it.
+- **On request** is the key code `*1` (`features.conf`), only for extensions with this rule.
+- A new file is begun only while `calls/on` is fresh (15 minutes). The API renews it when there is room on the disk; the call itself never depends on it.
+- Limits: a conference made **inside** a phone is mixed by the phone, so its own side can carry the voice of a third person. What a caller says while on hold is recorded.
+
 ## Networks
 
 Two settings in `app_settings`, each a list of IPv4 subnets (`rpbx.networks`): `network.phone_networks` and `network.management_networks`. While one is not stored, `RPBX_LAN_CIDR` stands in for it.
@@ -172,4 +182,4 @@ GitHub Actions on every pull request: shell and Compose checks, translation key 
 
 ## Not in v0.9.0
 
-Call recording, voicemail by email, voice prompts in Persian, provisioning over HTTPS, Cisco firmware (the admin supplies it).
+Voicemail by email, voice prompts in Persian, provisioning over HTTPS, Cisco firmware (the admin supplies it).

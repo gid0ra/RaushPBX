@@ -45,6 +45,19 @@ def validate_call_waiting(value: str) -> str:
     return value
 
 
+RECORDING = ("default", "always", "ask", "never")
+
+
+def validate_recording(value: str) -> str:
+    """The rule of an extension or a queue for recording its calls."""
+    value = value.strip().lower()
+    if value not in RECORDING:
+        raise AppError(
+            422, "recording.invalid_rule", f"Recording of calls: one of {', '.join(RECORDING)}"
+        )
+    return value
+
+
 def validate_display_name(name: str) -> str:
     name = " ".join(name.split())
     if not 1 <= len(name) <= 64 or any(c in FORBIDDEN_NAME_CHARS for c in name):
