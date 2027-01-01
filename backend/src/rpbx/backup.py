@@ -6,6 +6,7 @@ The file is a tar.gz inside age encryption (rpbx.age):
     secret-key        the RPBX_SECRET_KEY that the stored SIP passwords are encrypted with
     db/<table>/<n>    table data in pieces (COPY text format); no SQL, so nothing can be run
     sounds/ voicemail/ tftp/ tls/     files
+    recordings/       recordings of calls, only when that is switched on; the manifest says so
 
 The device's internal passwords (database, Redis, ARI, AMI) are not in it, and a restore does not
 change those of the new device: stored secrets are encrypted again with the new device's own key.
@@ -46,7 +47,7 @@ from redis.exceptions import RedisError
 from sqlalchemy.engine import make_url
 
 import rpbx.models  # noqa: F401  (registers all tables)
-from rpbx import __version__, age, networks, setup
+from rpbx import __version__, age, call_recordings, networks, setup
 from rpbx.config import Settings
 from rpbx.crypto import SecretBox
 from rpbx.db import Base
@@ -63,6 +64,8 @@ STEM = "raushpbx-%Y%m%d-%H%M%S"
 NAME = re.compile(r"raushpbx-\d{8}-\d{6}\.tar\.gz\.age")
 RESTORED_KEY = "backup.restored"
 STATUS_KEY = "backup.status"  # rpbx.backup_jobs
+SETTINGS_KEY = "backup.settings"  # rpbx.backup_jobs
+RECORDINGS = "recordings"
 RESERVE = 1 << 30  # a backup stops before the disk is full: database and voicemail need room
 PIECE = 4 << 20
 UPLOAD = ".upload-"
@@ -91,7 +94,29 @@ def areas(settings: Settings) -> dict[str, Area]:
         # tls/server is made again from these, and it is mounted into rpbx_web.
         "tls": (settings.tls_dir, ("ca/ca.pem", "ca/ca.key", "own.pem")),
     }
-    return {name: Area(Path(path), only) for name, (path, only) in found.items() if path}
+    known = {name: Area(Path(path), only) for name, (path, only) in found.items() if path}
+    if settings.recordings_dir:
+        try:
+            store = call_recordings.Folders(settings.recordings_dir).checked_store()
+            known[RECORDINGS] = Area(store)
+        except OSError as exc:  # no reason not to start; _included refuses where it matters
+            log.warning("backup: no folder for recordings of calls (%s)", exc)
+    return known
+
+
+def _included(settings: Settings, manifest: dict[str, Any]) -> dict[str, Area]:
+    """What is in this backup. One without recordings leaves those on the device alone."""
+    known = areas(settings)
+    if not manifest.get(RECORDINGS):
+        known.pop(RECORDINGS, None)
+    elif settings.recordings_dir and RECORDINGS not in known:
+        raise _error("failed", "The folder for recordings of calls is not usable", 500)
+    return known
+
+
+async def _with_recordings(db: asyncpg.Connection) -> bool:
+    value = await db.fetchval("SELECT value FROM app_settings WHERE key = $1", SETTINGS_KEY)
+    return bool(value and json.loads(value).get(RECORDINGS))
 
 
 @contextmanager
@@ -403,8 +428,8 @@ def _publish(part: Path, moment: datetime) -> Path:
         return target
 
 
-async def create(settings: Settings, passphrase: str) -> Path:
-    """Write a new backup into the backup directory."""
+async def create(settings: Settings, passphrase: str, recordings: bool | None = None) -> Path:
+    """Write a new backup into the backup directory. ``recordings``: of calls too; None = as set."""
     check_passphrase(passphrase)
     with _one_at_a_time(settings) as backups:
         now = datetime.now(UTC)
@@ -417,13 +442,16 @@ async def create(settings: Settings, passphrase: str) -> Path:
                         "version": __version__,
                         "created": now.isoformat(timespec="seconds"),
                         "device": socket.gethostname(),
+                        RECORDINGS: await _with_recordings(db)
+                        if recordings is None
+                        else recordings,
                         **await _describe(db),
                     }
                     add("manifest.json", json.dumps(manifest).encode())
                     add("secret-key", settings.secret_key.encode())
                     for table, columns in manifest["tables"].items():
                         await _dump_table(db, table, columns, add)
-                await asyncio.to_thread(_add_files, settings, add)
+                await asyncio.to_thread(_add_files, _included(settings, manifest), add)
         except OSError as exc:
             raise _disk_error(exc) from exc
         finally:
@@ -442,8 +470,8 @@ async def create(settings: Settings, passphrase: str) -> Path:
     return target
 
 
-def _add_files(settings: Settings, add: Callable[..., None]) -> None:
-    for name, area in areas(settings).items():
+def _add_files(included: dict[str, Area], add: Callable[..., None]) -> None:
+    for name, area in included.items():
         for relative, mode, content in _contents(area):
             add(f"{name}/{relative}", content, mode & 0o666)
 
@@ -472,6 +500,26 @@ def try_passphrase(path: Path, passphrase: str) -> None:
         raise _error("wrong_passphrase", "Wrong pass phrase") from None
     except age.AgeError as exc:
         raise _wrong(str(exc)) from exc
+
+
+def holds_recordings(path: Path, passphrase: str) -> bool:
+    """Does this backup replace the recordings of calls? Reads only its beginning."""
+    try:
+        with (
+            open(path, "rb") as encrypted,
+            io.BufferedReader(age.Reader(encrypted, passphrase)) as plain,
+            gzip.GzipFile(fileobj=plain) as packed,
+            tarfile.open(fileobj=packed, mode="r|") as tar,
+        ):
+            info = tar.next()
+            data = tar.extractfile(info) if info and info.name == "manifest.json" else None
+            manifest = json.loads(data.read()) if data else None
+    except age.WrongPassphrase:
+        raise _error("wrong_passphrase", "Wrong pass phrase") from None
+    except (age.AgeError, tarfile.TarError, OSError, EOFError, zlib.error, ValueError) as exc:
+        raise _wrong(str(exc)) from exc
+    _check_manifest(manifest)
+    return bool(manifest.get(RECORDINGS))
 
 
 async def receive(settings: Settings, name: str, stream: AsyncIterator[bytes]) -> Path:
@@ -598,7 +646,10 @@ def _entries(
                 raise _wrong("a piece of a table is missing")
             tables[table] += 1
             on_table(table, data)
-        elif len(path.parts) > 1 and top in ("sounds", "voicemail", "tftp", "tls"):
+        elif len(path.parts) > 1 and (
+            top in ("sounds", "voicemail", "tftp", "tls")
+            or (top == RECORDINGS and manifest.get(RECORDINGS))
+        ):
             if (area := known.get(top)) is None:
                 return
             if area.only and str(rest) not in area.only:
@@ -798,7 +849,7 @@ async def restore(settings: Settings, source: Path, passphrase: str, actor: str)
                     raise _wrong(f"the data does not fit ({type(exc).__name__})") from exc
             await _keep_own(settings, new)
             await _note(settings, new, restore_id, manifest, actor)
-            for name, area in areas(settings).items():
+            for name, area in _included(settings, manifest).items():
                 await asyncio.to_thread(_switch_files, area, works[name], state / name)
             await _switch_database(settings, new, old)
         except BaseException as exc:

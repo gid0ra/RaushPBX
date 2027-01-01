@@ -14,9 +14,10 @@ from fastapi.testclient import TestClient
 from pyrage import passphrase as other_age
 from sqlalchemy import make_url
 
-from rpbx import age, backup, cli
+from rpbx import age, backup, backup_jobs, cli
 from rpbx.config import Settings
 from rpbx.crypto import SecretBox
+from rpbx.db import make_engine, make_sessionmaker
 from rpbx.db.migrate import downgrade, upgrade
 from rpbx.errors import AppError
 from rpbx.main import create_app
@@ -152,6 +153,95 @@ def test_restore_on_another_device(first, second):
     with TestClient(create_app(second), client=("127.0.0.1", 5000)) as client:
         assert login(client, "admin", PW).status_code == 200
         assert client.get("/api/settings/calls").json()["timezone"] == "Asia/Tehran"
+
+
+def with_recording(settings, name, data):
+    """The device with a folder for recordings, as the API makes it, and one recording."""
+    store = Path(settings.sounds_dir).parent / "recordings/calls/store"
+    call = store / "202701" / name
+    call.mkdir(parents=True)
+    (store / ".in").mkdir()
+    (store / ".in/raw.sln16").write_bytes(b"not finished")
+    store.chmod(0o700)
+    (call / "mix.ogg").write_bytes(data)
+    return settings.model_copy(update={"recordings_dir": str(store.parents[1])}), store
+
+
+def found(store):
+    return {p.relative_to(store).as_posix(): p.read_bytes() for p in store.rglob("*.ogg")}
+
+
+def test_recordings_only_when_asked(first, second):
+    first, _ = with_recording(first, "a-1767261600000", b"from the backup")
+    second, store = with_recording(second, "b-1767261600001", b"made here")
+    without = asyncio.run(backup.create(first, PASS))
+    assert b"from the backup" not in other_age.decrypt(without.read_bytes(), PASS)
+    with tarfile.open(
+        fileobj=io.BytesIO(other_age.decrypt(without.read_bytes(), PASS)), mode="r:gz"
+    ) as tar:
+        assert not any(n.startswith("recordings") for n in tar.getnames())
+    # Recordings that are not in the backup must not be lost with a restore.
+    restore(second, without)
+    assert found(store) == {"202701/b-1767261600001/mix.ogg": b"made here"}
+
+    sql(first, "INSERT INTO app_settings (key, value) VALUES ('backup.settings', $1)",
+        json.dumps({"recordings": True}))  # fmt: skip
+    restore(second, asyncio.run(backup.create(first, PASS)))
+    assert found(store) == {"202701/a-1767261600000/mix.ogg": b"from the backup"}
+    assert (store / "202701").stat().st_mode & 0o777 == 0o700
+    assert (store / ".in/raw.sln16").exists() and not (store / ".restore").exists()
+
+
+def test_the_backup_before_a_restore_has_what_is_replaced(first, second, monkeypatch):
+    first, _ = with_recording(first, "a-1767261600000", b"from the backup")
+    second, store = with_recording(second, "b-1767261600001", b"made here")
+    sql(second, "DELETE FROM app_settings WHERE key = 'backup.settings'")  # recordings: off
+    sql(second, "INSERT INTO users (username, password_hash, role) VALUES ('own', 'x', 'admin')")
+    file = asyncio.run(backup.create(first, PASS, recordings=True))
+    monkeypatch.setattr(backup_jobs, "restart", lambda: None)
+
+    async def run():
+        engine = make_engine(second.database_url)
+        jobs = backup_jobs.BackupJobs(
+            second, make_sessionmaker(engine), SecretBox(second.secret_key)
+        )
+        await jobs._restore(file, PASS, PASS, "test")
+        await engine.dispose()
+
+    asyncio.run(run())
+    assert list(found(store).values()) == [b"from the backup"]
+    [safety] = backup.files(second)
+    assert backup.holds_recordings(safety, PASS)
+    restore(second, safety)
+    assert found(store) == {"202701/b-1767261600001/mix.ogg": b"made here"}
+
+
+def test_a_linked_folder_for_recordings_is_not_used(first, tmp_path):
+    first, store = with_recording(first, "a-1767261600000", b"mine")
+    store.rename(tmp_path / "elsewhere")
+    store.symlink_to(tmp_path / "elsewhere")
+    assert backup.RECORDINGS not in backup.areas(first)
+    with pytest.raises(AppError, match="not usable"):
+        asyncio.run(backup.create(first, PASS, recordings=True))
+    assert backup.files(first) == []
+    asyncio.run(backup.create(first, PASS))
+
+
+@pytest.mark.parametrize("wanted", [True, False])
+def test_failed_restore_keeps_the_recordings(first, second, monkeypatch, wanted):
+    first, _ = with_recording(first, "a-1767261600000", b"from the backup")
+    second, store = with_recording(second, "b-1767261600001", b"made here")
+    sql(first, "INSERT INTO app_settings (key, value) VALUES ('backup.settings', $1)",
+        json.dumps({"recordings": wanted}))  # fmt: skip
+    file = asyncio.run(backup.create(first, PASS))
+
+    async def broken(*_args):
+        raise OSError("no")
+
+    monkeypatch.setattr(backup, "_switch_database", broken)
+    with pytest.raises(AppError):
+        restore(second, file)
+    assert found(store) == {"202701/b-1767261600001/mix.ogg": b"made here"}
 
 
 def test_phone_web_passwords_move_with_a_restore(first, second):
