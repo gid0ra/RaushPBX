@@ -101,6 +101,10 @@ export type CallSettings = {
   call_messages: boolean;
   /** Prompts of these messages that the chosen voice does not have (read only). */
   call_messages_missing?: string[];
+  /** Main switch of the survey after queue calls. */
+  survey?: boolean;
+  /** Prompts of the survey that the chosen voice does not have (read only). */
+  survey_missing?: string[];
 };
 
 export const TRUNK_TYPES: TrunkType[] = ["registration", "ip"];
@@ -145,6 +149,7 @@ export const TRUNK_ERRORS = [
   "destination.unknown_menu",
   "settings.invalid_max_outbound_calls",
   "settings.invalid_timezone",
+  "survey.no_voice",
   "auth.forbidden",
 ] as const;
 

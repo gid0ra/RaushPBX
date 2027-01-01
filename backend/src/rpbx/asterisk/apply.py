@@ -27,6 +27,7 @@ from rpbx.asterisk import files
 from rpbx.asterisk.render import (
     NOTIFY_ENDPOINT,
     SENTENCES,
+    SURVEY_SENTENCES,
     RenderedDest,
     RenderedExtension,
     RenderedGroup,
@@ -51,6 +52,7 @@ from rpbx.call_settings import (
     max_outbound_calls,
     pbx_timezone,
     record_all_calls,
+    survey_enabled,
 )
 from rpbx.config import Settings
 from rpbx.crypto import SecretBox
@@ -354,9 +356,10 @@ async def _queues(
     enabled_numbers: set[str],
     resolve: Callable[[dict], RenderedDest | None],
     music_ids: Collection[int] = (),
+    surveys: bool = False,
 ) -> list[RenderedQueue]:
     """Call queues for rendering: disabled extensions are left out; a fallback that is not
-    available hangs up."""
+    available hangs up. ``surveys``: the main switch."""
     out = []
     for q in await db.scalars(select(CallQueue)):
         fallback = resolve(q.fallback)
@@ -380,6 +383,7 @@ async def _queues(
                 fallback,
                 q.music_id if q.music_id in music_ids else None,
                 q.recording,
+                surveys and q.survey,
             )
         )
     return out
@@ -578,7 +582,9 @@ class Applier:
             )
             music_ids = {m.id for m in music}
             hold = await hold_music.hold_music(db)
-            queues = await _queues(db, enabled_numbers, resolve, music_ids)
+            queues = await _queues(
+                db, enabled_numbers, resolve, music_ids, await survey_enabled(db)
+            )
             record_all = await record_all_calls(db)
             armed = await current_recording(db)
             recording = (
@@ -589,6 +595,8 @@ class Applier:
                 else None
             )
         voice, say, busy_sentence, sentences = await asyncio.to_thread(self._voice, voice, packages)
+        if not sentences.issuperset(SURVEY_SENTENCES):
+            queues = [replace(q, survey=False) for q in queues]
         permits: set[str] = set()
         for t in trunks:
             try:
@@ -617,7 +625,7 @@ class Applier:
             language=voice.channel_language,
             busy_sentence=busy_sentence,
             messages=messages,
-            sentences=sentences,
+            sentences=sentences.intersection(SENTENCES),
             english=voice.language == "en",
             say=say,
             music=music,
@@ -630,8 +638,8 @@ class Applier:
         self, voice: voices.Voice, packages: tuple[voices.Voice, ...]
     ) -> tuple[voices.Voice, voices.Say, bool, set[str]]:
         """The folders and rules Asterisk needs for the chosen voice, whether it can say that all
-        agents are busy, and which of render.SENTENCES it has. All installed voices get theirs:
-        a call that began before a change goes on with the former one."""
+        agents are busy, and which of render.SENTENCES and SURVEY_SENTENCES it has. All installed
+        voices get theirs: a call that began before a change goes on with the former one."""
         if not self.settings.sounds_dir:
             return voices.ENGLISH_VOICE, voices.Say(), False, set()
         directory = Path(self.settings.sounds_dir)
@@ -656,7 +664,8 @@ class Applier:
             if prompt_files.publish_first(directory, v, english_dir):
                 busy.add(v.id)
         published = directory / voices.FOLDER / voice.folder_name
-        sentences = {s for s in SENTENCES if voice.folder and (published / f"{s}.wav").is_file()}
+        wanted = (*SENTENCES, *SURVEY_SENTENCES)
+        sentences = {s for s in wanted if voice.folder and (published / f"{s}.wav").is_file()}
         say = voices.Say()
         if voice.language != "en":
             say = voices.say_rules(folders, numbers, rules)

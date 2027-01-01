@@ -137,10 +137,22 @@ EXTS = [
 ]
 
 
+SURVEY = (
+    "\n;---------------------------------------------------------------- survey after a call in"
+)
+
+
+def before_survey(dialplan: str) -> str:
+    """The survey is the same in every dialplan (test_render_survey)."""
+    head, found, _ = dialplan.partition(SURVEY)
+    assert found
+    return head
+
+
 def test_render_snapshot():
     out = render(EXTS)
     assert out[PJSIP_FILE] == PJSIP_SNAPSHOT
-    assert out[DIALPLAN_FILE] == DIALPLAN_SNAPSHOT
+    assert before_survey(out[DIALPLAN_FILE]) == DIALPLAN_SNAPSHOT
 
 
 def test_render_empty_is_valid():
@@ -893,13 +905,13 @@ MENU = RenderedMenu(
 
 
 def test_render_menu_snapshot():
-    out = render(EXTS, menus=[MENU])[DIALPLAN_FILE]
+    out = before_survey(render(EXTS, menus=[MENU])[DIALPLAN_FILE])
     assert out[out.index("; Voice menus") :] == MENU_SNAPSHOT
 
 
 def test_render_menu_without_sounds_or_direct_dial():
     menu = RenderedMenu("2001", None, None, 3, 1, False, (), RenderedDest("hangup"))
-    out = render([], menus=[menu])[DIALPLAN_FILE]
+    out = before_survey(render([], menus=[menu])[DIALPLAN_FILE])
     block = out[out.index("[rpbx-ivr-2001]") :]
     assert "include =>" not in block
     assert " same => n(play),NoOp(RaushPBX menu 2001: no greeting)" in block
@@ -1061,7 +1073,7 @@ def test_render_group_snapshot():
         RenderedGroup("2101", ("1011", "1010"), "hunt", 10, RenderedDest("group", "2100")),
         RenderedGroup("2100", ("1010", "1011"), "ringall", 25, RenderedDest("menu", "2000")),
     ]
-    out = render(EXTS, groups=groups)[DIALPLAN_FILE]
+    out = before_survey(render(EXTS, groups=groups)[DIALPLAN_FILE])
     assert (
         "exten => 2100,1,Goto(rpbx-group-2100,s,1)\nexten => 2101,1,Goto(rpbx-group-2101,s,1)\n"
         in out
@@ -1194,6 +1206,35 @@ def test_render_queue_snapshot():
     assert block.startswith(QUEUE_DIALPLAN)
     # Music on hold (no "r" option) for queue 2201.
     assert " same => n,Queue(rpbx-2201,,,,300,,rpbx-picked-up)\n" in out
+
+
+def test_render_survey():
+    on, off = _queue(survey=True), _queue("2201")
+    out = render(EXTS, queues=[on, off])[DIALPLAN_FILE]
+    first, _, second = out.partition("queue 2201\n")
+    # Option c: the caller goes on when the agent has hung up. Only then, and only in this queue.
+    assert " same => n,Queue(rpbx-2200,rc,,,300,,rpbx-survey-2200)\n" in first
+    leave = ' same => n,GotoIf($["${QUEUESTATUS}" = "CONTINUE"]?rpbx-survey,2200,1)\n'
+    assert first.count(leave) == 1 and "CONTINUE" not in second
+    assert " same => n,Queue(rpbx-2201,r,,,300,,rpbx-picked-up)\n" in second
+    # Callers who were already waiting, or are in a survey, when it is switched off still find them.
+    plain = render(EXTS, queues=[replace(on, survey=False), off])[DIALPLAN_FILE]
+    for context in ("-2200", "-2201", "-possible", "", "-end"):
+        assert f"\n[rpbx-survey{context}]\n" in plain
+    assert plain.partition(SURVEY)[2] == out.partition(SURVEY)[2] != ""
+    assert "[rpbx-survey]" in render(EXTS)[DIALPLAN_FILE]
+    # What comes from a phone is used only after it was compared with these.
+    survey = out.partition(SURVEY)[2]
+    assert survey.count("""${REGEX("^[1-5]$" ${RPBX_SURVEY_KEY})}?score""") == 2
+    assert survey.count(" Read(") + survey.count(",Read(") == 2
+
+
+def test_render_survey_keeps_the_recording():
+    queues = [_queue(survey=True)]
+    calls = call_recording(True, EXTS, queues)
+    out = render(EXTS, queues=queues, calls=calls)[DIALPLAN_FILE]
+    block = out.partition("\n[rpbx-survey-2200]\n")[2].split("\n\n")[0]
+    assert " same => n,Goto(rpbx-rec-picked-up,s,1)" in block
 
 
 def test_render_without_queues_has_empty_queue_file():

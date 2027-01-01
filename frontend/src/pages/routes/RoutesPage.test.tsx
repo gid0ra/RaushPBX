@@ -152,6 +152,26 @@ describe("Routes page", () => {
     expect(within(warning).getByRole("link")).toHaveAttribute("href", "/system/prompts");
   });
 
+  it("switches the survey on only with a voice that can play it", async () => {
+    const { change, settings } = backend(ADMIN);
+    change({ survey: false, survey_missing: [] });
+    renderAt("/routes");
+    const option = await screen.findByRole("switch", { name: en["routes.settings.survey"] });
+    await userEvent.click(option);
+    await userEvent.click(screen.getByRole("button", { name: en["common.save"] }));
+    expect(await screen.findByText(en["routes.settings.saved"])).toBeInTheDocument();
+    expect(settings()).toMatchObject({ survey: true });
+  });
+
+  it("names the sentences of the survey that are missing", async () => {
+    const { change } = backend(ADMIN);
+    change({ survey: false, survey_missing: ["rpbx-survey-ask"] });
+    renderAt("/routes");
+    expect(await screen.findByRole("switch", { name: en["routes.settings.survey"] })).toBeDisabled();
+    const warning = screen.getByText(en["routes.settings.surveyMissing"]).parentElement as HTMLElement;
+    expect(warning).toHaveTextContent(`${en["callMessages.rpbx-survey-ask"]} (rpbx-survey-ask)`);
+  });
+
   it("says that changes are not saved and asks before the page is left", async () => {
     const { settings } = backend(ADMIN);
     renderAt("/routes");

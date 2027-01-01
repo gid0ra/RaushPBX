@@ -21,6 +21,7 @@
 - Reports, tab **Trends**: the busiest hours of the week, the length of conversations, the answer rate of the last 8 weeks or 12 months, answers within the target per day, and a comparison of the queue members; for all calls or one queue. Every count leads to the list of its calls.
 - The Excel file of a report has a sheet **Charts** with real charts, in Persian from right to left. They are made from the numbers in the same file, can be edited and change with them.
 - A phone can get another extension without being set up again: its link stays, the list shows **Old settings** until the phone has fetched the new ones, and a panel beside the list shows the next step for the brand. Cisco 7940 and 7960 can be told from the panel to fetch their settings (never during a call). When a phone has fetched them, its registration with the old extension ends; other devices of that extension stay.
+- **Survey after a call in a queue**: when the member hangs up first, a caller from outside can give a score from 1 to 5, which is shown with the call in the call records. It needs the main switch (**Call routes** → **Call settings**), the switch of the queue, and a voice with the three sentences. **Off until an admin switches it on.**
 - This update restarts Asterisk once.
 
 ### Changed

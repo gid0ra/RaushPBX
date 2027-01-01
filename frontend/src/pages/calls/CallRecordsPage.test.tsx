@@ -62,6 +62,7 @@ const CALLS = [
     result: "answered",
     records: 2,
     menus: [],
+    scores: [{ queue: "2200", member: "1001", score: 4 }],
   },
 ];
 
@@ -155,6 +156,7 @@ describe("Call records page", () => {
     expect(within(screen.getByTestId("call-8")).getByText(en["calls.result.no-answer"])).toBeInTheDocument();
     // Two phones rung for an internal call: attempts, but no word about trunks.
     expect(within(screen.getByTestId("call-9")).getByText("2 attempts")).toBeInTheDocument();
+    expect(within(screen.getByTestId("call-9")).getByText("Score 4 of 5")).toBeInTheDocument();
     expect(screen.getByTestId("cdr-summary")).toHaveTextContent("2 calls: 1 answered");
     expect(screen.getByTestId("cdr-summary")).toHaveTextContent("3 to the PBX itself");
     // The menu path: names where the menu still exists, keys, then the extension reached.

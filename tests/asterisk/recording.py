@@ -94,7 +94,7 @@ class Caller(Phone):
             stamp = (int(time.time() * 8000) % 2**32).to_bytes(4, "big")
             for n in range(1, 9):
                 head = bytes([0x80, 101 | (0x80 if n == 1 else 0)]) + seq.to_bytes(2, "big")
-                event = bytes([10 if key == "*" else int(key), 10 | (0x80 if n > 5 else 0)])
+                event = bytes(["0123456789*#".index(key), 10 | (0x80 if n > 5 else 0)])
                 length = (160 * min(n, 6)).to_bytes(2, "big")
                 self.rtp.sendto(head + stamp + ssrc + event + length, media)
                 seq += 1

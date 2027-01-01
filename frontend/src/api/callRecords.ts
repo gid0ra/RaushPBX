@@ -39,6 +39,8 @@ export type Call = {
   records: number;
   /** Voice menus the call passed; a key "-" means no valid key (the fallback was used). */
   menus: { number: string; keys: string[] }[];
+  /** Scores from 1 to 5 of the survey, one for each queue. */
+  scores?: { queue: string; member: string; score: number }[];
   /** Only for users who may listen. */
   recording?: Recording | null;
 };

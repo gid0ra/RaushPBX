@@ -247,6 +247,7 @@ Calls to other numbers go to the **default destination** in **Call settings** at
 - **Outside calls at the same time (all trunks)**: an overall limit; empty = no limit.
 - **Extensions get a second call while they are in a call**: on at first. Each extension can differ, see [below](#a-second-call-during-a-call).
 - **Tell callers why a call did not work**: on in new installations; after an update it is off until you switch it on. See [below](#messages-when-a-call-does-not-work).
+- **Survey after queue calls**: the main switch of the survey, off at first. See [Survey after a call](#survey-after-a-call).
 - Emergency numbers (`110`, `112`, `115`, `125`) are never blocked by a limit or a permission.
 
 ### Messages when a call does not work
@@ -308,6 +309,7 @@ Menu **Reports**, tab **Call records**, for admins and operators. Nobody can cha
   - **No route**: an incoming number without a route;
   - **Invalid number**: the number does not exist here. The caller hears a message in the language of the phone prompts, and the call ends.
 - **PBX service** is a call to the PBX itself, such as the echo test (600) or voicemail (`*97`). **Unknown** means the PBX took the call and nothing recorded says whether a person answered; it does not count as answered.
+- **Score 4 of 5** under the result: what the caller answered in the [survey after a queue call](#survey-after-a-call).
 - Calls to the PBX itself are in the list, but not in "calls today", the answered calls or any other count; they are shown apart.
 - Filters: days, extension, number (any part of it), direction, result and voice menu. For up to 31 days the page refreshes every 5 seconds; a longer period only when you open it again. Days and times are those of the PBX, whatever the time zone of your computer; its name is below the filters. The same goes for every time in the panel.
 - When you come from a number of a report, a line above the list says which calls are shown; **Remove** takes this extra filter away. The filters are in the address of the page, so a link to it shows the same list.
@@ -505,6 +507,31 @@ Menu **Queues**. In a queue, callers wait with music on hold until a member is f
 - **When nobody can take the call**: used after the longest wait, when the queue is full, and at once when no member is available (for example no phone is registered).
 - The dashboard shows the callers waiting and the state of every member. The counts of answered and abandoned calls start again when Asterisk restarts.
 - Deleting is refused while something still sends calls to the queue.
+
+### Survey after a call
+
+After a call in a queue, callers can be asked for a score from 1 (very poor) to 5 (excellent). Nothing is asked until you switch it on in two places:
+
+1. **Call routes** → **Call settings** → **Survey after queue calls**: the main switch.
+2. **Queues** → the queue → **Ask callers from outside for a score**.
+
+Both can be switched on only when the chosen voice has the three sentences of the survey (`rpbx-survey-ask`, `rpbx-survey-thanks` and `rpbx-survey-invalid`, see **System** → **Phone prompts**). If you later choose a voice without them, no survey plays.
+
+How it goes: the member says goodbye and **hangs up first**. The caller then hears the question and presses one key, which also works while the sentence is still playing. After a wrong key, or no key within 7 seconds, they are asked once more; then the call ends. Anyone can simply hang up. The member is free at once and does not wait for the survey.
+
+| Case | Survey |
+|---|---|
+| A caller from outside, the member hangs up first | yes |
+| The caller hangs up first | no |
+| A call from an extension | no |
+| The member transferred the call to an extension | no: it would not be clear who is judged |
+| The member transferred the call to another queue | the setting of that queue counts, and the score belongs to the member who picked up there |
+| The member first spoke with a member of another queue and then handed over | no |
+| Nobody picked up in the queue | no |
+
+- The score is shown with the call in **Call records**. Scores are kept as long as the call records and are in the backup.
+- A recording ends with the conversation; the survey is not recorded. Its seconds count in the length of the call, but not as talk time.
+- Ask your staff not to ask for a good score, and to let the caller hear the question: the survey starts only when they hang up first.
 
 ## 17. Voicemail
 

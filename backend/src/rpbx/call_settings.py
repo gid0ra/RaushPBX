@@ -40,6 +40,15 @@ async def call_waiting_default(db: AsyncSession) -> bool:
     return row is None or row.value is not False
 
 
+SURVEY_KEY = "survey.enabled"
+
+
+async def survey_enabled(db: AsyncSession) -> bool:
+    """The main switch of the survey after queue calls; each queue has a switch of its own."""
+    row = await db.get(AppSetting, SURVEY_KEY)
+    return row is not None and row.value is True
+
+
 # {"all": bool, ...}, see rpbx.call_recordings. Missing: off, and only an admin switches it on.
 RECORDING_KEY = "recording.calls"
 

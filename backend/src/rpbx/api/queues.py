@@ -8,11 +8,12 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from rpbx import menus, music, queues, ready_music, ring_groups
+from rpbx import menus, music, queues, ready_music, ring_groups, survey
 from rpbx.api.asterisk import request_apply
 from rpbx.api.menus import Destination
 from rpbx.audit import audit
 from rpbx.auth.deps import client_ip, require
+from rpbx.config import Settings
 from rpbx.deps import get_session as get_db
 from rpbx.errors import AppError
 from rpbx.extensions import validate_recording
@@ -63,6 +64,11 @@ class QueueIn(BaseModel):
         description="Recording of its calls: default (the main switch), always, ask (key code) or "
         "never. Without it a change keeps what was chosen",
     )
+    survey: bool | None = Field(
+        default=None,
+        description="Ask callers from outside for a score from 1 to 5 after the call; also needs "
+        "the main switch in /api/settings/calls. Without it a change keeps what was chosen",
+    )
     fallback: Destination = Field(
         default_factory=lambda: Destination(type="hangup"),
         description="After the longest wait, when the queue is full, or when no member can "
@@ -78,6 +84,7 @@ class QueueOut(QueueCreate):
     announce: Announce
     announce_position: bool = Field(deprecated=True)
     recording: str
+    survey: bool
     created_at: datetime
     updated_at: datetime
 
@@ -97,6 +104,7 @@ def _out(q: CallQueue) -> QueueOut:
         announce=q.announce,  # type: ignore[arg-type]
         announce_position=q.announce != "off",
         recording=q.recording,
+        survey=q.survey,
         fallback=Destination(**q.fallback),
         created_at=q.created_at,
         updated_at=q.updated_at,
@@ -124,7 +132,11 @@ def _announce(queue: CallQueue, body: QueueIn) -> str:
 
 
 async def _apply_body(
-    db: AsyncSession, queue: CallQueue, body: QueueIn, tunes: tuple[ready_music.Tune, ...]
+    db: AsyncSession,
+    queue: CallQueue,
+    body: QueueIn,
+    tunes: tuple[ready_music.Tune, ...],
+    settings: Settings,
 ) -> dict:
     fallback = menus.clean_destination(body.fallback.model_dump(), allow_repeat=False)
     if fallback == {"type": "queue", "target": queue.number}:
@@ -146,12 +158,16 @@ async def _apply_body(
         queue.recording = validate_recording(body.recording)
     elif queue.recording is None:  # a new one
         queue.recording = "default"
+    if body.survey and not queue.survey:
+        await survey.check_voice(db, settings)
+    queue.survey = bool(queue.survey if body.survey is None else body.survey)
     changed = {
         "members": queue.members,
         "music_id": queue.music_id,
         "announce": queue.announce,
         "fallback": fallback,
         "recording": queue.recording,
+        "survey": queue.survey,
     }
     return body.model_dump(exclude={"fallback", "announce_position"}) | changed
 
@@ -173,7 +189,7 @@ async def create_queue(body: QueueCreate, request: Request, db: Db, user: Admin)
         raise AppError(409, "queue.exists", f"Queue {number} already exists")
     tunes = _tunes(request)
     queue = CallQueue(number=number, music_id=await ready_music.for_new_queue(db, tunes))
-    details = await _apply_body(db, queue, body, tunes)
+    details = await _apply_body(db, queue, body, tunes, request.app.state.settings)
     db.add(queue)
     audit(db, "queue.create", actor=user, target=f"queue:{number}", ip=client_ip(request),
           details=details)  # fmt: skip
@@ -193,7 +209,7 @@ async def update_queue(
     number: Number, body: QueueIn, request: Request, db: Db, user: Admin
 ) -> QueueOut:
     queue = await _get(db, number)
-    details = await _apply_body(db, queue, body, _tunes(request))
+    details = await _apply_body(db, queue, body, _tunes(request), request.app.state.settings)
     audit(db, "queue.update", actor=user, target=f"queue:{number}", ip=client_ip(request),
           details=details)  # fmt: skip
     await db.commit()
