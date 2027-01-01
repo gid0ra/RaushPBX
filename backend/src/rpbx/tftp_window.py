@@ -68,14 +68,23 @@ def registered_since(window: Window, events: list[dict[str, str]]) -> bool:
 
 
 async def open_window(
-    redis: Redis, mac: str, number: str, events: list[dict[str, str]] | None
+    redis: Redis,
+    mac: str,
+    number: str,
+    events: list[dict[str, str]] | None,
+    *,
+    owner: str | None = None,
 ) -> Window:
+    """``owner``: only this address may fetch the file; otherwise the first one that asks."""
     window = Window(
         number=number,
         opened_at=time.time(),
         contacts=None if events is None else contact_marks(events, number),
     )
-    await redis.delete(owner_key(mac))
+    if owner:
+        await redis.set(owner_key(mac), owner, ex=WINDOW_SECONDS)
+    else:
+        await redis.delete(owner_key(mac))
     await redis.set(redis_key(mac), json.dumps(asdict(window)), ex=WINDOW_SECONDS)
     return window
 

@@ -54,7 +54,7 @@ export type PhoneUpdate = {
   /** Extensions this phone is registered with now. */
   registered: string[];
   /** ready = it can be told to fetch its settings; otherwise why not. */
-  send: "ready" | "unsupported" | "no_extension" | "not_registered" | "in_call" | "no_asterisk";
+  send: "ready" | "unsupported" | "no_extension" | "not_registered" | "other_address" | "in_call" | "no_asterisk";
   sent_at: string | null;
   /** Decided by the phone's fetch: "sent" alone is not success. */
   result: "waiting" | "fetched" | "not_fetched" | null;
@@ -141,6 +141,7 @@ export const PHONE_ERRORS = [
   "phone.no_server_address",
   "phone.send_unsupported",
   "phone.send_not_registered",
+  "phone.send_other_address",
   "phone.send_in_call",
   "phone.send_no_asterisk",
   "extension.not_found",

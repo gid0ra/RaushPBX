@@ -39,7 +39,13 @@ log = logging.getLogger(__name__)
 
 SettingsState = Literal["never", "unknown", "current", "old"]
 SendState = Literal[
-    "ready", "unsupported", "no_extension", "not_registered", "in_call", "no_asterisk"
+    "ready",
+    "unsupported",
+    "no_extension",
+    "not_registered",
+    "other_address",
+    "in_call",
+    "no_asterisk",
 ]
 SendResult = Literal["waiting", "fetched", "not_fetched"]
 
@@ -222,18 +228,23 @@ async def look(ami: AmiClient | None, phone: Phone) -> Live:
             return Live("no_extension", registered=registered)
         if not own:
             return Live("not_registered")
+        # Its file holds a password: a device that only calls itself this phone must not get it.
+        known = [e for e in own if contact_ip(e) == phone.prov_fetched_ip]
+        if not known:
+            return Live("other_address", registered=registered)
         if _busy(await ami.channels(), numbers):
             return Live("in_call", registered=registered)
     except AmiError as exc:
         log.warning("phone %s: Asterisk could not be asked: %s", phone.mac, exc)
         return Live("no_asterisk")
-    return Live("ready", target=own[0], registered=registered)
+    return Live("ready", target=known[0], registered=registered)
 
 
 _REFUSED: dict[str, tuple[int, str]] = {
     "unsupported": (409, "This phone cannot be told to fetch its settings"),
     "no_extension": (409, "This phone has no extension"),
     "not_registered": (409, "This phone is not registered"),
+    "other_address": (409, "This phone has another address than at its last fetch"),
     "in_call": (409, "This phone is in a call"),
     "no_asterisk": (503, "Asterisk does not answer"),
 }
@@ -249,7 +260,7 @@ async def send(redis: Redis, ami: AmiClient | None, phone: Phone) -> str:
     try:
         events = await ami.pjsip_contacts()
         # The phone may fetch its own file before it is asked to.
-        await tftp_window.open_window(redis, phone.mac, phone.extension or "", events)
+        await tftp_window.open_window(redis, phone.mac, phone.extension or "", events, owner=ip)
         await redis.set(_sync_key(ip), secrets.token_hex(8), ex=tftp_window.WINDOW_SECONDS)
         await ami.notify(live.target["Uri"], "check-sync")
     except AmiError as exc:

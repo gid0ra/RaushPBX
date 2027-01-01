@@ -265,18 +265,24 @@ def test_cisco_7940_is_told_to_fetch(lan, monkeypatch):
         down.fails = True
         refused(down, "no_asterisk", 503)
         refused(FakeAsterisk(other), "not_registered")
+        # Calls itself this phone, but the last fetch was from another address: the file that
+        # would be opened holds the new password.
+        named = _contact("1030", "192.0.2.61", "Cisco-CP7940G/8.0 001EBE123456")
+        refused(FakeAsterisk(named), "other_address")
         busy = FakeAsterisk(phone, other)
         busy.calls = ["1030"]
         refused(busy, "in_call")
         assert _tftp(lan, "syncinfo.xml") is None  # nothing was asked
 
         # To this phone at its old extension; its file opens first.
-        ami = FakeAsterisk(other, phone)
+        ami = FakeAsterisk(named, other, phone)
         api.app.state.ami = ami
         out = admin.post(f"/api/phones/{CISCO}/update").json()
         assert ami.notified == [f"sip:1030@{IP}:5060"]
         assert out["result"] == "waiting" and out["settings_state"] == "old"
         assert admin.get(f"/api/phones/{CISCO}/tftp").json()["open"]
+        # And for this phone alone, also when another address asks first.
+        assert _tftp(lan, own, "192.0.2.61") is None
         # Only this phone gets a new sync value, so only it restarts; a new one each time.
         first = _tftp(lan, "syncinfo.xml")
         assert (
@@ -297,7 +303,7 @@ def test_cisco_7940_is_told_to_fetch(lan, monkeypatch):
         # Fetched is not registered.
         assert update["registered"] == []
         assert _watch(lan, ami) == ["1030"] and ami.contacts == [other]
-        # Asterisk's configuration depends on it: the API is asked to write it again.
+        # Asterisk's configuration depends on it, so the API is asked to write it again.
         assert asyncio.run(_with(lan, lambda r, _s: r.getdel(WANTED_KEY))) == "1"
         ami.contacts.append(_contact("1031", IP, CISCO_UA))
         assert admin.get(f"/api/phones/{CISCO}/update").json()["registered"] == ["1031"]
