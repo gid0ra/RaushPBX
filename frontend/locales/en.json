@@ -852,7 +852,7 @@
   "phones.form.labelInvalid": "Up to 64 characters, without \" < > ; \\.",
   "phones.form.macHelp": "On the label under the phone.",
   "phones.form.macInvalid": "Enter 12 hex digits, e.g. 00:15:65:AB:CD:EF.",
-  "phones.form.modelHelp": "Optional, e.g. T54W or 7962.",
+  "phones.form.modelHelp": "Optional, e.g. GXP1625. Some models can have two extensions.",
   "phones.form.modelInvalid": "Up to 32 letters, digits, spaces and . _ + -",
   "phones.form.tooMany": "This model can have {{max}}. Choose No extension here first.",
   "phones.hideFile": "Hide settings file",

@@ -136,7 +136,7 @@ export function PhonesPage() {
                     </td>
                     <td data-label={t("phones.field.extension")} className="p-3">
                       {extensionsOf(phone).map((number) => (
-                        <span key={number} className="me-4 inline-block">
+                        <span key={number} className={extensionsOf(phone).length > 1 ? "block" : "me-4 inline-block"}>
                           <Link to={`/extensions?n=${number}`} className="me-2 font-semibold text-link">
                             <bdi dir="ltr">{number}</bdi>
                           </Link>

@@ -75,7 +75,7 @@ Rules for one particular machine or server (dev server, its paths, approvals, de
   one random token per phone, only to the phone networks, every fetch audited. Templates in
   `backend/src/rpbx/phone_templates/`. Cisco 79xx: TFTP on UDP 69 in `rpbx_prov` (starts as root
   to bind, then runs as `rpbx`); a phone's own file only while an admin has opened it (15 minutes
-  or until the extension registers); firmware from `RPBX_DATA_DIR/tftp`.
+  or until its extensions have registered); firmware from `RPBX_DATA_DIR/tftp`.
 
 ## Product decisions
 

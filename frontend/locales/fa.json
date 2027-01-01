@@ -852,7 +852,7 @@
   "phones.form.labelInvalid": "حداکثر ۶۴ نویسه، بدون \" < > ; \\.",
   "phones.form.macHelp": "روی برچسب زیر گوشی.",
   "phones.form.macInvalid": "۱۲ رقم هگز وارد کنید، مثلاً 00:15:65:AB:CD:EF.",
-  "phones.form.modelHelp": "اختیاری، مثلاً T54W یا 7962.",
+  "phones.form.modelHelp": "اختیاری، مثلاً GXP1625. بعضی مدل‌ها دو داخلی می‌گیرند.",
   "phones.form.modelInvalid": "حداکثر ۳۲ حرف، رقم، فاصله و . _ + -",
   "phones.form.tooMany": "این مدل {{max}} داخلی می‌گیرد. اول اینجا «بدون داخلی» را انتخاب کنید.",
   "phones.hideFile": "پنهان کردن فایل تنظیمات",
