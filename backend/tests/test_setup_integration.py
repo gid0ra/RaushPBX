@@ -111,8 +111,8 @@ def test_first_music(client, settings, tmp_path, monkeypatch, has_audio):
     """A new installation begins with the handpan, when this image has it."""
     tune = ready_music.Tune("handpan", {"en": "Handpan"}, tmp_path / "x.wav", "a" * 32, 1000)
     monkeypatch.setattr(ready_music, "installed", lambda _: (tune,) if has_audio else ())
-    sql("INSERT INTO music (name, ready) VALUES ('Handpan', 'handpan')")
-    music_id = sql("SELECT id FROM music")[0][0]
+    sql("INSERT INTO music (name, ready) VALUES ('Handpan', 'handpan') ON CONFLICT DO NOTHING")
+    music_id = sql("SELECT id FROM music WHERE ready = 'handpan'")[0][0]
     code = admin_cli(settings, "setup-code")
     assert client.post("/api/setup", json=body(code)).status_code == 204
     stored = dict(sql("SELECT key, value FROM app_settings WHERE key LIKE 'music.%'"))
