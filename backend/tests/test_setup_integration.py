@@ -96,7 +96,8 @@ def test_whole_setup(client, settings):
     details = sql("SELECT details::text FROM audit_log WHERE action = 'setup.finished'")
     assert len(details) == 1 and PW not in details[0][0] and code not in details[0][0]
 
-    # Closed for good, also when the only admin is demoted or disabled.
+    # Closed for good, also when its admin is demoted or disabled.
+    admin_cli(settings, "create-user", "second", "--role", "admin")
     for change in (["set-role", "nora", "--role", "operator"], ["disable", "nora"]):
         admin_cli(settings, *change)
         assert client.get("/api/setup").json()["needed"] is False

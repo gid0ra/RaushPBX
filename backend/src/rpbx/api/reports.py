@@ -23,7 +23,7 @@ settings_router = APIRouter(prefix="/settings/reports", tags=["settings"])
 
 Db = Annotated[AsyncSession, Depends(get_db)]
 Viewer = Annotated[User, Depends(require("reports.view"))]
-Admin = Annotated[User, Depends(require("system.manage"))]
+Admin = Annotated[User, Depends(require("system.settings"))]
 Direction = Literal["internal", "outbound", "inbound"]
 Language = Annotated[Literal["en", "fa"], Query(description="Language of the headings")]
 

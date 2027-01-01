@@ -28,6 +28,8 @@ router = APIRouter(prefix="/voicemail", tags=["voicemail"])
 Db = Annotated[AsyncSession, Depends(get_db)]
 Viewer = Annotated[User, Depends(require("voicemail.view"))]
 Admin = Annotated[User, Depends(require("voicemail.manage"))]
+Reader = Annotated[User, Depends(require("voicemail.manage", "voicemail.listen"))]
+Listener = Annotated[User, Depends(require("voicemail.listen"))]
 LISTEN_DEDUP_SECONDS = 600
 Number = Annotated[str, PathParam(pattern=r"^\d{1,8}$")]
 MessageId = Annotated[str, PathParam(pattern=r"^[0-9]{1,20}-[0-9a-f]{8}$")]
@@ -96,7 +98,9 @@ async def list_mailboxes(request: Request, db: Db, _user: Viewer) -> list[Mailbo
     response_model=list[MessageOut],
     summary="Messages of a mailbox, newest first (admin)",
 )
-async def list_messages(number: Number, request: Request, db: Db, _user: Admin) -> list[MessageOut]:
+async def list_messages(
+    number: Number, request: Request, db: Db, _user: Reader
+) -> list[MessageOut]:
     root = _root(request)
     await _mailbox(db, number)
     return [
@@ -119,7 +123,7 @@ async def list_messages(number: Number, request: Request, db: Db, _user: Admin) 
     responses={200: {"content": {"audio/wav": {}}}},
 )
 async def get_audio(
-    number: Number, msg_id: MessageId, request: Request, db: Db, user: Admin
+    number: Number, msg_id: MessageId, request: Request, db: Db, user: Listener
 ) -> FileResponse:
     root = _root(request)
     await _mailbox(db, number)
@@ -152,7 +156,7 @@ async def get_audio(
     summary="Mark a new message as heard (admin)",
 )
 async def mark_heard(
-    number: Number, msg_id: MessageId, request: Request, db: Db, _user: Admin
+    number: Number, msg_id: MessageId, request: Request, db: Db, _user: Reader
 ) -> Response:
     root = _root(request)
     await _mailbox(db, number)

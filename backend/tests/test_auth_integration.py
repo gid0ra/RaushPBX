@@ -74,7 +74,7 @@ def client(settings):
         return {"user": user.username}
 
     @app.post("/api/_test/admin")
-    async def admin_only(user=Depends(require("system.manage"))):  # noqa: B008
+    async def admin_only(user=Depends(require("system.settings"))):  # noqa: B008
         return {"user": user.username}
 
     with TestClient(app) as c:
@@ -94,7 +94,7 @@ def test_login_sets_httponly_cookie_and_me_works(client):
     me = client.get("/api/auth/me")
     assert me.status_code == 200
     assert me.json()["username"] == "admin"
-    assert "system.manage" in me.json()["permissions"]
+    assert "system.settings" in me.json()["permissions"]
     assert me.json()["last_login_at"] is not None
     assert me.json()["timezone"] == resp.json()["timezone"] == "Asia/Tehran"
 

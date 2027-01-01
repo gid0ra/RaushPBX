@@ -26,7 +26,7 @@ from rpbx.report_slots import in_thread
 router = APIRouter(prefix="/recordings", tags=["recordings"])
 
 Db = Annotated[AsyncSession, Depends(get_db)]
-Admin = Annotated[User, Depends(require("system.manage"))]
+Admin = Annotated[User, Depends(require("recordings.settings"))]
 Listener = Annotated[User, Depends(require("recordings.listen"))]
 Downloader = Annotated[User, Depends(require("recordings.download"))]
 Deleter = Annotated[User, Depends(require("recordings.delete"))]

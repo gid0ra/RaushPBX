@@ -17,7 +17,9 @@ from rpbx.models import User
 router = APIRouter(prefix="/settings/phones", tags=["settings"])
 
 Db = Annotated[AsyncSession, Depends(get_db)]
-Admin = Annotated[User, Depends(require("system.manage"))]
+Admin = Annotated[User, Depends(require("system.settings"))]
+Generator = Annotated[User, Depends(require("system.settings", "phones.manage"))]
+Secrets = Annotated[User, Depends(require("phones.secrets"))]
 
 
 class DefaultWebPassword(BaseModel):
@@ -75,7 +77,7 @@ async def put_default(
     response_model=WebPasswordOut,
     summary="Reveal the default web password (admin, audited)",
 )
-async def reveal_default(request: Request, db: Db, user: Admin) -> WebPasswordOut:
+async def reveal_default(request: Request, db: Db, user: Secrets) -> WebPasswordOut:
     now = await web_password.default(db)
     if now is None:
         raise AppError(404, "phone.web_password_not_set", "No default web password is set")
@@ -96,5 +98,5 @@ async def reveal_default(request: Request, db: Db, user: Admin) -> WebPasswordOu
     response_model=WebPasswordOut,
     summary="A random password that fits every brand; it is not saved (admin)",
 )
-async def generate(_user: Admin) -> WebPasswordOut:
+async def generate(_user: Generator) -> WebPasswordOut:
     return WebPasswordOut(password=web_password.generate(), source="generated")

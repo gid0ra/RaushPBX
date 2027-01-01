@@ -32,6 +32,7 @@ router = APIRouter(prefix="/trunks", tags=["trunks"])
 Db = Annotated[AsyncSession, Depends(get_db)]
 Viewer = Annotated[User, Depends(require("trunks.view"))]
 Admin = Annotated[User, Depends(require("trunks.manage"))]
+Secrets = Annotated[User, Depends(require("trunks.secrets"))]
 Name = Annotated[str, Path(pattern=r"^[a-z][a-z0-9_-]{1,31}$")]
 
 
@@ -259,7 +260,7 @@ async def delete_trunk(name: Name, request: Request, db: Db, user: Admin) -> Res
     response_model=TrunkSecretOut,
     summary="Reveal the trunk password (admin, audited)",
 )
-async def reveal_secret(name: Name, request: Request, db: Db, user: Admin) -> TrunkSecretOut:
+async def reveal_secret(name: Name, request: Request, db: Db, user: Secrets) -> TrunkSecretOut:
     trunk = await _get(db, name)
     audit(db, "trunk.reveal_secret", actor=user, target=name, ip=client_ip(request))
     await db.commit()

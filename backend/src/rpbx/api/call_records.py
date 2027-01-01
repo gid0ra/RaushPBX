@@ -28,7 +28,7 @@ settings_router = APIRouter(prefix="/settings/call-records", tags=["settings"])
 
 Db = Annotated[AsyncSession, Depends(get_db)]
 Viewer = Annotated[User, Depends(require("reports.view"))]
-Admin = Annotated[User, Depends(require("system.manage"))]
+Admin = Annotated[User, Depends(require("system.settings"))]
 
 EXPORT_LIMIT = 100_000
 Direction = Literal["internal", "outbound", "inbound"]

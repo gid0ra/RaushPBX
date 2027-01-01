@@ -20,8 +20,8 @@ from rpbx.models import AppSetting, User
 router = APIRouter(prefix="/prompts", tags=["prompts"])
 
 Db = Annotated[AsyncSession, Depends(get_db)]
-Viewer = Annotated[User, Depends(require("settings.view"))]
-Admin = Annotated[User, Depends(require("system.manage"))]
+Viewer = Annotated[User, Depends(require("settings.view", "sounds.manage"))]
+Admin = Annotated[User, Depends(require("system.settings"))]
 VoiceId = Annotated[str, Path(max_length=64)]
 
 

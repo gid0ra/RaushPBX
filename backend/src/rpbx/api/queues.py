@@ -12,7 +12,7 @@ from rpbx import menus, music, queues, ready_music, ring_groups
 from rpbx.api.asterisk import request_apply
 from rpbx.api.menus import Destination
 from rpbx.audit import audit
-from rpbx.auth.deps import client_ip, require
+from rpbx.auth.deps import client_ip, need, require
 from rpbx.deps import get_session as get_db
 from rpbx.errors import AppError
 from rpbx.extensions import validate_recording
@@ -124,7 +124,11 @@ def _announce(queue: CallQueue, body: QueueIn) -> str:
 
 
 async def _apply_body(
-    db: AsyncSession, queue: CallQueue, body: QueueIn, tunes: tuple[ready_music.Tune, ...]
+    db: AsyncSession,
+    user: User,
+    queue: CallQueue,
+    body: QueueIn,
+    tunes: tuple[ready_music.Tune, ...],
 ) -> dict:
     fallback = menus.clean_destination(body.fallback.model_dump(), allow_repeat=False)
     if fallback == {"type": "queue", "target": queue.number}:
@@ -143,7 +147,10 @@ async def _apply_body(
     queue.announce = _announce(queue, body)
     queue.fallback = fallback
     if body.recording is not None:
-        queue.recording = validate_recording(body.recording)
+        recording = validate_recording(body.recording)
+        if recording != (queue.recording or "default"):
+            need(user, "recordings.settings")
+        queue.recording = recording
     elif queue.recording is None:  # a new one
         queue.recording = "default"
     changed = {
@@ -173,7 +180,7 @@ async def create_queue(body: QueueCreate, request: Request, db: Db, user: Admin)
         raise AppError(409, "queue.exists", f"Queue {number} already exists")
     tunes = _tunes(request)
     queue = CallQueue(number=number, music_id=await ready_music.for_new_queue(db, tunes))
-    details = await _apply_body(db, queue, body, tunes)
+    details = await _apply_body(db, user, queue, body, tunes)
     db.add(queue)
     audit(db, "queue.create", actor=user, target=f"queue:{number}", ip=client_ip(request),
           details=details)  # fmt: skip
@@ -193,7 +200,7 @@ async def update_queue(
     number: Number, body: QueueIn, request: Request, db: Db, user: Admin
 ) -> QueueOut:
     queue = await _get(db, number)
-    details = await _apply_body(db, queue, body, _tunes(request))
+    details = await _apply_body(db, user, queue, body, _tunes(request))
     audit(db, "queue.update", actor=user, target=f"queue:{number}", ip=client_ip(request),
           details=details)  # fmt: skip
     await db.commit()

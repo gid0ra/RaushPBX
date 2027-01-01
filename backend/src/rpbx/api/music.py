@@ -22,6 +22,8 @@ router = APIRouter(prefix="/music", tags=["music"])
 
 Db = Annotated[AsyncSession, Depends(get_db)]
 Viewer = Annotated[User, Depends(require("sounds.view"))]
+# A queue chooses its music from the same list.
+ListViewer = Annotated[User, Depends(require("sounds.view", "queues.view"))]
 Admin = Annotated[User, Depends(require("sounds.manage"))]
 Id = Annotated[int, Path(ge=1, le=999_999_999)]
 
@@ -147,7 +149,7 @@ async def _refuse_in_use(db: AsyncSession, music_id: int) -> None:
 
 
 @router.get("", response_model=Library, summary="Hold music, where it is used, and the space used")
-async def list_music(request: Request, db: Db, _user: Viewer) -> Library:
+async def list_music(request: Request, db: Db, _user: ListViewer) -> Library:
     queues, hold = await music.queues_using(db), await music.hold_music(db)
     tunes = _tunes(request)
     rows = list(await db.scalars(select(Music).order_by(Music.name, Music.id)))

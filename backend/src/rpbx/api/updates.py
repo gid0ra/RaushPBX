@@ -15,7 +15,7 @@ from rpbx.models import User
 router = APIRouter(prefix="/update", tags=["update"])
 
 Db = Annotated[AsyncSession, Depends(get_db)]
-Admin = Annotated[User, Depends(require("system.manage"))]
+Admin = Annotated[User, Depends(require("system.update"))]
 
 RUNNING = ("prepare", "switch", "check", "commit", "rollback")
 

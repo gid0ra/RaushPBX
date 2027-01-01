@@ -23,6 +23,10 @@ router = APIRouter(prefix="/status", tags=["status"])
 
 Db = Annotated[AsyncSession, Depends(get_db)]
 Viewer = Annotated[User, Depends(require("dashboard.view"))]
+# The pages of these sections show their own part too.
+StateViewer = Annotated[User, Depends(require("dashboard.view", "system.settings"))]
+ExtensionViewer = Annotated[User, Depends(require("dashboard.view", "extensions.view"))]
+TrunkViewer = Annotated[User, Depends(require("dashboard.view", "trunks.view"))]
 
 
 class AsteriskOut(BaseModel):
@@ -103,7 +107,7 @@ async def _per_extension(request: Request, db: AsyncSession):
 
 
 @router.get("", response_model=StatusOut, summary="Asterisk status and extension counts")
-async def get_status(request: Request, db: Db, _user: Viewer) -> StatusOut:
+async def get_status(request: Request, db: Db, _user: StateViewer) -> StatusOut:
     settings = request.app.state.settings
     info_source, _ = _sources(request)
     asterisk = await st.asterisk_status(
@@ -127,7 +131,9 @@ async def get_status(request: Request, db: Db, _user: Viewer) -> StatusOut:
     response_model=ExtensionStatusList,
     summary="Registration status per extension (IP, user agent, round-trip time)",
 )
-async def get_extension_status(request: Request, db: Db, _user: Viewer) -> ExtensionStatusList:
+async def get_extension_status(
+    request: Request, db: Db, _user: ExtensionViewer
+) -> ExtensionStatusList:
     contacts, items = await _per_extension(request, db)
     return ExtensionStatusList(
         asterisk_state=contacts["state"],
@@ -159,7 +165,7 @@ class TrunkStatusList(BaseModel):
     response_model=TrunkStatusList,
     summary="Trunk status: registration at the provider, or reachability of an IP trunk",
 )
-async def get_trunk_status(request: Request, db: Db, _user: Viewer) -> TrunkStatusList:
+async def get_trunk_status(request: Request, db: Db, _user: TrunkViewer) -> TrunkStatusList:
     settings = request.app.state.settings
     redis = request.app.state.redis
     _, source = _sources(request)  # the AMI client answers both queries
