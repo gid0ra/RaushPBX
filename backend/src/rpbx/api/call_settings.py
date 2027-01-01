@@ -1,14 +1,17 @@
 """Call settings stored in app_settings (admin changes, operator reads)."""
 
+import asyncio
+from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from rpbx import menus
+from rpbx import menus, own_voices, prompt_files, voices
 from rpbx.api.asterisk import request_apply
 from rpbx.api.menus import Destination
+from rpbx.asterisk.render import SENTENCES
 from rpbx.audit import audit
 from rpbx.auth.deps import client_ip, require
 from rpbx.call_settings import (
@@ -24,6 +27,7 @@ from rpbx.call_settings import (
     max_outbound_calls,
     pbx_timezone,
 )
+from rpbx.config import Settings
 from rpbx.deps import get_session as get_db
 from rpbx.models import AppSetting, User
 from rpbx.routes import validate_max_outbound
@@ -60,6 +64,11 @@ class CallSettings(BaseModel):
         description="Callers hear why an extension (busy, no answer, phone off) or a full trunk"
         " could not be reached",
     )
+    call_messages_missing: list[str] = Field(
+        default=[],
+        description="Prompts of these messages that the chosen voice does not have: callers hear"
+        " only a tone there",
+    )
 
 
 class CallSettingsUpdate(BaseModel):
@@ -75,7 +84,16 @@ class CallSettingsUpdate(BaseModel):
     call_messages: bool | None = None
 
 
-async def _current(db: AsyncSession) -> CallSettings:
+async def _missing(db: AsyncSession, settings: Settings) -> list[str]:
+    packages = await asyncio.to_thread(own_voices.installed, settings)
+    voice = await voices.chosen(db, packages)
+    own: dict[str, Path] = {}
+    if settings.sounds_dir:
+        own = prompt_files.own_files(Path(settings.sounds_dir), voice.id)
+    return voices.silent(voice, packages, own, (*SENTENCES, "all-circuits-busy-now"))
+
+
+async def _current(db: AsyncSession, settings: Settings) -> CallSettings:
     dest = await inbound_default(db)
     return CallSettings(
         max_outbound_calls=await max_outbound_calls(db),
@@ -84,6 +102,7 @@ async def _current(db: AsyncSession) -> CallSettings:
         timezone=await pbx_timezone(db),
         call_waiting=await call_waiting_default(db),
         call_messages=await call_messages(db),
+        call_messages_missing=await _missing(db, settings),
     )
 
 
@@ -99,15 +118,15 @@ async def _store(db: AsyncSession, key: str, value: Any, delete_when_none: bool)
 
 
 @router.get("/calls", response_model=CallSettings, summary="Call settings")
-async def get_call_settings(db: Db, _user: Viewer) -> CallSettings:
-    return await _current(db)
+async def get_call_settings(request: Request, db: Db, _user: Viewer) -> CallSettings:
+    return await _current(db, request.app.state.settings)
 
 
 @router.put("/calls", response_model=CallSettings, summary="Change call settings (admin)")
 async def put_call_settings(
     body: CallSettingsUpdate, request: Request, db: Db, user: Admin
 ) -> CallSettings:
-    old = await _current(db)
+    old = await _current(db, request.app.state.settings)
     sent = body.model_fields_set
     changes: dict[str, dict[str, Any]] = {}
     if "max_outbound_calls" in sent:
@@ -151,4 +170,4 @@ async def put_call_settings(
         )
         await db.commit()
         request_apply(request)
-    return await _current(db)
+    return await _current(db, request.app.state.settings)

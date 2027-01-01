@@ -213,3 +213,12 @@ def test_only_for_admins(client):
     ]:
         assert operator.request(method, url).status_code == 403, url
     assert _code(login(client, "admin").post(f"{URL}/2/previous")) == (409, "prompts.no_previous")
+
+
+def test_call_settings_name_the_messages_without_sound(client):
+    admin = login(client, "admin")
+    url = "/api/settings/calls"
+    assert admin.get(url).json()["call_messages_missing"] == []  # English
+    assert admin.put("/api/prompts", json={"voice": VOICE}).status_code == 200
+    names = ["rpbx-busy", "rpbx-no-answer", "rpbx-offline", "all-circuits-busy-now"]
+    assert admin.get(url).json()["call_messages_missing"] == names

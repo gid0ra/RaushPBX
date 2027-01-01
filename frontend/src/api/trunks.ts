@@ -99,6 +99,8 @@ export type CallSettings = {
   call_waiting: boolean;
   /** Callers hear why an extension or a full trunk could not be reached. */
   call_messages: boolean;
+  /** Prompts of these messages that the chosen voice does not have (read only). */
+  call_messages_missing?: string[];
 };
 
 export const TRUNK_TYPES: TrunkType[] = ["registration", "ip"];
