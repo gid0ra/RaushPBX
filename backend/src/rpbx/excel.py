@@ -16,14 +16,16 @@ from typing import BinaryIO
 from zoneinfo import ZoneInfo
 
 import xlsxwriter
+from xlsxwriter.utility import xl_col_to_name, xl_rowcol_to_cell
 
-from rpbx import shamsi
+from rpbx import excel_charts, shamsi
 from rpbx.call_records import Call, MenuStep
+from rpbx.excel_charts import Rate, Share, Table
 from rpbx.reports import COUNTS, EXTENSION_COUNTS, QUEUE_COUNTS, Report
 
 MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 LANGUAGES = ("en", "fa")
-_DATE, _TIME = "yyyy-mm-dd", "yyyy-mm-dd hh:mm:ss"
+_DATE, _TIME, _PERCENT, _NUMBER = "yyyy-mm-dd", "yyyy-mm-dd hh:mm:ss", "0%", "[=0]0;[<0.1]0.00;0.0"
 
 
 @cache
@@ -36,8 +38,9 @@ def menu_text(steps: Iterable[MenuStep]) -> str:
     return " > ".join(f"{s.number}({','.join(s.keys)})" if s.keys else s.number for s in steps)
 
 
-class _Book:
+class Book:
     def __init__(self, out: BinaryIO, language: str):
+        self.language = language
         self.texts = texts(language)
         self.rtl = language == "fa"
         self.book = xlsxwriter.Workbook(
@@ -50,20 +53,33 @@ class _Book:
             },
         )
         self.head = self.book.add_format({"bold": True, "bottom": 1, "text_wrap": True})
+        self.hour = self.book.add_format({"bold": True, "bottom": 1, "align": "center"})
+        self.title = self.book.add_format({"bold": True, "font_size": 14})
         self.formats = {
-            _DATE: self.book.add_format({"num_format": _DATE}),
-            _TIME: self.book.add_format({"num_format": _TIME}),
+            f: self.book.add_format({"num_format": f}) for f in (_DATE, _TIME, _PERCENT)
         }
+        self.shade = self.book.add_format({"num_format": _NUMBER, "align": "center"})
         self.text_format = self.book.add_format({"num_format": "@"})
 
-    def sheet(self, name: str, columns: list[tuple[str, int]], rows: Iterable[list]) -> None:
+    def page(self, name: str):
+        """An empty sheet. ``name``: key of its text."""
         sheet = self.book.add_worksheet(self.texts[name])
         if self.rtl:
             sheet.right_to_left()
+        return sheet
+
+    def sheet(
+        self, name: str, columns: list[tuple[str, int]], rows: Iterable[list], keep: bool = False
+    ) -> Table | None:
+        """Headings and rows. ``keep``: gives the rows back for charts, so only for short lists."""
+        sheet = self.page(name)
+        heads = [self.texts[f"col.{key}"] for key, _ in columns]
         sheet.freeze_panes(1, 0)
-        for i, (key, width) in enumerate(columns):
+        for i, (_, width) in enumerate(columns):
             sheet.set_column(i, i, width)
-            sheet.write_string(0, i, self.texts[f"col.{key}"], self.head)
+            sheet.write_string(0, i, heads[i], self.head)
+        if keep:
+            rows = list(rows)
         n = 0
         for n, row in enumerate(rows, start=1):
             for i, value in enumerate(row):
@@ -71,11 +87,40 @@ class _Book:
         sheet.autofilter(0, 0, n, len(columns) - 1)
         # Phone numbers are text on purpose: no green marks for them.
         sheet.ignore_errors({"number_stored_as_text": f"A1:Z{n + 1}"})
+        return Table(self.texts[name], heads, rows) if keep else None
+
+    def shades(self, name: str, heads: list[str], rows: list[list]) -> None:
+        """A small table of numbers with a colour scale: darker means more."""
+        sheet = self.page(name)
+        sheet.freeze_panes(1, 1)
+        sheet.set_column(0, 0, 16)
+        sheet.set_column(1, len(heads) - 1, 7)
+        for i, head in enumerate(heads):
+            sheet.write_string(0, i, head, self.hour if i else self.head)
+        for n, (head, *numbers) in enumerate(rows, start=1):
+            sheet.write_string(n, 0, head)
+            for i, value in enumerate(numbers, start=1):
+                if value is not None:
+                    sheet.write_number(n, i, value, self.shade)
+        scale = {"type": "2_color_scale", "min_color": "#FFFFFF", "max_color": "#5DB8A6"}
+        sheet.conditional_format(1, 1, len(rows), len(heads) - 1, scale)
+        sheet.ignore_errors({"number_stored_as_text": "A1:Z1"})
 
     def _cell(self, sheet, row: int, column: int, value) -> None:
         if value is None or value == "":
             return
-        if isinstance(value, datetime):
+        if isinstance(value, Rate):
+            part, whole = (xl_rowcol_to_cell(row, c) for c in (value.part, value.whole))
+            sheet.write_formula(
+                row, column, f"={part}/{whole}", self.formats[_PERCENT], value.value
+            )
+        elif isinstance(value, Share):
+            letter, cell = xl_col_to_name(value.column), xl_rowcol_to_cell(row, value.column)
+            total = f"SUM(${letter}$2:${letter}${value.rows + 1})"
+            sheet.write_formula(
+                row, column, f"={cell}/{total}", self.formats[_PERCENT], value.value
+            )
+        elif isinstance(value, datetime):
             sheet.write_datetime(row, column, value.replace(tzinfo=None), self.formats[_TIME])
         elif isinstance(value, date):
             sheet.write_datetime(row, column, value, self.formats[_DATE])
@@ -85,11 +130,11 @@ class _Book:
             sheet.write_string(row, column, value, self.text_format)
 
 
-def _file(language: str, fill: Callable[[_Book], None]) -> BinaryIO:
+def _file(language: str, fill: Callable[[Book], None]) -> BinaryIO:
     """The finished file, on disk and already without a name: it is gone when it is closed."""
     out = tempfile.TemporaryFile(prefix="rpbx-excel-")  # noqa: SIM115
     try:
-        book = _Book(out, language)
+        book = Book(out, language)
         fill(book)
         book.book.close()
         out.seek(0)
@@ -127,7 +172,7 @@ def recording_sheet(prompts: Iterable[SheetPrompt], language: str) -> BinaryIO:
     """What a speaker reads, in order. A file named by its number (001.wav) finds its prompt."""
     columns = [("no", 8), ("file", 26), ("say", 80), ("tone", 46), ("area", 18)]
 
-    def fill(book: _Book) -> None:
+    def fill(book: Book) -> None:
         rows = (
             [f"{p.no:03}.wav", f"{p.name}.wav", p.text, book.texts[f"tone.{p.tone}"],
              book.texts[f"area.{p.area}"]]
@@ -143,7 +188,7 @@ def recording_sheet(prompts: Iterable[SheetPrompt], language: str) -> BinaryIO:
 def calls_file(calls: Iterable[Call], zone: str, language: str) -> BinaryIO:
     tz = ZoneInfo(zone)
 
-    def row(book: _Book, c: Call) -> list:
+    def row(book: Book, c: Call) -> list:
         start = c.start.astimezone(tz) if c.start else None
         return [
             start,
@@ -159,7 +204,7 @@ def calls_file(calls: Iterable[Call], zone: str, language: str) -> BinaryIO:
             menu_text(c.menus),
         ]
 
-    def fill(book: _Book) -> None:
+    def fill(book: Book) -> None:
         book.sheet("calls.sheet", CALL_COLUMNS, (row(book, c) for c in calls))
 
     return _file(language, fill)
@@ -168,7 +213,7 @@ def calls_file(calls: Iterable[Call], zone: str, language: str) -> BinaryIO:
 MEMBER_COLUMNS = ("answered", "not_picked_up", "talk")
 
 
-def _summary(book: _Book, report: Report, before: Report) -> Iterable[list]:
+def _summary(book: Book, report: Report, before: Report) -> Iterable[list]:
     """The main numbers next to those of the period before; empty where nothing was stored."""
 
     def numbers(r: Report) -> dict[str, int | None]:
@@ -212,8 +257,14 @@ def _is_wait(name: str) -> bool:
 
 
 def report_file(
-    report: Report, before: Report, members: dict[str, list[dict]], language: str
+    report: Report,
+    before: Report,
+    members: dict[str, list[dict]],
+    trends: dict,
+    rates: dict[str, dict],
+    language: str,
 ) -> BinaryIO:
+    """``trends`` and ``rates`` (by scale): of ``report_trends``, for the charts."""
     counts = [(key, 12) for key in COUNTS]
 
     def day_text(day: date) -> str:
@@ -222,7 +273,7 @@ def report_file(
     def dates(r: Report) -> str:
         return f"{day_text(r.period.first)} - {day_text(r.period.last)}"
 
-    def fill(book: _Book) -> None:
+    def fill(book: Book) -> None:
         book.sheet(
             "report.summary",
             [("measure", 44), ("period", 26), ("before", 26)],
@@ -233,10 +284,12 @@ def report_file(
                 *_summary(book, report, before),
             ],
         )
-        book.sheet(
+        charts = excel_charts.Charts(book, f"{book.texts['report.dates']}: {dates(report)}")
+        days = book.sheet(
             "report.days",
             [("date", 14), ("dateShamsi", 14), *counts],
             ([d["date"], shamsi.text(d["date"]), *(d[k] for k in COUNTS)] for d in report.days),
+            keep=True,
         )
         book.sheet(
             "report.hours",
@@ -268,5 +321,7 @@ def report_file(
                 for m in rows
             ),
         )
+        excel_charts.add(charts, report, days, trends, rates)
+        charts.finish()
 
     return _file(language, fill)

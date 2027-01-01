@@ -104,4 +104,5 @@ def test_a_month_opens_in_two_seconds(settings):
         seconds("/api/reports/calls?from=2026-01-01&to=2026-12-31")
         seconds("/api/reports/trends?from=2026-01-01&to=2026-12-31")
         seconds("/api/reports/rates?to=2026-12-31&scale=months")
+        seconds("/api/reports/calls.xlsx?from=2026-01-01&to=2026-12-31&lang=fa")
         assert max(first, again, *details) < 2

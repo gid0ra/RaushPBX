@@ -103,10 +103,13 @@ class ReportSlots:
 
     async def _prepare(self, db: AsyncSession) -> None:
         """For this transaction: sort many calls in memory, do not compile the statement first
-        (JIT; it took longer than it saved), and leave processors to the rest of the server."""
+        (JIT; it took longer than it saved), plan it for its own period (after five uses on a
+        connection PostgreSQL would take one plan for all periods: 20 seconds, not 0.3), and leave
+        processors to the rest of the server."""
         values = {
             "work_mem": "128MB",
             "jit": "off",
+            "plan_cache_mode": "force_custom_plan",
             "max_parallel_workers_per_gather": str(self.helpers),
             "statement_timeout": f"{TIMEOUT_SECONDS}s",
         }
