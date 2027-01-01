@@ -1,7 +1,7 @@
 """what a desk phone fetched last: fingerprint of its settings and its extensions
 
 Revision ID: 0030
-Revises: 0026
+Revises: 0028
 Create Date: 2027-01-01
 """
 
@@ -12,7 +12,7 @@ from alembic import op
 from sqlalchemy.dialects.postgresql import JSONB
 
 revision: str = "0030"
-down_revision: str | None = "0026"
+down_revision: str | None = "0028"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

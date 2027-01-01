@@ -567,7 +567,7 @@ Beside the list a panel then shows the next step for the brand and watches the p
 | Yealink, Cisco multiplatform | Start the provisioning on the phone's web page |
 | Other | Enter the new settings on the phone by hand |
 
-- **Send settings to the phone** tells a registered phone over SIP to fetch its settings and restart. It is there only for models whose maker describes it (Cisco 7940/7960 with SIP firmware). It is not possible during a call, and it reaches only this phone, not other devices of the extension. The panel says **fetched** only when the phone has really asked for its file; after 5 minutes without that it shows the way by hand.
+- **Send settings to the phone** tells a registered phone over SIP to fetch its settings and restart. It is there only for models whose maker describes it (Cisco 7940/7960 with SIP firmware). It is not possible during a call, and the phone must have the same network address as when it last fetched its settings, because the file holds a password. It reaches only this phone, not other devices of the extension. The panel says **fetched** only when the phone has really asked for its file; after 5 minutes without that it shows the way by hand.
 - When the phone has fetched its new settings, RaushPBX ends its registration with the old extension. Other devices of the old extension stay registered. The old extension can then get another phone.
 - Fetched does not mean registered: the panel shows both.
 

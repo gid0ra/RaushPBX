@@ -275,7 +275,7 @@ def test_cisco_7940_is_told_to_fetch(lan, monkeypatch):
         assert _tftp(lan, "syncinfo.xml") is None  # nothing was asked
 
         # To this phone at its old extension; its file opens first.
-        ami = FakeAsterisk(named, other, phone)
+        ami = FakeAsterisk(other, phone)
         api.app.state.ami = ami
         out = admin.post(f"/api/phones/{CISCO}/update").json()
         assert ami.notified == [f"sip:1030@{IP}:5060"]

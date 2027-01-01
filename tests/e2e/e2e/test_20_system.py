@@ -6,6 +6,7 @@ from __future__ import annotations
 import os
 import random
 import re
+import socket
 import time
 from datetime import UTC, datetime, timedelta
 
@@ -180,6 +181,29 @@ def _contacts(ami, number: str, agent: str) -> int:
         e.get("ObjectName", "").startswith(f"{number};") and e.get("UserAgent") == agent
         for e in events
     )
+
+
+@pytest.mark.item(6)
+@pytest.mark.parametrize("method", ["INVITE", "MESSAGE", "REGISTER"])
+def test_notify_endpoint_lets_nobody_in(method):
+    """The endpoint that sends "fetch your settings" has no password: nobody gets in as it"""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.bind((lib.PBX, 0))
+        sock.settimeout(5)
+        me = f"{lib.PBX}:{sock.getsockname()[1]}"
+        to = "rpbx-notify" if method == "REGISTER" else "600"
+        sock.sendto(
+            (
+                f"{method} sip:{to}@{lib.PBX} SIP/2.0\r\n"
+                f"Via: SIP/2.0/UDP {me};branch=z9hG4bK{random.getrandbits(40):x}\r\n"
+                f"Max-Forwards: 70\r\nFrom: <sip:rpbx-notify@{lib.PBX}>;tag=1\r\n"
+                f"To: <sip:{to}@{lib.PBX}>\r\nCall-ID: {random.getrandbits(48):x}@e2e\r\n"
+                f"CSeq: 1 {method}\r\nContact: <sip:rpbx-notify@{me}>\r\n"
+                "Content-Length: 0\r\n\r\n"
+            ).encode(),
+            (lib.PBX, 5060),
+        )
+        assert sock.recv(65535).startswith(b"SIP/2.0 401 ")
 
 
 @pytest.mark.item(6)
