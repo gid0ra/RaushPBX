@@ -150,6 +150,8 @@ def test_call_settings(client):
         "call_waiting": True,
         "call_messages": False,
         "call_messages_missing": [],
+        "survey": False,
+        "survey_missing": ["rpbx-survey-ask", "rpbx-survey-thanks", "rpbx-survey-invalid"],
     }
     assert admin.get("/api/settings/calls").json() == defaults
     resp = admin.put("/api/settings/calls", json={"max_outbound_calls": 4})
