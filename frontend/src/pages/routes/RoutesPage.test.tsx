@@ -143,7 +143,7 @@ describe("Routes page", () => {
     const { change } = backend(ADMIN);
     change({ call_messages_missing: ["rpbx-offline"] });
     renderAt("/routes");
-    const option = await screen.findByRole("checkbox", { name: en["routes.settings.messages"] });
+    const option = await screen.findByRole("switch", { name: en["routes.settings.messages"] });
     expect(screen.queryByText(en["routes.settings.messagesMissing"])).not.toBeInTheDocument();
     await userEvent.click(option);
     const warning = screen.getByText(en["routes.settings.messagesMissing"]).parentElement as HTMLElement;
@@ -155,7 +155,7 @@ describe("Routes page", () => {
   it("says that changes are not saved and asks before the page is left", async () => {
     const { settings } = backend(ADMIN);
     renderAt("/routes");
-    const option = await screen.findByRole("checkbox", { name: en["routes.settings.messages"] });
+    const option = await screen.findByRole("switch", { name: en["routes.settings.messages"] });
     expect(screen.queryByText(en["unsaved.note"])).not.toBeInTheDocument();
     await userEvent.click(option);
     expect(screen.getByText(en["unsaved.note"])).toBeInTheDocument();
@@ -180,7 +180,7 @@ describe("Routes page", () => {
   it("does not ask when the changes are saved or taken back", async () => {
     backend(ADMIN);
     renderAt("/routes");
-    const option = await screen.findByRole("checkbox", { name: en["routes.settings.messages"] });
+    const option = await screen.findByRole("switch", { name: en["routes.settings.messages"] });
     await userEvent.click(option);
     await userEvent.click(option);
     expect(screen.queryByText(en["unsaved.note"])).not.toBeInTheDocument();
@@ -203,8 +203,8 @@ describe("Routes page", () => {
     await userEvent.clear(max);
     await userEvent.type(max, "4");
     await userEvent.selectOptions(screen.getByLabelText(en["routes.settings.default"]), "hangup");
-    await userEvent.click(screen.getByRole("checkbox", { name: en["routes.settings.callWaiting"] }));
-    await userEvent.click(screen.getByRole("checkbox", { name: en["routes.settings.messages"] }));
+    await userEvent.click(screen.getByRole("switch", { name: en["routes.settings.callWaiting"] }));
+    await userEvent.click(screen.getByRole("switch", { name: en["routes.settings.messages"] }));
     await userEvent.click(screen.getByRole("button", { name: en["common.save"] }));
     expect(await screen.findByText(en["routes.settings.saved"])).toBeInTheDocument();
     expect(settings()).toMatchObject({ max_outbound_calls: 4, inbound_default: { type: "hangup" }, call_waiting: false, call_messages: true });

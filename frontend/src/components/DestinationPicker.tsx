@@ -51,6 +51,7 @@ export function DestinationPicker({
   menus,
   allowRepeat = false,
   error,
+  help,
   disabled = false,
 }: Lists & {
   id: string;
@@ -60,6 +61,7 @@ export function DestinationPicker({
   allowRepeat?: boolean;
   /** Translation key of the error. */
   error?: string;
+  help?: string;
   disabled?: boolean;
 }) {
   const { t } = useTranslation();
@@ -97,7 +99,7 @@ export function DestinationPicker({
           value={value.type}
           disabled={disabled}
           aria-invalid={!!error}
-          aria-describedby={error ? `${id}-error` : undefined}
+          aria-describedby={error ? `${id}-error` : help ? `${id}-help` : undefined}
           onChange={(e) => setType(e.target.value as DestType)}
         >
           {types.map((x) => (
@@ -124,8 +126,13 @@ export function DestinationPicker({
         )}
       </div>
       {error && (
-        <span id={`${id}-error`} className="text-sm text-bad">
+        <span id={`${id}-error`} className="mt-1 block text-[0.8125rem] text-bad">
           {t(error)}
+        </span>
+      )}
+      {help && !error && (
+        <span id={`${id}-help`} className="mt-1 block text-[0.8125rem] text-muted">
+          {help}
         </span>
       )}
     </div>

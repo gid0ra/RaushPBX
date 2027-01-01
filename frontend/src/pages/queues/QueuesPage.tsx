@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { type Extension, extensionsApi } from "../../api/extensions";
@@ -21,11 +21,13 @@ import {
 import { useAuth } from "../../auth";
 import { ConfirmDelete } from "../../components/ConfirmDelete";
 import { DestinationPicker, useDestLabel } from "../../components/DestinationPicker";
-import { btn, Dialog, inputClass } from "../../components/Dialog";
+import { btn, inputClass } from "../../components/Dialog";
 import { describedBy, EmptyNote, ErrorAlert, Field, Ltr, rowClass, tableWrap, theadClass } from "../../components/Form";
+import { Beside, fields, FormGroup, FormPanel, Switch } from "../../components/FormPanel";
 import { MusicOptions } from "../../components/MusicOptions";
 import { MembersEditor } from "../../components/MembersEditor";
 import { Spinner } from "../../components/Spinner";
+import { type Unsaved, useUnsaved } from "../../components/Unsaved";
 import { useMemberText } from "./RingGroupsPage";
 import { PageHead } from "../../components/PageHead";
 
@@ -44,75 +46,85 @@ export function QueuesPage() {
   const destLabel = useDestLabel(lists);
   const memberText = useMemberText(lists.extensions);
   const close = () => setOpen(null);
+  const unsaved = useUnsaved();
+  const go = (next: Open) => unsaved.leave(() => setOpen(next));
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["queues"] });
 
   return (
     <section className="space-y-4">
       <PageHead title={t("queues.title")}>
         {canManage && (
-          <button type="button" className={btn.primary} onClick={() => setOpen({ kind: "create" })}>
+          <button type="button" className={btn.primary} onClick={() => go({ kind: "create" })}>
             {t("queues.create")}
           </button>
         )}
       </PageHead>
       <p className="text-sm text-ink2">{t("queues.intro")}</p>
-      {queues.isError && <ErrorAlert error={queues.error} known={QUEUE_ERRORS} />}
-      {queues.isPending ? (
-        <Spinner />
-      ) : queues.data?.length === 0 ? (
-        <EmptyNote>{t("queues.empty")}</EmptyNote>
-      ) : (
-        <div className={tableWrap}>
-          <table className="stack w-full text-sm">
-            <thead className={theadClass}>
-              <tr>
-                <th className="p-3 text-start">{t("queues.field.number")}</th>
-                <th className="p-3 text-start">{t("queues.field.name")}</th>
-                <th className="p-3 text-start">{t("queues.field.members")}</th>
-                <th className="p-3 text-start">{t("queues.field.strategy")}</th>
-                <th className="p-3 text-start">{t("queues.field.maxWait")}</th>
-                <th className="p-3 text-start">{t("queues.field.fallback")}</th>
-                {canManage && <th className="p-3 text-end">{t("extensions.actions")}</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {queues.data?.map((queue) => (
-                <tr key={queue.number} className={rowClass} data-testid={`queue-${queue.number}`}>
-                  <td data-label={t("queues.field.number")} className="p-3">
-                    <Ltr className="font-semibold">{queue.number}</Ltr>
-                  </td>
-                  <td data-label={t("queues.field.name")} className="p-3">{queue.name}</td>
-                  <td data-label={t("queues.field.members")} className="p-3">{memberText(queue.members)}</td>
-                  <td data-label={t("queues.field.strategy")} className="p-3">{t(`queues.strategy.${queue.strategy}`)}</td>
-                  <td data-label={t("queues.field.maxWait")} className="p-3">{t("queues.seconds", { n: queue.max_wait.toLocaleString(i18n.language) })}</td>
-                  <td data-label={t("queues.field.fallback")} className="p-3">{destLabel(queue.fallback)}</td>
-                  {canManage && (
-                    <td className="p-3">
-                      <div className="flex justify-end gap-2">
-                        <button type="button" className={btn.small} onClick={() => setOpen({ kind: "edit", queue })}>
-                          {t("common.edit")}
-                        </button>
-                        <button type="button" className={btn.small} onClick={() => setOpen({ kind: "delete", queue })}>
-                          {t("common.delete")}
-                        </button>
-                      </div>
-                    </td>
-                  )}
+      <Beside
+        panel={
+          (open?.kind === "create" || open?.kind === "edit") && (
+            <QueueForm
+              key={open.kind === "edit" ? open.queue.number : "new"}
+              queue={open.kind === "edit" ? open.queue : undefined}
+              queues={queues.data ?? []}
+              {...lists}
+              unsaved={unsaved}
+              onClose={close}
+            />
+          )
+        }
+      >
+        {queues.isError && <ErrorAlert error={queues.error} known={QUEUE_ERRORS} />}
+        {queues.isPending ? (
+          <Spinner />
+        ) : queues.data?.length === 0 ? (
+          <EmptyNote>{t("queues.empty")}</EmptyNote>
+        ) : (
+          <div className={tableWrap}>
+            <table className="stack w-full text-sm">
+              <thead className={theadClass}>
+                <tr>
+                  <th className="p-3 text-start">{t("queues.field.number")}</th>
+                  <th className="p-3 text-start">{t("queues.field.name")}</th>
+                  <th className="p-3 text-start">{t("queues.field.members")}</th>
+                  <th className="extra p-3 text-start">{t("queues.field.strategy")}</th>
+                  <th className="extra p-3 text-start">{t("queues.field.maxWait")}</th>
+                  <th className="extra p-3 text-start">{t("queues.field.fallback")}</th>
+                  {canManage && <th className="p-3 text-end">{t("extensions.actions")}</th>}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+              </thead>
+              <tbody>
+                {queues.data?.map((queue) => (
+                  <tr key={queue.number} className={`${rowClass} ${open?.kind === "edit" && open.queue.number === queue.number ? "bg-sel text-on-sel" : ""}`} data-testid={`queue-${queue.number}`}>
+                    <td data-label={t("queues.field.number")} className="p-3">
+                      <Ltr className="font-semibold">{queue.number}</Ltr>
+                    </td>
+                    <td data-label={t("queues.field.name")} className="p-3">{queue.name}</td>
+                    <td data-label={t("queues.field.members")} className="p-3">{memberText(queue.members)}</td>
+                    <td data-label={t("queues.field.strategy")} className="extra p-3">{t(`queues.strategy.${queue.strategy}`)}</td>
+                    <td data-label={t("queues.field.maxWait")} className="extra p-3">{t("queues.seconds", { n: queue.max_wait.toLocaleString(i18n.language) })}</td>
+                    <td data-label={t("queues.field.fallback")} className="extra p-3">{destLabel(queue.fallback)}</td>
+                    {canManage && (
+                      <td className="p-3">
+                        <div className="flex justify-end gap-2">
+                          <button type="button" className={btn.small} onClick={() => go({ kind: "edit", queue })}>
+                            {t("common.edit")}
+                          </button>
+                          <button type="button" className={btn.small} onClick={() => go({ kind: "delete", queue })}>
+                            {t("common.delete")}
+                          </button>
+                        </div>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Beside>
 
-      {(open?.kind === "create" || open?.kind === "edit") && (
-        <QueueDialog
-          queue={open.kind === "edit" ? open.queue : undefined}
-          queues={queues.data ?? []}
-          {...lists}
-          onClose={close}
-        />
-      )}
+      {unsaved.question}
       {open?.kind === "delete" && (
         <ConfirmDelete
           title={t("queues.deleteTitle", { number: open.queue.number })}
@@ -158,17 +170,19 @@ function NumberField({
   );
 }
 
-function QueueDialog({
+function QueueForm({
   queue,
   queues,
   extensions,
   menus,
+  unsaved,
   onClose,
 }: {
   queue?: Queue;
   queues: Queue[];
   extensions: Extension[];
   menus: { number: string; name: string }[];
+  unsaved: Unsaved;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -232,8 +246,7 @@ function QueueDialog({
     },
   });
 
-  function onSubmit(e: FormEvent) {
-    e.preventDefault();
+  function onSubmit() {
     setTouched(true);
     if (Object.keys(errors).length === 0) save.mutate();
   }
@@ -244,34 +257,42 @@ function QueueDialog({
   };
 
   return (
-    <Dialog title={editing ? t("queues.editTitle", { number: queue.number }) : t("queues.createTitle")} onClose={onClose} wide>
-      <form onSubmit={onSubmit} noValidate className="space-y-4">
-        {save.isError && <ErrorAlert error={save.error} known={QUEUE_ERRORS} />}
-        <div className="grid gap-4 sm:grid-cols-2">
-          {!editing && (
-            <NumberField
-              id="queue-number"
-              label={t("queues.field.number")}
-              help={t("queues.form.numberHelp")}
-              error={shown.number}
-              value={number}
-              onChange={setNumber}
-            />
-          )}
-          <Field id="queue-name" label={t("queues.field.name")} error={shown.name}>
-            <input id="queue-name" className={inputClass} value={name} onChange={(e) => setName(e.target.value)} {...aria.name} />
-          </Field>
-        </div>
-        <MembersEditor
-          id="queue-members"
-          label={t("queues.field.members")}
-          help={t("queues.form.membersHelp")}
-          members={members}
-          extensions={extensions}
-          onChange={setMembers}
-          error={shown.members}
-        />
-        <div className="grid gap-4 sm:grid-cols-2">
+    <FormPanel
+      title={editing ? t("queues.editTitle", { number: queue.number }) : t("queues.createTitle")}
+      initial={queue?.name.trim().charAt(0)}
+      values={{ number, name, members, strategy, ringTime, maxWait, maxCallers, wrapupTime, music, musicId, announce, fallback }}
+      unsaved={unsaved}
+      saving={save.isPending}
+      onSubmit={onSubmit}
+      onClose={onClose}
+    >
+      {save.isError && <ErrorAlert error={save.error} known={QUEUE_ERRORS} />}
+      <div className={fields}>
+        {!editing && (
+          <NumberField
+            id="queue-number"
+            label={t("queues.field.number")}
+            help={t("queues.form.numberHelp")}
+            error={shown.number}
+            value={number}
+            onChange={setNumber}
+          />
+        )}
+        <Field id="queue-name" label={t("queues.field.name")} error={shown.name}>
+          <input id="queue-name" className={inputClass} value={name} onChange={(e) => setName(e.target.value)} {...aria.name} />
+        </Field>
+      </div>
+      <MembersEditor
+        id="queue-members"
+        label={t("queues.field.members")}
+        help={t("queues.form.membersHelp")}
+        members={members}
+        extensions={extensions}
+        onChange={setMembers}
+        error={shown.members}
+      />
+      <FormGroup title={t("queues.group.ring")}>
+        <div className={fields}>
           <Field id="queue-strategy" label={t("queues.field.strategy")} help={t(`queues.strategyHelp.${strategy}`)}>
             <select
               id="queue-strategy"
@@ -296,6 +317,18 @@ function QueueDialog({
             onChange={setRingTime}
           />
           <NumberField
+            id="queue-wrapup"
+            label={t("queues.field.wrapupTime")}
+            help={t("queues.form.wrapupHelp")}
+            error={shown.wrapupTime}
+            value={wrapupTime}
+            onChange={setWrapupTime}
+          />
+        </div>
+      </FormGroup>
+      <FormGroup title={t("queues.group.wait")}>
+        <div className={fields}>
+          <NumberField
             id="queue-max-wait"
             label={t("queues.field.maxWait")}
             help={t("queues.form.maxWaitHelp")}
@@ -311,21 +344,10 @@ function QueueDialog({
             value={maxCallers}
             onChange={setMaxCallers}
           />
-          <NumberField
-            id="queue-wrapup"
-            label={t("queues.field.wrapupTime")}
-            help={t("queues.form.wrapupHelp")}
-            error={shown.wrapupTime}
-            value={wrapupTime}
-            onChange={setWrapupTime}
-          />
         </div>
-        <label className="flex items-center gap-2">
-          <input type="checkbox" checked={music} onChange={(e) => setMusic(e.target.checked)} />
-          <span>{t("queues.field.music")}</span>
-        </label>
+        <Switch id="queue-music-on" label={t("queues.field.music")} checked={music} onChange={setMusic} />
         {music && (
-          <Field id="queue-music" label={t("queues.field.whichMusic")} help={t("queues.form.whichMusicHelp")}>
+            <Field id="queue-music" label={t("queues.field.whichMusic")} help={t("queues.form.whichMusicHelp")}>
             <select
               id="queue-music"
               className={inputClass}
@@ -356,6 +378,8 @@ function QueueDialog({
             ))}
           </select>
         </Field>
+      </FormGroup>
+      <FormGroup title={t("form.nobodyAnswers")}>
         <DestinationPicker
           id="queue-fallback"
           label={t("queues.field.fallback")}
@@ -364,18 +388,9 @@ function QueueDialog({
           error={shown.fallback}
           extensions={extensions}
           menus={menus}
+          help={t("queues.form.fallbackHelp")}
         />
-        <p className="text-sm text-muted">{t("queues.form.fallbackHelp")}</p>
-
-        <div className="flex justify-end gap-2 pt-2">
-          <button type="button" onClick={onClose} className={btn.secondary}>
-            {t("common.cancel")}
-          </button>
-          <button type="submit" disabled={save.isPending} className={btn.primary}>
-            {save.isPending ? t("common.saving") : t("common.save")}
-          </button>
-        </div>
-      </form>
-    </Dialog>
+      </FormGroup>
+    </FormPanel>
   );
 }

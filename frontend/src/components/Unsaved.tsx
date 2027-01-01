@@ -55,11 +55,12 @@ export type Unsaved = {
   question: React.ReactNode;
 };
 
-/** For a page with a form beside its list: everything that would close the form goes through `leave`. */
-export function useUnsaved(): Unsaved {
+/** For a page with a form beside its list: everything that would close the form goes through `leave`.
+ * `alsoDirty`: another form of the page has changes (the router takes only one guard at a time). */
+export function useUnsaved(alsoDirty = false): Unsaved {
   const [dirty, setDirty] = useState(false);
   const [waiting, setWaiting] = useState<{ action: () => void } | null>(null);
-  const guard = useLeaveGuard(dirty);
+  const guard = useLeaveGuard(dirty || alsoDirty);
   const leave = useCallback(
     (action: () => void) => {
       if (dirty) setWaiting({ action });

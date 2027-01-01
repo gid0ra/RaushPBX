@@ -200,6 +200,10 @@ body {
 .switch:checked {
   background: var(--rp-accent);
 }
+.switch:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
 .switch:checked::before {
   margin-inline-start: 1.125rem;
 }

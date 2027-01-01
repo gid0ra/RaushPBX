@@ -148,10 +148,19 @@ export const fields = "grid items-start gap-x-4 gap-y-3 @md:grid-cols-2";
 export const wide = "@md:col-span-2";
 
 /** Fields that belong together, under a small title. */
-export function FormGroup({ title, children }: { title: string; children: ReactNode }) {
+export function FormGroup({
+  title,
+  describedBy,
+  children,
+}: {
+  title: string;
+  /** Id of a help or error line that belongs to the whole group. */
+  describedBy?: string;
+  children: ReactNode;
+}) {
   const id = useId();
   return (
-    <div role="group" aria-labelledby={id} className="space-y-3 border-t border-line pt-3">
+    <div role="group" aria-labelledby={id} aria-describedby={describedBy} className="space-y-3 border-t border-line pt-3">
       <h3 id={id} className="text-[0.8125rem] font-semibold text-accent">
         {title}
       </h3>
@@ -166,12 +175,14 @@ export function Switch({
   label,
   help,
   checked,
+  disabled,
   onChange,
 }: {
   id: string;
   label: string;
   help?: string;
   checked: boolean;
+  disabled?: boolean;
   onChange: (checked: boolean) => void;
 }) {
   return (
@@ -192,6 +203,7 @@ export function Switch({
         role="switch"
         className="switch"
         checked={checked}
+        disabled={disabled}
         onChange={(e) => onChange(e.target.checked)}
         aria-describedby={help ? `${id}-help` : undefined}
       />

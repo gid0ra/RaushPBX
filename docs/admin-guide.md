@@ -100,6 +100,8 @@ This works the same in Windows PowerShell, macOS and Linux. Then open **http://1
 | Replace phone prompts; upload, record, rename and delete sounds and hold music; create, edit and delete voice menus, office hours, ring groups and queues; change the time zone | ✓ | |
 | System page (apply configuration, network (NAT), call record retention) | ✓ | |
 
+**New** and **Edit** on the pages of extensions, queues, ring groups, voice menus, office hours, trunks, call routes and phones open the settings beside the list (on a phone: over the page). **Save** is always in sight, and the panel asks before unsaved changes are lost.
+
 ## 5. Dashboard
 
 Refreshes every 5 seconds and shows:
