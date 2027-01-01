@@ -87,7 +87,12 @@ class Api:
 
     def apply(self):
         """Write the Asterisk config and reload now (instead of waiting for the debounce)."""
-        return self.post("/asterisk/apply")
+
+        def done():  # the API may be writing it itself, after an earlier change
+            r = self.call("POST", "/asterisk/apply", ok=(200, 201, 204, 409))
+            return r.status_code != 409
+
+        wait_for(done, 30, 1, "apply of the configuration")
 
 
 # ----------------------------------------------------------------------------------- AMI
@@ -408,10 +413,15 @@ def _reply(text: str, code: str) -> bytes:
 
 class CiscoSim:
     """A Cisco 79xx as far as SIP goes: listens on ``port`` (the port in its Via and Contact),
-    sends from a random port, answers OPTIONS (qualify) with 200 and INVITE with 486."""
+    sends from a random port, answers OPTIONS (qualify) and NOTIFY with 200 and INVITE with 486
+    (with ``rings`` only 180, until the caller gives up). Another ``agent`` makes it another phone."""
 
-    def __init__(self, user: str, password: str, port: int = 5070):
-        self.user, self.password, self.port = user, password, port
+    def __init__(
+        self, user: str, password: str, port: int = 5070, agent: str = "Cisco-CP7962G/9.4.2-e2e"
+    ):
+        self.user, self.password, self.port, self.agent = user, password, port, agent
+        self.rings = False
+        self.notifies: list[str] = []  # events of the NOTIFY requests
         self.named = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.named.bind((PBX, port))
         self.named.settimeout(0.2)
@@ -436,10 +446,19 @@ class CiscoSim:
                     self.responses.append((where, text))
                 elif first.startswith("OPTIONS"):
                     sock.sendto(_reply(text, "200 OK"), addr)
+                elif first.startswith("NOTIFY"):
+                    event = re.search(r"^Event: *(\S+)", text, re.M | re.I)
+                    self.notifies.append(event.group(1) if event else "")
+                    sock.sendto(_reply(text, "200 OK"), addr)
                 elif first.startswith("INVITE"):
                     self.invites.append(f"{where}: {first}")
-                    sock.sendto(_reply(text, "486 Busy Here"), addr)
-                elif first.startswith(("BYE", "CANCEL")):
+                    code = "180 Ringing" if self.rings else "486 Busy Here"
+                    sock.sendto(_reply(text, code), addr)
+                    invite = text
+                elif first.startswith("CANCEL"):
+                    sock.sendto(_reply(text, "200 OK"), addr)
+                    sock.sendto(_reply(invite, "487 Request Terminated"), addr)
+                elif first.startswith("BYE"):
                     sock.sendto(_reply(text, "200 OK"), addr)
 
     def register(self, expires: int = 120) -> str:
@@ -455,7 +474,7 @@ class CiscoSim:
                     f"Max-Forwards: 70\r\nFrom: <sip:{self.user}@{PBX}>;tag={tag}\r\n"
                     f"To: <sip:{self.user}@{PBX}>\r\nCall-ID: {call_id}\r\nCSeq: {cseq} REGISTER\r\n"
                     f"Contact: <sip:{self.user}@{PBX}:{self.port}>\r\nExpires: {expires}\r\n"
-                    f"User-Agent: Cisco-CP7962G/9.4.2-e2e\r\n{auth}Content-Length: 0\r\n\r\n"
+                    f"User-Agent: {self.agent}\r\n{auth}Content-Length: 0\r\n\r\n"
                 ).encode(),
                 (PBX, 5060),
             )

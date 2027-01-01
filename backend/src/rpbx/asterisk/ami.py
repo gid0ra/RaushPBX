@@ -7,12 +7,16 @@ registrations, call queue status and calls in progress. AMI listens on 127.0.0.1
 
 import asyncio
 import contextlib
+import re
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 
 
 class AmiError(Exception):
     pass
+
+
+_EXPIRATION = re.compile(r'("expiration_time":)"[0-9]+"')
 
 
 Message = dict[str, str]
@@ -138,6 +142,35 @@ class AmiClient:
         if first.get("Response") == "Error":
             raise AmiError(f"QueueStatus: {first.get('Message', 'error')}")
         return [m for m in messages if m.get("Event") in QUEUE_EVENTS]
+
+    async def notify(self, uri: str, event: str) -> None:
+        """A SIP NOTIFY to one address (from the endpoint rpbx-notify). "Sent" is all Asterisk
+        tells: whether the phone did anything shows only when it fetches its file."""
+        messages = await self.action(
+            {"Action": "PJSIPNotify", "URI": uri, "Variable": f"Event={event}"}
+        )
+        first = messages[0] if messages else {}
+        if first.get("Response") != "Success":
+            raise AmiError(f"PJSIPNotify: {first.get('Message', 'error')}")
+
+    async def expire_contact(self, name: str, endpoint: str) -> bool:
+        """End one registration (``name`` = ObjectName of its ContactList event) and no other of
+        the extension. Its expiry is moved into the past: Asterisk then removes it itself, and the
+        extension's state follows as after a normal sign-off. (Deleting the entry would leave the
+        state at "not in use".) False when it is not there any more."""
+        key = {"Family": "registrar", "Key": f"contact/{name}"}
+        messages = await self.action({"Action": "DBGet", **key})
+        value = next((m.get("Val", "") for m in messages if m.get("Event") == "DBGetResponse"), "")
+        expired, found = _EXPIRATION.subn(r'\g<1>"1"', value)
+        if not found:
+            return False
+        messages = await self.action({"Action": "DBPut", **key, "Val": expired})
+        if (messages[0] if messages else {}).get("Response") != "Success":
+            raise AmiError("DBPut: the registration was not changed")
+        # Asterisk removes expired ones when it reads the extension's registrations (or at its look
+        # every 30 seconds). Until then no call goes there, but the state is the old one.
+        await self.action({"Action": "Getvar", "Variable": f"PJSIP_AOR({endpoint},contact)"})
+        return True
 
     async def channels(self) -> list[Message]:
         """CoreShowChannel events, one per channel (a call has one for each side)."""

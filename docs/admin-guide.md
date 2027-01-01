@@ -555,6 +555,22 @@ Yealink and Cisco multiplatform have not been tested with a real phone yet, neit
 
 The settings written to the phone contain the link, so the phone knows where to fetch them again. After a change in the panel (for example a new SIP password or another extension), the phone has to fetch them again: a Grandstream phone when you switch it off and on, the others when you start provisioning on the phone's web page again, as above. **Last fetch** in the list shows whether it did.
 
+**Give a phone another extension**: **Edit** on its row, choose the extension, **Save**. The phone keeps its link; nothing has to be entered again. Until it has fetched its new settings it goes on working with the old extension, and the list shows **Old settings** at the phone. This also appears after a new SIP password, another name, voicemail on or off, or another PBX address, and it goes away when the change is taken back.
+
+Beside the list a panel then shows the next step for the brand and watches the phone:
+
+| Brand | Next step |
+|---|---|
+| Grandstream | Switch the phone off and on |
+| Cisco 7940/7960 | **Send settings to the phone**, or by hand as the other 79xx |
+| Other Cisco 79xx | **Open the phone's file**, then switch the phone off and on |
+| Yealink, Cisco multiplatform | Start the provisioning on the phone's web page |
+| Other | Enter the new settings on the phone by hand |
+
+- **Send settings to the phone** tells a registered phone over SIP to fetch its settings and restart. It is there only for models whose maker describes it (Cisco 7940/7960 with SIP firmware). It is not possible during a call, and the phone must have the same network address as when it last fetched its settings, because the file holds a password. It reaches only this phone, not other devices of the extension. The panel says **fetched** only when the phone has really asked for its file; after 5 minutes without that it shows the way by hand.
+- When the phone has fetched its new settings, RaushPBX ends its registration with the old extension. Other devices of the old extension stay registered. The old extension can then get another phone.
+- Fetched does not mean registered: the panel shows both.
+
 **Grandstream: switching off and on is enough.** The settings tell the phone to ask for its file whenever it starts. A phone that was set up before version 0.9 needs **Provision** → **Start** on its web page once to get this option.
 
 The same option makes the phone look for new firmware. So that no phone takes firmware from the internet by itself, the settings make the PBX the phone's firmware server (**Firmware Server Path** `<pbx>:8485/fw`), and the PBX has none. A firmware server you entered on the phone is replaced. To update a phone, upload the firmware file on its web page. A DHCP server that sends option 43 or 66 can still send the phone to another server (**Allow DHCP Option 43 and Option 66 to Override Server** on the phone).
@@ -596,7 +612,7 @@ The older Cisco enterprise phones (7940/7960, 7941/7961, 7942/7962, 7945/7965, 7
 2. Point the phone at the PBX: either your DHCP server gives **option 150** (or 66) = the PBX's LAN address, or on the phone: **Settings → Network Configuration → IPv4 Configuration**, unlock with `**#`, set **Alternate TFTP** to *Yes* and **TFTP Server 1** to the PBX's LAN address. On a 7940 or 7960: **Settings → Unlock Config** with the password `cisco` (the default), then **Settings → Network Configuration**, set **Alternate TFTP** to *Yes* and **TFTP Server** to the PBX's LAN address.
 3. **Set up** on the phone's row → **Open the phone's file (15 minutes)**, then restart the phone.
 
-The file with the SIP password is available **only while it is open**: it closes as soon as the extension registers on Asterisk, or after 15 minutes, whichever comes first (**Close now** closes it at once). Once a phone has fetched the file, only that address may fetch it again until it closes (a phone that moved: open the file again). Each open, fetch, refused request (with the reason, at most 30 a minute) and close is written to the audit log; refused requests are in the log of `rpbx_prov` too. TFTP has no secret link, so while the file is open anyone on the phone LAN who knows the MAC address could read it; that is why it opens only on request. Files without passwords are always available: `XMLDefault.cnf.xml`, `SIPDefault.cnf` (7940/7960), `dialplan.xml` and the firmware files.
+The file with the SIP password is available **only while it is open**: it closes as soon as the extension registers on Asterisk, or after 15 minutes, whichever comes first (**Close now** closes it at once). Once a phone has fetched the file, only that address may fetch it again until it closes (a phone that moved: open the file again). When you press **Send settings to the phone**, the file opens in the same way, and only that phone gets a `syncinfo.xml` that makes it restart. Each open, fetch, refused request (with the reason, at most 30 a minute) and close is written to the audit log; refused requests are in the log of `rpbx_prov` too. TFTP has no secret link, so while the file is open anyone on the phone LAN who knows the MAC address could read it; that is why it opens only on request. Files without passwords are always available: `XMLDefault.cnf.xml`, `SIPDefault.cnf` (7940/7960), `dialplan.xml` and the firmware files.
 
 **Firmware** (for example to move a phone from SCCP to SIP): get the files from Cisco, put them in `RPBX_DATA_DIR/tftp` on the server (readable by everyone, for example `sudo cp *.loads *.sb2 *.sbn *.bin /var/lib/raushpbx/tftp/ && sudo chmod 644 /var/lib/raushpbx/tftp/*`, with your data directory) and enter the load name (for example `SIP42.9-4-2SR3-1S`) in the phone's **Firmware load** field. The phone loads it at its next restart while its file is open.
 

@@ -3,7 +3,9 @@
 import pytest
 
 from rpbx import phones
+from rpbx.asterisk.apply import _fixed_port
 from rpbx.errors import AppError
+from rpbx.models import Phone
 
 
 @pytest.mark.parametrize(
@@ -64,3 +66,17 @@ def test_cisco_79xx_change_needs_apply():
     assert _needs_apply(("cisco-79xx", "1001"), ("cisco-79xx", "1002"))
     assert not _needs_apply(("cisco-79xx", "1001"), ("cisco-79xx", "1001"))
     assert _needs_apply(("cisco-79xx", "1001"), None)
+
+
+def test_fixed_port_stays_until_the_phone_has_fetched():
+    def phone(mac, vendor, extension, fetched=None):
+        return Phone(mac=mac, vendor=vendor, extension=extension, prov_fetched_extensions=fetched)
+
+    moved = phone("001ebe000001", "cisco-79xx", "1002", ["1001"])
+    other = phone("c074ad000001", "grandstream", "1003", ["1004"])
+    assert _fixed_port([moved, other]) == {"1001", "1002"}
+    # The old extension belongs to another phone now.
+    other.extension = "1001"
+    assert _fixed_port([moved, other]) == {"1002"}
+    moved.prov_fetched_extensions = ["1002"]
+    assert _fixed_port([moved]) == {"1002"}

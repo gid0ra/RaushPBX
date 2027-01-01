@@ -18,6 +18,10 @@ export type Phone = {
   fetched_ip: string | null;
   /** null = the web password of this brand cannot be set. */
   web_password: WebPasswordState | null;
+  /** old = something the phone uses was changed after its last fetch; unknown = not known yet. */
+  settings_state: "never" | "unknown" | "current" | "old";
+  /** Extensions the phone still works with until it fetches its settings. */
+  old_extensions: string[];
   created_at: string;
   updated_at: string;
 };
@@ -41,6 +45,19 @@ export type PhoneLink = {
   file_url: string | null;
   fetched_at: string | null;
   fetched_ip: string | null;
+};
+
+export type PhoneUpdate = {
+  settings_state: Phone["settings_state"];
+  old_extensions: string[];
+  fetched_at: string | null;
+  /** Extensions this phone is registered with now. */
+  registered: string[];
+  /** ready = it can be told to fetch its settings; otherwise why not. */
+  send: "ready" | "unsupported" | "no_extension" | "not_registered" | "other_address" | "in_call" | "no_asterisk";
+  sent_at: string | null;
+  /** Decided by the phone's fetch: "sent" alone is not success. */
+  result: "waiting" | "fetched" | "not_fetched" | null;
 };
 
 export type SoftphoneLink = {
@@ -122,6 +139,11 @@ export const PHONE_ERRORS = [
   "phone.duplicate_in_file",
   "phone.no_extension",
   "phone.no_server_address",
+  "phone.send_unsupported",
+  "phone.send_not_registered",
+  "phone.send_other_address",
+  "phone.send_in_call",
+  "phone.send_no_asterisk",
   "extension.not_found",
   "csv.invalid_encoding",
   "csv.missing_columns",
@@ -138,6 +160,8 @@ export const phonesApi = {
   create: (body: PhoneInput & { mac: string }) => apiPost<Phone>("/phones", body),
   update: (mac: string, body: PhoneInput) => apiPut<Phone>(`/phones/${mac}`, body),
   remove: (mac: string) => apiDelete(`/phones/${mac}`),
+  updateState: (mac: string) => apiGet<PhoneUpdate>(`/phones/${mac}/update`),
+  sendUpdate: (mac: string) => apiPost<PhoneUpdate>(`/phones/${mac}/update`),
   link: (mac: string) => apiGet<PhoneLink>(`/phones/${mac}/provisioning`),
   renewLink: (mac: string) => apiPost<PhoneLink>(`/phones/${mac}/provisioning`),
   revokeLink: (mac: string) => apiDelete(`/phones/${mac}/provisioning`),

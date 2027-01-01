@@ -19,12 +19,13 @@ import {
 import { useAuth } from "../../auth";
 import { ConfirmDelete } from "../../components/ConfirmDelete";
 import { btn, inputClass } from "../../components/Dialog";
-import { describedBy, EmptyNote, ErrorAlert, Field, Ltr, rowClass, tableWrap, theadClass } from "../../components/Form";
+import { describedBy, EmptyNote, ErrorAlert, Field, Ltr, Pill, rowClass, tableWrap, theadClass } from "../../components/Form";
 import { ImportDialog } from "../../components/ImportDialog";
 import { Spinner } from "../../components/Spinner";
 import { formatTime } from "../../format";
 import { ConfigDialog } from "./ConfigDialog";
 import { SoftphoneDialog } from "./SoftphoneDialog";
+import { UpdatePanel } from "./UpdatePanel";
 import { type WebPasswordChange, webPasswordError, WebPasswordSection } from "./WebPassword";
 import { Beside, fields, FormPanel } from "../../components/FormPanel";
 import { type Unsaved, useUnsaved } from "../../components/Unsaved";
@@ -32,6 +33,7 @@ import { PageHead } from "../../components/PageHead";
 
 type Open =
   | { kind: "config"; phone: Phone }
+  | { kind: "update"; phone: Phone }
   | { kind: "create" }
   | { kind: "softphone" } | { kind: "edit"; phone: Phone } | { kind: "delete"; phone: Phone } | { kind: "import" } | null;
 
@@ -80,13 +82,22 @@ export function PhonesPage() {
       <p className="text-sm text-ink2">{t("phones.intro")}</p>
       <Beside
         panel={
-          (open?.kind === "create" || open?.kind === "edit") && (
+          open?.kind === "update" ? (
+            <UpdatePanel
+              key={open.phone.mac}
+              phone={open.phone}
+              canManage={canManage}
+              onSetUp={() => setOpen({ kind: "config", phone: open.phone })}
+              onClose={close}
+            />
+          ) : (open?.kind === "create" || open?.kind === "edit") && (
             <PhoneForm
               key={open.kind === "edit" ? open.phone.mac : "new"}
               phone={open.kind === "edit" ? open.phone : undefined}
               phones={phones.data ?? []}
               extensions={extensions.data ?? []}
               unsaved={unsaved}
+              onSaved={(phone) => setOpen(phone.settings_state === "old" ? { kind: "update", phone } : null)}
               onClose={close}
             />
           )
@@ -113,7 +124,7 @@ export function PhonesPage() {
               </thead>
               <tbody>
                 {phones.data?.map((phone) => (
-                  <tr key={phone.mac} className={`${rowClass} ${open?.kind === "edit" && open.phone.mac === phone.mac ? "bg-sel text-on-sel" : ""}`} data-testid={`phone-${phone.mac}`}>
+                  <tr key={phone.mac} className={`${rowClass} ${(open?.kind === "edit" || open?.kind === "update") && open.phone.mac === phone.mac ? "bg-sel text-on-sel" : ""}`} data-testid={`phone-${phone.mac}`}>
                     <td data-label={t("phones.field.mac")} className="p-3">
                       <Ltr className="font-mono">{formatMac(phone.mac)}</Ltr>
                     </td>
@@ -131,6 +142,16 @@ export function PhonesPage() {
                         </>
                       ) : (
                         <span className="text-muted">{t("phones.unassigned")}</span>
+                      )}
+                      {phone.settings_state === "old" && (
+                        <button
+                          type="button"
+                          className="ms-2 inline-flex min-h-8 items-center rounded-full"
+                          title={t("phones.update.old")}
+                          onClick={() => go({ kind: "update", phone })}
+                        >
+                          <Pill tone="warn">{t("phones.update.badge")}</Pill>
+                        </button>
                       )}
                     </td>
                     <td data-label={t("phones.field.label")} className="extra p-3">{phone.label}</td>
@@ -221,12 +242,14 @@ function PhoneForm({
   phones,
   extensions,
   unsaved,
+  onSaved,
   onClose,
 }: {
   phone?: Phone;
   phones: Phone[];
   extensions: Extension[];
   unsaved: Unsaved;
+  onSaved: (phone: Phone) => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -263,12 +286,11 @@ function PhoneForm({
         firmware: usesFirmware ? firmware.trim() : "",
         ...(webPassword !== undefined && { web_password: webPassword }),
       };
-      if (phone) await phonesApi.update(phone.mac, body);
-      else await phonesApi.create({ ...body, mac: mac.trim() });
+      return phone ? phonesApi.update(phone.mac, body) : phonesApi.create({ ...body, mac: mac.trim() });
     },
-    onSuccess: () => {
+    onSuccess: (saved) => {
       void queryClient.invalidateQueries({ queryKey: PHONES_KEY });
-      onClose();
+      onSaved(saved);
     },
   });
 
@@ -290,6 +312,7 @@ function PhoneForm({
   return (
     <FormPanel
       title={editing ? t("phones.editTitle", { mac: isolatedMac(phone.mac) }) : t("phones.createTitle")}
+      sub={phone?.settings_state === "old" && <Pill tone="warn">{t("phones.update.old")}</Pill>}
       values={{ mac, vendor, model, extension, label, firmware, webPassword }}
       unsaved={unsaved}
       saving={save.isPending}
