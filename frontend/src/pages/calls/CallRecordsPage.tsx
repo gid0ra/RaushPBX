@@ -20,6 +20,7 @@ import {
 } from "../../api/callRecords";
 import { menusApi } from "../../api/ivr";
 import { trunksApi } from "../../api/trunks";
+import { useAuth } from "../../auth";
 import { Calculating, DownloadButton } from "../../components/Calculating";
 import { CallResult } from "../../components/CallResult";
 import { DateField } from "../../components/DateField";
@@ -40,6 +41,7 @@ import { useGroupsAndQueues } from "../../components/DestinationPicker";
 import { Spinner } from "../../components/Spinner";
 import { formatTime, pbxToday, pbxZone } from "../../format";
 import { PageHead } from "../../components/PageHead";
+import { PlayCell, Player } from "../recordings/Player";
 
 export const PAGE_SIZE = 50;
 /** New calls show up within this time (acceptance: "within seconds"). */
@@ -80,7 +82,13 @@ function refreshes(f: CallFilters): boolean {
 export function CallRecordsPage() {
   const { t, i18n } = useTranslation();
   const [params, setParams] = useSearchParams();
-  const [form, setForm] = useState<CallFilters>(() => filtersFrom(params));
+  const { can } = useAuth();
+  const canListen = can("recordings.listen");
+  const [playing, setPlaying] = useState<Call | null>(null);
+  const [form, setForm] = useState<CallFilters>(() => {
+    const found = filtersFrom(params);
+    return { ...found, recorded: found.recorded && canListen };
+  });
   const { extensionError, numberError, rangeError } = filterErrors(form);
   // Typing in a field waits a moment; with an invalid filter the last list stays.
   const filters = useDebounced(form, 300);
@@ -227,6 +235,17 @@ export function CallRecordsPage() {
             ))}
           </select>
         </Field>
+        {canListen && (
+          <label className="flex min-h-11 cursor-pointer items-center gap-3 sm:col-span-full">
+            <input
+              type="checkbox"
+              className="size-5 shrink-0 accent-accent"
+              checked={form.recorded}
+              onChange={(e) => set("recorded", e.target.checked)}
+            />
+            {t("recordings.only")}
+          </label>
+        )}
         <p className="text-[0.8125rem] text-muted sm:col-span-full">
           {t("calls.timezone")} <bdi dir="ltr">{pbxZone()}</bdi>
         </p>
@@ -268,11 +287,18 @@ export function CallRecordsPage() {
                 <th className="p-3 text-start">{t("calls.col.trunk")}</th>
                 <th className="p-3 text-start">{t("calls.col.result")}</th>
                 <th className="p-3 text-start">{t("calls.col.talk")}</th>
+                {canListen && <th className="p-3 text-start">{t("recordings.one")}</th>}
               </tr>
             </thead>
             <tbody>
               {list.data?.items.map((call) => (
-                <CallRow key={call.id} call={call} trunkLabel={trunkLabels.get(call.trunk)} menuNames={menuNames} />
+                <CallRow
+                  key={call.id}
+                  call={call}
+                  trunkLabel={trunkLabels.get(call.trunk)}
+                  menuNames={menuNames}
+                  onPlay={canListen ? () => setPlaying(call) : undefined}
+                />
               ))}
             </tbody>
           </table>
@@ -289,6 +315,9 @@ export function CallRecordsPage() {
             {t("common.next")}
           </button>
         </nav>
+      )}
+      {playing?.recording && (
+        <Player key={playing.recording.id} call={playing} recording={playing.recording} onClose={() => setPlaying(null)} />
       )}
       <p className="text-xs text-muted">{t(fresh ? "calls.refreshNote" : "calls.noRefresh")}</p>
     </section>
@@ -350,10 +379,13 @@ function CallRow({
   call,
   trunkLabel,
   menuNames,
+  onPlay,
 }: {
   call: Call;
   trunkLabel: string | undefined;
   menuNames: Map<string, string>;
+  /** Only for users who may listen. */
+  onPlay?: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const when = call.start
@@ -390,6 +422,11 @@ function CallRow({
       <td className="p-3">
         <Ltr>{talk}</Ltr>
       </td>
+      {onPlay && (
+        <td className="p-3">
+          <PlayCell call={call} onPlay={onPlay} />
+        </td>
+      )}
     </tr>
   );
 }

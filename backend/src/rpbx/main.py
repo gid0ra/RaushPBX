@@ -33,6 +33,7 @@ from rpbx.api import (
     prompt_files,
     prompts,
     queues,
+    recordings,
     reports,
     ring_groups,
     schedules,
@@ -47,6 +48,7 @@ from rpbx.asterisk.ami import AmiClient
 from rpbx.asterisk.apply import Applier
 from rpbx.asterisk.ari import AriClient
 from rpbx.backup_jobs import BackupJobs
+from rpbx.call_recordings import Folders, Recorder
 from rpbx.call_records import retention_loop
 from rpbx.cdr import refresh_asterisk_writer
 from rpbx.config import Settings, get_settings
@@ -137,6 +139,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     lambda: app.state.applier.request() if app.state.applier else None,
                 )
             )
+        call_recorder = None
+        if settings.recordings_dir:
+            call_recorder = asyncio.create_task(
+                Recorder(
+                    Folders(settings.recordings_dir), app.state.sessionmaker, app.state.ami
+                ).run()
+            )
         music_cleanup = None
         if settings.sounds_dir:
             music_cleanup = asyncio.create_task(
@@ -160,6 +169,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 vm_pins.cancel()
             if music_cleanup:
                 music_cleanup.cancel()
+            if call_recorder:  # ends a running ffmpeg too
+                call_recorder.cancel()
+                await asyncio.gather(call_recorder, return_exceptions=True)
             if recordings:
                 recordings.cancel()
             if first_positions:
@@ -210,6 +222,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(backups.router, prefix="/api", dependencies=gate)
     app.include_router(call_records.router, prefix="/api", dependencies=gate)
     app.include_router(call_records.settings_router, prefix="/api", dependencies=gate)
+    app.include_router(recordings.router, prefix="/api", dependencies=gate)
     app.include_router(reports.router, prefix="/api", dependencies=gate)
     app.include_router(reports.settings_router, prefix="/api", dependencies=gate)
     app.include_router(sounds.router, prefix="/api", dependencies=gate)

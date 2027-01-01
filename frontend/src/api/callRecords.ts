@@ -1,5 +1,6 @@
 import { pbxToday } from "../format";
 import { apiGet, apiPut } from "./client";
+import type { Recording } from "./recordings";
 
 export const DIRECTIONS = ["internal", "outbound", "inbound"] as const;
 export type Direction = (typeof DIRECTIONS)[number];
@@ -38,6 +39,8 @@ export type Call = {
   records: number;
   /** Voice menus the call passed; a key "-" means no valid key (the fallback was used). */
   menus: { number: string; keys: string[] }[];
+  /** Only for users who may listen. */
+  recording?: Recording | null;
 };
 
 export type CallPage = { items: Call[]; total: number; page: number; page_size: number };
@@ -66,6 +69,8 @@ export type CallFilters = {
   result: CallResult | "";
   /** A voice menu number the call passed. */
   menu: string;
+  /** Only calls with a recording; for users who may listen. */
+  recorded: boolean;
   /** From a number of a report: more filters, which the page only names and can take away. */
   only: Only;
 };
@@ -83,7 +88,7 @@ export const EXTENSION_FILTER = /^[0-9]{1,8}$/;
 export const NUMBER_FILTER = /^\+?[0-9]{1,32}$/;
 
 export function emptyFilters(day = pbxToday()): CallFilters {
-  return { dayFrom: day, dayTo: day, extension: "", number: "", direction: "", result: "", menu: "", only: {} };
+  return { dayFrom: day, dayTo: day, extension: "", number: "", direction: "", result: "", menu: "", recorded: false, only: {} };
 }
 
 const oneOf = <T extends string>(all: readonly T[], value: string | null): T | "" =>
@@ -102,6 +107,7 @@ export function filtersFrom(params: URLSearchParams): CallFilters {
     direction: oneOf(DIRECTIONS, params.get("direction")),
     result: oneOf(CALL_RESULTS, params.get("result")),
     menu: params.get("menu") ?? "",
+    recorded: params.get("recorded") === "true",
     only,
   };
 }
@@ -124,6 +130,7 @@ export function filterParams(f: CallFilters): URLSearchParams {
   if (f.direction) q.set("direction", f.direction);
   if (f.result) q.set("result", f.result);
   if (f.menu) q.set("menu", f.menu);
+  if (f.recorded) q.set("recorded", "true");
   for (const [k, v] of Object.entries(f.only)) q.set(k, v);
   return q;
 }

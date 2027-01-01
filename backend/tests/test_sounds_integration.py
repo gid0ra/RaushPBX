@@ -160,7 +160,7 @@ def test_phone_recording_is_imported(client, dirs):
     # Not armed: removed, nothing imported.
     (recordings / f"{sid}-123456789-1.ok.wav").write_bytes(tone)
     assert asyncio.run(_import(dirs)) == (0, 0)
-    assert list(recordings.iterdir()) == []
+    assert [p.name for p in recordings.iterdir()] == ["calls"]  # recordings of calls
 
     admin.put(f"/api/sounds/{sid}/recording", json={"extension": "1001"})
     old = _token()
@@ -173,10 +173,10 @@ def test_phone_recording_is_imported(client, dirs):
     (recordings / f"{sid}--5.ok.wav").write_bytes(tone)
     assert asyncio.run(_import(dirs)) == (0, 0)
     left = [f"{sid}--5.ok.wav", f"{sid}-{token}-2.wav"]  # removed only once they are old
-    assert sorted(p.name for p in recordings.iterdir()) == left
+    assert sorted(p.name for p in recordings.iterdir()) == [*left, "calls"]
     (recordings / f"{sid}-{token}-6.ok.wav").write_bytes(tone_wav(2, rate=8000, channels=1))
     assert asyncio.run(_import(dirs)) == (1, 1)
-    assert sorted(p.name for p in recordings.iterdir()) == left
+    assert sorted(p.name for p in recordings.iterdir()) == [*left, "calls"]
     sound = admin.get(f"/api/sounds/{sid}").json()
     assert sound["source"] == "phone" and 1900 <= sound["duration_ms"] <= 2100
     assert admin.get(f"/api/sounds/{other}").json()["duration_ms"] is None
@@ -186,5 +186,5 @@ def test_phone_recording_is_imported(client, dirs):
 
     # An unkept recording is removed once it is old.
     assert asyncio.run(_import(dirs, now=10**10)) == (0, 0)
-    assert list(recordings.iterdir()) == []
+    assert [p.name for p in recordings.iterdir()] == ["calls"]  # recordings of calls
     assert asyncio.run(_query(select(Sound))) != []

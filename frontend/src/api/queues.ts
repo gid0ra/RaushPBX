@@ -1,4 +1,5 @@
 import { apiDelete, apiGet, apiPost, apiPut } from "./client";
+import type { RecordingRule } from "./recordings";
 import { type Destination, destinationComplete, validLabel } from "./ivr";
 
 export type MemberState = "available" | "ringing" | "in_call" | "paused" | "unavailable" | "unknown";
@@ -73,6 +74,7 @@ export type QueueInput = {
   /** Which music; null = the standard music. */
   music_id?: number | null;
   announce: Announce;
+  recording: RecordingRule;
   fallback: Destination;
 };
 export type Queue = QueueInput & { number: string; created_at: string; updated_at: string };
@@ -124,6 +126,7 @@ export const QUEUE_ERRORS = [
   "queue.invalid_max_wait",
   "queue.invalid_max_callers",
   "queue.invalid_wrapup_time",
+  "recording.invalid_rule",
   "queue.fallback_self",
   "music.not_found",
   "music.empty",

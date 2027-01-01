@@ -11,10 +11,12 @@ import {
   extensionsApi,
   validateExtension,
 } from "../../api/extensions";
+import type { RecordingRule as Rule } from "../../api/recordings";
 import { PERMISSIONS, type Permission, validateCallerId } from "../../api/trunks";
 import { inputClass } from "../../components/Dialog";
 import { describedBy, ErrorAlert, Field, Pill } from "../../components/Form";
 import { fields, FormGroup, FormPanel, Switch } from "../../components/FormPanel";
+import { RecordingRule } from "../../components/RecordingRule";
 import type { Unsaved } from "../../components/Unsaved";
 import { STATE_TONE, stateOf } from "./ExtensionPanel";
 
@@ -42,6 +44,7 @@ export function ExtensionForm({
   const [permission, setPermission] = useState<Permission>(extension?.call_permission ?? "national");
   const [callerId, setCallerId] = useState(extension?.outbound_caller_id ?? "");
   const [callWaiting, setCallWaiting] = useState<CallWaiting>(extension?.call_waiting ?? "default");
+  const [recording, setRecording] = useState<Rule>(extension?.recording ?? "default");
   const [voicemail, setVoicemail] = useState(extension?.voicemail ?? false);
   const [pin, setPin] = useState("");
   const [touched, setTouched] = useState(false);
@@ -64,6 +67,7 @@ export function ExtensionForm({
         call_permission: permission,
         outbound_caller_id: callerId.trim() || null,
         call_waiting: callWaiting,
+        recording,
         voicemail,
         ...(voicemail && pin ? { voicemail_pin: pin } : {}),
       };
@@ -120,7 +124,7 @@ export function ExtensionForm({
           </>
         )
       }
-      values={{ number, name, password, permission, callerId, callWaiting, voicemail, pin, enabled }}
+      values={{ number, name, password, permission, callerId, callWaiting, recording, voicemail, pin, enabled }}
       unsaved={unsaved}
       saving={save.isPending}
       onSubmit={onSubmit}
@@ -212,6 +216,7 @@ export function ExtensionForm({
               ))}
             </select>
           </Field>
+          <RecordingRule id="ext-recording" value={recording} onChange={setRecording} />
         </div>
       </FormGroup>
       <FormGroup title={t("extensions.form.noAnswer")}>

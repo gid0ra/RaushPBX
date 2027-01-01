@@ -33,6 +33,11 @@ export const MENU: { label: string; entries: MenuEntry[] }[] = [
         ],
       },
       {
+        label: "nav.recordings",
+        icon: "M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3",
+        pages: [{ to: "/recordings", label: "nav.recordings" }],
+      },
+      {
         label: "nav.voicemail",
         icon: "M6 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM18 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM6 15h12",
         pages: [{ to: "/voicemail", label: "nav.voicemail" }],
