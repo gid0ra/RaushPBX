@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
 
 import { type Extension, extensionsApi } from "../../api/extensions";
 import { cleanDest, type Destination, destinationComplete, type Menu, menusApi, schedulesApi } from "../../api/ivr";
@@ -31,6 +32,7 @@ import {
   theadClass,
 } from "../../components/Form";
 import { Spinner } from "../../components/Spinner";
+import { UnsavedChanges } from "../../components/UnsavedChanges";
 import { InboundRouteDialog } from "./InboundRouteDialog";
 import { OutboundRouteDialog } from "./OutboundRouteDialog";
 
@@ -252,6 +254,12 @@ export function RoutesPage() {
   );
 }
 
+/** The same destination, whatever order its fields came in. */
+function sameDest(a: Destination, b: Destination): boolean {
+  const fields = (d: Destination) => JSON.stringify(Object.entries(cleanDest(d)).sort());
+  return fields(a) === fields(b);
+}
+
 function CallSettingsForm({
   initial,
   extensions,
@@ -269,7 +277,14 @@ function CallSettingsForm({
   const [fallback, setFallback] = useState<Destination>(initial.inbound_default);
   const [waiting, setWaiting] = useState(initial.call_waiting);
   const [messages, setMessages] = useState(initial.call_messages);
+  const missing = initial.call_messages_missing ?? [];
   const [saved, setSaved] = useState(false);
+  const dirty =
+    !readOnly &&
+    (max.trim() !== String(initial.max_outbound_calls ?? "") ||
+      !sameDest(fallback, initial.inbound_default) ||
+      waiting !== initial.call_waiting ||
+      messages !== initial.call_messages);
   const maxError = validateMaxOutbound(max) ? undefined : "routes.settings.maxInvalid";
   const fallbackError = destinationComplete(fallback) ? undefined : "destination.needed";
   const save = useMutation({
@@ -298,7 +313,7 @@ function CallSettingsForm({
     <form onSubmit={onSubmit} noValidate className={`${card} space-y-4 p-4`}>
       <h2 className="text-lg font-semibold">{t("routes.settings.title")}</h2>
       {save.isError && <ErrorAlert error={save.error} known={TRUNK_ERRORS} />}
-      {saved && (
+      {saved && !dirty && (
         <p role="status" className="text-sm text-good">
           {t("routes.settings.saved")}
         </p>
@@ -359,7 +374,25 @@ function CallSettingsForm({
         <p id="settings-messages-help" className="text-sm text-muted">
           {t("routes.settings.messagesHelp")}
         </p>
+        {messages && missing.length > 0 && (
+          <div role="status" className="mt-1 text-sm text-warn">
+            <p>{t("routes.settings.messagesMissing")}</p>
+            <ul className="list-disc ps-5">
+              {missing.map((name) => (
+                <li key={name}>
+                  {t(`callMessages.${name}`)} (<bdi dir="ltr">{name}</bdi>)
+                </li>
+              ))}
+            </ul>
+            {!readOnly && (
+              <Link to="/system/prompts" className="underline">
+                {t("routes.settings.messagesFix")}
+              </Link>
+            )}
+          </div>
+        )}
       </div>
+      <UnsavedChanges dirty={dirty} />
       {!readOnly && (
         <div className="flex justify-end">
           <button type="submit" disabled={save.isPending} className={btn.primary}>

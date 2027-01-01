@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { ReactNode } from "react";
-import { BrowserRouter, Route, Routes } from "react-router";
+import { type ReactNode, useState } from "react";
+import { createBrowserRouter, createRoutesFromElements, Route } from "react-router";
+import { RouterProvider } from "react-router/dom";
 
 import { AuthProvider } from "./auth";
 import { RequireAuth } from "./components/guards";
@@ -60,33 +61,35 @@ const PAGES: Record<PagePath, () => ReactNode> = {
   "/system/prompts": PromptsPage,
 };
 
+const ROUTES = createRoutesFromElements(
+  <Route element={<Layout />}>
+    <Route path="login" element={<LoginPage />} />
+    <Route path="setup" element={<SetupPage />} />
+    {(Object.keys(PAGES) as PagePath[]).map((path) => {
+      const Page = PAGES[path];
+      return (
+        <Route
+          key={path}
+          path={path}
+          element={
+            <RequireAuth page={path}>
+              <Page />
+            </RequireAuth>
+          }
+        />
+      );
+    })}
+    <Route path="*" element={<NotFoundPage />} />
+  </Route>,
+);
+
 export function App({ queryClient = new QueryClient() }: { queryClient?: QueryClient }) {
+  // A data router: only this kind can ask before a page with unsaved changes is left.
+  const [router] = useState(() => createBrowserRouter(ROUTES));
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <BrowserRouter>
-          <Routes>
-            <Route element={<Layout />}>
-              <Route path="login" element={<LoginPage />} />
-              <Route path="setup" element={<SetupPage />} />
-              {(Object.keys(PAGES) as PagePath[]).map((path) => {
-                const Page = PAGES[path];
-                return (
-                  <Route
-                    key={path}
-                    path={path}
-                    element={
-                      <RequireAuth page={path}>
-                        <Page />
-                      </RequireAuth>
-                    }
-                  />
-                );
-              })}
-              <Route path="*" element={<NotFoundPage />} />
-            </Route>
-          </Routes>
-        </BrowserRouter>
+        <RouterProvider router={router} />
       </AuthProvider>
     </QueryClientProvider>
   );

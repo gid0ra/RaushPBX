@@ -258,7 +258,7 @@ With **Tell callers why a call did not work** in the call settings, a caller hea
 - An extension with voicemail sends the caller there, without a message.
 - Calls that came through a voice menu, a ring group or a queue go on as before, without a message. When a colleague transfers a caller to an extension that cannot be reached, the caller hears it.
 - The call is not answered for the message, so a caller from outside does not pay for it.
-- English says "extension 1 0 0 1 is unavailable" with the prompts of Asterisk. Your own sentences go into `rpbx-busy`, `rpbx-no-answer` and `rpbx-offline` (**System** → **Phone prompts**). A voice of your own that lacks one of them plays only the tone.
+- English says "extension 1 0 0 1 is unavailable" with the prompts of Asterisk. Your own sentences go into `rpbx-busy`, `rpbx-no-answer` and `rpbx-offline` (**System** → **Phone prompts**). If the chosen voice lacks one of them, callers hear only the tone; the panel then names the missing message next to the option.
 
 ### A second call during a call
 
