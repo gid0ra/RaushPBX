@@ -71,7 +71,7 @@ export type QueueInput = {
   wrapup_time: number;
   music: boolean;
   /** Which music; null = the standard music. */
-  music_id: number | null;
+  music_id?: number | null;
   announce: Announce;
   fallback: Destination;
 };

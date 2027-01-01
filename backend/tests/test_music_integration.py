@@ -55,11 +55,15 @@ def _queue(admin, number="2200", **kw):
 
 
 def _rendered(sounds_dir):
+    return _rendered_with(sounds_dir, ())
+
+
+def _rendered_with(sounds_dir, tunes):
     async def run():
         engine = make_engine(TEST_DATABASE_URL)
         try:
             async with make_sessionmaker(engine)() as db:
-                found = await _music(db, str(sounds_dir))
+                found = await _music(db, str(sounds_dir), tunes)
                 ids = {m.id for m in found}
                 queues = await _queues(db, {"1001"}, _resolver({"1001"}, set()), ids)
                 return found, {q.number: q.music_id for q in queues}
@@ -73,7 +77,7 @@ def _rendered(sounds_dir):
 def test_library(client, sounds_dir):
     admin = login(client, "admin")
     empty = admin.get("/api/music").json()
-    assert empty == {"music": [], "hold_music_id": None, "used_bytes": 0,
+    assert empty == {"music": [], "hold_music_id": None, "new_queue_music_id": None, "used_bytes": 0,
                      "max_bytes": 100 * 1024 * 1024}  # fmt: skip
     mid = _new(admin, "  Calm  music ")
     _upload(admin, mid, name="One.wav")

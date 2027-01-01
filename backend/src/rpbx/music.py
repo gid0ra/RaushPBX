@@ -19,6 +19,7 @@ import secrets
 import tempfile
 import time
 import wave
+from collections.abc import Collection
 from pathlib import Path
 
 from sqlalchemy import func, select, text
@@ -187,15 +188,15 @@ async def hold_music(db: AsyncSession) -> int | None:
     return value if type(value) is int else None
 
 
-async def choose(db: AsyncSession, music_id: int | None) -> int | None:
+async def choose(db: AsyncSession, music_id: int | None, ready: Collection[str] = ()) -> int | None:
     """Check music that a queue or calls on hold shall play. It cannot be deleted until the end
-    of the transaction."""
+    of the transaction. ``ready``: ids of the ready-made music in this image."""
     if music_id is None:
         return None
     music = await db.scalar(select(Music).where(Music.id == music_id).with_for_update(read=True))
-    if music is None:
+    if music is None or (music.ready and music.ready not in ready):
         raise AppError(422, "music.not_found", "This music no longer exists")
-    if not music.tracks:
+    if not music.tracks and not music.ready:
         raise AppError(422, "music.empty", "This music has no track yet")
     return music.id
 

@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-from rpbx import cli
+from rpbx import cli, ready_music
 from rpbx.db import make_engine
 from rpbx.main import create_app
 from tests.conftest import TEST_DATABASE_URL
@@ -104,6 +104,20 @@ def test_whole_setup(client, settings):
         assert error(client.post("/api/setup/check", json={"code": code})) == (409, "setup.done")
         with pytest.raises(cli.CliError):
             admin_cli(settings, "setup-code")
+
+
+@pytest.mark.parametrize("has_audio", [True, False])
+def test_first_music(client, settings, tmp_path, monkeypatch, has_audio):
+    """A new installation begins with the handpan, when this image has it."""
+    tune = ready_music.Tune("handpan", {"en": "Handpan"}, tmp_path / "x.wav", "a" * 32, 1000)
+    monkeypatch.setattr(ready_music, "installed", lambda _: (tune,) if has_audio else ())
+    sql("INSERT INTO music (name, ready) VALUES ('Handpan', 'handpan') ON CONFLICT DO NOTHING")
+    music_id = sql("SELECT id FROM music WHERE ready = 'handpan'")[0][0]
+    code = admin_cli(settings, "setup-code")
+    assert client.post("/api/setup", json=body(code)).status_code == 204
+    stored = dict(sql("SELECT key, value FROM app_settings WHERE key LIKE 'music.%'"))
+    both = {"music.hold": music_id, "music.new_queue": music_id}
+    assert stored == (both if has_audio else {})
 
 
 def test_nothing_without_the_code(client, settings):

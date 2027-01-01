@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from rpbx import music, sounds
+from rpbx import music, ready_music, sounds
 from rpbx.api.asterisk import request_apply
 from rpbx.audit import audit
 from rpbx.auth.deps import client_ip, require
@@ -51,6 +51,13 @@ class TrackOut(BaseModel):
     bytes: int
 
 
+class Ready(BaseModel):
+    """Music that is part of RaushPBX: it can be chosen, not changed."""
+
+    names: dict[str, str] = Field(description="Name by panel language")
+    duration_ms: int
+
+
 class MusicOut(BaseModel):
     id: int
     name: str
@@ -58,12 +65,14 @@ class MusicOut(BaseModel):
     tracks: list[TrackOut]
     queues: list[str] = Field(description="Queues that play it")
     hold: bool = Field(description="Played to calls on hold")
+    ready: Ready | None = Field(default=None, description="Only for ready-made music")
 
 
 class Library(BaseModel):
     music: list[MusicOut]
     hold_music_id: int | None = Field(description="For calls on hold; null: the standard music")
-    used_bytes: int
+    new_queue_music_id: int | None = Field(description="What a new queue begins with")
+    used_bytes: int = Field(description="Without the ready-made music")
     max_bytes: int
 
 
@@ -78,7 +87,13 @@ def _sounds_dir(request: Request) -> FilePath:
     return FilePath(directory)
 
 
-def _out(m: Music, queues: dict[int, list[str]], hold: int | None) -> MusicOut:
+def _tunes(request: Request) -> tuple[ready_music.Tune, ...]:
+    return ready_music.installed(request.app.state.settings.music_dir)
+
+
+def _out(
+    m: Music, queues: dict[int, list[str]], hold: int | None, tune: ready_music.Tune | None = None
+) -> MusicOut:
     return MusicOut(
         id=m.id,
         name=m.name,
@@ -89,6 +104,7 @@ def _out(m: Music, queues: dict[int, list[str]], hold: int | None) -> MusicOut:
         ],
         queues=queues.get(m.id, []),
         hold=m.id == hold,
+        ready=Ready(names=tune.names, duration_ms=tune.duration_ms) if tune else None,
     )
 
 
@@ -110,6 +126,8 @@ async def _get(
     found = await db.scalar(query.execution_options(populate_existing=lock or fresh))
     if found is None:
         raise AppError(404, "music.not_found", f"Music {music_id} not found")
+    if found.ready:
+        raise AppError(409, "music.ready", "Ready-made music cannot be changed or deleted")
     return found
 
 
@@ -129,12 +147,17 @@ async def _refuse_in_use(db: AsyncSession, music_id: int) -> None:
 
 
 @router.get("", response_model=Library, summary="Hold music, where it is used, and the space used")
-async def list_music(db: Db, _user: Viewer) -> Library:
+async def list_music(request: Request, db: Db, _user: Viewer) -> Library:
     queues, hold = await music.queues_using(db), await music.hold_music(db)
-    rows = await db.scalars(select(Music).order_by(Music.name, Music.id))
+    tunes = _tunes(request)
+    rows = list(await db.scalars(select(Music).order_by(Music.name, Music.id)))
+    ready = {m.ready: m for m in rows if m.ready}
     return Library(
-        music=[_out(m, queues, hold) for m in rows],
+        # First the own music, then the ready-made in the order of its description.
+        music=[_out(m, queues, hold) for m in rows if not m.ready]
+        + [_out(ready[t.id], queues, hold, t) for t in tunes if t.id in ready],
         hold_music_id=hold,
+        new_queue_music_id=await ready_music.for_new_queue(db, tunes),
         used_bytes=await music.used_bytes(db),
         max_bytes=music.MAX_LIBRARY_BYTES,
     )
@@ -159,7 +182,7 @@ async def create_music(body: MusicIn, request: Request, db: Db, user: Admin) -> 
 @router.put("/hold", response_model=Library, summary="Music for calls on hold (admin)")
 async def set_hold(body: HoldIn, request: Request, db: Db, user: Admin) -> Library:
     old = await music.hold_music(db)
-    new = await music.choose(db, body.music_id)
+    new = await music.choose(db, body.music_id, [t.id for t in _tunes(request)])
     if new != old:
         row = await db.get(AppSetting, music.HOLD_KEY)
         if row is None:
@@ -172,7 +195,7 @@ async def set_hold(body: HoldIn, request: Request, db: Db, user: Admin) -> Libra
               details={"from": old, "to": new})  # fmt: skip
         await db.commit()
         request_apply(request)
-    return await list_music(db, user)
+    return await list_music(request, db, user)
 
 
 @router.patch(
@@ -312,6 +335,21 @@ async def remove_track(
     await db.commit()
     request_apply(request)
     return await _one(db, music_id)
+
+
+@router.get(
+    "/{music_id}/audio",
+    response_class=FileResponse,
+    summary="Ready-made music as callers hear it (8 kHz WAV)",
+    responses={200: {"content": {"audio/wav": {}}}},
+)
+async def get_ready_audio(music_id: Id, request: Request, db: Db, _user: Viewer) -> FileResponse:
+    wanted = await db.scalar(select(Music.ready).where(Music.id == music_id))
+    tune = next((t for t in _tunes(request) if t.id == wanted), None)
+    if tune is None:
+        raise AppError(404, "music.not_found", f"Ready-made music {music_id} not found")
+    headers = {"Cache-Control": "private, no-cache"}  # an update can bring another one
+    return FileResponse(tune.path, media_type="audio/wav", headers=headers)
 
 
 @router.get(

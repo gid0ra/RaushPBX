@@ -79,6 +79,8 @@ class Settings(BaseSettings):
     sounds_dir: str = ""
     # Voice packages of the system prompts, part of the image (rpbx.voices). Empty = English only.
     voices_dir: str = ""
+    # Ready-made hold music, part of the image (rpbx.ready_music). Empty = none.
+    music_dir: str = ""
     # Recordings made on a phone (*77), written by Asterisk and taken in by the API.
     recordings_dir: str = ""
     # Voicemail messages: Asterisk's spool voicemail directory, mounted read-only. Empty = off.

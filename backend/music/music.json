@@ -1,0 +1,20 @@
+[
+  {
+    "id": "handpan",
+    "names": {"en": "Handpan", "fa": "هنگ‌درام"},
+    "file": "rpbx-hold-handpan.flac",
+    "sha256": "7e0db25dab870aca33050b745c2804bb417da439bc2c81b6f8c194be23c370df"
+  },
+  {
+    "id": "sax",
+    "names": {"en": "Saxophone", "fa": "ساکسیفون"},
+    "file": "rpbx-hold-sax.flac",
+    "sha256": "8652e780dce7fd3cf2ab67751227483eaaed30b5b40bb1d7567ebe9f58972379"
+  },
+  {
+    "id": "harmonica",
+    "names": {"en": "Harmonica", "fa": "سازدهنی"},
+    "file": "rpbx-hold-harmonica.flac",
+    "sha256": "d736d20c1c640a1cd8afbccd81429b417c0ab473e6f2908cd71fe6e8190936f6"
+  }
+]

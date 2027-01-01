@@ -30,6 +30,7 @@ function backend(me: object) {
           { id: 8, name: "Empty", shuffle: false, tracks: [], queues: [], hold: false },
         ],
         hold_music_id: null,
+        new_queue_music_id: 7,
         used_bytes: 1,
         max_bytes: 100,
       },

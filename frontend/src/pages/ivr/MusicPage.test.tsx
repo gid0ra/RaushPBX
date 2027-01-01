@@ -17,14 +17,18 @@ function backend(me: object) {
   const json = (init?: RequestInit) => JSON.parse(String(init?.body));
   const calm: Music = { id: 1, name: "Calm", shuffle: false, tracks: [T(11, "One"), T(12, "Two")], queues: ["2200"], hold: false };
   const fresh: Music = { id: 2, name: "Fresh", shuffle: false, tracks: [], queues: [], hold: false };
-  const state = { music: [calm], hold: null as number | null };
-  const library = () => ({ music: state.music, hold_music_id: state.hold, used_bytes: 3 * MB, max_bytes: 100 * MB });
+  const handpan: Music = {
+    id: 9, name: "Handpan", shuffle: false, tracks: [], queues: [], hold: true,
+    ready: { names: { en: "Handpan", fa: "هنگ‌درام" }, duration_ms: 120_000 },
+  };
+  const state = { music: [calm, handpan], hold: null as number | null };
+  const library = () => ({ music: state.music, hold_music_id: state.hold, new_queue_music_id: null, used_bytes: 3 * MB, max_bytes: 100 * MB });
   fakeApi({
     "GET /auth/me": { status: 200, body: me },
     "GET /music": () => ({ status: 200, body: library() }),
     "POST /music": (init) => {
       sent.push({ key: "create", body: json(init) });
-      state.music = [calm, fresh];
+      state.music = [calm, fresh, handpan];
       return { status: 201, body: fresh };
     },
     "PUT /music/hold": (init) => {
@@ -66,6 +70,18 @@ describe("Hold music page", () => {
     expect(within(card).getByText("Tracks: 2 · 3:00 · 3 MB")).toBeInTheDocument();
     expect(within(card).getByLabelText("Play One")).toHaveAttribute("src", "/api/music/1/tracks/11/audio");
     expect(screen.getByRole("meter")).toHaveAttribute("aria-valuetext", "3 of 100 MB");
+  });
+
+  it("offers ready-made music without a way to change it", async () => {
+    backend(ADMIN);
+    show();
+    const ready = await screen.findByTestId("music-ready");
+    expect(within(ready).getByLabelText("Play Handpan")).toHaveAttribute("src", "/api/music/9/audio");
+    expect(within(ready).getByText("2:00")).toBeInTheDocument();
+    expect(within(ready).queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Handpan" })).toBeInTheDocument();
+    await act(() => i18n.changeLanguage("fa"));
+    expect(screen.getByRole("option", { name: "هنگ‌درام" })).toBeInTheDocument();
   });
 
   it("saves the music for hold at once", async () => {

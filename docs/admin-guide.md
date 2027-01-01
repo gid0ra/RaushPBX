@@ -358,14 +358,15 @@ Menu **Sounds**: the greetings and announcements that voice menus play.
 
 ### Hold music
 
-Menu **Hold music**: what callers hear while they wait in a queue, and what the other side hears when a phone puts a call on hold. Without your own music both hear the standard music.
+Menu **Hold music**: what callers hear while they wait in a queue, and what the other side hears when a phone puts a call on hold. Until you choose, a new installation plays the **Handpan**, and an installation from before v0.10 keeps the standard music of Asterisk.
 
+- **Ready-made music**: Handpan, Saxophone and Harmonica are part of RaushPBX. They cannot be changed or deleted, and count neither for the 100 MB nor for the backup. If they are not there, this build has no music files ([backend/music/README.md](../backend/music/README.md)).
 - **New music**: give it a name, then add one or several tracks. WAV, MP3, OGG, M4A or FLAC; each at most 20 MB and 10 minutes, at most 20 tracks for one music. The server converts them for the phones and makes them equally loud, a little below the voice of the system.
 - **Use only music that you may play to callers.** Buying a song or finding it on the internet does not give this right.
 - The tracks play in the order of the list (↑ and ↓ change it) or with **Shuffle the tracks** in a mixed one.
 - Choose the music of a queue in the settings of the queue (**Queues**), and the **Music for calls on hold** on this page, for the whole system.
 - A change needs no restart and cuts no call: a caller who is waiting keeps the old music, the next one hears the new.
-- All music together may take 100 MB, about 100 minutes; the page shows how much is used. It is part of every backup, and an update does not touch it.
+- Your own music together may take 100 MB, about 100 minutes; the page shows how much is used. It is part of every backup, and an update does not touch it.
 - Music that a queue or calls on hold play cannot be deleted; the page shows where it is used.
 
 ### Language and voice of the phone prompts
@@ -451,7 +452,7 @@ Menu **Queues**. In a queue, callers wait with music on hold until a member is f
 - **Who gets the next call**: **All free members** (all ring together), **In list order**, **Take turns**, **Idle the longest**, **Fewest calls** or **At random**.
 - **Ring time**: how long a member's phone rings on each try (5–120 seconds); then the next one is tried, until the caller has waited the **Longest wait** (10–3600 seconds).
 - **Most callers waiting**: 0 = no limit. **Rest after a call**: a member gets no new call for this many seconds after one ends.
-- **Music on hold** while waiting, and **which music**: the standard music (the free music that comes with Asterisk) or your own (**Hold music**, section 12). Switched off, callers hear ringing.
+- **Music on hold** while waiting, and **which music**: the standard music (the free music that comes with Asterisk), ready-made music or your own (**Hold music**, section 12). Switched off, callers hear ringing.
 - **Tell callers their place in the queue**:
   - **Never**: only music or ringing.
   - **Only when all members are busy**: if a member is free, the phone rings at once. If not, callers hear once that all are busy, then their place, and again every 30 seconds. English has no recording of the first sentence: without your own (**System** → **Phone prompts**, `rpbx-queue-all-busy`) it is left out. Without music on hold it is played only if all are busy when the call comes in.

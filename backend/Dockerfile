@@ -36,6 +36,10 @@ COPY --from=english /english /tmp/english
 RUN python -m rpbx.voices voice-packages /usr/share/rpbx/voices /tmp/english \
     && rm -r voice-packages /tmp/english
 ENV RPBX_VOICES_DIR=/usr/share/rpbx/voices
+# Ready-made hold music: the description is in Git, the audio is not (backend/music/README.md).
+COPY music ./ready-music
+RUN python -m rpbx.ready_music ready-music /usr/share/rpbx/music && rm -r ready-music
+ENV RPBX_MUSIC_DIR=/usr/share/rpbx/music
 
 USER rpbx
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \

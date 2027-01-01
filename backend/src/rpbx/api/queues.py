@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from rpbx import menus, music, queues, ring_groups
+from rpbx import menus, music, queues, ready_music, ring_groups
 from rpbx.api.asterisk import request_apply
 from rpbx.api.menus import Destination
 from rpbx.audit import audit
@@ -101,6 +101,10 @@ async def _get(db: AsyncSession, number: str) -> CallQueue:
     return queue
 
 
+def _tunes(request: Request) -> tuple[ready_music.Tune, ...]:
+    return ready_music.installed(request.app.state.settings.music_dir)
+
+
 def _announce(queue: CallQueue, body: QueueIn) -> str:
     if body.announce is not None:
         return body.announce
@@ -110,7 +114,9 @@ def _announce(queue: CallQueue, body: QueueIn) -> str:
     return "always" if queue.announce == "always" else "busy"
 
 
-async def _apply_body(db: AsyncSession, queue: CallQueue, body: QueueIn) -> dict:
+async def _apply_body(
+    db: AsyncSession, queue: CallQueue, body: QueueIn, tunes: tuple[ready_music.Tune, ...]
+) -> dict:
     fallback = menus.clean_destination(body.fallback.model_dump(), allow_repeat=False)
     if fallback == {"type": "queue", "target": queue.number}:
         raise AppError(422, "queue.fallback_self", "A queue cannot fall back to itself")
@@ -124,7 +130,7 @@ async def _apply_body(db: AsyncSession, queue: CallQueue, body: QueueIn) -> dict
     queue.wrapup_time = queues.validate_range("wrapup_time", body.wrapup_time, queues.WRAPUP_TIME)
     queue.music = body.music
     if "music_id" in body.model_fields_set and body.music_id != queue.music_id:
-        queue.music_id = await music.choose(db, body.music_id)
+        queue.music_id = await music.choose(db, body.music_id, [t.id for t in tunes])
     queue.announce = _announce(queue, body)
     queue.fallback = fallback
     changed = {
@@ -151,8 +157,9 @@ async def create_queue(body: QueueCreate, request: Request, db: Db, user: Admin)
     number = queues.validate_number(body.number)
     if await db.scalar(select(CallQueue.id).where(CallQueue.number == number)):
         raise AppError(409, "queue.exists", f"Queue {number} already exists")
-    queue = CallQueue(number=number)
-    details = await _apply_body(db, queue, body)
+    tunes = _tunes(request)
+    queue = CallQueue(number=number, music_id=await ready_music.for_new_queue(db, tunes))
+    details = await _apply_body(db, queue, body, tunes)
     db.add(queue)
     audit(db, "queue.create", actor=user, target=f"queue:{number}", ip=client_ip(request),
           details=details)  # fmt: skip
@@ -172,7 +179,7 @@ async def update_queue(
     number: Number, body: QueueIn, request: Request, db: Db, user: Admin
 ) -> QueueOut:
     queue = await _get(db, number)
-    details = await _apply_body(db, queue, body)
+    details = await _apply_body(db, queue, body, _tunes(request))
     audit(db, "queue.update", actor=user, target=f"queue:{number}", ip=client_ip(request),
           details=details)  # fmt: skip
     await db.commit()
