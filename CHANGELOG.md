@@ -21,6 +21,7 @@
 ### Changed
 - The panel has a new look and a logo: cards on a quiet background, a narrow green menu with icons, and the theme button at the top of every page. All pages, addresses and rights stay as they were. A new browser starts in the light theme; who used the panel before keeps the theme.
 - The dashboard shows more at a glance: today compared with yesterday, the kinds of calls, incoming and outgoing calls by hour, who is free in each queue, and the last calls. The numbers of the reports stand in cards of their own.
+- The settings of an extension open beside the list instead of a window over it: two columns, switches, one short sentence for each option, and **Save** always in sight. The panel says when something is not saved and asks before changes are lost.
 
 ### Fixed
 - A phone that dials a number that does not exist hears a message in the language of the phone prompts (it was only a busy tone), and the call is in the list as **Invalid number**. A call transferred to a wrong number is not lost: it stays with the phone that transfers, or comes back to it.

@@ -26,11 +26,11 @@ export function Field({
       </label>
       {children}
       {error ? (
-        <span id={`${id}-error`} className="text-sm text-bad">
+        <span id={`${id}-error`} className="mt-1 block text-[0.8125rem] text-bad">
           {t(error)}
         </span>
       ) : help ? (
-        <span id={`${id}-help`} className="text-sm text-muted">
+        <span id={`${id}-help`} className="mt-1 block text-[0.8125rem] text-muted">
           {help}
         </span>
       ) : null}
