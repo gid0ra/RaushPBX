@@ -338,7 +338,7 @@ Menu **Recordings**, only for admins: an operator sees no recording, no button a
 - Recordings are deleted after the number of days in the settings (90 at first), and never later than the call record. Two people need about 32 MB for an hour.
 - At 80 % of the limit in GB the panel warns. When the limit is reached, or less than 3 GB is free on the disk, new calls are not recorded; **the calls themselves go on**.
 - After a power cut the part that was already written is kept and marked as **incomplete**.
-- Recordings are not in the backups.
+- Recordings are in the backups only when you choose this ([section 20](#20-backup-and-restore)).
 
 **Good to know**
 - Somebody who is on hold is still recorded.
@@ -659,6 +659,8 @@ A backup is one encrypted file: all settings, users, extensions with their SIP p
 2. **Make a backup now** makes one at once. **Download** it and keep it in another place.
 
 The last seven backups are kept; an older one is removed only after a new one was made and read back successfully. A backup that was missed because the server was off is made at the next start. A backup stops before less than 1 GB is free on the disk, so that calls and voicemail go on. If the last backup failed, the card says why.
+
+**Recordings of calls** are not in the backups at first. **Recordings of calls too** puts them in; the panel shows how much larger that makes each backup. Mind the space: seven backups are kept here and on the other machine, and a backup for which there is no room fails as a whole. A restore of a backup without recordings leaves the recordings on this server alone; on a new server the calls are then listed without audio.
 
 The pass phrase is stored encrypted on the server, because the schedule needs it. The panel never shows it. After a change, older backups still need the old pass phrase.
 

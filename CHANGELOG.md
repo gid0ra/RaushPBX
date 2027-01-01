@@ -5,7 +5,7 @@
 ## v0.10.0 (in development)
 
 ### Added
-- Calls can be recorded (**Recordings**, only for admins; off at first): all calls, or by a rule for each extension and queue (always, on request with `*1`, never). Each side is in its own file, a transferred call stays one recording, and every listen, download and deletion is audited. Recordings are compressed, deleted after a number of days and limited in size; a full disk never stops a call.
+- Calls can be recorded (**Recordings**, only for admins; off at first): all calls, or by a rule for each extension and queue (always, on request with `*1`, never). Each side is in its own file, a transferred call stays one recording, and every listen, download and deletion is audited. Recordings are compressed, deleted after a number of days and limited in size; a full disk never stops a call. Backups can hold the recordings too; this is off at first.
 - Whether a caller really left a voicemail message is stored from now on, for a later report.
 - The time of a voicemail message is spoken in the time zone of the settings (it was UTC).
 - Language and voice of the phone prompts can be chosen, with a sample to listen to: in the first setup and in **System** → **Calls and phones**. Persian has a woman's and a man's voice. Numbers, queue positions, dates and times follow the grammar of the language. No restart; a call in progress keeps its voice, and no sentence has two voices. **Existing installations keep English until an admin chooses.**

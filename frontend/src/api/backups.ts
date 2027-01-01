@@ -8,6 +8,8 @@ export type BackupSettings = {
   time: string;
   /** 0 = Monday; null = every day. */
   weekday: number | null;
+  /** Recordings of calls are in new backups too. */
+  recordings: boolean;
 };
 
 export type BackupTarget = {
@@ -30,6 +32,7 @@ export type Backups = BackupSettings & {
   available: boolean;
   running: boolean;
   passphrase_set: boolean;
+  recordings_bytes: number;
   timezone: string;
   keep: number;
   last_at: string | null;

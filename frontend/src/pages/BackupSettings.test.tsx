@@ -17,6 +17,8 @@ const EMPTY: Backups = {
   enabled: false,
   time: "03:00",
   weekday: null,
+  recordings: false,
+  recordings_bytes: 3 * 1024 ** 3,
   timezone: "Asia/Tehran",
   keep: 7,
   last_at: null,
@@ -119,10 +121,12 @@ describe("Backups", () => {
     await user.type(again, "short but longer now");
     await user.click(c.getByLabelText(en["system.backup.enabled"]));
     await user.selectOptions(c.getByLabelText(en["system.backup.day"]), "4");
+    expect(c.getByText(/about 3 GB larger/)).toBeInTheDocument();
+    await user.click(c.getByLabelText(en["system.backup.recordings"]));
     await user.click(save);
     expect(await c.findByText(en["system.backup.saved"])).toBeInTheDocument();
     expect(bodies).toEqual([
-      { passphrase: "short but longer now", enabled: true, time: "03:00", weekday: 4 },
+      { passphrase: "short but longer now", enabled: true, time: "03:00", weekday: 4, recordings: true },
     ]);
     expect(pass).toHaveValue("");
     expect(c.getByRole("button", { name: en["system.backup.create"] })).toBeEnabled();

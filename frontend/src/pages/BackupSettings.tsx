@@ -7,7 +7,7 @@ import { type BackupFile, type Backups, BACKUPS_KEY, backupsApi, backupUrl } fro
 import { ConfirmDelete } from "../components/ConfirmDelete";
 import { btn, Dialog, inputClass } from "../components/Dialog";
 import { card, ErrorAlert, Field, Ltr, note, rowClass, tableWrap, theadClass } from "../components/Form";
-import { formatTime } from "../format";
+import { formatGb, formatTime } from "../format";
 import { BACKUP_ERRORS } from "./backupErrors";
 import { BackupTargetForm } from "./BackupTargetForm";
 
@@ -234,7 +234,8 @@ function RestoreDialog({ name, when, onClose }: { name: string; when: string; on
 }
 
 function SettingsForm({ data }: { data: Backups }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const [recordings, setRecordings] = useState(data.recordings);
   const queryClient = useQueryClient();
   const [enabled, setEnabled] = useState(data.enabled);
   const [time, setTime] = useState(data.time);
@@ -248,6 +249,7 @@ function SettingsForm({ data }: { data: Backups }) {
         enabled,
         time,
         weekday: weekday === "" ? null : Number(weekday),
+        recordings,
         ...(passphrase ? { passphrase } : {}),
       }),
     onSuccess: (next) => {
@@ -344,6 +346,18 @@ function SettingsForm({ data }: { data: Backups }) {
           </Field>
         </div>
       )}
+      <div>
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={recordings} onChange={(e) => setRecordings(e.target.checked)} />
+          {t("system.backup.recordings")}
+        </label>
+        <p className="text-[0.8125rem] text-muted">
+          {t("system.backup.recordingsSize", {
+            size: formatGb(data.recordings_bytes, i18n.language),
+            keep: data.keep.toLocaleString(i18n.language),
+          })}
+        </p>
+      </div>
       <button type="submit" className={btn.primary} disabled={save.isPending || !time}>
         {save.isPending ? t("common.saving") : t("system.backup.save")}
       </button>

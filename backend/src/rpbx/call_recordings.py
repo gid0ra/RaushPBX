@@ -147,10 +147,14 @@ class Folders:
         """The directory of a finished recording."""
         if not _FOLDER.fullmatch(folder):
             raise ValueError("not a recording")
+        return self.checked_store() / folder
+
+    def checked_store(self) -> Path:
+        """The directory of all finished recordings, or an error when it is not the API's own."""
         for path in (self.calls, self.store):
             with _directory(path):
                 pass
-        return self.store / folder
+        return self.store
 
 
 @dataclass(frozen=True)
