@@ -12,8 +12,9 @@ type = transport
 protocol = udp
 bind = 0.0.0.0:5060
 ; The public address for NAT (set in the panel) is appended by rpbx/pjsip_rpbx.conf.
-; allow_reload lets a module reload apply it without restarting Asterisk.
-allow_reload = yes
+; A module reload applies it, and the phone networks, also with "no". With "yes" every reload would
+; close the SIP socket and open a new one: calls in progress would lose their answers and hangups.
+allow_reload = no
 ; The phone networks are appended by rpbx/pjsip_rpbx.conf.
 local_net = 127.0.0.0/8
 

@@ -177,7 +177,7 @@
 
 ## NAT
 
-آدرس عمومی‌ای که در پنل وارد می‌شود، به‌صورت `external_media_address` و `external_signaling_address` به transport پروتکل UDP اضافه می‌شود. `local_net` شبکه‌های تلفن و loopback است. transport گزینه `allow_reload = yes` را دارد، پس با یک بارگذاری دوباره `res_pjsip` و بدون راه‌اندازی دوباره اعمال می‌شود.
+آدرس عمومی‌ای که در پنل وارد می‌شود، به‌صورت `external_media_address` و `external_signaling_address` به transport پروتکل UDP اضافه می‌شود. `local_net` شبکه‌های تلفن و loopback است. هر دو با یک بارگذاری دوباره `res_pjsip` و بدون راه‌اندازی دوباره اعمال می‌شوند. transport عمداً گزینه `allow_reload = no` را دارد: با `yes` هر تغییری که در پنل ذخیره شود سوکت SIP را می‌بندد و دوباره باز می‌کند، و تماس‌های در جریان پاسخ و پایان تماس را از دست می‌دهند.
 
 ## امنیت
 
