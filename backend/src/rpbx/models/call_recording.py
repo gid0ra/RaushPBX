@@ -26,6 +26,8 @@ class CallRecording(Base):
     parts: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
     # Who speaks in side-1.ogg, side-2.ogg, ...; mix.ogg has all of them.
     sides: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
+    # For each side how loud it is, in equal pieces of the recording (rpbx.call_recordings.Peaks).
+    peaks: Mapped[list[list[int]]] = mapped_column(JSONB, nullable=False)
     # Folder below the store; "" = no files.
     folder: Mapped[str] = mapped_column(String(64), nullable=False)
     bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)

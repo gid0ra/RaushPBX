@@ -3,6 +3,7 @@
 import asyncio
 import io
 import math
+import os
 import shutil
 import subprocess
 import zipfile
@@ -121,8 +122,6 @@ def a_call(folders):
 
 
 def old_enough(folders):
-    import os
-
     for path in folders.done.iterdir():
         os.utime(path, (1, 1))
 
@@ -179,6 +178,11 @@ def test_from_asterisk_to_the_panel(client, folders, ami):
     assert (found["id"], found["state"], len(found["parts"])) == (row.id, "ready", 3)
     assert "folder" not in found and "sources" not in found
 
+    # 150 pieces of 33 ms: 1001 talks at the beginning and the end, 1003 only at the end.
+    first, _, third = admin.get(f"/api/recordings/{row.id}").json()["peaks"]
+    assert (len(first), first[30] > 15, first[75], first[110] > 15) == (150, True, 0, True)
+    assert (third[30], third[110] > 15) == (0, True)
+
     audio = admin.get(f"/api/recordings/{row.id}/audio")
     assert audio.headers["content-type"] == "audio/ogg"
     assert audio.headers["cache-control"] == "private, no-store"
@@ -223,7 +227,7 @@ def test_only_admins(client, folders, ami):
     work(folders, ami)
     client.app.state.settings.recordings_dir = str(folders.calls.parent)
     (row,) = rows()
-    paths = (f"/api/recordings/{row.id}/audio", f"/api/recordings/{row.id}/download",
+    paths = (f"/api/recordings/{row.id}", f"/api/recordings/{row.id}/audio", f"/api/recordings/{row.id}/download",
              "/api/recordings/settings", "/api/cdr?recorded=true",
              "/api/cdr/export.csv?recorded=true")  # fmt: skip
     assert client.get(paths[0]).status_code == 401
@@ -269,8 +273,6 @@ async def _forget():
 
 
 def test_cut_off_and_silent(folders, ami):
-    import os
-
     cut = write(folders.live, T, A, A, B, "1001", 1.5)
     cut.write_bytes(cut.read_bytes()[:-1])  # half a sample
     os.utime(cut, (1, 1))
@@ -308,8 +310,17 @@ def test_age(folders, ami):
     folders.files(row.folder).mkdir()
     assert work(folders, ami, "delete_old", day + timedelta(days=89)) == 0
     assert folders.files(row.folder).exists()
+    # Audio that could not be finished, with Asterisk not answering, is not kept longer either.
+    a_call(folders)
+    old_enough(folders)
+    left = write(folders.taken, T, D, D, B2, "1003")
+    os.utime(left, (1, 1))
+    ami.down = True
+    assert work(folders, ami, "delete_old", day + timedelta(days=89)) == 0
+    assert left.exists() and folders.files(row.folder).exists()
     assert work(folders, ami, "delete_old", day + timedelta(days=91)) == 0
     assert not folders.files(row.folder).exists()
+    assert not any(any(f.iterdir()) for f in (folders.live, folders.done, folders.taken))
 
 
 def test_settings_and_room(client, folders, ami, monkeypatch):

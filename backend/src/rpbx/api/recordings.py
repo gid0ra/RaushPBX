@@ -1,6 +1,7 @@
 """Recordings of calls: settings, listen, download, delete. Each has a permission of its own, only
 admins have them, and every use is written to the audit log."""
 
+import contextlib
 import io
 import zipfile
 from datetime import datetime
@@ -54,6 +55,12 @@ class RecordingOut(BaseModel):
     bytes: int
 
     model_config = {"from_attributes": True}
+
+
+class RecordingDetail(RecordingOut):
+    peaks: list[list[int]] = Field(
+        description="For each side how loud it is (0 to 100), in equal pieces of the recording"
+    )
 
 
 class RecordingSettingsIn(BaseModel):
@@ -138,9 +145,10 @@ async def _get(db: AsyncSession, recording_id: int) -> CallRecording:
 def _files(request: Request, row: CallRecording) -> Path:
     folders = _folders(request)
     if row.folder and folders:
-        path = folders.files(row.folder)
-        if (path / "mix.ogg").is_file():
-            return path
+        with contextlib.suppress(OSError):
+            path = folders.files(row.folder)
+            if (path / "mix.ogg").is_file():
+                return path
     raise AppError(404, "recording.no_audio", "There is no audio for this recording")
 
 
@@ -157,6 +165,11 @@ def _audit(
         details={"call": row.started_at.isoformat(timespec="seconds"), "who": sorted(talked)}
         | more,
     )
+
+
+@router.get("/{recording_id}", response_model=RecordingDetail, summary="One recording (admin)")
+async def detail(recording_id: Id, db: Db, _user: Listener) -> CallRecording:
+    return await _get(db, recording_id)
 
 
 @router.get(

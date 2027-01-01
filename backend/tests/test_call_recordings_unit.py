@@ -82,6 +82,7 @@ def test_take(tmp_path):
     folders.prepare()
     assert folders.store.stat().st_mode & 0o777 == 0o700
     assert folders.done.stat().st_mode & 0o7777 == 0o2770
+    assert folders.calls.stat().st_mode & 0o7777 == 0o2750
     write(folders.done, T, A, A, B, "1001")
     talking = write(folders.live, T, B2, B2, D, "1002")
     cut = write(folders.live, T, D, D, B2, "1003")
@@ -102,8 +103,23 @@ def test_take(tmp_path):
     assert plan([p for p in parts(folders.taken) if p.cut]).cut
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX links")
+def test_another_directory_in_our_place(tmp_path):
+    """Asterisk can write in the recordings directory, so it could move ours away."""
+    folders = Folders(tmp_path / "recordings")
+    folders.calls.parent.mkdir()
+    folders.prepare()
+    folders.calls.rename(tmp_path / "recordings" / "moved")
+    folders.calls.symlink_to(tmp_path / "recordings" / "moved")
+    with pytest.raises(OSError, match="not made by the API"):
+        folders.prepare()
+    with pytest.raises(OSError, match="not made by the API"):
+        folders.files(f"202701/{A}-{T}")
+
+
 def test_only_recordings_are_found(tmp_path):
     folders = Folders(tmp_path)
+    folders.prepare()
     assert folders.files(f"202701/{A}-{T}").name == f"{A}-{T}"
     for bad in ("", "..", "202701/../../x", f"/202701/{A}-{T}", f"202701/{A}-{T}/.."):
         with pytest.raises(ValueError, match="not a recording"):

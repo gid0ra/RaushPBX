@@ -27,6 +27,7 @@ def upgrade() -> None:
         sa.Column("state", sa.String(16), nullable=False),
         sa.Column("parts", postgresql.JSONB(), nullable=False),
         sa.Column("sides", postgresql.JSONB(), nullable=False),
+        sa.Column("peaks", postgresql.JSONB(), nullable=False),
         sa.Column("folder", sa.String(64), nullable=False),
         sa.Column("bytes", sa.BigInteger(), nullable=False),
         sa.Column("sources", postgresql.JSONB(), nullable=False),
