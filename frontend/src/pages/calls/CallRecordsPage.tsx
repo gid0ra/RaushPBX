@@ -311,6 +311,8 @@ function OnlyNote({ filters, onRemove }: { filters: CallFilters; onRemove: () =>
       t(o.member_result === "not-picked-up" ? "calls.only.memberRang" : "calls.only.member", { number: o.member }),
     o.wait_from && Number(o.wait_from) > 0 && t("calls.only.waitFrom", { s: num(o.wait_from) }),
     o.wait_to && t("calls.only.waitTo", { s: num(o.wait_to) }),
+    o.talk_from && Number(o.talk_from) > 0 && t("calls.only.talkFrom", { s: num(o.talk_from) }),
+    o.talk_to && t("calls.only.talkTo", { s: num(o.talk_to) }),
     o.weekday &&
       // 1 January 2024 was a Monday.
       new Date(Date.UTC(2024, 0, Number(o.weekday))).toLocaleDateString(i18n.language, {

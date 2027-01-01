@@ -10,7 +10,7 @@ import { Calculating } from "../../components/Calculating";
 import { Spinner } from "../../components/Spinner";
 import { Panel } from "../dashboard/parts";
 import { useNumbers } from "./numbers";
-import { Calls, Columns, Kpi, Kpis, NONE, ReportHead, Table } from "./parts";
+import { Calls, Columns, Kpi, Kpis, NONE, QueueField, ReportHead, Table } from "./parts";
 import { callsLink, coverage, type PeriodState, usePeriod } from "./period";
 import { QueueTable } from "./QueueTable";
 import { KEEP, SinceNote, useReports } from "./SummaryPage";
@@ -47,17 +47,7 @@ export function QueueReportPage() {
   return (
     <div className="space-y-4">
       <ReportHead title={title} period={period} since={!!number && now.data?.queues_since}>
-        <Field id="report-queue" label={t("reports.queue")}>
-          <select id="report-queue" className={inputClass} value={number} onChange={(e) => setNumber(e.target.value)}>
-            <option value="">{t("reports.allQueues")}</option>
-            {number && !queues.some((q) => q.number === number) && <option value={number}>{number}</option>}
-            {queues.map((q) => (
-              <option key={q.number} value={q.number}>
-                {q.name ? t("reports.named", { name: q.name, number: q.number }) : q.number}
-              </option>
-            ))}
-          </select>
-        </Field>
+        <QueueField queues={queues} number={number} onChange={setNumber} />
       </ReportHead>
       {failed.isError && <ErrorAlert error={failed.error} known={REPORT_ERRORS} />}
       <Calculating busy={now.isFetching || one.isFetching} />

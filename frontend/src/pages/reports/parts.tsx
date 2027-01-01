@@ -29,6 +29,32 @@ export function Calls({ to, n, children }: { to: string; n: number; children?: R
   );
 }
 
+/** Filter: one queue, or all. */
+export function QueueField({
+  queues,
+  number,
+  onChange,
+}: {
+  queues: { number: string; name: string }[];
+  number: string;
+  onChange: (number: string) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Field id="report-queue" label={t("reports.queue")}>
+      <select id="report-queue" className={inputClass} value={number} onChange={(e) => onChange(e.target.value)}>
+        <option value="">{t("reports.allQueues")}</option>
+        {number && !queues.some((q) => q.number === number) && <option value={number}>{number}</option>}
+        {queues.map((q) => (
+          <option key={q.number} value={q.number}>
+            {q.name ? t("reports.named", { name: q.name, number: q.number }) : q.number}
+          </option>
+        ))}
+      </select>
+    </Field>
+  );
+}
+
 /** Title, period and export of a report page. */
 export function ReportHead({
   title,
@@ -296,6 +322,78 @@ export function Columns({
   );
 }
 
+/** Weekdays and hours: the more, the darker, with the number in every cell. */
+export function WeekMap({
+  hours,
+  value,
+  link,
+  show,
+}: {
+  hours: number[];
+  /** null = this weekday is not in the period, or nothing is stored about it. */
+  value: (weekday: number, hour: number) => number | null;
+  link: (weekday: number, hour: number) => string;
+  show?: (n: number) => string;
+}) {
+  const { t, i18n } = useTranslation();
+  const { num } = useNumbers();
+  const week = i18n.language === "fa" ? [6, 7, 1, 2, 3, 4, 5] : [1, 2, 3, 4, 5, 6, 7];
+  // 1 January 2024 was a Monday.
+  const weekday = (d: number) =>
+    new Date(Date.UTC(2024, 0, d)).toLocaleDateString(i18n.language, { weekday: "long", timeZone: "UTC" });
+  const most = Math.max(...week.flatMap((d) => hours.map((h) => value(d, h) ?? 0))) || 1;
+  return (
+    <div className="overflow-x-auto print:overflow-visible">
+      <table className="w-full border-separate border-spacing-0.5 text-center">
+        <caption className="sr-only">{t("reports.weekCaption")}</caption>
+        <thead>
+          <tr>
+            <td />
+            {hours.map((h) => (
+              <th key={h} scope="col" className="p-1 text-xs font-normal text-muted">
+                {num(h)}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {week.map((d) => (
+            <tr key={d}>
+              <th scope="row" className="p-1 text-start font-normal whitespace-nowrap">
+                {weekday(d)}
+              </th>
+              {hours.map((h) => {
+                const n = value(d, h);
+                return (
+                  <td
+                    key={h}
+                    data-testid={`cell-${d}-${h}`}
+                    className="min-w-9 rounded-sm bg-key"
+                    // Not more than this share: the number on it stays readable in both themes.
+                    style={
+                      n
+                        ? { background: `color-mix(in srgb, var(--rp-chart1) ${8 + (n / most) * 37}%, var(--rp-panel))` }
+                        : undefined
+                    }
+                  >
+                    {n ? (
+                      <Link to={link(d, h)} className="block py-2 underline-offset-4 hover:underline">
+                        {(show ?? num)(n)}
+                      </Link>
+                    ) : (
+                      <span className="block py-2 text-muted">{n === null ? NONE : num(0)}</span>
+                    )}
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export function Legend({ series }: { series: Series[] }) {
   return (
     <ul className="flex flex-wrap gap-x-4 text-[0.8125rem] text-ink2">
@@ -355,11 +453,14 @@ function TableBelow({
 export function Table({
   caption,
   head,
+  sorted,
   children,
 }: {
   /** Read out only: the title of the box says the same. */
   caption: string;
   head: ReactNode[];
+  /** The column the rows are in order of. */
+  sorted?: { column: number; down: boolean };
   children: ReactNode;
 }) {
   return (
@@ -369,7 +470,12 @@ export function Table({
         <thead className="text-ink2">
           <tr>
             {head.map((h, i) => (
-              <th key={i} scope="col" className="p-2 text-start font-medium">
+              <th
+                key={i}
+                scope="col"
+                className="p-2 text-start font-medium"
+                aria-sort={sorted?.column === i ? (sorted.down ? "descending" : "ascending") : undefined}
+              >
                 {h}
               </th>
             ))}

@@ -15,6 +15,7 @@ import { btn, inputClass } from "../../components/Dialog";
 import { describedBy, ErrorAlert, Field } from "../../components/Form";
 import { fields, FormGroup, FormPanel, Switch } from "../../components/FormPanel";
 import type { Unsaved } from "../../components/Unsaved";
+import { isolate } from "../../format";
 
 const EMPTY_PATTERN: Pattern = { prefix: "9", match: "X.", prepend: "" };
 const small = "block w-full rounded-md border border-ctl bg-panel px-2 py-1";
@@ -86,7 +87,7 @@ export function OutboundRouteForm({
 
   return (
     <FormPanel
-      title={editing ? t("routes.editTitle", { name: route.label }) : t("routes.createTitle")}
+      title={editing ? t("routes.editTitle", { name: isolate(route.label) }) : t("routes.createTitle")}
       initial={route?.label.trim().charAt(0)}
       values={{ name, label, position, patterns, chosen, enabled }}
       unsaved={unsaved}

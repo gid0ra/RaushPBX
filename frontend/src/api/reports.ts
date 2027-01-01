@@ -73,6 +73,38 @@ export type ExtensionReport = Omit<ExtensionCounts, "missed"> & {
   days: { date: string; made: number; received: number; talk: number }[];
 };
 
+export type TrendMember = {
+  number: string;
+  name: string;
+  answered: number;
+  not_picked_up: number;
+  talk_average: number | null;
+  ring_average: number | null;
+};
+export type Trends = {
+  /** Empty = all calls. */
+  queue: string;
+  queues: { number: string; name: string }[];
+  target: number;
+  calls_since: string | null;
+  queues_since: string | null;
+  hours: { weekday: number; hour: number; count: number }[];
+  /** How many Mondays (1) to Sundays (7) something is stored about. */
+  weekdays: Record<string, number>;
+  lengths: { start: number; end: number | null; count: number }[];
+  days: { date: string; answered: number; in_target: number }[];
+  answered: number;
+  members: TrendMember[];
+};
+
+export const SCALES = ["weeks", "months"] as const;
+export type Scale = (typeof SCALES)[number];
+export type Rates = {
+  scale: Scale;
+  since: string | null;
+  spans: { first: string; last: string; answered: number; total: number; finished: boolean }[];
+};
+
 export const REPORT_ERRORS = [
   "report.invalid_period",
   "report.period_too_long",
@@ -91,6 +123,13 @@ export const reportsApi = {
     apiGet<QueueReport>(`/reports/queues/${number}?${query(r)}`, signal),
   extension: (number: string, r: Range, signal?: AbortSignal) =>
     apiGet<ExtensionReport>(`/reports/extensions/${number}?${query(r)}`, signal),
+  trends: (queue: string, r: Range, signal?: AbortSignal) =>
+    apiGet<Trends>(`/reports/trends?${query(r)}&queue=${queue}`, signal),
+  rates: (queue: string, to: string, scale: Scale, language: string, signal?: AbortSignal) =>
+    apiGet<Rates>(
+      `/reports/rates?to=${to}&scale=${scale}&lang=${language === "fa" ? "fa" : "en"}&queue=${queue}`,
+      signal,
+    ),
   excelUrl: (r: Range, language: string) =>
     `/api/reports/calls.xlsx?${query(r)}&lang=${language === "fa" ? "fa" : "en"}`,
   saveTarget: (seconds: number) =>

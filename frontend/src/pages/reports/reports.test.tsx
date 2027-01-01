@@ -44,6 +44,47 @@ function report(first: string, last: string, since: { calls: string | null; queu
   };
 }
 
+function trends(queue: string, first: string, since: { calls: string | null; queues: string | null }) {
+  const day = (n: number) => new Date(Date.parse(first) + n * 86_400_000).toISOString().slice(0, 10);
+  const member = { not_picked_up: 1, talk_average: 90, ring_average: 6 };
+  return {
+    queue,
+    queues: [{ number: "2200", name: "Sales" }],
+    target: 20,
+    calls_since: since.calls,
+    queues_since: since.queues,
+    hours: [{ weekday: 1, hour: 10, count: 6 }],
+    weekdays: { 1: 4, 2: 4, 3: 4, 4: 4, 5: 4, 6: 4, 7: 0 },
+    lengths: [
+      { start: 0, end: 60, count: 5 },
+      { start: 60, end: 180, count: first === "2026-12-21" ? 7 : 4 },
+      { start: 600, end: null, count: 0 },
+    ],
+    days: [
+      { date: day(0), answered: 20, in_target: 15 },
+      { date: day(1), answered: 20, in_target: 10 },
+      { date: day(2), answered: 2, in_target: 0 },
+      { date: day(3), answered: 0, in_target: 0 },
+    ],
+    answered: 42,
+    members: [
+      { ...member, number: "1001", name: "Sara", answered: 10 },
+      { ...member, number: "1002", name: "Ali", answered: 32, ring_average: null },
+    ],
+  };
+}
+
+function rates(scale: string, since: string | null) {
+  return {
+    scale,
+    since,
+    spans: [
+      { first: "2026-12-14", last: "2026-12-20", answered: 0, total: 0, finished: true },
+      { first: "2026-12-21", last: "2026-12-27", answered: 12, total: 16, finished: false },
+    ],
+  };
+}
+
 function backend(
   user = OPERATOR,
   since: { calls: string | null; queues: string | null } = { calls: "2026-01-01T00:00:00Z", queues: "2026-01-01T00:00:00Z" },
@@ -74,6 +115,8 @@ function backend(
       sources: [{ number: "2200", name: "Sales", count: 4 }, { number: "", name: "", count: 1 }],
       days: [{ date: "2026-12-21", made: 4, received: 5, talk: 3900 }],
     }),
+    "GET /reports/trends": (_i, url) => ok(trends(url.searchParams.get("queue")!, url.searchParams.get("from")!, since)),
+    "GET /reports/rates": (_i, url) => ok(rates(url.searchParams.get("scale")!, since.calls)),
     "PUT /settings/reports": (init) => {
       saved.push(JSON.parse(String(init?.body)).answer_target);
       return ok({ answer_target: saved.at(-1) });
@@ -266,6 +309,70 @@ describe("Sales manager's report", () => {
     await userEvent.selectOptions(screen.getByLabelText(en["reports.measure"]), "inbound_missed");
     expect(cell).toHaveTextContent("4");
     expect(filterOf(within(cell).getByRole("link"))).toEqual({ lost: "any", weekday: "1", hour: "10" });
+  });
+
+  it("shows trends with the calls of each number, and names a weak day only with enough calls", async () => {
+    backend();
+    open(`/reports/trends?from=2026-12-01&to=2026-12-28`);
+    const cell = await screen.findByTestId("cell-1-10");
+    expect(cell).toHaveTextContent("1.5"); // 6 calls on 4 Mondays
+    expect(filterOf(within(cell).getByRole("link"))).toEqual({ direction: "inbound", weekday: "1", hour: "10" });
+    expect(screen.getByTestId("cell-7-10")).toHaveTextContent("–"); // no Sunday with data
+    expect(screen.getByTestId("busy-hours")).toHaveTextContent(en["reports.busyAverage"]);
+    expect(filterOf(within(screen.getByTestId("row-l60")).getByRole("link"))).toEqual({
+      direction: "inbound", result: "answered", talk_from: "60", talk_to: "180",
+    });
+    // The day with 2 calls had 0%, but that says little.
+    expect(screen.getByTestId("weakest")).toHaveTextContent("Wednesday, December 2 (50%)");
+    const day = within(screen.getByTestId("row-2026-12-02"));
+    expect(day.getAllByRole("link").map(filterOf)).toEqual([
+      { queue: "any", queue_result: "answered", wait_to: "20" },
+      { queue: "any", queue_result: "answered" },
+    ]);
+  });
+
+  it("shows the answer rate by week or month, and marks what is not complete", async () => {
+    const { calls } = backend();
+    open(`/reports/trends?${WEEK}`);
+    const week = await screen.findByTestId("row-2026-12-21");
+    const rate = within(screen.getByTestId("answer-rate"));
+    expect(within(rate.getByTestId("row-2026-12-21")).getAllByRole("link").map(filterOf)).toEqual([
+      { direction: "inbound", result: "answered" },
+      { lost: "any" },
+    ]);
+    expect(week).toBeInTheDocument();
+    expect(rate.getByTestId("row-2026-12-21")).toHaveTextContent("December 27, 2026*124" + "75%");
+    expect(rate.getByText(en["reports.openNote"])).toBeInTheDocument();
+    await userEvent.click(rate.getByRole("radio", { name: en["reports.scale.months"] }));
+    await waitFor(() => expect(calls).toContain("GET /reports/rates?to=2026-12-27&scale=months&lang=en&queue="));
+    await waitFor(() => expect(rate.getByRole("heading")).toHaveTextContent(en["reports.rateMonths"]));
+  });
+
+  it("compares the members by name first, and sorts by a heading", async () => {
+    backend();
+    open(`/reports/trends?${WEEK}&n=2200`);
+    await screen.findByTestId("member-1001");
+    const panel = within(screen.getByTestId("members"));
+    const order = () => panel.getAllByRole("row").slice(1).map((r) => r.dataset.testid);
+    expect(order()).toEqual(["member-1002", "member-1001"]); // Ali, Sara
+    await userEvent.click(panel.getByRole("button", { name: new RegExp(en["reports.ringAverage"]) }));
+    expect(order()).toEqual(["member-1001", "member-1002"]);
+    expect(panel.getByRole("columnheader", { name: new RegExp(en["reports.ringAverage"]) })).toHaveAttribute(
+      "aria-sort", "descending",
+    );
+    expect(screen.getByTestId("member-1001")).toHaveTextContent("10 (24%)");
+    expect(filterOf(within(screen.getByTestId("member-1001")).getAllByRole("link")[0])).toEqual({
+      queue: "2200", member: "1001",
+    });
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Trends – queue Sales (2200)");
+    await waitFor(() => expect(screen.getByTestId("lengths")).toHaveTextContent(/12 answered calls · before: .?9/));
+  });
+
+  it("the trends say no data where nothing is stored", async () => {
+    backend(OPERATOR, { calls: "2026-12-29T08:00:00Z", queues: null });
+    open(`/reports/trends?${WEEK}`);
+    for (const id of ["busy-hours", "lengths", "answer-rate", "in-target", "members"])
+      expect(await screen.findByTestId(id)).toHaveTextContent(en["reports.noData"]);
   });
 
   it("the call list takes the filters of the link, names them and can drop them", async () => {

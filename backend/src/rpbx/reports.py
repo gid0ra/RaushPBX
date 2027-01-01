@@ -207,14 +207,14 @@ def _queue_columns(v, target: int) -> list:
     ]
 
 
-def _visits(period: Period, queue: str = queue_calls.ANY):
+def queue_visits(period: Period, queue: str = queue_calls.ANY):
     where = period_where(period.start, period.end)
     return queue_calls.visits(where, period.start, period.end, queue)
 
 
 async def _queues(db: AsyncSession, period: Period, target: int) -> tuple[dict, list[dict]]:
     """All queues together (each call once), and each queue."""
-    visit = _visits(period).cte("visits").prefix_with("MATERIALIZED")
+    visit = queue_visits(period).cte("visits").prefix_with("MATERIALIZED")
     best = queue_calls.one_per_call(visit).subquery()
     v = visit.c
     rows = await db.execute(
@@ -230,7 +230,7 @@ async def _queues(db: AsyncSession, period: Period, target: int) -> tuple[dict, 
             totals = counts
         else:
             queues.append({"number": number} | counts)
-    names = await _names(db, CallQueue)
+    names = await names_of(db, CallQueue)
     queues.sort(key=lambda q: q["number"])
     return totals, [q | {"name": names.get(q["number"], "")} for q in queues]
 
@@ -238,7 +238,7 @@ async def _queues(db: AsyncSession, period: Period, target: int) -> tuple[dict, 
 async def queue_detail(db: AsyncSession, period: Period, number: str) -> dict:
     """One queue: its counts, per hour of the day, the waiting times, and its members."""
     target = await answer_target(db)
-    raw = _visits(period, number).subquery()
+    raw = queue_visits(period, number).subquery()
     visit = select(
         raw,
         cast(func.extract("hour", func.timezone(period.zone, raw.c.start)), Integer).label("hour"),
@@ -292,12 +292,12 @@ async def queue_detail(db: AsyncSession, period: Period, number: str) -> dict:
                 member["not_picked_up"] = values[0]
             else:
                 member |= {"answered": values[0], "talk": int(values[1])}
-    names = await _names(db, Extension)
+    names = await names_of(db, Extension)
     return {
         "number": number,
-        "name": (await _names(db, CallQueue)).get(number, ""),
+        "name": (await names_of(db, CallQueue)).get(number, ""),
         "target": target,
-        "queues_since": await _first(db, QueueEvent.time),
+        "queues_since": await first_time(db, QueueEvent.time),
         "totals": totals,
         "hours": sorted(hours, key=lambda h: h["hour"]),
         "waits": waits,
@@ -349,7 +349,7 @@ async def extension_detail(db: AsyncSession, period: Period, number: str) -> dic
     days = {d.isoformat(): {"made": 0, "received": 0, "talk": 0} for d in period.days}
     results, sources = [], []
     missed_calls = colleagues = seconds = received = 0
-    names = await _names(db, CallQueue) | await _names(db, RingGroup)
+    names = await names_of(db, CallQueue) | await names_of(db, RingGroup)
     for kind, key, result, count, talked in rows:
         if kind == "made":
             results.append({"direction": key, "result": result, "count": count})
@@ -368,8 +368,8 @@ async def extension_detail(db: AsyncSession, period: Period, number: str) -> dic
     taken = sum(r["count"] for r in results if r["result"] == "answered")
     return {
         "number": number,
-        "name": (await _names(db, Extension)).get(number, ""),
-        "calls_since": await _first(db, CallRecord.start),
+        "name": (await names_of(db, Extension)).get(number, ""),
+        "calls_since": await first_time(db, CallRecord.start),
         "made": sum(r["count"] for r in results),
         "made_answered": taken,
         "received": received,
@@ -399,11 +399,11 @@ def validate_target(seconds: int) -> int:
     return seconds
 
 
-async def _first(db: AsyncSession, column) -> datetime | None:
+async def first_time(db: AsyncSession, column) -> datetime | None:
     return await db.scalar(select(func.min(column)))
 
 
-async def _names(db: AsyncSession, model) -> dict[str, str]:
+async def names_of(db: AsyncSession, model) -> dict[str, str]:
     label = model.display_name if model is Extension else model.name
     return {number: name for number, name in await db.execute(select(model.number, label))}
 
@@ -413,7 +413,7 @@ async def build(db: AsyncSession, period: Period) -> Report:
     totals = dict.fromkeys(COUNTS, 0)
     hours, extensions = [], []
     lost = dict.fromkeys(LOST, 0)
-    names = await _names(db, Extension)
+    names = await names_of(db, Extension)
     for kind, key, weekday, hour, *numbers in await db.execute(_calls_statement(period)):
         values = [int(n) for n in numbers]
         counts = dict(zip(COUNTS, values, strict=True))
@@ -442,6 +442,6 @@ async def build(db: AsyncSession, period: Period) -> Report:
         queue_totals=queue_totals,
         queues=queues,
         target=target,
-        calls_since=await _first(db, CallRecord.start),
-        queues_since=await _first(db, QueueEvent.time),
+        calls_since=await first_time(db, CallRecord.start),
+        queues_since=await first_time(db, QueueEvent.time),
     )

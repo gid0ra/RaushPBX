@@ -83,6 +83,8 @@ class CallFilter:
     via: str | None = None  # the last group or queue on the way; "direct" = none
     weekday: int | None = None  # 1 = Monday, in ``zone``
     hour: int | None = None
+    talk_from: int | None = None  # seconds, included
+    talk_to: int | None = None  # seconds, not included
     zone: str = "UTC"
     queue: queue_calls.QueueFilter | None = None
 
@@ -262,6 +264,10 @@ def calls_query(f: CallFilter) -> Select:
         query = query.where(func.extract("isodow", local) == f.weekday)
     if f.hour is not None:
         query = query.where(func.extract("hour", local) == f.hour)
+    if f.talk_from is not None:
+        query = query.where(c.talk >= f.talk_from)
+    if f.talk_to is not None:
+        query = query.where(c.talk < f.talk_to)
     if f.direction:
         query = query.where(c.direction == f.direction)
     if f.result == "service":
