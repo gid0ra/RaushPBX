@@ -23,6 +23,7 @@ import { DestinationPicker, useDestLabel } from "../../components/DestinationPic
 import { btn, Dialog, inputClass } from "../../components/Dialog";
 import { describedBy, EmptyNote, ErrorAlert, Field, Ltr, rowClass, tableWrap, theadClass } from "../../components/Form";
 import { Spinner } from "../../components/Spinner";
+import { PageHead } from "../../components/PageHead";
 
 type Open = { kind: "create" } | { kind: "edit"; menu: Menu } | { kind: "delete"; menu: Menu } | null;
 
@@ -43,14 +44,13 @@ export function MenusPage() {
 
   return (
     <section className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="me-auto text-2xl font-bold">{t("menus.title")}</h1>
+      <PageHead title={t("menus.title")}>
         {canManage && (
           <button type="button" className={btn.primary} onClick={() => setOpen({ kind: "create" })}>
             {t("menus.create")}
           </button>
         )}
-      </div>
+      </PageHead>
       <p className="text-sm text-ink2">{t("menus.intro")}</p>
       {menus.isError && <ErrorAlert error={menus.error} known={IVR_ERRORS} />}
       {menus.isPending ? (

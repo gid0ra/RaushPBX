@@ -32,7 +32,7 @@ export function CertificateSettings() {
   return (
     <div
       data-testid="certificate"
-      className={`${card} space-y-4 p-4`}
+      className={`${card} space-y-4 p-5`}
     >
       <h2 className="text-lg font-semibold">{t("system.certificate.title")}</h2>
       {data.https ? (

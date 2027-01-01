@@ -31,7 +31,7 @@ export function HostSettings() {
   return (
     <div
       data-testid="host"
-      className={`${card} space-y-3 p-4`}
+      className={`${card} space-y-3 p-5`}
     >
       <h2 className="text-lg font-semibold">{t("system.host.title")}</h2>
       {!host.data.available ? (

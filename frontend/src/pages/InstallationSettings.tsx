@@ -39,7 +39,7 @@ function NameForm({ current }: { current: Installation }) {
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate className={`${card} space-y-4 p-4`}>
+    <form onSubmit={onSubmit} noValidate className={`${card} space-y-4 p-5`}>
       <h2 className="text-lg font-semibold">{t("installation.title")}</h2>
       {save.isError && <ErrorAlert error={save.error} known={INSTALLATION_ERRORS} />}
       {save.isSuccess && (

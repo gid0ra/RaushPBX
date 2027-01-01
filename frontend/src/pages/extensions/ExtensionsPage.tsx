@@ -23,6 +23,7 @@ import { ExtensionFormDialog } from "./ExtensionFormDialog";
 import { PinDialog } from "./PinDialog";
 import { SecretDialog } from "./SecretDialog";
 import { Dot, EmptyNote, rowClass, tableWrap, theadClass } from "../../components/Form";
+import { PageHead } from "../../components/PageHead";
 
 export const PAGE_SIZE = 25;
 const EXTENSIONS_KEY = ["extensions"] as const;
@@ -90,8 +91,7 @@ export function ExtensionsPage() {
 
   return (
     <section className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="me-auto text-2xl font-bold">{t("extensions.title")}</h1>
+      <PageHead title={t("extensions.title")}>
         {canManage && (
           <>
             <button type="button" className={btn.primary} onClick={() => setOpen({ kind: "create" })}>
@@ -110,7 +110,7 @@ export function ExtensionsPage() {
             {t("extensions.exportSecrets")}
           </a>
         )}
-      </div>
+      </PageHead>
 
       <div>
         <label htmlFor="ext-search" className="sr-only">

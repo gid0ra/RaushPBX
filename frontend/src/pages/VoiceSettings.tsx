@@ -29,7 +29,7 @@ function VoiceForm({ current }: { current: Prompts }) {
   }
 
   return (
-    <form onSubmit={onSubmit} className={`${card} space-y-4 p-4`}>
+    <form onSubmit={onSubmit} className={`${card} space-y-4 p-5`}>
       <h2 className="text-lg font-semibold">{t("prompts.title")}</h2>
       <p className="text-sm text-ink2">{t("prompts.help")}</p>
       {save.isError && <ErrorAlert error={save.error} known={PROMPTS_ERRORS} />}

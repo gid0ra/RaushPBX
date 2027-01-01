@@ -14,6 +14,7 @@ import { LiveCalls } from "./dashboard/LiveCalls";
 import { Panel, Stat } from "./dashboard/parts";
 import { type HealthView, ServerPanel } from "./dashboard/ServerPanel";
 import { TrunkStateLabel } from "./trunks/TrunksPage";
+import { PageHead } from "../components/PageHead";
 
 /** The dashboard refreshes this often; the API caches Asterisk answers for 5 s as well. */
 export const REFRESH_MS = 5_000;
@@ -87,10 +88,7 @@ export function HomePage() {
 
   return (
     <section className="space-y-5">
-      <header>
-        <h1 className="text-2xl font-bold">{t("dashboard.title")}</h1>
-        {c && <p className="text-muted">{longDate(c.day, i18n.language)}</p>}
-      </header>
+      <PageHead title={t("dashboard.title")} sub={c && longDate(c.day, i18n.language)} />
 
       <div className="flex flex-wrap gap-px overflow-hidden rounded-lg border border-line bg-line">
         <Stat

@@ -10,6 +10,7 @@ import { Dot, EmptyNote, ErrorAlert, Ltr, rowClass, tableWrap, theadClass } from
 import { SecretView } from "../../components/SecretView";
 import { Spinner } from "../../components/Spinner";
 import { TrunkFormDialog } from "./TrunkFormDialog";
+import { PageHead } from "../../components/PageHead";
 
 export const TRUNK_DOT: Record<TrunkState, string> = {
   registered: "bg-good",
@@ -52,14 +53,13 @@ export function TrunksPage() {
 
   return (
     <section className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="me-auto text-2xl font-bold">{t("trunks.title")}</h1>
+      <PageHead title={t("trunks.title")}>
         {canManage && (
           <button type="button" className={btn.primary} onClick={() => setOpen({ kind: "create" })}>
             {t("trunks.create")}
           </button>
         )}
-      </div>
+      </PageHead>
       <p className="text-sm text-ink2">{t("trunks.intro")}</p>
 
       {list.isError && <ErrorAlert error={list.error} known={TRUNK_ERRORS} />}

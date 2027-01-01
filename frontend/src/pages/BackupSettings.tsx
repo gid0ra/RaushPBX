@@ -32,7 +32,7 @@ export function BackupSettings() {
   return (
     <div
       data-testid="backups"
-      className={`${card} space-y-4 p-4`}
+      className={`${card} space-y-4 p-5`}
     >
       <h2 className="text-lg font-semibold">{t("system.backup.title")}</h2>
       <p className="text-sm text-ink2">{t("system.backup.help")}</p>

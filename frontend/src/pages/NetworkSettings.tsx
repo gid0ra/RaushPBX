@@ -61,7 +61,7 @@ function NetworkForm({ initial }: { initial: string }) {
     <form
       onSubmit={onSubmit}
       noValidate
-      className={`${card} space-y-4 p-4`}
+      className={`${card} space-y-4 p-5`}
     >
       <h2 className="text-lg font-semibold">{t("system.network.title")}</h2>
       <p className="text-sm text-ink2">{t("system.network.intro")}</p>

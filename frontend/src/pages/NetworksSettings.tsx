@@ -94,7 +94,7 @@ function NetworksForm({ data, receivedAt }: { data: Networks; receivedAt: number
     <form
       onSubmit={onSubmit}
       noValidate
-      className={`${card} space-y-4 p-4`}
+      className={`${card} space-y-4 p-5`}
     >
       <h2 className="text-lg font-semibold">{t("system.networks.title")}</h2>
       <p className="text-sm text-ink2">{t("system.networks.intro")}</p>

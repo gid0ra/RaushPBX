@@ -55,7 +55,7 @@ export function UpdateSettings() {
   return (
     <div
       data-testid="update"
-      className={`${card} space-y-3 p-4`}
+      className={`${card} space-y-3 p-5`}
     >
       <h2 className="text-lg font-semibold">{t("system.update.title")}</h2>
       <p>

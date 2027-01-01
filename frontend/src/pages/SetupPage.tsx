@@ -7,6 +7,7 @@ import { firstVoice, PROMPTS_ERRORS } from "../api/prompts";
 import { SETUP_KEY, setupApi } from "../api/setup";
 import { btn, inputClass } from "../components/Dialog";
 import { card, describedBy, ErrorAlert, Field, note } from "../components/Form";
+import { BrandHead } from "../components/Logo";
 import { Spinner } from "../components/Spinner";
 import { VoicePicker } from "../components/VoicePicker";
 import { LANGUAGES } from "../i18n";
@@ -126,7 +127,8 @@ function Wizard() {
   if (finish.isSuccess)
     return (
       <section className={BOX}>
-        <h1 className="text-2xl font-bold">{t("setup.doneTitle")}</h1>
+        <BrandHead name={t("app.name")} />
+        <h1 className="text-xl font-bold">{t("setup.doneTitle")}</h1>
         <p role="status">{t("setup.doneText", { username: username.trim().toLowerCase() })}</p>
         {/* A full page load: the certificate may be a new one now. */}
         <a href="/login" className={`inline-block ${btn.primary}`}>
@@ -138,7 +140,8 @@ function Wizard() {
   if (restore)
     return (
       <section className={BOX}>
-        <h1 className="text-2xl font-bold">{t("setup.restore.title")}</h1>
+        <BrandHead name={t("app.name")} />
+        <h1 className="text-xl font-bold">{t("setup.restore.title")}</h1>
         <SetupRestore code={code} onBack={() => setRestore(false)} />
       </section>
     );
@@ -163,7 +166,8 @@ function Wizard() {
   const busy = check.isPending || finish.isPending;
   return (
     <section className={BOX}>
-      <h1 className="text-2xl font-bold">{t("setup.title")}</h1>
+      <BrandHead name={t("app.name")} />
+      <h1 className="text-xl font-bold">{t("setup.title")}</h1>
       <p className="text-sm text-ink2">
         {t("setup.step", {
           n: (step + 1).toLocaleString(i18n.language),

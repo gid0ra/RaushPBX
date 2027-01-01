@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 
-import { type Theme, THEMES, useTheme } from "../theme";
+import { type Theme, THEMES, useIsDark, useTheme } from "../theme";
+import { Icon } from "./Icon";
 import { Segments } from "./Segments";
 
 const ICONS: Record<Theme, string> = {
@@ -20,5 +21,24 @@ export function ThemeToggle() {
       value={theme}
       onChange={setTheme}
     />
+  );
+}
+
+/** One button at the top of every page: to the other look. */
+export function ThemeButton() {
+  const { t } = useTranslation();
+  const [, setTheme] = useTheme();
+  const other: Theme = useIsDark() ? "light" : "dark";
+  const label = t(other === "light" ? "theme.toLight" : "theme.toDark");
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={() => setTheme(other)}
+      className="flex size-11 shrink-0 items-center justify-center rounded-full border border-ctl hover:bg-key"
+    >
+      <Icon path={ICONS[other]} />
+    </button>
   );
 }

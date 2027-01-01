@@ -35,6 +35,7 @@ import { Spinner } from "../../components/Spinner";
 import { UnsavedChanges } from "../../components/UnsavedChanges";
 import { InboundRouteDialog } from "./InboundRouteDialog";
 import { OutboundRouteDialog } from "./OutboundRouteDialog";
+import { PageHead } from "../../components/PageHead";
 
 type Open =
   | { kind: "out-create" }
@@ -68,7 +69,7 @@ export function RoutesPage() {
 
   return (
     <section className="space-y-10">
-      <h1 className="text-2xl font-bold">{t("routes.title")}</h1>
+      <PageHead title={t("routes.title")} />
 
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-3">
@@ -310,7 +311,7 @@ function CallSettingsForm({
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate className={`${card} space-y-4 p-4`}>
+    <form onSubmit={onSubmit} noValidate className={`${card} space-y-4 p-5`}>
       <h2 className="text-lg font-semibold">{t("routes.settings.title")}</h2>
       {save.isError && <ErrorAlert error={save.error} known={TRUNK_ERRORS} />}
       {saved && !dirty && (

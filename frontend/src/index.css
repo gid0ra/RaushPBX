@@ -3,6 +3,8 @@
 @import "@fontsource/vazirmatn/500.css";
 @import "@fontsource/vazirmatn/600.css";
 @import "@fontsource/vazirmatn/700.css";
+@import "@fontsource/inter/latin-400.css";
+@import "@fontsource/inter/latin-700.css";
 
 /* Dark mode follows the `dark` class on <html> (see src/theme.ts). */
 @custom-variant dark (&:where(.dark, .dark *));
@@ -11,81 +13,94 @@
    (bg-panel, text-muted, border-line, ...) and never a colour of their own. src/look.test.ts
    checks the contrast of both themes and that no fixed colour is used. */
 :root {
-  --rp-canvas: #edf1f3; /* behind everything */
-  --rp-side: #ffffff; /* side menu */
+  --rp-canvas: #e9efee; /* behind everything */
+  --rp-side: #0b4a40; /* the menu, and the bar of a phone */
+  --rp-side-ink: #d3e6e1; /* text on it */
+  --rp-side-on: #ffffff; /* the chosen entry, and the focus ring */
+  --rp-side-sel: #1b6b5e;
   --rp-panel: #ffffff; /* cards, tables, dialogs, fields */
-  --rp-key: #e8edf0; /* quiet fill: hover, code, badges */
-  --rp-line: #dde4e8; /* separators; decoration only */
-  --rp-ctl: #748390; /* borders of fields and buttons */
-  --rp-ink: #14202b; /* text */
-  --rp-ink2: #3a4854;
-  --rp-muted: #54626f;
-  --rp-faint: #5c6a77;
+  --rp-key: #e3eae8; /* quiet fill: hover, code, badges */
+  --rp-line: #dfe7e5; /* separators; decoration only */
+  --rp-ctl: #738581; /* borders of fields and buttons */
+  --rp-ink: #12231f; /* text */
+  --rp-ink2: #34453f;
+  --rp-muted: #52635f;
+  --rp-faint: #566763;
   --rp-accent: #0b7a66;
   --rp-accent-strong: #096553; /* hover */
   --rp-on-accent: #ffffff;
-  --rp-sel: #d6efe8; /* chosen menu entry, tab */
-  --rp-on-sel: #0a3f35;
-  --rp-link: #0b6e5d;
+  --rp-sel: #ddf1ec; /* chosen menu entry, tab */
+  --rp-on-sel: #0a5c4d;
+  --rp-link: #0a6e5c;
   /* States: a colour for text, dots and marks, a soft fill, and the text on that fill. */
   --rp-good: #0b7a66;
-  --rp-good-soft: #d6efe8;
-  --rp-on-good-soft: #0a3f35;
-  --rp-warn: #8a5a00;
-  --rp-warn-soft: #ffefc9;
-  --rp-on-warn-soft: #6b4700;
+  --rp-good-soft: #ddf1ec;
+  --rp-on-good-soft: #0a5c4d;
+  --rp-warn: #765000;
+  --rp-warn-soft: #fbefd6;
+  --rp-on-warn-soft: #765000;
   --rp-bad: #b83227;
   --rp-bad-strong: #98271e;
   --rp-on-bad: #ffffff;
-  --rp-bad-soft: #fbe0dc;
-  --rp-on-bad-soft: #7e1d14;
-  --rp-info: #1f5fbf;
-  --rp-info-soft: #dce8fa;
-  --rp-on-info-soft: #153f80;
-  --rp-off: #7a8996; /* off, unknown */
+  --rp-bad-soft: #fbe3df;
+  --rp-on-bad-soft: #9c2c20;
+  --rp-info: #294ea8;
+  --rp-info-soft: #e1e9fb;
+  --rp-on-info-soft: #294ea8;
+  --rp-off: #7a8b87; /* off, unknown */
   /* Series of charts. */
   --rp-chart1: #0b7a66;
-  --rp-chart2: #5b83d4;
-  --rp-chart3: #d46a5d;
+  --rp-chart2: #4a6fd0;
+  --rp-chart3: #c4473a;
+  /* The logo: top and bottom of its gradient, and the white one on the menu. */
+  --rp-logo1: #23b285;
+  --rp-logo2: #0b4a40;
+  --rp-logo-white1: #ffffff;
+  --rp-logo-white2: #9be8d3;
   --rp-scrim: #00000066;
   --rp-paper: #ffffff; /* under a QR code: white in both themes, or phones cannot read it */
 }
 
 .dark {
-  --rp-canvas: #12161b;
-  --rp-side: #0e1216;
-  --rp-panel: #1a2027;
-  --rp-key: #252d37;
-  --rp-line: #2a323c;
-  --rp-ctl: #6e7d8d;
-  --rp-ink: #eef2f5;
-  --rp-ink2: #c3ccd5;
-  --rp-muted: #a3afbc;
-  --rp-faint: #8f9caa;
+  --rp-canvas: #0f1514;
+  --rp-side: #0c2b26;
+  --rp-side-ink: #b4cdc7;
+  --rp-side-on: #ffffff;
+  --rp-side-sel: #1d574c;
+  --rp-panel: #19211f;
+  --rp-key: #26302d;
+  --rp-line: #2b3633;
+  --rp-ctl: #6b7d78;
+  --rp-ink: #edf3f1;
+  --rp-ink2: #c6d2ce;
+  --rp-muted: #a4b5b0;
+  --rp-faint: #93a5a0;
   --rp-accent: #2fd4b4;
   --rp-accent-strong: #5fe0c6;
   --rp-on-accent: #07211c;
-  --rp-sel: #1f3b3a;
-  --rp-on-sel: #ffffff;
+  --rp-sel: #17382f;
+  --rp-on-sel: #7fe3cd;
   --rp-link: #5fe0c6;
   --rp-good: #2fd4b4;
-  --rp-good-soft: #17332f;
-  --rp-on-good-soft: #8febd6;
-  --rp-warn: #f2b84b;
+  --rp-good-soft: #17382f;
+  --rp-on-good-soft: #7fe3cd;
+  --rp-warn: #f6cb77;
   --rp-warn-soft: #3a2f16;
   --rp-on-warn-soft: #f6cb77;
   --rp-bad: #ff8f82;
   --rp-bad-strong: #ffaba1;
   --rp-on-bad: #2b0a06;
-  --rp-bad-soft: #43211e;
-  --rp-on-bad-soft: #ffc1b9;
-  --rp-info: #8dbbff;
-  --rp-info-soft: #1d2f4a;
-  --rp-on-info-soft: #bbd7ff;
-  --rp-off: #6e7d8d;
+  --rp-bad-soft: #42231f;
+  --rp-on-bad-soft: #ffb3aa;
+  --rp-info: #b4c8ff;
+  --rp-info-soft: #1f2b4a;
+  --rp-on-info-soft: #b4c8ff;
+  --rp-off: #6b7d78;
   --rp-chart1: #2fd4b4;
-  --rp-chart2: #6b8fd6;
-  --rp-chart3: #ffb3aa;
+  --rp-chart2: #8da9f2;
+  --rp-chart3: #ff8f82;
+  --rp-logo1: #5fe8c8;
+  --rp-logo2: #1fa583;
   --rp-scrim: #00000099;
 }
 
@@ -94,6 +109,9 @@
   --color-*: initial;
   --color-canvas: var(--rp-canvas);
   --color-side: var(--rp-side);
+  --color-side-ink: var(--rp-side-ink);
+  --color-side-on: var(--rp-side-on);
+  --color-side-sel: var(--rp-side-sel);
   --color-panel: var(--rp-panel);
   --color-key: var(--rp-key);
   --color-line: var(--rp-line);
@@ -126,15 +144,21 @@
   --color-chart1: var(--rp-chart1);
   --color-chart2: var(--rp-chart2);
   --color-chart3: var(--rp-chart3);
+  --color-logo1: var(--rp-logo1);
+  --color-logo2: var(--rp-logo2);
+  --color-logo-white1: var(--rp-logo-white1);
+  --color-logo-white2: var(--rp-logo-white2);
   --color-scrim: var(--rp-scrim);
   --color-paper: var(--rp-paper);
 
   --spacing: 0.25rem;
-  --radius-md: 0.5rem; /* fields, buttons, notes */
-  --radius-lg: 0.75rem; /* cards, tables, dialogs */
+  --radius-md: 0.75rem; /* fields, notes */
+  --radius-lg: 1rem; /* tables */
+  --radius-card: 1.5rem; /* cards, dialogs, the menu */
 
   /* Self-hosted, for every language: it has Latin letters too. */
   --font-sans: "Vazirmatn", ui-sans-serif, system-ui, sans-serif;
+  --font-brand: "Inter", ui-sans-serif, system-ui, sans-serif; /* the name RaushPBX only */
 }
 
 /* Layout uses logical properties only (ms-/me-/ps-/pe-/start/end), so dir="rtl" mirrors
@@ -207,6 +231,10 @@ body {
     /* The bars of the charts are backgrounds. */
     print-color-adjust: exact;
   }
+  main section :is(.rounded-card, .rounded-lg) {
+    border: 1px solid var(--rp-line);
+    border-radius: 0.75rem;
+  }
   /* A box or table that fits on a page is never cut. A longer one goes on after a whole row, with
      its headings again. */
   main section,
@@ -237,6 +265,10 @@ body {
   :focus-visible {
     outline: 2px solid var(--rp-accent);
     outline-offset: 2px;
+  }
+  .on-side:focus-visible,
+  .on-side :focus-visible {
+    outline-color: var(--rp-side-on);
   }
 }
 /* The mouse or a finger was used last (focusRing.ts). */

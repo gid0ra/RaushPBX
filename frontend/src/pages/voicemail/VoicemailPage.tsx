@@ -16,6 +16,7 @@ import { btn } from "../../components/Dialog";
 import { EmptyNote, ErrorAlert, rowClass, tableWrap, theadClass } from "../../components/Form";
 import { Spinner } from "../../components/Spinner";
 import { formatTime } from "../../format";
+import { PageHead } from "../../components/PageHead";
 
 /** Mailboxes with their message counts; admins open one to listen to and delete messages. */
 export function VoicemailPage() {
@@ -32,7 +33,7 @@ export function VoicemailPage() {
 
   return (
     <section className="space-y-4">
-      <h1 className="text-2xl font-bold">{t("voicemail.title")}</h1>
+      <PageHead title={t("voicemail.title")} />
       <p className="text-sm text-ink2">{t("voicemail.intro")}</p>
       {!canManage && <p className="text-sm text-ink2">{t("voicemail.adminOnly")}</p>}
       {mailboxes.isError && <ErrorAlert error={mailboxes.error} known={VOICEMAIL_ERRORS} />}

@@ -27,6 +27,7 @@ import { MusicOptions } from "../../components/MusicOptions";
 import { MembersEditor } from "../../components/MembersEditor";
 import { Spinner } from "../../components/Spinner";
 import { useMemberText } from "./RingGroupsPage";
+import { PageHead } from "../../components/PageHead";
 
 type Open = { kind: "create" } | { kind: "edit"; queue: Queue } | { kind: "delete"; queue: Queue } | null;
 
@@ -47,14 +48,13 @@ export function QueuesPage() {
 
   return (
     <section className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="me-auto text-2xl font-bold">{t("queues.title")}</h1>
+      <PageHead title={t("queues.title")}>
         {canManage && (
           <button type="button" className={btn.primary} onClick={() => setOpen({ kind: "create" })}>
             {t("queues.create")}
           </button>
         )}
-      </div>
+      </PageHead>
       <p className="text-sm text-ink2">{t("queues.intro")}</p>
       {queues.isError && <ErrorAlert error={queues.error} known={QUEUE_ERRORS} />}
       {queues.isPending ? (

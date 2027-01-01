@@ -50,7 +50,7 @@ function RetentionForm({ initial }: { initial: string }) {
     <form
       onSubmit={onSubmit}
       noValidate
-      className={`${card} space-y-4 p-4`}
+      className={`${card} space-y-4 p-5`}
     >
       <h2 className="text-lg font-semibold">{t("system.calls.title")}</h2>
       {save.isError && <ErrorAlert error={save.error} known={CDR_ERRORS} />}
