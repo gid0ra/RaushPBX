@@ -28,6 +28,7 @@ from rpbx.asterisk.render import (
     RenderedTrunk,
     RoutePattern,
     RouteTrunk,
+    call_recording,
     render,
 )
 from rpbx.voices import Say
@@ -1361,3 +1362,93 @@ def test_call_messages():
     assert "GotoIf($[${RPBX_FULL} > 0]?full)" in plan
     fa = render(exts, messages=True, english=False, sentences={"rpbx-offline"})[DIALPLAN_FILE]
     assert "Playback(rpbx-offline,noanswer)" in fa and "vm-isunavail" not in fa
+
+
+def _recorded(switch: bool, queue_rule: str = "default", **rules: str):
+    exts = [
+        RenderedExtension(n, n, PW_A, record=rules.get(f"e{n}", "default"))
+        for n in ("1001", "1002", "1003")
+    ]
+    hangup = RenderedDest("hangup")
+    groups = [RenderedGroup("2100", ("1001", "1002"), "ringall", 20, hangup)]
+    queues = [
+        RenderedQueue("2200", ("1001",), "ringall", 20, 300, 0, 0, True, "off", hangup,
+                      record=queue_rule)
+    ]  # fmt: skip
+    trunk = RenderedTrunk("prov", "ip", "192.0.2.1", 5060, None, None, None, None, None, "ulaw")
+    routes = [RenderedRoute("out", (RoutePattern("9", "X."),), (RouteTrunk("prov"),))]
+    calls = call_recording(switch, exts, queues)
+    return render(exts, [trunk], routes=routes, groups=groups, queues=queues, calls=calls)
+
+
+def _section(plan: str, name: str) -> str:
+    return plan.split(f"[{name}]", 1)[1].split("\n[", 1)[0]
+
+
+def test_recording_of_calls_switched_off_changes_no_call():
+    out = _recorded(False, e1002="never")
+    assert "RPBX_REC" not in out[PJSIP_FILE]
+    plan = out[DIALPLAN_FILE]
+    calls, rest = plan.split("recording of calls", 1)
+    assert "rpbx-rec-" not in calls
+    # Still there: a call that is recorded while the switch goes off meets it at the next change.
+    for name in ("rpbx-rec-left", "rpbx-rec-pair", "rpbx-rec-stop", "rpbx-rec-key"):
+        assert f"\n[{name}]\n" in rest
+    assert '("${rule}" = "default" & 0)' in rest
+
+
+def test_recording_of_calls_reaches_every_way_to_a_phone():
+    out = _recorded(True, queue_rule="never", e1002="never")
+    sip = out[PJSIP_FILE]
+    # Extensions and trunks: a rule, and the handler that sees a transfer.
+    assert sip.count("set_var = CHANNEL(hangup_handler_push)=rpbx-rec-left,s,1\n") == 4
+    assert sip.count("set_var = RPBX_REC=default\n") == 3
+    assert sip.count("set_var = RPBX_REC=never\n") == 1
+    assert "DYNAMIC_FEATURES" not in sip
+    plan = out[DIALPLAN_FILE]
+    who = "b(rpbx-rec-from^s^1(${CHANNEL}))"
+    for line in (
+        f"Dial(PJSIP/1001,30,{who}U(rpbx-rec-picked-up))",
+        f"Dial(PJSIP/1001&PJSIP/1002,20,{who}U(rpbx-rec-picked-up))",
+        f"Queue(rpbx-2200,{who},,,300,,rpbx-rec-picked-up)",
+        "Dial(PJSIP/${RPBX_NUM}@trunk-prov,120,"
+        "b(rpbx-rec-trunk^s^1(trunk-prov,${CHANNEL}))U(rpbx-rec-answered))",
+    ):
+        assert line in plan
+    assert "U(rpbx-picked-up)" not in plan
+    # The rule of a queue ends with the queue.
+    queue = _section(plan, "rpbx-queue-2200")
+    assert queue.index("RPBX_REC_QUEUE=never") < queue.index("Queue(rpbx-2200")
+    assert queue.index("Queue(rpbx-2200") < queue.index("Set(RPBX_REC_QUEUE=)\n")
+    assert '("${rule}" = "default" & 1)' in plan
+
+
+def test_recording_keeps_the_limit_of_one_call():
+    exts = [RenderedExtension("1001", "A", PW_A, call_waiting=False)]
+    plan = render(exts, calls=call_recording(True, exts, []))[DIALPLAN_FILE]
+    assert "Dial(PJSIP/1001,30,b(rpbx-one-call^s^1(${CHANNEL}))U(rpbx-rec-picked-up))" in plan
+    # There is one option b only: the caller is noted in the same place.
+    assert "Set(RPBX_CALLER=${ARG1})" in _section(plan, "rpbx-one-call")
+
+
+@pytest.mark.parametrize(
+    ("rules", "keys"),
+    [
+        ({"e1001": "ask"}, 1),
+        ({"queue_rule": "ask"}, 3),
+        ({"queue_rule": "ask", "e1002": "never"}, 2),
+        ({"e1001": "always"}, 0),
+    ],
+)
+def test_a_rule_records_without_the_main_switch(rules, keys):
+    sip = _recorded(False, **rules)[PJSIP_FILE]
+    assert sip.count("set_var = RPBX_REC=") == 4
+    assert sip.count("set_var = DYNAMIC_FEATURES=rpbx-rec-key\n") == keys
+
+
+def test_recording_rule_is_checked():
+    with pytest.raises(ValueError, match="recording rule"):
+        RenderedExtension("1001", "A", PW_A, record="x\nset_var=Y")
+    with pytest.raises(ValueError, match="recording rule"):
+        RenderedQueue("2200", (), "ringall", 20, 300, 0, 0, True, "off", RenderedDest("hangup"),
+                      record="sometimes")  # fmt: skip

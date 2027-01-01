@@ -45,6 +45,8 @@ def header(msg: str, name: str) -> str:
 
 
 class Phone:
+    tone = TONE
+
     def __init__(self, user: str, password: str, address: str):
         self.user, self.password, self.address = user, password, address
         self.sip = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -92,7 +94,7 @@ class Phone:
         while True:
             if self.media:
                 head = b"\x80\x00" + (seq % 65536).to_bytes(2, "big")
-                self.rtp.sendto(head + (seq * 160).to_bytes(4, "big") + ssrc + TONE, self.media)
+                self.rtp.sendto(head + (seq * 160).to_bytes(4, "big") + ssrc + self.tone, self.media)
                 seq += 1
             time.sleep(0.02)
 

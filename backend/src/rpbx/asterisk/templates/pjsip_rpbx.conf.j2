@@ -8,6 +8,13 @@ auth = {{ e.number }}
 aors = {{ e.number }}
 callerid = "{{ e.display_name }}" <{{ e.number }}>
 set_var = RPBX_PERM={{ e.call_permission }}
+{% if calls and calls.active %}
+set_var = RPBX_REC={{ e.record }}
+set_var = CHANNEL(hangup_handler_push)=rpbx-rec-left,s,1
+{% if calls.has_key(e) %}
+set_var = DYNAMIC_FEATURES=rpbx-rec-key
+{% endif %}
+{% endif %}
 {% if not e.call_waiting %}
 set_var = GROUP(rpbx-ext)={{ e.number }}
 {% endif %}
@@ -55,6 +62,10 @@ allow = {{ t.codecs }}
 set_var = RPBX_TRUNK_USER={{ t.username }}
 {% endif %}
 aors = {{ t.id }}
+{% if calls and calls.active %}
+set_var = RPBX_REC=default
+set_var = CHANNEL(hangup_handler_push)=rpbx-rec-left,s,1
+{% endif %}
 {% if t.password %}
 outbound_auth = {{ t.auth_id }}
 {% endif %}

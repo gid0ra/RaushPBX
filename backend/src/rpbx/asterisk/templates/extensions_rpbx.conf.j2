@@ -12,11 +12,14 @@
 {% for e in extensions %}
 exten => {{ e.number }},1,NoOp(RaushPBX call ${CALLERID(num)} -> {{ e.number }})
  same => n,Gosub(rpbx-cdr-extension,s,1({{ e.number }}))
+{% if record %}
+ same => n,Gosub(rpbx-rec-caller,s,1)
+{% endif %}
 {% if e.call_waiting %}
- same => n,Dial(PJSIP/{{ e.number }},30,U(rpbx-picked-up))
+ same => n,Dial(PJSIP/{{ e.number }},30,{{ from_caller }}U({{ picked_up }}))
 {% else %}
  same => n,Set(SHARED(RPBX_ONE_CALL)=)
- same => n,Dial(PJSIP/{{ e.number }},30,{{ one_call }}U(rpbx-picked-up))
+ same => n,Dial(PJSIP/{{ e.number }},30,{{ one_call }}U({{ picked_up }}))
  same => n,ExecIf($["${SHARED(RPBX_ONE_CALL)}" != ""]?Set(DIALSTATUS=BUSY))
 {% endif %}
 {% if e.voicemail %}
@@ -47,6 +50,9 @@ exten => {{ e.number }},1,NoOp(RaushPBX call ${CALLERID(num)} -> {{ e.number }})
 ; ARG1 is the caller's channel, which is told that the extension is busy.
 [rpbx-one-call]
 exten => s,1,Set(LOCAL(ext)=${GROUP(rpbx-ext)})
+{% if record %}
+ same => n,Set(RPBX_CALLER=${ARG1})
+{% endif %}
  same => n,GotoIf($["${ext}" = ""]?ok)
  same => n,GotoIf($["${LOCK(rpbx-ext-${ext})}" != "1"]?refuse)
  same => n,GotoIf($[${GROUP_COUNT(${ext}@rpbx-ext)} > 1]?busy)
@@ -150,6 +156,9 @@ exten => s,1,Gosub(rpbx-cdr-outbound,s,1(${RPBX_NUM}))
  same => n,GotoIf($["${GOSUB_RETVAL}" = "denied"]?denied)
  same => n,GotoIf($["${GOSUB_RETVAL}" != "ok"]?allbusy)
  same => n,Set(RPBX_ORIG_CID=${CALLERID(num)})
+{% if record %}
+ same => n,Gosub(rpbx-rec-caller,s,1)
+{% endif %}
  same => n,NoOp(RaushPBX outbound {{ r.name }}: ${RPBX_ORIG_CID} -> ${RPBX_NUM} (${RPBX_CAT}))
 {% if not r.trunks %}
  same => n,NoOp(RaushPBX outbound {{ r.name }}: no enabled trunk, call refused)
@@ -170,7 +179,7 @@ exten => s,1,Gosub(rpbx-cdr-outbound,s,1(${RPBX_NUM}))
 {% endif %}
  same => n,Set(CALLERID(num)=${IF($["${RPBX_OUT_CID}" != ""]?${RPBX_OUT_CID}:{{ t.caller_id or "${RPBX_ORIG_CID}" }})})
  same => n,Set(CDR(rpbx_trunk)={{ t.id }})
- same => n,Dial(PJSIP/${RPBX_NUM}@{{ t.id }},120,b(rpbx-predial^s^1({{ t.id }})))
+ same => n,Dial(PJSIP/${RPBX_NUM}@{{ t.id }},120,{{ "b(rpbx-rec-trunk^s^1(%s,${CHANNEL}))" % t.id if record else "b(rpbx-predial^s^1(%s))" % t.id }}{{ "U(rpbx-rec-answered)" if record }})
  same => n(next{{ loop.index }}),NoOp(RaushPBX outbound {{ r.name }}: {{ t.name }} ${DIALSTATUS})
 {% if not loop.last %}
  same => n,GotoIf($["${DIALSTATUS}" != "CHANUNAVAIL" & "${DIALSTATUS}" != "CONGESTION"]?done)
@@ -308,12 +317,15 @@ exten => s,1,Set(RPBX_IVR_STEPS=$[0${RPBX_IVR_STEPS} + 1])
  same => n,GotoIf($[${RPBX_IVR_STEPS} > {{ max_steps }}]?loop)
  same => n,NoOp(RaushPBX ring group {{ g.number }} for ${CALLERID(num)})
  same => n,Gosub(rpbx-cdr-menu,s,1({{ g.number }}))
+{% if record %}
+ same => n,Gosub(rpbx-rec-caller,s,1)
+{% endif %}
 {% if g.members and g.strategy == "ringall" %}
- same => n,Dial({% for m in g.members %}PJSIP/{{ m }}{{ "&" if not loop.last }}{% endfor %},{{ g.ring_time }},{{ one_call if g.members | select("in", single_numbers) | list }}U(rpbx-picked-up))
+ same => n,Dial({% for m in g.members %}PJSIP/{{ m }}{{ "&" if not loop.last }}{% endfor %},{{ g.ring_time }},{{ one_call if g.members | select("in", single_numbers) | list else from_caller }}U({{ picked_up }}))
  same => n,GotoIf($["${DIALSTATUS}" = "ANSWER"]?done)
 {% else %}
 {% for m in g.members %}
- same => n,Dial(PJSIP/{{ m }},{{ g.ring_time }},{{ one_call if m in single_numbers }}U(rpbx-picked-up))
+ same => n,Dial(PJSIP/{{ m }},{{ g.ring_time }},{{ one_call if m in single_numbers else from_caller }}U({{ picked_up }}))
  same => n,GotoIf($["${DIALSTATUS}" = "ANSWER"]?done)
 {% endfor %}
 {% endif %}
@@ -349,9 +361,16 @@ exten => s,1,Set(RPBX_IVR_STEPS=$[0${RPBX_IVR_STEPS} + 1])
  same => n,Set(CHANNEL(language)=${CHANNEL(language)}_queue)
 {% endif %}
 {% endif %}
- same => n,Queue(rpbx-{{ q.number }},{{ "" if q.music else "r" }}{{ one_call if q.members | select("in", single_numbers) | list }},,,{{ q.max_wait }},,rpbx-picked-up)
+{% if record %}
+ same => n,Gosub(rpbx-rec-caller,s,1)
+ same => n,Set(RPBX_REC_QUEUE={{ record.queue(q) }})
+{% endif %}
+ same => n,Queue(rpbx-{{ q.number }},{{ "" if q.music else "r" }}{{ one_call if q.members | select("in", single_numbers) | list else from_caller }},,,{{ q.max_wait }},,{{ picked_up }})
 {% if language != "en" %}
  same => n,Set(CHANNEL(language)=${CHANNEL(language):0:-6})
+{% endif %}
+{% if record %}
+ same => n,Set(RPBX_REC_QUEUE=)
 {% endif %}
  same => n,NoOp(RaushPBX queue {{ q.number }}: ${QUEUESTATUS})
  same => n,ExecIf($["${QUEUESTATUS}" =~ "{{ queue_refused }}"]?QueueLog(rpbx-{{ q.number }},${UNIQUEID},NONE,RPBXREFUSED,${QUEUESTATUS}))
@@ -378,3 +397,161 @@ exten => s,1,Set(LOCAL(today)=${STRFTIME(${EPOCH},{{ s.tz }},%Y%m%d)})
  same => n,Return(closed)
  same => n(open),Return(open)
 {% endfor %}
+{% if calls %}
+
+;---------------------------------------------------------------- recording of calls
+; Asterisk starts and stops the recording itself, in the moment two phones are connected or
+; parted; the API only takes the finished files (rpbx.call_recordings). Each channel is recorded
+; alone and only what its own phone says (option r). So the voice of an extension with "never" is
+; in no file, whatever happens to the call.
+;
+; A call is looked at in pairs. [rpbx-rec-pair] decides for two channels that talk to each other,
+; and runs when a phone picks up and when a channel has left: an attended transfer runs no
+; dialplan, but the phone that hands over leaves, and its hangup handler (set by its PJSIP
+; endpoint) looks whom the other side talks to now. Every pair gets files of its own; the API puts
+; the parts of a call together.
+;   RPBX_REC              rule of the endpoint: default, always, ask or never
+;   RPBX_REC_QUEUE        rule of the queue the caller is or was in
+;   SHARED(RPBX_REC_PEER) the other channel of the pair
+;   SHARED(RPBX_REC_ON)   set while this channel is recorded
+;   SHARED(RPBX_REC_KEY)  the key code was pressed: record (on request)
+
+; On the calling channel, before it dials: a mark to find it by (see [rpbx-rec-answered]).
+[rpbx-rec-caller]
+exten => s,1,Set(RPBX_LEG_${FILTER(0-9a-f,${CHANNEL:-8})}=1)
+ same => n,Return()
+
+; On the channel to a called phone or trunk, before it rings: who is calling.
+[rpbx-rec-from]
+exten => s,1,Set(RPBX_CALLER=${ARG1})
+ same => n,Return()
+
+[rpbx-rec-trunk]
+exten => s,1,Set(RPBX_CALLER=${ARG2})
+ same => n,Gosub(rpbx-predial,s,1(${ARG1}))
+ same => n,Return()
+
+; On the channel that picked up. When the call was handed over while this phone was ringing, the
+; channel that dialled it is gone and the other party has its place and its variables, but not its
+; SHARED ones: whether it is still recorded is not known then, so its recording is ended first.
+[rpbx-rec-picked-up]
+exten => s,1,Gosub(rpbx-picked-up,s,1)
+ same => n,Goto(rpbx-rec-answered,s,1)
+
+[rpbx-rec-answered]
+exten => s,1,GotoIf(${CHANNEL_EXISTS(${RPBX_CALLER})}?pair)
+ same => n,Set(LOCAL(mark)=RPBX_LEG_${FILTER(0-9a-f,${RPBX_CALLER:-8})})
+ same => n,Set(RPBX_CALLER=)
+ same => n,Set(LOCAL(all)=${CHANNELS(^PJSIP/)})
+ same => n(next),Set(LOCAL(one)=${SHIFT(all, )})
+ same => n,GotoIf($["${one}" = ""]?pair)
+ same => n,GotoIf($["${IMPORT(${one},${mark})}" != "1"]?next)
+ same => n,Set(RPBX_CALLER=${one})
+ same => n,Gosub(rpbx-rec-stop,s,1(${one},1))
+ same => n(pair),Gosub(rpbx-rec-pair,s,1(${CHANNEL},${RPBX_CALLER}))
+ same => n,Return()
+
+; Hangup handler: whom does the channel I talked to have now? While a call is handed over that still
+; rings, Asterisk renames that channel: for a moment it cannot be found (look again), and its SHARED
+; variables are lost. So whether it is recorded is told by this channel, which was recorded with it.
+[rpbx-rec-left]
+exten => s,1,Set(LOCAL(peer)=${SHARED(RPBX_REC_PEER)})
+ same => n,GotoIf($["${peer}" = ""]?end)
+ same => n,GotoIf(${CHANNEL_EXISTS(${peer})}?there)
+ same => n,GotoIf($["${SHARED(RPBX_REC_ON)}" = ""]?end)
+ same => n,System(sleep 0.2)
+ same => n,GotoIf(${CHANNEL_EXISTS(${peer})}?:end)
+ same => n,Set(LOCAL(new)=${SHARED(RPBX_REC_PEER,${peer})})
+ same => n,GotoIf($["${new}" != "" & "${new}" != "${CHANNEL}"]?end)
+ same => n(there),Set(LOCAL(now)=${IMPORT(${peer},BRIDGEPEER)})
+ same => n,Gosub(rpbx-rec-pair,s,1(${peer},${IF($["${now}" = "${CHANNEL}"]?:${now})},${SHARED(RPBX_REC_ON)}))
+ same => n(end),Return()
+
+; The key code (features.conf), on the channel that pressed it, during the call.
+[rpbx-rec-key]
+exten => s,1,Set(LOCAL(peer)=${SHARED(RPBX_REC_PEER)})
+ same => n,GotoIf($["${peer}" = ""]?end)
+ same => n,Gosub(rpbx-rec-rule,s,1(${CHANNEL},${peer}))
+ same => n,GotoIf($["${GOSUB_RETVAL}" != "ask"]?end)
+ same => n,Set(LOCAL(key)=${IF($["${SHARED(RPBX_REC_KEY)}${SHARED(RPBX_REC_KEY,${peer})}" = ""]?1:)})
+ same => n,Set(SHARED(RPBX_REC_KEY)=${key})
+ same => n,Set(SHARED(RPBX_REC_KEY,${peer})=${key})
+ same => n,Gosub(rpbx-rec-pair,s,1(${CHANNEL},${peer}))
+ same => n,Playback(${IF($["${key}" = "1"]?beep:beeperr)})
+ same => n(end),Return()
+
+; Rpbx-rec-rule(channel, channel) returns never, always, ask or default. "never" wins, then
+; "always", then "on request". Empty: a channel is older than the switch and has no rule and no
+; hangup handler, so it is not recorded.
+[rpbx-rec-rule]
+exten => s,1,Set(LOCAL(a)=${IMPORT(${ARG1},RPBX_REC)})
+ same => n,Set(LOCAL(b)=${IMPORT(${ARG2},RPBX_REC)})
+ same => n,GotoIf($["${a}" = "" | "${b}" = ""]?none)
+ same => n,Set(LOCAL(rules)=/${a}/${b}/${IMPORT(${ARG1},RPBX_REC_QUEUE)}/${IMPORT(${ARG2},RPBX_REC_QUEUE)}/)
+ same => n,GotoIf($["${rules}" =~ "/never/"]?never)
+ same => n,GotoIf($["${rules}" =~ "/always/"]?always)
+ same => n,GotoIf($["${rules}" =~ "/ask/"]?ask)
+ same => n,Return(default)
+ same => n(none),Return()
+ same => n(never),Return(never)
+ same => n(always),Return(always)
+ same => n(ask),Return(ask)
+
+; Rpbx-rec-pair(channel, channel or empty, 1 = the first is surely recorded): records both, or ends
+; their recording. The same pair may come twice (both legs of a transfer leave): the lock and
+; RPBX_REC_ON make it once.
+; A new file is only begun while the API says so: it renews the file "on" when there is room.
+; Names: <ms>_<linkedid>_<uniqueid>_<uniqueid of the other>_<endpoint>; a file moves from live
+; to done when it is complete. An empty file ".never" tells the panel why nothing is recorded.
+[rpbx-rec-pair]
+exten => s,1,Set(LOCAL(lock)=${LOCK(rpbx-rec)})
+ same => n,Set(LOCAL(x)=${ARG1})
+ same => n,Set(LOCAL(y)=${ARG2})
+ same => n,Set(LOCAL(rule)=)
+ same => n,Set(LOCAL(want)=0)
+ same => n,GotoIf($["${y}" = ""]?stop)
+ same => n,Gosub(rpbx-rec-rule,s,1(${x},${y}))
+ same => n,Set(LOCAL(rule)=${GOSUB_RETVAL})
+ same => n,Set(LOCAL(key)=${SHARED(RPBX_REC_KEY,${x})}${SHARED(RPBX_REC_KEY,${y})})
+ same => n,Set(LOCAL(want)=$["${rule}" = "always" | ("${rule}" = "default" & {{ 1 if calls.all else 0 }}) | ("${rule}" = "ask" & "${key}" != "")])
+ same => n,GotoIf($[${want} & "${SHARED(RPBX_REC_PEER,${x})}" = "${y}" & "${SHARED(RPBX_REC_ON,${x})}" != ""]?done)
+ same => n,GotoIf($["${rule}" = "never" & "${SHARED(RPBX_REC_PEER,${x})}" = "${y}" & "${SHARED(RPBX_REC_ON,${x})}" = ""]?done)
+ same => n(stop),Gosub(rpbx-rec-stop,s,1(${x},${ARG3}))
+ same => n,Set(SHARED(RPBX_REC_PEER,${x})=${y})
+ same => n,GotoIf($["${y}" = ""]?done)
+ same => n,Gosub(rpbx-rec-stop,s,1(${y}))
+ same => n,Set(SHARED(RPBX_REC_PEER,${y})=${x})
+ same => n,Set(LOCAL(ms)=${STRFTIME(,,%s%3q)})
+ same => n,GotoIf($["${rule}" = "never"]?never)
+ same => n,GotoIf($[!${want}]?done)
+ same => n,GotoIf($[0${STAT(M,{{ calls.folder }}/on)} < ${EPOCH} - {{ calls.fresh }}]?done)
+ same => n,Gosub(rpbx-rec-start,s,1(${x},${y},${ms}))
+ same => n,Gosub(rpbx-rec-start,s,1(${y},${x},${ms}))
+ same => n(done),Set(LOCAL(lock)=${UNLOCK(rpbx-rec)})
+ same => n,Return()
+ same => n(never),Gosub(rpbx-rec-name,s,1(${x},${y},${ms}))
+ same => n,Set(LOCAL(who)=${IF($["${IMPORT(${x},RPBX_REC)}" = "never"]?${IMPORT(${x},CHANNEL(endpoint))}:${IF($["${IMPORT(${y},RPBX_REC)}" = "never"]?${IMPORT(${y},CHANNEL(endpoint))}:queue)})})
+ same => n,System(: > {{ calls.folder }}/done/${GOSUB_RETVAL}${FILTER(-0-9a-z_,${who})}.never)
+ same => n,Goto(done)
+
+[rpbx-rec-name]
+exten => s,1,Return(${FILTER(0-9,${ARG3})}_${FILTER(0-9.,${IMPORT(${ARG1},CHANNEL(linkedid))})}_${FILTER(0-9.,${IMPORT(${ARG1},UNIQUEID)})}_${FILTER(0-9.,${IMPORT(${ARG2},UNIQUEID)})}_)
+
+; The console commands work on any channel; the applications only on their own.
+[rpbx-rec-start]
+exten => s,1,Gosub(rpbx-rec-name,s,1(${ARG1},${ARG2},${ARG3}))
+ same => n,Set(LOCAL(file)=${GOSUB_RETVAL}${FILTER(-0-9a-z_,${IMPORT(${ARG1},CHANNEL(endpoint))})}.sln16)
+ same => n,Set(LOCAL(dir)={{ calls.folder }})
+ same => n,System(asterisk -rx 'mixmonitor start ${FILTER(-0-9a-zA-Z/_,${ARG1})} ",r(${dir}/live/${file}),mv ${dir}/live/${file} ${dir}/done/${file}"' >/dev/null)
+ same => n,Set(SHARED(RPBX_REC_ON,${ARG1})=1)
+ same => n,Return()
+
+; Rpbx-rec-stop(channel, 1 = also when it is not known to be recorded). A channel that is being
+; renamed is not found: once more, so that no recording goes on unseen.
+[rpbx-rec-stop]
+exten => s,1,GotoIf($["${SHARED(RPBX_REC_ON,${ARG1})}${ARG2}" = ""]?end)
+ same => n,Set(LOCAL(stop)=asterisk -rx 'mixmonitor stop ${FILTER(-0-9a-zA-Z/_,${ARG1})}')
+ same => n,System(${stop} | grep -q "^No channel" && sleep 0.2 && ${stop} >/dev/null)
+ same => n,Set(SHARED(RPBX_REC_ON,${ARG1})=)
+ same => n(end),Return()
+{% endif %}
