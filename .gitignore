@@ -55,3 +55,6 @@ tests/setup/out/
 
 # Audio of the voice packages (backend/voices/README.md)
 /backend/voices/*.zip
+# Ready-made hold music (backend/music/README.md)
+/backend/music/*.flac
+/backend/music/*.wav

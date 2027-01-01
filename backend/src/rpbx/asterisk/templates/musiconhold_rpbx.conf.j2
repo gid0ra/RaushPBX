@@ -9,6 +9,6 @@ mode = playlist
 sort = randstart
 {% endif %}
 {% for f in m.files %}
-entry = /var/lib/asterisk/sounds/rpbx/music/{{ f }}
+entry = /var/lib/asterisk/sounds/rpbx/{{ m.folder }}/{{ f }}
 {% endfor %}
 {% endfor %}

@@ -9,10 +9,17 @@ export type Music = {
   /** Numbers of the queues that play it. */
   queues: string[];
   hold: boolean;
+  /** Only for ready-made music, which is part of RaushPBX: no tracks, and it cannot be changed. */
+  ready?: { names: Record<string, string>; duration_ms: number } | null;
 };
+
+/** The name in the language of the panel. */
+export const musicName = (m: Music, language: string) => m.ready?.names[language] ?? m.ready?.names.en ?? m.name;
 export type MusicLibrary = {
   music: Music[];
   hold_music_id: number | null;
+  /** What a new queue begins with. */
+  new_queue_music_id: number | null;
   used_bytes: number;
   max_bytes: number;
 };
@@ -35,6 +42,7 @@ export const musicApi = {
     apiPatch<Music>(`/music/${id}/tracks/${track}`, { label }),
   removeTrack: (id: number, track: number) => apiDelete(`/music/${id}/tracks/${track}`),
   audioUrl: (id: number, track: number) => `/api/music/${id}/tracks/${track}/audio`,
+  readyAudioUrl: (id: number) => `/api/music/${id}/audio`,
 };
 
 /** Error codes the hold music page translates (errors.<code>). */
@@ -43,6 +51,7 @@ export const MUSIC_ERRORS = [
   "music.track_not_found",
   "music.tracks_changed",
   "music.in_use",
+  "music.ready",
   "music.empty",
   "music.silent",
   "music.too_large",
