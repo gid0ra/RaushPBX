@@ -29,7 +29,7 @@ export function HoursReportPage() {
   const { now } = useReports(period);
   const [measure, setMeasure] = useState<Measure>("inbound");
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <ReportHead title={t("reports.hoursTitle", { what: t(`reports.measure.${measure}`) })} period={period} since={false}>
         <Field id="report-measure" label={t("reports.measure")}>
           <select
@@ -100,7 +100,7 @@ function Hours({ report, period, measure }: { report: Report; period: PeriodStat
                       <td
                         key={h}
                         data-testid={`cell-${d}-${h}`}
-                        className="min-w-9 rounded-xs bg-key"
+                        className="min-w-9 rounded-sm bg-key"
                         // Not more than this share: the number on it stays readable in both themes.
                         style={
                           n

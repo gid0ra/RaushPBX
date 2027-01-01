@@ -6,7 +6,7 @@ import en from "../../locales/en.json";
 import { App } from "../App";
 import i18n, { initI18n } from "../i18n";
 import { ADMIN, fakeApi, HEALTH, OPERATOR } from "../test/fakeApi";
-import { hoursToShow } from "./dashboard/HoursChart";
+import { hoursToShow, scale } from "./dashboard/HoursChart";
 import { splitUptime } from "./dashboard/ServerPanel";
 
 const contact = { ip: "192.168.1.50", port: 5060, user_agent: "Zoiper 5", status: "Reachable", rtt_ms: 3.42, expires_at: null };
@@ -40,6 +40,16 @@ const TODAY = {
     { hour: 10, total: 5, answered: 1, inbound_missed: 2 },
   ],
 };
+/** What the dashboard takes from a report of one day. */
+const report = (day: string, since: string, hours: [number, number, number][]) => ({
+  first: day, last: day, calls_since: since, queues_since: since, target: 20,
+  hours: hours.map(([hour, inbound, outbound]) => ({ weekday: 2, hour, total: inbound + outbound, inbound, outbound })),
+  queue_totals: { answered: 50, in_target: 43 },
+});
+const CALL = {
+  id: 7, start: "2026-12-22T07:30:00Z", answer: null, end: null, duration: 80, talk: 75, direction: "inbound",
+  from_number: "09120000001", to_number: "2200", extension: "1002", trunk: "main", result: "answered", records: 1, menus: [],
+};
 const GB = 1024 ** 3;
 const SERVER = {
   cpu_percent: 12.4, cpu_count: 8, memory: { total: 32 * GB, used: 8 * GB },
@@ -54,16 +64,33 @@ type Options = {
   admin?: boolean;
   server?: object;
   trunk?: string;
+  /** When the first call was stored. */
+  since?: string;
+  noReports?: boolean;
+  today?: object;
 };
+
+function me({ admin, noReports }: Options) {
+  const user = admin ? ADMIN : OPERATOR;
+  return noReports ? { ...user, permissions: user.permissions.filter((p) => p !== "reports.view") } : user;
+}
 
 function api(opts: Options) {
   const { up = true } = opts;
   const state = { registered: opts.registered ?? true };
   fakeApi({
-    "GET /auth/me": { status: 200, body: opts.admin ? ADMIN : OPERATOR },
+    "GET /auth/me": { status: 200, body: me(opts) },
     "GET /health": HEALTH,
+    "GET /reports/calls": (_init, url) => {
+      const day = new URL(String(url), "http://pbx").searchParams.get("from")!;
+      const since = opts.since ?? "2026-12-01T00:00:00Z";
+      const hours: [number, number, number][] =
+        day === TODAY.day ? [[9, 3, 1], [10, 4, 0]] : [[9, 2, 1], [10, 2, 2], [11, 50, 0], [12, 9, 9]];
+      return { status: 200, body: report(day, since, hours) };
+    },
+    "GET /cdr": { status: 200, body: { items: [CALL], total: 1, page: 1, page_size: 6 } },
     "GET /status/calls": { status: 200, body: { asterisk_state: up ? "up" : "down", items: up ? CALLS : [] } },
-    "GET /status/today": { status: 200, body: TODAY },
+    "GET /status/today": { status: 200, body: { ...TODAY, ...opts.today } },
     "GET /status/server": { status: 200, body: { ...SERVER, ...opts.server } },
     "GET /status": () => ({
       status: 200,
@@ -125,7 +152,7 @@ describe("Dashboard", () => {
     await waitFor(() => expect(card).toHaveTextContent(en["system.state.up"]));
     expect(card).toHaveTextContent("24.0.0");
     expect(card).toHaveTextContent("Up for 1 d 1 h 1 min");
-    expect(screen.getByTestId("card-extensions")).toHaveTextContent("1of 2");
+    expect(screen.getByTestId("card-extensions")).toHaveTextContent("1 of 2 online");
     expect(screen.getByTestId("card-extensions")).toHaveTextContent("1002 is offline");
     const row = await screen.findByTestId("reg-1001");
     expect(row).toHaveTextContent("192.168.1.50:5060");
@@ -160,18 +187,71 @@ describe("Dashboard", () => {
     expect(ringing).toHaveTextContent("1002 Sales, 1003");
     expect(ringing).toHaveTextContent(en["dashboard.live.state.ringing"]);
     expect(screen.getByTestId("card-talking")).toHaveTextContent("11 outside, 0 internal");
-    await waitFor(() => expect(screen.getByTestId("card-waiting")).toHaveTextContent("2longest 1:15"));
+    await waitFor(() => expect(screen.getByTestId("card-waiting")).toHaveTextContent("2 waiting in queues · longest 1:15"));
   });
 
   it("shows the calls of today, also as a table", async () => {
     api({});
     renderHome();
-    await waitFor(() => expect(screen.getByTestId("card-calls")).toHaveTextContent("5 answered"));
-    expect(screen.getByTestId("card-calls")).toHaveTextContent("6 incoming, 2 outgoing, 1 internal");
-    expect(screen.getByTestId("card-calls")).toHaveTextContent("Without 3 calls to the PBX itself");
+    await waitFor(() => expect(screen.getByTestId("card-calls")).toHaveTextContent("Calls today9"));
+    expect(screen.getByTestId("card-answered")).toHaveTextContent("Answered556% of all calls");
     expect(screen.getByTestId("card-missed")).toHaveTextContent("Missed2");
-    const cells = within(screen.getByTestId("hour-10")).getAllByRole("cell");
-    expect(cells.map((c) => c.textContent)).toEqual(["1", "2", "2"]);
+    // The parts add up to all calls. Of one call nobody knows who answered, so it does not say "answered".
+    const mix = within(screen.getByTestId("mix")).getAllByRole("listitem").map((li) => li.textContent);
+    expect(mix).toEqual(["Incoming, not missed444%", "Outgoing222%", "Internal111%", "Missed incoming222%"]);
+    expect(screen.getByTestId("mix")).toHaveTextContent("Without 3 calls to the PBX itself");
+    const cells = () => within(screen.getByTestId("hour-10")).getAllByRole("cell").map((c) => c.textContent);
+    await waitFor(() => expect(cells()).toEqual(["4", "0", "1", "2"]));
+  });
+
+  it("compares with the same full hours of yesterday", async () => {
+    api({});
+    renderHome();
+    // It is 11 something: 9 and 10 of both days, and not the 50 calls of yesterday after 11.
+    await waitFor(() => expect(screen.getByTestId("card-calls")).toHaveTextContent("Until 11:00: 9, yesterday 7"));
+  });
+
+  it("does not compare when yesterday was not stored from the start", async () => {
+    api({ since: "2026-12-21T09:00:00Z" });
+    renderHome();
+    await screen.findByTestId("recent-call");
+    await waitFor(() => expect(screen.getByTestId("hour-10").textContent).toBe("104012"));
+    expect(screen.getByTestId("card-calls")).not.toHaveTextContent("yesterday");
+  });
+
+  it("shows nothing from the reports without the right to see them", async () => {
+    api({ noReports: true, queues: true });
+    renderHome();
+    await waitFor(() => expect(screen.getByTestId("card-calls")).toHaveTextContent("Calls today9"));
+    await screen.findByTestId("queue-status-2200");
+    expect(within(screen.getByTestId("card-calls")).queryByRole("link")).not.toBeInTheDocument();
+    for (const id of ["recent-calls", "in-target"]) expect(screen.queryByTestId(id)).not.toBeInTheDocument();
+    // Still a chart: all calls and the missed ones.
+    expect(screen.getByTestId("hour-10").textContent).toBe("10521");
+  });
+
+  it("shows the last calls with the name of the extension", async () => {
+    api({});
+    renderHome();
+    const row = await screen.findByTestId("recent-call");
+    await waitFor(() => expect(row).toHaveTextContent("1002 Sales"));
+    expect(row).toHaveTextContent("1:15");
+    expect(row).toHaveTextContent(en["calls.result.answered"]);
+  });
+
+  it("shows who is free in a queue and the share answered in time", async () => {
+    api({ queues: true });
+    renderHome();
+    expect(await screen.findByTestId("queue-status-2200")).toHaveTextContent("1 of 2 members free");
+    expect(await screen.findByTestId("in-target")).toHaveTextContent("Answered under 20 s today86%");
+  });
+
+  it("says so when there was no call yet", async () => {
+    api({ today: { hour: 0, total: 0, answered: 0, inbound: 0, outbound: 0, internal: 0, inbound_missed: 0, unknown: 0, service: 0, hours: [] } });
+    renderHome();
+    await waitFor(() => expect(screen.getByTestId("mix")).toHaveTextContent(en["dashboard.hours.none"]));
+    expect(screen.getByTestId("card-calls")).not.toHaveTextContent("yesterday");
+    expect(screen.getByTestId("card-answered")).not.toHaveTextContent("%");
   });
 
   it("shows processor, memory and disk, and unknown values as unknown", async () => {
@@ -270,4 +350,14 @@ describe("hoursToShow", () => {
     const hours = hoursToShow([{ hour: 6, total: 1, answered: 1, inbound_missed: 0 }, { hour: 20, total: 2, answered: 0, inbound_missed: 2 }]);
     expect([hours[0], hours.at(-1)?.hour, hours.length]).toEqual([{ hour: 6, total: 1, answered: 1, inbound_missed: 0 }, 20, 15]);
   });
+});
+
+describe("scale of the chart", () => {
+  it.each([
+    [1, [0, 1]],
+    [3, [0, 1, 2, 3]],
+    [24, [0, 10, 20, 30]],
+    [180, [0, 50, 100, 150, 200]],
+    [1200, [0, 500, 1000, 1500]],
+  ])("up to %i", (most, marks) => expect(scale(most)).toEqual(marks));
 });

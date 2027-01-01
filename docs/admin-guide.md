@@ -104,14 +104,16 @@ This works the same in Windows PowerShell, macOS and Linux. Then open **http://1
 
 Refreshes every 5 seconds and shows:
 
-- **At the top**: calls being talked on now, callers waiting in queues, calls today, missed incoming calls today, and how many enabled extensions have a registered phone. "Today" follows the time zone of the PBX (**Office hours** page). "–" means that the value is not known.
-- **Calls by hour today**: answered calls, incoming calls nobody took (striped), and the rest, such as outgoing calls that were not answered
+- **At the top**: calls today (with the same full hours of yesterday beside them), answered calls, calls being talked on now with the callers waiting in queues, and missed incoming calls. "Today" follows the time zone of the PBX (**Office hours** page). "–" means that the value is not known.
+- **Kinds of calls today**: incoming, outgoing, internal and missed (striped); together they are all calls. "Incoming, not missed" appears when it is not known of some calls whether a person answered.
 - **Needs attention**, the most serious first: Asterisk or another service not working, a trunk without a connection, a queue where callers wait and no member is free, extensions with a phone on the **Phones** page that are offline, the data disk (a warning above 80 %, a serious one above 90 %) and, for admins, backups, the panel's certificate and a new version
+- **Calls by hour today**: a line for incoming and a dashed one for outgoing calls, up to now; point at an hour to see its numbers. Updated every minute.
+- **Queues now** (only when there are queues): callers waiting, the longest wait, and one box for each member, in strong colour when the member is free. Open the line below it for the state of each member: free, ringing, on a call, paused or not available (see section 16). Above: the share of today's callers answered in time.
 - **Calls in progress**: caller, who talks with them or which phones ring, the queue, ring group, menu or trunk, the state, and the time since the call began
+- **Last calls** of today, with a link to all of them
 - **Trunks**: the status of each provider connection (see section 8)
 - **Server**: Asterisk (version, time since start), API, database and Redis, and the use of the processor, the memory and the disk with the data of the PBX
-- **Call queues** (only when there are queues): callers waiting, the longest wait, and each member: free, ringing, on a call, paused or not available (see section 16)
-- **Registered phones**: number, name, address, phone or app, latency
+- **Registered phones**: how many enabled extensions are online and which are not, then number, name, address, phone or app, latency
 
 Extension states: **Online** (registered and answering), **Not responding** (registered but the phone stopped answering, e.g. switched off), **Offline** (not registered), **Disabled**.
 

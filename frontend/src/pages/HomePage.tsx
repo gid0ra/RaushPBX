@@ -3,16 +3,23 @@ import { useTranslation } from "react-i18next";
 
 import { ApiError, apiGet, type Health } from "../api/client";
 import { type ExtensionState, extensionsApi } from "../api/extensions";
-import { formatWait, type MemberState, queuesApi } from "../api/queues";
+import { formatWait, queuesApi } from "../api/queues";
+import { reportsApi } from "../api/reports";
 import { statusApi } from "../api/status";
 import { trunksApi } from "../api/trunks";
+import { useAuth } from "../auth";
 import { Dot, EmptyNote } from "../components/Form";
-import { longDate } from "../format";
+import { longDate, pbxToday } from "../format";
+import { addDays } from "../shamsi";
 import { Attention } from "./dashboard/Attention";
+import { CallMix } from "./dashboard/CallMix";
 import { HoursChart } from "./dashboard/HoursChart";
 import { LiveCalls } from "./dashboard/LiveCalls";
 import { Panel, Stat } from "./dashboard/parts";
+import { QueuesNow } from "./dashboard/QueuesNow";
+import { RecentCalls } from "./dashboard/RecentCalls";
 import { type HealthView, ServerPanel } from "./dashboard/ServerPanel";
+import { callsLink } from "./reports/period";
 import { TrunkStateLabel } from "./trunks/TrunksPage";
 import { PageHead } from "../components/PageHead";
 
@@ -36,16 +43,17 @@ const STATE_DOT: Partial<Record<ExtensionState, string>> = {
   unreachable: "bg-warn",
 };
 
-const MEMBER_DOT: Record<MemberState, string> = {
-  available: "bg-good",
-  ringing: "bg-info",
-  in_call: "bg-warn",
-  paused: "bg-off",
-  unavailable: "bg-bad",
-  unknown: "bg-off",
+const NONE = "–";
+
+const ICON = {
+  phone: "M5 3h4l2 5-3 2a12 12 0 0 0 6 6l2-3 5 2v4a2 2 0 0 1-2 2A17 17 0 0 1 3 5a2 2 0 0 1 2-2z",
+  check: "M4 12l5 5L20 6",
+  clock: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2",
+  cross: "M6 6l12 12M18 6L6 18",
 };
 
-const NONE = "–";
+/** The reports of today and yesterday: the hours move slowly, and a report is work for the server. */
+const REPORT_MS = 60_000;
 
 function address(ip: string | null, port: number | null): string {
   if (!ip) return NONE;
@@ -58,6 +66,7 @@ const OFFLINE_SHOWN = 4;
 export function HomePage() {
   const { t, i18n } = useTranslation();
   const health = useHealth();
+  const { can } = useAuth();
   const live = { refetchInterval: REFRESH_MS };
   const status = useQuery({ queryKey: ["status"], queryFn: statusApi.asterisk, ...live });
   const extStatus = useQuery({ queryKey: ["extensions", "status"], queryFn: extensionsApi.status, ...live });
@@ -80,6 +89,32 @@ export function HomePage() {
   const longest = Math.max(0, ...queues.map((q) => q.longest_wait_seconds ?? 0));
 
   const c = todayCalls.data;
+  const day = c?.day ?? "";
+  const canReport = can("reports.view");
+  const report = useQuery({
+    queryKey: ["reports", "calls", day, day],
+    queryFn: ({ signal }) => reportsApi.calls({ from: day, to: day }, signal),
+    enabled: canReport && !!day,
+    refetchInterval: REPORT_MS,
+  });
+  const dayBefore = day && addDays(day, -1);
+  const yesterday = useQuery({
+    queryKey: ["reports", "calls", dayBefore, dayBefore],
+    queryFn: ({ signal }) => reportsApi.calls({ from: dayBefore, to: dayBefore }, signal),
+    enabled: canReport && !!day,
+    staleTime: Infinity,
+  });
+  // The same full hours of both days (the running hour would always look like less), and only when
+  // all of yesterday was stored.
+  const sum = (hours: { hour: number; total: number }[]) =>
+    hours.filter((h) => c && h.hour < c.hour).reduce((a, h) => a + h.total, 0);
+  const soFar = sum(c?.hours ?? []);
+  const before =
+    c && c.hour > 0 && yesterday.data?.calls_since && pbxToday(new Date(yesterday.data.calls_since)) < dayBefore
+      ? sum(yesterday.data.hours)
+      : null;
+  const listed = (filter: Record<string, string> = {}) =>
+    canReport && c ? callsLink({ from: day, to: day }, filter) : undefined;
   const counts = status.data?.extensions;
   const phones = extStatus.data?.items ?? [];
   const registered = phones.filter((e) => e.contacts.length > 0);
@@ -87,82 +122,83 @@ export function HomePage() {
   const offlineList = offline.slice(0, OFFLINE_SHOWN);
 
   return (
-    <section className="space-y-5">
+    <section className="space-y-4">
       <PageHead title={t("dashboard.title")} sub={c && longDate(c.day, i18n.language)} />
 
-      <div className="flex flex-wrap gap-px overflow-hidden rounded-lg border border-line bg-line">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <Stat
-          testId="card-talking"
-          title={t("dashboard.talking")}
-          value={calls ? num(talking.length) : NOT_KNOWN}
-          tone={talking.length > 0 ? "text-accent" : ""}
+          testId="card-calls"
+          tone="good"
+          icon={ICON.phone}
+          title={t("dashboard.callsToday")}
+          value={c ? num(c.total) : NOT_KNOWN}
+          to={listed()}
         >
-          {talking.length > 0 &&
-            t("dashboard.talkingWhere", {
-              outside: num(talking.length - talkingInside),
-              inside: num(talkingInside),
-            })}
-        </Stat>
-        <Stat
-          testId="card-waiting"
-          title={t("dashboard.waiting")}
-          value={queuesKnown ? num(waiting) : NOT_KNOWN}
-          tone={waiting > 0 ? "text-warn" : ""}
-        >
-          {waiting > 0 && t("dashboard.queueLongest", { time: formatWait(longest) })}
-        </Stat>
-        <Stat testId="card-calls" title={t("dashboard.callsToday")} value={c ? num(c.total) : NOT_KNOWN}>
-          {c && (
-            <>
-              <p>{t("dashboard.callsAnswered", { count: c.answered, n: num(c.answered) })}</p>
-              <p>
-                {t("dashboard.callsWhere", {
-                  inbound: num(c.inbound),
-                  outbound: num(c.outbound),
-                  internal: num(c.internal),
-                })}
-              </p>
-              {c.service > 0 && <p>{t("dashboard.callsService", { count: c.service, n: num(c.service) })}</p>}
-            </>
-          )}
-        </Stat>
-        <Stat
-          testId="card-missed"
-          title={t("dashboard.missed")}
-          value={c ? num(c.inbound_missed) : NOT_KNOWN}
-          tone={c && c.inbound_missed > 0 ? "text-bad" : ""}
-        >
-          {t("dashboard.missedNote")}
-        </Stat>
-        <Stat
-          testId="card-extensions"
-          title={t("dashboard.extensions")}
-          value={counts?.online != null ? num(counts.online) : NOT_KNOWN}
-          of={counts?.online != null ? t("dashboard.of", { total: num(counts.enabled) }) : undefined}
-        >
-          {offline.length > 0 && (
+          {c && before !== null && (
             <p>
-              {t("dashboard.offline", {
-                count: offline.length,
-                list: offlineList.join(t("dashboard.listSeparator")),
-                context: offline.length > OFFLINE_SHOWN ? "more" : undefined,
-                more: num(offline.length - OFFLINE_SHOWN),
+              {t("dashboard.before", {
+                hour: num(c.hour),
+                now: num(soFar),
+                then: num(before),
               })}
             </p>
           )}
-          {counts && <p>{t("dashboard.totalExtensions", { count: counts.total })}</p>}
+        </Stat>
+        <Stat
+          testId="card-answered"
+          tone="info"
+          icon={ICON.check}
+          title={t("dashboard.answered")}
+          value={c ? num(c.answered) : NOT_KNOWN}
+          to={listed({ result: "answered" })}
+        >
+          {c && c.total > 0 && (
+            <p>
+              {t("dashboard.answeredShare", {
+                percent: (c.answered / c.total).toLocaleString(i18n.language, {
+                  style: "percent",
+                  maximumFractionDigits: 0,
+                }),
+              })}
+            </p>
+          )}
+        </Stat>
+        <Stat
+          testId="card-talking"
+          tone="warn"
+          icon={ICON.clock}
+          title={t("dashboard.talking")}
+          value={calls ? num(talking.length) : NOT_KNOWN}
+        >
+          {talking.length > 0 && (
+            <p>
+              {t("dashboard.talkingWhere", {
+                outside: num(talking.length - talkingInside),
+                inside: num(talkingInside),
+              })}
+            </p>
+          )}
+          <p data-testid="card-waiting">
+            {t("dashboard.waitingNow", { n: queuesKnown ? num(waiting) : NONE })}
+            {waiting > 0 && ` · ${t("dashboard.queueLongest", { time: formatWait(longest) })}`}
+          </p>
+        </Stat>
+        <Stat
+          testId="card-missed"
+          tone="bad"
+          icon={ICON.cross}
+          title={t("dashboard.missed")}
+          value={c ? num(c.inbound_missed) : NOT_KNOWN}
+          to={listed({ lost: "any" })}
+        >
+          <p>{t("dashboard.missedNote")}</p>
         </Stat>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-5">
-        {c ? (
-          <HoursChart today={c} />
-        ) : (
-          <Panel title={t("dashboard.hours")} className="lg:col-span-3">
-            <p className="text-muted">{t(todayCalls.isError ? "common.unknown" : "common.loading")}</p>
-          </Panel>
-        )}
+      <div className="grid gap-4 lg:grid-cols-5">
+        {c ? <CallMix today={c} className="lg:col-span-2" /> : <NotYet title={t("dashboard.mix")} query={todayCalls} className="lg:col-span-2" />}
         <Attention
+          className="lg:col-span-3"
           asterisk={status.data?.asterisk}
           health={health}
           extensions={phones}
@@ -180,9 +216,21 @@ export function HomePage() {
         />
       </div>
 
-      <LiveCalls calls={calls} loading={liveCalls.isPending} />
+      <div className="grid gap-4 lg:grid-cols-5">
+        {c ? (
+          <HoursChart today={c} report={report.data} className={queues.length ? "lg:col-span-3" : "lg:col-span-5"} />
+        ) : (
+          <NotYet title={t("dashboard.hours")} query={todayCalls} className={queues.length ? "lg:col-span-3" : "lg:col-span-5"} />
+        )}
+        {queues.length > 0 && <QueuesNow queues={queues} report={report.data} className="lg:col-span-2" />}
+      </div>
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      <LiveCalls calls={calls} loading={liveCalls.isPending} />
+      {canReport && c && (
+        <RecentCalls day={c.day} names={new Map(phones.map((e) => [e.number, e.display_name]))} refresh={REFRESH_MS} />
+      )}
+
+      <div className="grid gap-4 lg:grid-cols-2">
         <Panel title={t("dashboard.trunks")} testId="trunks">
           {trunkStatus.isPending ? (
             <p>{t("common.loading")}</p>
@@ -215,46 +263,25 @@ export function HomePage() {
         <ServerPanel server={server.data} asterisk={status.data?.asterisk} health={health} />
       </div>
 
-      {queues.length > 0 && (
-        <Panel title={t("dashboard.queues")} testId="queues">
-        <ul className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
-          {queues.map((q) => (
-            <li
-              key={q.number}
-              data-testid={`queue-status-${q.number}`}
-              className="space-y-2 rounded-md bg-canvas p-3"
-            >
-              <p className="font-medium">{t("dashboard.queueTitle", { name: q.name, number: q.number })}</p>
-              <p className={q.waiting > 0 ? "font-semibold text-warn" : "text-sm"}>
-                {t("dashboard.queueWaiting", { count: q.waiting, n: num(q.waiting) })}
-                {q.longest_wait_seconds != null && (
-                  <span className="ms-2 text-sm font-normal">
-                    {t("dashboard.queueLongest", { time: formatWait(q.longest_wait_seconds) })}
-                  </span>
-                )}
-              </p>
-              <p className="text-xs text-muted">
-                {t("dashboard.queueCounts", { completed: num(q.completed), abandoned: num(q.abandoned) })}
-              </p>
-              <ul className="space-y-1 text-sm">
-                {q.members.map((m) => (
-                  <li key={m.number} data-testid={`queue-member-${q.number}-${m.number}`} className="flex items-center gap-2">
-                    <Dot className={MEMBER_DOT[m.state]} />
-                    <span dir="ltr">
-                      {m.number}
-                    </span>
-                    {m.display_name && <span className="truncate">{m.display_name}</span>}
-                    <span className="ms-auto text-xs text-muted">{t(`queues.member.${m.state}`)}</span>
-                  </li>
-                ))}
-              </ul>
-            </li>
-          ))}
-        </ul>
-        </Panel>
-      )}
-
-      <Panel title={t("dashboard.registered")}>
+      <Panel
+        title={t("dashboard.registered")}
+        sub={
+          <span data-testid="card-extensions">
+            {t("dashboard.online", {
+              n: counts?.online != null ? num(counts.online) : NONE,
+              total: counts ? num(counts.enabled) : NONE,
+            })}
+            {offline.length > 0 &&
+              ` · ${t("dashboard.offline", {
+                count: offline.length,
+                list: offlineList.join(t("dashboard.listSeparator")),
+                context: offline.length > OFFLINE_SHOWN ? "more" : undefined,
+                more: num(offline.length - OFFLINE_SHOWN),
+              })}`}
+            {counts && ` · ${t("dashboard.totalExtensions", { count: counts.total })}`}
+          </span>
+        }
+      >
         {extStatus.isPending ? (
           <p>{t("common.loading")}</p>
         ) : registered.length === 0 ? (
@@ -317,5 +344,14 @@ export function HomePage() {
       </Panel>
       <p className="text-[0.8125rem] text-muted">{t("dashboard.refreshNote")}</p>
     </section>
+  );
+}
+
+function NotYet({ title, query, className }: { title: string; query: { isError: boolean }; className: string }) {
+  const { t } = useTranslation();
+  return (
+    <Panel title={title} className={className}>
+      <p className="text-muted">{t(query.isError ? "common.unknown" : "common.loading")}</p>
+    </Panel>
   );
 }

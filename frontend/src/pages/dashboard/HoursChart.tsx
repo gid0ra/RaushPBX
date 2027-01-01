@@ -1,25 +1,12 @@
 import { useTranslation } from "react-i18next";
 
+import type { Report } from "../../api/reports";
 import type { HourCount, Today } from "../../api/status";
 import { Panel } from "./parts";
 
-const HEIGHT = 176;
 /** Working hours are always shown, so a quiet morning does not look like a full chart. */
 const FROM = 8;
 const TO = 17;
-
-const SERIES = ["missed", "other", "answered"] as const;
-type Series = (typeof SERIES)[number];
-
-/** Missed calls are striped as well: the two colours look alike to some colour-blind people. */
-const FILL: Record<Series, string> = {
-  missed: "bg-chart3 chart-stripes",
-  other: "bg-off",
-  answered: "bg-chart1",
-};
-
-const count = (h: HourCount, s: Series) =>
-  s === "answered" ? h.answered : s === "missed" ? h.inbound_missed : h.total - h.answered - h.inbound_missed;
 
 /** Every hour from the first to the last with calls, and at least the working hours. */
 export function hoursToShow(hours: HourCount[]): HourCount[] {
@@ -32,67 +19,153 @@ export function hoursToShow(hours: HourCount[]): HourCount[] {
   );
 }
 
-export function HoursChart({ today }: { today: Today }) {
+/** The lines of the scale: at most five, in steps of 1, 2 or 5 (times 10, 100, ...). */
+export function scale(most: number): number[] {
+  const size = 10 ** Math.max(0, Math.floor(Math.log10(Math.max(1, most))) - 1);
+  const step = [1, 2, 5, 10, 20, 50].map((n) => n * size).find((n) => most / n <= 4)!;
+  return Array.from({ length: Math.max(1, Math.ceil(most / step)) + 1 }, (_, i) => i * step);
+}
+
+type Line = { key: string; label: string; stroke: string; text: string; dashed?: boolean; of: (hour: number) => number };
+
+/**
+ * Calls in each hour of today, up to now. With the report of today: incoming and outgoing. Without
+ * the right to see reports: all calls and the missed ones.
+ */
+export function HoursChart({
+  today,
+  report,
+  className,
+}: {
+  today: Today;
+  report: Report | undefined;
+  className?: string;
+}) {
   const { t, i18n } = useTranslation();
   const num = (n: number) => n.toLocaleString(i18n.language);
   const hours = hoursToShow(today.hours);
-  const most = Math.max(1, ...hours.map((h) => h.total));
-  const series = [...SERIES].reverse().filter((s) => s !== "other" || hours.some((h) => count(h, s) > 0));
+  const at = (hour: number) => hours.find((h) => h.hour === hour);
+  const way = (hour: number, key: "inbound" | "outbound") =>
+    report?.hours.filter((h) => h.hour === hour).reduce((a, h) => a + h[key], 0) ?? 0;
+
+  const missed = { key: "missed", label: t("dashboard.hours.missed"), of: (h: number) => at(h)?.inbound_missed ?? 0 };
+  const lines: Line[] = report
+    ? [
+        { key: "inbound", label: t("calls.direction.inbound"), stroke: "stroke-chart1", text: "text-chart1", of: (h) => way(h, "inbound") },
+        { key: "outbound", label: t("calls.direction.outbound"), stroke: "stroke-chart2", text: "text-chart2", dashed: true, of: (h) => way(h, "outbound") },
+      ]
+    : [
+        { key: "total", label: t("dashboard.hours.total"), stroke: "stroke-chart1", text: "text-chart1", of: (h) => at(h)?.total ?? 0 },
+        { ...missed, stroke: "stroke-chart3", text: "text-chart3", dashed: true },
+      ];
+  const facts = [
+    ...lines,
+    { key: "answered", label: t("dashboard.hours.answered"), of: (h: number) => at(h)?.answered ?? 0 },
+    ...(report ? [missed] : []),
+  ];
+
+  // What is still to come is not drawn, nor an hour that has just begun: a line down to 0 would say
+  // that nobody called.
+  const past = hours.filter((h) => h.hour < today.hour || (h.hour === today.hour && h.total > 0));
+  const marks = scale(Math.max(1, ...lines.flatMap((l) => past.map((h) => l.of(h.hour)))));
+  const top = marks[marks.length - 1];
+  const x = (i: number) => ((i + 0.5) / hours.length) * 100;
+  const y = (n: number) => 100 - (n / top) * 100;
+  const points = (l: Line) => past.map((h, i) => `${x(i).toFixed(2)},${y(l.of(h.hour)).toFixed(2)}`).join(" ");
+  const peak = past.reduce((best, h, i) => (lines[0].of(h.hour) > lines[0].of(past[best].hour) ? i : best), 0);
+  const peakCalls = past.length ? lines[0].of(past[peak].hour) : 0;
   const dense = hours.length > 14;
 
   return (
     <Panel
       testId="hours"
       title={t("dashboard.hours")}
-      className="lg:col-span-3"
+      className={className}
       side={
         <ul className="flex flex-wrap gap-x-4 text-[0.8125rem] text-ink2">
-          {series.map((s) => (
-            <li key={s} className="flex items-center gap-1.5">
-              <span aria-hidden="true" className={`size-2.5 rounded-xs ${FILL[s]}`} />
-              {t(`dashboard.hours.${s}`)}
+          {lines.map((l) => (
+            <li key={l.key} className="flex items-center gap-1.5">
+              <svg aria-hidden="true" width="22" height="4" className={l.stroke} strokeWidth="3">
+                <path d="M0 2h22" strokeDasharray={l.dashed ? "6 4" : undefined} />
+              </svg>
+              {l.label}
             </li>
           ))}
         </ul>
       }
     >
       {today.total === 0 && <p className="text-muted">{t("dashboard.hours.none")}</p>}
-      <div aria-hidden="true" className="flex items-end gap-1 sm:gap-2">
-        {hours.map((h) => (
-          <div
-            key={h.hour}
-            className={`group relative flex min-w-0 flex-1 flex-col items-center rounded-md ${h.total ? "hover:bg-key" : ""}`}
-          >
-            <span className="text-xs text-ink2">{h.total > 0 ? num(h.total) : ""}</span>
-            <div className="flex w-full max-w-6 flex-col gap-0.5 overflow-hidden rounded-t-sm">
-              {SERIES.filter((s) => count(h, s) > 0).map((s) => (
-                <div key={s} className={FILL[s]} style={{ height: Math.max(3, (count(h, s) / most) * HEIGHT) }} />
-              ))}
+      <div aria-hidden="true" className="grid grid-cols-[auto_1fr] gap-x-2 pt-4">
+        <div className="relative h-48 w-6 text-xs text-muted">
+          {marks.map((m) => (
+            <span key={m} className="absolute end-0 translate-y-1/2" style={{ bottom: `${(m / top) * 100}%` }}>
+              {num(m)}
+            </span>
+          ))}
+        </div>
+        <div className="relative h-48">
+          {marks.map((m) => (
+            <span key={m} className="absolute inset-x-0 border-t border-line" style={{ bottom: `${(m / top) * 100}%` }} />
+          ))}
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible rtl:-scale-x-100">
+            {past.length > 1 && (
+              <polygon
+                points={`${x(0)},100 ${points(lines[0])} ${x(past.length - 1)},100`}
+                className="fill-chart1 opacity-12"
+              />
+            )}
+            {lines.map((l) => (
+              <polyline
+                key={l.key}
+                points={points(l)}
+                fill="none"
+                className={l.stroke}
+                strokeWidth="3"
+                strokeLinejoin="round"
+                strokeLinecap={l.dashed ? "butt" : "round"}
+                strokeDasharray={l.dashed ? "7 6" : undefined}
+                vectorEffect="non-scaling-stroke"
+              />
+            ))}
+          </svg>
+          {peakCalls > 0 && (
+            <div className="absolute flex w-0 justify-center" style={{ insetInlineStart: `${x(peak)}%`, top: `${y(peakCalls)}%` }}>
+              <span className="absolute size-3 shrink-0 -translate-y-1/2 rounded-full bg-chart1" />
+              <span className="absolute bottom-2 font-semibold">{num(peakCalls)}</span>
             </div>
-            <span
-              className={`w-full border-t border-line pt-1 text-center text-xs ${h.hour === today.hour ? "font-bold text-ink" : "text-muted"}`}
-            >
+          )}
+          <div className="absolute inset-0 flex">
+            {hours.map((h) => (
+              <div key={h.hour} className={`group relative flex-1 rounded-md ${h.hour <= today.hour ? "hover:bg-key/50" : ""}`}>
+                {h.hour <= today.hour && (
+                  <div className="pointer-events-none absolute start-1/2 bottom-full z-10 hidden rounded-md border border-line bg-panel px-3 py-2 text-xs whitespace-nowrap shadow-lg group-hover:block ltr:-translate-x-1/2 rtl:translate-x-1/2">
+                    <p className="font-semibold">{t("dashboard.hours.at", { hour: num(h.hour), next: num(h.hour + 1) })}</p>
+                    {facts.map((f) => (
+                      <p key={f.key}>{t("dashboard.hours.line", { name: f.label, n: num(f.of(h.hour)) })}</p>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+        <span />
+        <div className="flex pt-1.5 text-center text-xs">
+          {hours.map((h) => (
+            <span key={h.hour} className={`flex-1 ${h.hour === today.hour ? "font-bold text-ink" : "text-muted"}`}>
               {dense && h.hour % 3 !== 0 ? "\u00a0" : num(h.hour)}
             </span>
-            {h.total > 0 && (
-              <div className="pointer-events-none absolute bottom-full z-10 hidden rounded-md border border-line bg-panel px-3 py-2 text-xs whitespace-nowrap shadow-lg group-hover:block">
-                <p className="font-semibold">{t("dashboard.hours.at", { hour: num(h.hour), next: num(h.hour + 1) })}</p>
-                {series.map((s) => (
-                  <p key={s}>{t("dashboard.hours.line", { name: t(`dashboard.hours.${s}`), n: num(count(h, s)) })}</p>
-                ))}
-              </div>
-            )}
-          </div>
-        ))}
+          ))}
+        </div>
       </div>
       <table className="sr-only">
         <caption>{t("dashboard.hours")}</caption>
         <thead>
           <tr>
             <th scope="col">{t("dashboard.hours.hour")}</th>
-            {series.map((s) => (
-              <th key={s} scope="col">
-                {t(`dashboard.hours.${s}`)}
+            {facts.map((f) => (
+              <th key={f.key} scope="col">
+                {f.label}
               </th>
             ))}
           </tr>
@@ -101,8 +174,8 @@ export function HoursChart({ today }: { today: Today }) {
           {today.hours.map((h) => (
             <tr key={h.hour} data-testid={`hour-${h.hour}`}>
               <th scope="row">{num(h.hour)}</th>
-              {series.map((s) => (
-                <td key={s}>{num(count(h, s))}</td>
+              {facts.map((f) => (
+                <td key={f.key}>{num(f.of(h.hour))}</td>
               ))}
             </tr>
           ))}

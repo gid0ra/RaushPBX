@@ -66,6 +66,21 @@ export function EmptyNote({ children }: { children: ReactNode }) {
 /** A box on the page; add the padding inside and the layout. */
 export const card = "rounded-card bg-panel";
 
+/** The four soft fills with the text that is readable on them. */
+export const TONES = {
+  good: "bg-good-soft text-on-good-soft",
+  info: "bg-info-soft text-on-info-soft",
+  warn: "bg-warn-soft text-on-warn-soft",
+  bad: "bg-bad-soft text-on-bad-soft",
+  off: "bg-key text-ink2",
+};
+export type Tone = keyof typeof TONES;
+
+/** A state or a result in one or two words. */
+export function Pill({ tone, children }: { tone: Tone; children: ReactNode }) {
+  return <span className={`inline-block rounded-full px-3 whitespace-nowrap py-0.5 text-[0.8125rem] ${TONES[tone]}`}>{children}</span>;
+}
+
 /** Messages: a soft fill in the colour of the state. `ask` also has a border: it wants an answer. */
 export const note = {
   good: "rounded-md bg-good-soft p-3 text-on-good-soft",

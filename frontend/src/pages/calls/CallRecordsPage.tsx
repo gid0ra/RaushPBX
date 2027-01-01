@@ -7,7 +7,7 @@ import {
   type Call,
   CALL_RESULTS,
   type CallFilters,
-  type CallResult,
+  type CallResult as Result,
   callRecordsApi,
   CDR_ERRORS,
   DIRECTIONS,
@@ -21,6 +21,7 @@ import {
 import { menusApi } from "../../api/ivr";
 import { trunksApi } from "../../api/trunks";
 import { Calculating, DownloadButton } from "../../components/Calculating";
+import { CallResult } from "../../components/CallResult";
 import { DateField } from "../../components/DateField";
 import { btn, inputClass } from "../../components/Dialog";
 import {
@@ -46,20 +47,6 @@ export const REFRESH_MS = 5_000;
 /** A longer period is not asked again and again: with many calls that keeps the server busy. */
 const REFRESH_DAYS = 31;
 const NONE = "–";
-
-const RESULT_CLASS: Record<CallResult, string> = {
-  answered: "text-good",
-  "no-answer": "text-warn",
-  busy: "text-warn",
-  failed: "text-bad",
-  voicemail: "text-info",
-  service: "text-muted",
-  unknown: "text-muted",
-  denied: "text-bad",
-  limit: "text-bad",
-  "no-route": "text-bad",
-  invalid: "text-bad",
-};
 
 function useDebounced<T>(value: T, ms: number): T {
   const [debounced, setDebounced] = useState(value);
@@ -220,7 +207,7 @@ export function CallRecordsPage() {
             id="cdr-result"
             className={inputClass}
             value={form.result}
-            onChange={(e) => set("result", e.target.value as CallResult | "")}
+            onChange={(e) => set("result", e.target.value as Result | "")}
           >
             <option value="">{t("calls.filter.all")}</option>
             {CALL_RESULTS.map((r) => (
@@ -394,8 +381,8 @@ function CallRow({
         <Ltr>{call.extension || NONE}</Ltr>
       </td>
       <td className="p-3">{trunk}</td>
-      <td className={`p-3 ${RESULT_CLASS[call.result]}`}>
-        {t(`calls.result.${call.result}`)}
+      <td className="p-3">
+        <CallResult result={call.result} />
         {attempts && <span className="block text-xs text-muted">{attempts}</span>}
       </td>
       <td className="p-3">

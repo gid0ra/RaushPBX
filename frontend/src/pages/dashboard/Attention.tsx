@@ -42,6 +42,7 @@ export function Attention({
   queues,
   server,
   complete,
+  className,
 }: {
   asterisk: Status["asterisk"] | undefined;
   health: HealthView;
@@ -51,6 +52,7 @@ export function Attention({
   server: ServerState | undefined;
   /** Every answer is here: only then may the list say that all is well. */
   complete: boolean;
+  className?: string;
 }) {
   const { t, i18n } = useTranslation();
   const { can } = useAuth();
@@ -172,7 +174,7 @@ export function Attention({
 
   const adminKnown = !canManage || [certificate, backups, update].every((q) => q.isSuccess);
   return (
-    <Panel title={t("dashboard.attention")} testId="attention" className="lg:col-span-2">
+    <Panel title={t("dashboard.attention")} testId="attention" className={className}>
       {items.length > 0 ? (
         <ul aria-live="polite" className="divide-y divide-line">
           {items.map((item) => (

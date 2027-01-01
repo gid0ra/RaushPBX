@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 
 import type { LiveCall } from "../../api/status";
 import { formatSeconds } from "../../api/callRecords";
+import { Pill, type Tone } from "../../components/Form";
 import { Panel } from "./parts";
 
 /** On a phone the path and the duration are written under the caller. */
@@ -14,13 +15,13 @@ const COLUMNS = [
 ];
 const WIDE = "hidden sm:table-cell";
 
-const TONE: Record<LiveCall["state"], string> = {
-  talking: "text-good",
-  ringing: "text-info",
-  waiting: "text-warn",
-  menu: "text-ink2",
-  voicemail: "text-ink2",
-  other: "text-ink2",
+const TONE: Record<LiveCall["state"], Tone> = {
+  talking: "good",
+  ringing: "info",
+  waiting: "warn",
+  menu: "off",
+  voicemail: "off",
+  other: "off",
 };
 
 function Party({ number, name }: { number: string; name: string | null }) {
@@ -49,13 +50,13 @@ export function LiveCalls({ calls, loading }: { calls: LiveCall[] | null; loadin
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-start">
-            <thead className="text-muted">
+            <thead className="text-[0.8125rem] text-muted">
               <tr>
                 {COLUMNS.map(({ key, wide }) => (
                   <th
                     key={key}
                     scope="col"
-                    className={`border-b border-line py-2 pe-4 text-start font-medium ${wide ? WIDE : ""}`}
+                    className={`border-b border-line py-2 pe-4 text-start font-normal ${wide ? WIDE : ""}`}
                   >
                     {t(`dashboard.live.${key}`)}
                   </th>
@@ -84,7 +85,9 @@ export function LiveCalls({ calls, loading }: { calls: LiveCall[] | null; loadin
                     )}
                   </td>
                   <td className={`py-2.5 pe-4 ${WIDE}`}>{path(c)}</td>
-                  <td className={`py-2.5 pe-4 ${TONE[c.state]}`}>{t(`dashboard.live.state.${c.state}`)}</td>
+                  <td className="py-2.5 pe-4">
+                    <Pill tone={TONE[c.state]}>{t(`dashboard.live.state.${c.state}`)}</Pill>
+                  </td>
                   <td className={`py-2.5 ${WIDE}`}>
                     <bdi dir="ltr">{formatSeconds(c.seconds)}</bdi>
                   </td>
