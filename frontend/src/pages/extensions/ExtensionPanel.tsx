@@ -84,7 +84,13 @@ export function ExtensionPanel({
       <div className="flex items-start gap-3">
         <div className="me-auto min-w-0">
           <h2 id="ext-panel-title" ref={heading} tabIndex={-1} className="text-xl font-bold outline-none">
-            <bdi dir="ltr">{number}</bdi> {ext && ext.display_name !== number && <bdi>· {ext.display_name}</bdi>}
+            <bdi dir="ltr">{number}</bdi>
+            {ext && ext.display_name !== number && (
+              <>
+                {" · "}
+                <bdi>{ext.display_name}</bdi>
+              </>
+            )}
           </h2>
           {state && (
             <p className="flex items-center gap-2">

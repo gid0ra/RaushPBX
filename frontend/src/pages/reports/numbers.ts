@@ -59,5 +59,5 @@ export function useNumbers() {
     b.month ? month(b.from) : day(b.from, { weekday: "long", day: "numeric", month: "long" });
   const barTick = (b: { from: string; month: boolean }, i: number, bars: number) =>
     b.month ? month(b.from, true) : i % Math.ceil(bars / 16) === 0 ? dayOfMonth(b.from) : "";
-  return { num, percent, time, hours, day, barLabel, barTick };
+  return { num, percent, time, hours, day, month, barLabel, barTick };
 }

@@ -39,6 +39,7 @@ PAGES = {
     "reports-queues": "/reports/queues",
     "reports-extensions": "/reports/extensions",
     "reports-hours": "/reports/hours",
+    "reports-trends": "/reports/trends",
     "calls": "/calls",
     "system": "/system",
     "system-update": "/system/update",

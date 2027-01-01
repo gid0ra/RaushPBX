@@ -16,6 +16,7 @@ import { btn, inputClass } from "../../components/Dialog";
 import { describedBy, ErrorAlert, Field } from "../../components/Form";
 import { fields, FormGroup, FormPanel, Switch, wide } from "../../components/FormPanel";
 import type { Unsaved } from "../../components/Unsaved";
+import { isolate } from "../../format";
 import { TRUNK_TEMPLATES } from "./templates";
 
 const orNull = (v: string) => (v.trim() ? v.trim() : null);
@@ -151,7 +152,7 @@ export function TrunkForm({
 
   return (
     <FormPanel
-      title={editing ? t("trunks.editTitle", { name: trunk.name }) : t("trunks.createTitle")}
+      title={editing ? t("trunks.editTitle", { name: isolate(trunk.name) }) : t("trunks.createTitle")}
       initial={trunk?.label.trim().charAt(0)}
       values={{ ...v, removePassword }}
       unsaved={unsaved}

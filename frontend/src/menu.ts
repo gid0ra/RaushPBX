@@ -28,6 +28,7 @@ export const MENU: { label: string; entries: MenuEntry[] }[] = [
           { to: "/reports/queues", label: "nav.queues" },
           { to: "/reports/extensions", label: "nav.extensions" },
           { to: "/reports/hours", label: "nav.reportHours" },
+          { to: "/reports/trends", label: "nav.reportTrends" },
           { to: "/calls", label: "nav.calls" },
         ],
       },

@@ -17,6 +17,7 @@
 - Callers can hear why a call did not work: the extension is in a call, does not answer or its phone is off, or all lines of a route are busy (**Call routes** → **Call settings**). Voicemail comes first, the call is not answered for it, and calls through a menu, group or queue stay as they are. On in new installations; **off after an update until an admin switches it on.** Two new sentences: `rpbx-offline` and `rpbx-no-answer`. The panel warns when the chosen voice does not have a message, and the call settings show changes that are not saved and ask before the page is left.
 - **Hold music** of your own: upload tracks, play them in order or shuffled, and choose one for each queue and one for calls on hold. All tracks are made equally loud. No restart; a waiting caller keeps the old music. At most 100 MB together, part of every backup. **Nothing changes until an admin chooses music.**
 - **Ready-made hold music**: Handpan, Saxophone and Harmonica. New installations begin with the Handpan; **an update changes nothing until an admin chooses.**
+- Reports, tab **Trends**: the busiest hours of the week, the length of conversations, the answer rate of the last 8 weeks or 12 months, answers within the target per day, and a comparison of the queue members; for all calls or one queue. Every count leads to the list of its calls.
 - This update restarts Asterisk once.
 
 ### Changed
@@ -25,6 +26,7 @@
 - The settings of an extension, queue, ring group, voice menu, office hours, trunk, call route and phone open beside the list instead of a window over it: two columns, switches, one short sentence for each option, and **Save** always in sight. The panel says when something is not saved and asks before changes are lost.
 
 ### Fixed
+- In Persian, the title of an extension's panel shows number and name in the right order.
 - A phone that dials a number that does not exist hears a message in the language of the phone prompts (it was only a busy tone), and the call is in the list as **Invalid number**. A call transferred to a wrong number is not lost: it stays with the phone that transfers, or comes back to it.
 
 ## v0.9.0 (in test, not released yet)

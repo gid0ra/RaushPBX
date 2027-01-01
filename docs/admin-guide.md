@@ -317,7 +317,7 @@ Menu **Reports**, tab **Call records**, for admins and operators. Nobody can cha
 
 ### Sales manager's report
 
-Menu **Reports**: **Summary**, **Queues**, **Extensions** and **Hours**. Choose a period at the top (at most 366 days); the tabs keep it. In Persian, "this month" and "last month" are Shamsi months. Every number is compared with the period before: as many days, right before the first one. Nearly every number is a link to the list of exactly the calls it counts; averages and talk times are not.
+Menu **Reports**: **Summary**, **Queues**, **Extensions**, **Hours** and **Trends**. Choose a period at the top (at most 366 days); the tabs keep it. In Persian, "this month" and "last month" are Shamsi months. Every number is compared with the period before: as many days, right before the first one. Nearly every number is a link to the list of exactly the calls it counts; averages and talk times are not.
 
 A long period with many calls takes some seconds; the panel then says "Calculating…". Only a few long reports run at the same time, so that calls and phones are not slowed down. When too many wait, the panel asks you to try again in a moment.
 
@@ -345,6 +345,18 @@ What the numbers mean:
 | **Calls made** | Calls to outside and to colleagues, with their results below. |
 | **Where calls came from** | The last queue or ring group before the extension; **Direct** when there was none. |
 | **Talk time** | From the answer by a person to the end; waiting and voice menus are not in it. |
+
+**Trends** shows, for all calls or for one queue:
+
+| Chart | Counted |
+|---|---|
+| **Busiest hours of the week** | Incoming calls (with a queue: calls that entered it) per weekday and hour. For more than 7 days it is the average: calls ÷ how often this weekday is in the period, without days before the first record and days to come. The link opens all calls of the cell. "–" means that the period has no such weekday with data. |
+| **Length of conversations** | Answered incoming calls (with a queue: calls answered there) by talk time. Exactly one minute is in "1–3". |
+| **Answer rate** | The same rate as on the summary page, for the 8 weeks or 12 months up to the end of the period. With a queue: answered ÷ entered. Weeks begin on Monday and in Persian on Saturday; in Persian months are Shamsi. `*` and an empty dot: the week or month is not finished, or only a part of it is stored. |
+| **Answered under 20 s, over time** | Calls answered in time ÷ calls answered in queues, per day (per month for more than 92 days). The weakest day is named only if at least two days have 10 or more answered calls. |
+| **Comparison of members** | Per queue member: calls answered and their share of all calls answered in the queue, calls that rang and were not picked up, average talk time, and **Average time to answer**: how long the phone rang before this member picked up (not the caller's whole wait). With all queues, each call counts once. Sorted by name until you click a heading. |
+
+The line charts do not begin at 0 %: the lowest value of the scale is written beside them.
 
 - **Download Excel** saves the whole period: summary with the period before, days, hours, extensions, queues and members, with Shamsi and Gregorian dates.
 - **Print or PDF** prints the page without the menu and filters, always in light colours, with the table of every chart. Choose "Save as PDF" in the print window for a file; its name says which report, queue or extension and which period.

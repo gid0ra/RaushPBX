@@ -86,6 +86,9 @@ def test_a_month_opens_in_two_seconds(settings):
         details = [
             seconds(f"/api/reports/queues/2201?{month}"),
             seconds(f"/api/reports/extensions/1005?{month}"),
+            seconds(f"/api/reports/trends?{month}"),
+            seconds(f"/api/reports/trends?{month}&queue=2201"),
+            seconds("/api/reports/rates?to=2026-10-31"),
         ]
         for where in ("lost=any", "queue=2201&queue_result=answered", "extension=1005&role=missed"):
             seconds(f"/api/cdr?{window}&counted=true&{where}")
@@ -99,4 +102,6 @@ def test_a_month_opens_in_two_seconds(settings):
         seconds(f"/api/cdr?{window}")
         seconds(f"/api/cdr/export.xlsx?{window}&lang=fa")
         seconds("/api/reports/calls?from=2026-01-01&to=2026-12-31")
+        seconds("/api/reports/trends?from=2026-01-01&to=2026-12-31")
+        seconds("/api/reports/rates?to=2026-12-31&scale=months")
         assert max(first, again, *details) < 2
