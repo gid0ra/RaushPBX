@@ -93,10 +93,10 @@ This works the same in Windows PowerShell, macOS and Linux. Then open **http://1
 | Trunk and route lists, trunk status, call settings (read-only) | ✓ | ✓ |
 | Create, edit, delete trunks and routes; show trunk passwords; change call settings and permissions | ✓ | |
 | Reports and call records: read, filters, Excel, CSV, print | ✓ | ✓ |
-| Sounds (listen), voice menus, office hours, ring groups, queues (read-only) | ✓ | ✓ |
+| Sounds and hold music (listen), voice menus, office hours, ring groups, queues (read-only) | ✓ | ✓ |
 | Voicemail: mailboxes and message counts | ✓ | ✓ |
 | Voicemail: listen to and delete messages; show or renew voicemail PINs | ✓ | |
-| Replace phone prompts; upload, record, rename and delete sounds; create, edit and delete voice menus, office hours, ring groups and queues; change the time zone | ✓ | |
+| Replace phone prompts; upload, record, rename and delete sounds and hold music; create, edit and delete voice menus, office hours, ring groups and queues; change the time zone | ✓ | |
 | System page (apply configuration, network (NAT), call record retention) | ✓ | |
 
 ## 5. Dashboard
@@ -353,6 +353,18 @@ Menu **Sounds**: the greetings and announcements that voice menus play.
 - **Record by phone**: choose an extension. For the next 10 minutes that phone can dial `*77`: speak after the beep and press `#`. Then press `1` to keep the recording, `2` to listen to it again or `3` to record again. The new audio shows in the list a few seconds after you keep it. Only one recording can be open at a time, and only the chosen extension can use `*77`. **Stop recording** closes it early.
 - The sound files are kept in `RPBX_DATA_DIR/asterisk/sounds`.
 
+### Hold music
+
+Menu **Hold music**: what callers hear while they wait in a queue, and what the other side hears when a phone puts a call on hold. Without your own music both hear the standard music.
+
+- **New music**: give it a name, then add one or several tracks. WAV, MP3, OGG, M4A or FLAC; each at most 20 MB and 10 minutes, at most 20 tracks for one music. The server converts them for the phones and makes them equally loud, a little below the voice of the system.
+- **Use only music that you may play to callers.** Buying a song or finding it on the internet does not give this right.
+- The tracks play in the order of the list (↑ and ↓ change it) or with **Shuffle the tracks** in a mixed one.
+- Choose the music of a queue in the settings of the queue (**Queues**), and the **Music for calls on hold** on this page, for the whole system.
+- A change needs no restart and cuts no call: a caller who is waiting keeps the old music, the next one hears the new.
+- All music together may take 100 MB, about 100 minutes; the page shows how much is used. It is part of every backup, and an update does not touch it.
+- Music that a queue or calls on hold play cannot be deleted; the page shows where it is used.
+
 ### Language and voice of the phone prompts
 
 **System** → **Calls and phones** (admins): what callers and your own phones hear from the system itself, such as the position in a queue, voicemail and refused calls.
@@ -436,7 +448,7 @@ Menu **Queues**. In a queue, callers wait with music on hold until a member is f
 - **Who gets the next call**: **All free members** (all ring together), **In list order**, **Take turns**, **Idle the longest**, **Fewest calls** or **At random**.
 - **Ring time**: how long a member's phone rings on each try (5–120 seconds); then the next one is tried, until the caller has waited the **Longest wait** (10–3600 seconds).
 - **Most callers waiting**: 0 = no limit. **Rest after a call**: a member gets no new call for this many seconds after one ends.
-- **Music on hold** while waiting (the free music that comes with Asterisk); switched off, callers hear ringing.
+- **Music on hold** while waiting, and **which music**: the standard music (the free music that comes with Asterisk) or your own (**Hold music**, section 12). Switched off, callers hear ringing.
 - **Tell callers their place in the queue**:
   - **Never**: only music or ringing.
   - **Only when all members are busy**: if a member is free, the phone rings at once. If not, callers hear once that all are busy, then their place, and again every 30 seconds. English has no recording of the first sentence: without your own (**System** → **Phone prompts**, `rpbx-queue-all-busy`) it is left out. Without music on hold it is played only if all are busy when the call comes in.

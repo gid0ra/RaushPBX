@@ -57,6 +57,7 @@ export const MENU: { label: string; entries: MenuEntry[] }[] = [
         pages: [
           { to: "/menus", label: "nav.menus" },
           { to: "/sounds", label: "nav.sounds" },
+          { to: "/music", label: "nav.music" },
           { to: "/hours", label: "nav.hours" },
         ],
       },

@@ -70,6 +70,8 @@ export type QueueInput = {
   max_callers: number;
   wrapup_time: number;
   music: boolean;
+  /** Which music; null = the standard music. */
+  music_id: number | null;
   announce: Announce;
   fallback: Destination;
 };
@@ -123,6 +125,8 @@ export const QUEUE_ERRORS = [
   "queue.invalid_max_callers",
   "queue.invalid_wrapup_time",
   "queue.fallback_self",
+  "music.not_found",
+  "music.empty",
   "destination.invalid",
   "destination.unknown_extension",
   "destination.unknown_menu",

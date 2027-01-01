@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { type Extension, extensionsApi } from "../../api/extensions";
 import { cleanDest, type Destination, menusApi } from "../../api/ivr";
+import { musicApi } from "../../api/music";
 import {
   ANNOUNCE,
   type Announce,
@@ -22,6 +23,7 @@ import { ConfirmDelete } from "../../components/ConfirmDelete";
 import { DestinationPicker, useDestLabel } from "../../components/DestinationPicker";
 import { btn, Dialog, inputClass } from "../../components/Dialog";
 import { describedBy, EmptyNote, ErrorAlert, Field, Ltr, rowClass, tableWrap, theadClass } from "../../components/Form";
+import { MusicOptions } from "../../components/MusicOptions";
 import { MembersEditor } from "../../components/MembersEditor";
 import { Spinner } from "../../components/Spinner";
 import { useMemberText } from "./RingGroupsPage";
@@ -188,6 +190,8 @@ function QueueDialog({
   const [maxCallers, setMaxCallers] = useState(String(queue?.max_callers ?? 0));
   const [wrapupTime, setWrapupTime] = useState(String(queue?.wrapup_time ?? 0));
   const [music, setMusic] = useState(queue?.music ?? true);
+  const [musicId, setMusicId] = useState<number | null>(queue?.music_id ?? null);
+  const library = useQuery({ queryKey: ["music"], queryFn: musicApi.list });
   const [announce, setAnnounce] = useState<Announce>(queue?.announce ?? "off");
   const [fallback, setFallback] = useState<Destination>(queue?.fallback ?? { type: "hangup" });
   const [touched, setTouched] = useState(false);
@@ -214,6 +218,7 @@ function QueueDialog({
         max_callers: Number(maxCallers),
         wrapup_time: Number(wrapupTime),
         music,
+        music_id: musicId,
         announce,
         fallback: cleanDest(fallback),
       };
@@ -222,6 +227,7 @@ function QueueDialog({
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["queues"] });
+      void queryClient.invalidateQueries({ queryKey: ["music"] });
       onClose();
     },
   });
@@ -318,6 +324,19 @@ function QueueDialog({
           <input type="checkbox" checked={music} onChange={(e) => setMusic(e.target.checked)} />
           <span>{t("queues.field.music")}</span>
         </label>
+        {music && (
+          <Field id="queue-music" label={t("queues.field.whichMusic")} help={t("queues.form.whichMusicHelp")}>
+            <select
+              id="queue-music"
+              className={inputClass}
+              value={musicId ?? ""}
+              onChange={(e) => setMusicId(e.target.value ? Number(e.target.value) : null)}
+              aria-describedby="queue-music-help"
+            >
+              <MusicOptions library={library.data} chosen={musicId} />
+            </select>
+          </Field>
+        )}
         <Field
           id="queue-announce"
           label={t("queues.field.announcePosition")}
