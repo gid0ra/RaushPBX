@@ -26,12 +26,17 @@ AREAS = (
 VIEW = frozenset(
     {
         "dashboard.view",  # live state of the phone system
-        "reports.view",  # call records
+        "reports.view",  # call records and reports
         "settings.view",  # the settings below, without secrets
         *(f"{area}.view" for area in AREAS),
     }
 )
-MANAGE = frozenset(f"{area}.manage" for area in AREAS)
+MANAGE = frozenset(
+    {
+        "reports.manage",  # marks on calls: "call back" after a low score
+        *(f"{area}.manage" for area in AREAS),
+    }
+)
 SECRETS = frozenset(
     {
         "extensions.secrets",  # SIP passwords and voicemail PINs
@@ -75,7 +80,7 @@ def complete(permissions: Iterable[str]) -> frozenset[str]:
         area, _, what = permission.partition(".")
         if area == "system":
             out.add("settings.view")
-        elif what != "view" and area in AREAS:
+        elif what != "view" and f"{area}.view" in VIEW:
             out.add(f"{area}.view")
     return frozenset(out)
 

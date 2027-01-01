@@ -1,7 +1,7 @@
 """roles that an admin makes
 
 Revision ID: 0034
-Revises: 0031
+Revises: 0033
 Create Date: 2027-01-01
 """
 
@@ -12,7 +12,7 @@ from alembic import op
 from sqlalchemy.dialects.postgresql import JSONB
 
 revision: str = "0034"
-down_revision: str | None = "0031"
+down_revision: str | None = "0033"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

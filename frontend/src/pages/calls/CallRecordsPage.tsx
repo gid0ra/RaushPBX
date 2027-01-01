@@ -336,6 +336,8 @@ function OnlyNote({ filters, onRemove }: { filters: CallFilters; onRemove: () =>
     o.lost && t(`calls.only.lost.${o.lost}`),
     o.queue && (queue ? t("calls.only.queue", { number: queue }) : t("calls.only.anyQueue")),
     o.queue_result && t(`calls.only.result.${o.queue_result}`),
+    o.survey && t(`calls.only.survey.${o.survey}`),
+    o.score_id && t("calls.only.scoreId"),
     o.member &&
       t(o.member_result === "not-picked-up" ? "calls.only.memberRang" : "calls.only.member", { number: o.member }),
     o.wait_from && Number(o.wait_from) > 0 && t("calls.only.waitFrom", { s: num(o.wait_from) }),
@@ -418,6 +420,11 @@ function CallRow({
       <td className="p-3">
         <CallResult result={call.result} />
         {attempts && <span className="block text-xs text-muted">{attempts}</span>}
+        {call.scores?.map((s, _, all) => (
+          <span key={s.queue} className="block text-xs text-ink2">
+            {t(all.length > 1 ? "calls.scoreQueue" : "calls.score", s)}
+          </span>
+        ))}
       </td>
       <td className="p-3">
         <Ltr>{talk}</Ltr>

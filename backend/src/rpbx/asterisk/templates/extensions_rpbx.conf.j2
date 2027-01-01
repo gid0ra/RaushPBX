@@ -365,7 +365,7 @@ exten => s,1,Set(RPBX_IVR_STEPS=$[0${RPBX_IVR_STEPS} + 1])
  same => n,Gosub(rpbx-rec-caller,s,1)
  same => n,Set(RPBX_RULE_QUEUE={{ record.queue(q) }})
 {% endif %}
- same => n,Queue(rpbx-{{ q.number }},{{ "" if q.music else "r" }}{{ one_call if q.members | select("in", single_numbers) | list else from_caller }},,,{{ q.max_wait }},,{{ picked_up }})
+ same => n,Queue(rpbx-{{ q.number }},{{ "" if q.music else "r" }}{{ "c" if q.survey }}{{ one_call if q.members | select("in", single_numbers) | list else from_caller }},,,{{ q.max_wait }},,{{ "rpbx-survey-" ~ q.number if q.survey else picked_up }})
 {% if language != "en" %}
  same => n,Set(CHANNEL(language)=${CHANNEL(language):0:-6})
 {% endif %}
@@ -373,6 +373,9 @@ exten => s,1,Set(RPBX_IVR_STEPS=$[0${RPBX_IVR_STEPS} + 1])
  same => n,Set(RPBX_RULE_QUEUE=)
 {% endif %}
  same => n,NoOp(RaushPBX queue {{ q.number }}: ${QUEUESTATUS})
+{% if q.survey %}
+ same => n,GotoIf($["${QUEUESTATUS}" = "CONTINUE"]?rpbx-survey,{{ q.number }},1)
+{% endif %}
  same => n,ExecIf($["${QUEUESTATUS}" =~ "{{ queue_refused }}"]?QueueLog(rpbx-{{ q.number }},${UNIQUEID},NONE,RPBXREFUSED,${QUEUESTATUS}))
  same => n,GotoIf($["${QUEUESTATUS}" =~ "{{ queue_fallback }}"]?fallback)
  same => n,Hangup()
@@ -380,7 +383,57 @@ exten => s,1,Set(RPBX_IVR_STEPS=$[0${RPBX_IVR_STEPS} + 1])
  same => n,Hangup()
  same => n(loop),Log(NOTICE,RaushPBX queue {{ q.number }}: more than {{ max_steps }} menus, groups and queues in one call)
  same => n,Hangup()
+
+; With a survey: on the phone of the agent who picked up. Also there without one, for a caller who
+; was already waiting when it was switched off.
+[rpbx-survey-{{ q.number }}]
+exten => s,1,Gosub(rpbx-survey-possible,s,1({{ q.number }}))
+ same => n,Goto({{ picked_up }},s,1)
 {% endfor %}
+
+;---------------------------------------------------------------- survey after a call in a queue
+; Option c of Queue() brings the caller here when the agent has hung up. The agent's own call has
+; ended by then, so they are free at once. Three things decide about the survey:
+;   - the caller comes from outside (their channel belongs to a trunk),
+;   - the agent who picked up is still the one they talked to: after an attended transfer the
+;     caller is connected to somebody else, and it would not be clear who is judged (a blind
+;     transfer leaves the queue and never comes here),
+;   - the queue the caller is in now: after a transfer to another queue that one counts.
+; Queue log: RPBXSURVEYON when an agent picks up and a survey is possible, RPBXSURVEY at the end of
+; the survey with the score ("none" without one) and how many seconds it took.
+; These contexts are always here: a survey that is running goes on to its end when it is switched off.
+
+; On the phone of the agent who picked up: Gosub(rpbx-survey-possible,s,1(<queue>)).
+[rpbx-survey-possible]
+exten => s,1,GotoIf($["${MASTER_CHANNEL(CHANNEL(endpoint)):0:6}" != "trunk-"]?end)
+ same => n,Set(LOCAL(member)=${FILTER(0-9,${CUT(CUT(CHANNEL,-,1),/,2)})})
+ same => n,Set(MASTER_CHANNEL(RPBX_SURVEY)=${member})
+ same => n,QueueLog(rpbx-${ARG1},${MASTER_CHANNEL(UNIQUEID)},${member},RPBXSURVEYON)
+ same => n(end),Return()
+
+; The caller, alone: the extension is the number of the queue. One key, which also counts while the
+; sentence is still played, and one more try.
+[rpbx-survey]
+exten => _X!,1,GotoIf($["${RPBX_SURVEY}" = "" | "${CONNECTEDLINE(num)}" != "${RPBX_SURVEY}"]?end)
+ same => n,Set(RPBX_SURVEY_QUEUE=${EXTEN})
+ same => n,Set(RPBX_SURVEY_START=${EPOCH})
+ same => n,Set(RPBX_SURVEY_SCORE=none)
+ same => n,Set(CHANNEL(hangup_handler_push)=rpbx-survey-end,s,1)
+ same => n,Wait(0.5)
+ same => n,Read(RPBX_SURVEY_KEY,rpbx-survey-ask,1,,1,7)
+ same => n,GotoIf(${REGEX("^[1-5]$" ${RPBX_SURVEY_KEY})}?score)
+ same => n,Read(RPBX_SURVEY_KEY,${IF($["${READSTATUS}" = "TIMEOUT"]?rpbx-survey-ask:rpbx-survey-invalid)},1,,1,7)
+ same => n,GotoIf(${REGEX("^[1-5]$" ${RPBX_SURVEY_KEY})}?score)
+ same => n,Playback(vm-goodbye)
+ same => n(end),Hangup()
+ same => n(score),Set(RPBX_SURVEY_SCORE=${RPBX_SURVEY_KEY})
+ same => n,Playback(rpbx-survey-thanks)
+ same => n,Hangup()
+
+; When the caller's call ends, whoever ended it.
+[rpbx-survey-end]
+exten => s,1,QueueLog(rpbx-${RPBX_SURVEY_QUEUE},${UNIQUEID},${RPBX_SURVEY},RPBXSURVEY,${RPBX_SURVEY_SCORE}|$[${EPOCH} - ${RPBX_SURVEY_START}])
+ same => n,Return()
 {% for s in schedules %}
 
 ;---------------------------------------------------------------- office hours {{ s.id }}

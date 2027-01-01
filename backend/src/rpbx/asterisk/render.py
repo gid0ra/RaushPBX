@@ -99,6 +99,8 @@ NOTIFY_ENDPOINT = "rpbx-notify"
 # have a sentence uses the prompts of Asterisk ("extension 1 0 0 1 is on the phone") when it is
 # English; in other languages these pieces do not fit together, so only the tone is left.
 SENTENCES = ("rpbx-busy", "rpbx-no-answer", "rpbx-offline")
+# A survey needs all of these (rpbx.survey).
+SURVEY_SENTENCES = ("rpbx-survey-ask", "rpbx-survey-thanks", "rpbx-survey-invalid")
 # Option of Dial and Queue, see [rpbx-one-call] in the template.
 _ONE_CALL = "b(rpbx-one-call^s^1(${CHANNEL}))"
 # The same place without that limit, when calls may be recorded: [rpbx-rec-from].
@@ -407,6 +409,8 @@ class RenderedQueue:
     # Id of a RenderedMusic; None: the music of the image.
     music_id: int | None = None
     record: str = "default"
+    # Ask callers from outside for a score after the call.
+    survey: bool = False
 
     def __post_init__(self) -> None:
         if not (_digits(self.number) and len(self.number) <= 8):

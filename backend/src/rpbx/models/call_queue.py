@@ -39,6 +39,8 @@ class CallQueue(Base):
     announce: Mapped[str] = mapped_column(String(8), nullable=False, server_default="off")
     # Recording of the calls that come through it, as for an extension.
     recording: Mapped[str] = mapped_column(String(8), nullable=False, server_default="default")
+    # Ask callers from outside for a score after the call (only while rpbx.survey is on).
+    survey: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     fallback: Mapped[dict[str, Any]] = mapped_column(
         JSONB, nullable=False, server_default='{"type": "hangup"}'
     )

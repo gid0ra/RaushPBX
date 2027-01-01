@@ -1,6 +1,7 @@
 """Call records: list with filters and paging, CSV export, summary (viewer reads), and the
 retention setting (admin changes)."""
 
+from dataclasses import asdict
 from datetime import date, datetime, time, timedelta
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -10,12 +11,12 @@ from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from rpbx import call_recordings, csv_io, excel
+from rpbx import call_recordings, csv_io, excel, survey
 from rpbx import call_records as cr
 from rpbx.api.recordings import RecordingOut
 from rpbx.api.reports import Counts, Language, excel_response
 from rpbx.audit import audit
-from rpbx.auth.deps import client_ip, require
+from rpbx.auth.deps import client_ip, need, require
 from rpbx.call_settings import pbx_timezone
 from rpbx.deps import get_session as get_db
 from rpbx.errors import AppError
@@ -46,6 +47,7 @@ Result = Literal[
     "invalid",
 ]
 Lost = Literal["any", "queue", "menu", "ring", "voicemail", "refused"]
+SurveyKind = Literal["asked", "scored", "low", "1", "2", "3", "4", "5", "transferred", "off"]
 Role = Literal["made", "received", "missed", "not-taken"]
 QueueResult = Literal["answered", "abandoned", "left", "unfinished", "refused"]
 
@@ -121,6 +123,16 @@ async def call_filter(
         Literal["answered", "not-picked-up"],
         Query(description="not-picked-up: the member's phone rang in vain"),
     ] = "answered",
+    survey: Annotated[
+        SurveyKind | None,
+        Query(
+            description="The survey after the call: asked (played, or the caller hung up first), "
+            "scored, low (1 or 2), a score, transferred (no survey), or off"
+        ),
+    ] = None,
+    score_id: Annotated[
+        int | None, Query(ge=1, le=2**63 - 1, description="The call with this low score")
+    ] = None,
     recorded: Annotated[
         bool, Query(description="Calls with a recording (needs recordings.listen)")
     ] = False,
@@ -142,9 +154,16 @@ async def call_filter(
     in_queue = None
     if queue:
         in_queue = QueueFilter(
-            queue, queue_result, wait_from, wait_to, member, member_result == "answered"
+            queue,
+            queue_result,
+            wait_from,
+            wait_to,
+            member,
+            member_result == "answered",
+            survey=survey,
+            score_id=score_id,
         )
-    elif queue_result or member or wait_from is not None or wait_to is not None:
+    elif any(x is not None for x in (queue_result, member, wait_from, wait_to, survey, score_id)):
         raise AppError(422, "cdr.invalid_filter", "This filter needs a queue")
     return cr.CallFilter(
         start_from,
@@ -176,6 +195,12 @@ class MenuStepOut(BaseModel):
     keys: list[str] = Field(description='Keys pressed there; "-" = no valid key, fallback used')
 
 
+class ScoreOut(BaseModel):
+    queue: str
+    member: str = Field(description="The extension that picked up in the queue")
+    score: int = Field(ge=1, le=5, description="1 = very poor, 5 = excellent")
+
+
 class CallOut(BaseModel):
     id: int
     start: datetime | None
@@ -191,6 +216,9 @@ class CallOut(BaseModel):
     result: Result
     records: int = Field(description="Call records of this call (e.g. one per trunk tried)")
     menus: list[MenuStepOut] = Field(description="Voice menus the call passed, in order")
+    scores: list[ScoreOut] = Field(
+        default=[], description="What the caller answered in the survey, one for each queue"
+    )
     recording: RecordingOut | None = Field(
         default=None, description="Only with the permission recordings.listen"
     )
@@ -222,6 +250,9 @@ async def list_calls(
     async with slot(f.start_from, f.start_to):
         calls, total = await cr.list_calls(db, f, page, page_size)
     items = [CallOut.model_validate(c, from_attributes=True) for c in calls]
+    scores = await survey.of_calls(db, [c.key for c in calls])
+    for call, item in zip(calls, items, strict=True):
+        item.scores = [ScoreOut(**asdict(s)) for s in scores.get(call.key, [])]
     if "recordings.listen" in user.permissions:
         found = await call_recordings.of_calls(db, [c.key for c in calls])
         for call, item in zip(calls, items, strict=True):
@@ -336,6 +367,10 @@ async def put_settings(
     days = cr.validate_retention(body.retention_days)
     old = await cr.retention_days(db)
     if days != old:
+        # A recording goes with its call at the latest: keeping calls shorter can delete recordings.
+        keep = (await call_recordings.load_settings(db)).keep_days
+        if min(days, keep) < min(old, keep):
+            need(user, "recordings.settings")
         row = await db.get(AppSetting, cr.RETENTION_KEY)
         if row is None:
             db.add(AppSetting(key=cr.RETENTION_KEY, value=days))

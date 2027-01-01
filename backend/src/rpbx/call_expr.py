@@ -8,6 +8,8 @@ ANSWERED = CallRecord.disposition == "ANSWERED"
 PICKED_UP = and_(
     ANSWERED, func.coalesce(CallRecord.dstchannel, "") != "", CallRecord.rpbx_result.is_(None)
 )
+# The time a caller spends in the survey after the agent has left: no other phone was tried.
+SURVEY = func.coalesce(CallRecord.dcontext, "") == "rpbx-survey"
 SERVICE = and_(
     CallRecord.rpbx_direction == "internal",
     or_(CallRecord.rpbx_to == "600", CallRecord.rpbx_to.startswith("*")),

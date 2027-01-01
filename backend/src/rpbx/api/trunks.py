@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from rpbx.api.asterisk import request_apply
 from rpbx.audit import audit
-from rpbx.auth.deps import client_ip, require
+from rpbx.auth.deps import client_ip, need, require
 from rpbx.crypto import SecretBox
 from rpbx.deps import get_session as get_db
 from rpbx.errors import AppError
@@ -199,6 +199,7 @@ async def update_trunk(
             setattr(trunk, field, value)
             changed.append(field)
 
+    before = (trunk.host, trunk.port)
     if "label" in sent and body.label is not None:
         set_("label", validate_label(body.label))
     if "type" in sent and body.type is not None:
@@ -223,6 +224,13 @@ async def update_trunk(
         set_("max_channels", validate_max_channels(body.max_channels))
     if "enabled" in sent and body.enabled is not None:
         set_("enabled", body.enabled)
+    if (
+        (trunk.host, trunk.port) != before
+        and trunk.secret_enc is not None
+        and "password" not in sent
+    ):
+        # The saved password would go to another server: type it again, or have the right to see it.
+        need(user, "trunks.secrets")
     if "password" in sent:
         trunk.secret_enc = (
             box(request).encrypt(validate_password(body.password)) if body.password else None

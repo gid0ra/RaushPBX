@@ -244,6 +244,70 @@ def test_secrets_do_not_come_with_change(admin, other):
     assert nora.patch("/api/extensions/1001", json={"enabled": False}).status_code == 403
 
 
+def test_a_new_password_is_as_good_as_the_old_one(admin, other):
+    """Setting one tells it too: who may change an extension cannot take it over."""
+    assert admin.post("/api/extensions", json={"number": "1001", "display_name": "A"}).is_success
+    boss = _as(other, "nora", _role(admin, "Desk", "extensions.manage")["key"])
+    url = "/api/extensions/1001"
+    # A mailbox that was never on has no PIN to protect.
+    pin = {"voicemail": True, "voicemail_pin": "4827"}
+    assert boss.patch(url, json={"display_name": "B", **pin}).status_code == 200
+    for body in ({"password": "Abcdefgh12345678xyz"}, {"voicemail_pin": "5938"}):
+        assert _code(boss.patch(url, json=body)) == (403, "auth.forbidden"), body
+        assert admin.patch(url, json=body).status_code == 200, body
+    for what in ("regenerate-secret", "regenerate-voicemail-pin"):
+        assert _code(boss.post(f"{url}/{what}")) == (403, "auth.forbidden")
+    _user("sam", _role(admin, "Keys", "extensions.secrets")["key"])
+    assert login(other, "sam").status_code == 200
+    assert other.post(f"{url}/regenerate-secret").status_code == 200
+    assert other.patch(url, json={"display_name": "C"}).status_code == 403
+
+
+def test_a_saved_trunk_password_goes_to_no_other_server(admin, other):
+    _sql("DELETE FROM trunks")
+    trunk = {
+        "name": "line",
+        "label": "Line",
+        "type": "registration",
+        "host": "sip.example.com",
+        "username": "u1",
+        "password": "Secret-pass-1",
+    }
+    try:
+        assert admin.post("/api/trunks", json=trunk).status_code == 201
+        boss = _as(other, "nora", _role(admin, "Lines", "trunks.manage")["key"])
+        assert boss.patch("/api/trunks/line", json={"label": "New"}).status_code == 200
+        same = {"host": "sip.example.com", "label": "Same"}
+        assert boss.patch("/api/trunks/line", json=same).status_code == 200
+        for body in ({"host": "sip.example.net"}, {"port": 5099}):
+            assert _code(boss.patch("/api/trunks/line", json=body)) == (403, "auth.forbidden")
+        assert admin.get("/api/trunks/line").json()["host"] == "sip.example.com"
+        typed = {"host": "sip.example.net", "password": "Secret-pass-2"}
+        assert boss.patch("/api/trunks/line", json=typed).status_code == 200
+        assert admin.patch("/api/trunks/line", json={"port": 5099}).status_code == 200
+    finally:
+        _sql("DELETE FROM trunks")
+
+
+def test_keeping_calls_shorter_cannot_delete_recordings(admin, other):
+    boss = _as(other, "nora", _role(admin, "Setup", "system.settings", "reports.view")["key"])
+    url = "/api/settings/call-records"
+    old = admin.get(url).json()["retention_days"]
+    keep = admin.get("/api/recordings/settings").json()
+    try:
+        days = {k: keep[k] for k in ("all", "max_gb")} | {"keep_days": 90}
+        assert admin.put("/api/recordings/settings", json=days).status_code == 200
+        assert boss.put(url, json={"retention_days": 100}).status_code == 200
+        assert _code(boss.put(url, json={"retention_days": 60})) == (403, "auth.forbidden")
+        assert boss.get(url).json() == {"retention_days": 100}
+        assert admin.put(url, json={"retention_days": 60}).status_code == 200
+        assert boss.put(url, json={"retention_days": 80}).status_code == 200  # longer is fine
+    finally:
+        admin.put(url, json={"retention_days": old})
+        back = {k: keep[k] for k in ("all", "max_gb", "keep_days")}
+        assert admin.put("/api/recordings/settings", json=back).status_code == 200
+
+
 def test_recording_rules_are_for_admins(admin, other):
     changer = _role(admin, "Changer", "extensions.manage", "queues.manage")
     nora = _as(other, "nora", changer["key"])
@@ -350,7 +414,7 @@ def test_existing_users_keep_their_role_over_the_update(admin):
     _user("oper", Role.operator)
     made = _role(admin, "Desk", "hours.view")
     _user("nora", made["key"])
-    downgrade(TEST_DATABASE_URL, "0031")
+    downgrade(TEST_DATABASE_URL, "0033")
     try:
         before = _sql("SELECT username, role FROM users ORDER BY username")[0].all()
         # The version before knows no other role; nobody gets more than they had.

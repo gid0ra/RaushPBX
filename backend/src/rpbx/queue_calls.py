@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 
 from sqlalchemy import Integer, Select, and_, case, cast, func, select
 from sqlalchemy.dialects.postgresql import distinct_on
+from sqlalchemy.orm import aliased
 
 from rpbx.call_expr import call_key_expr, talk_expr
 from rpbx.models import CallRecord, QueueEvent
@@ -22,6 +23,14 @@ OUTCOMES = ("answered", "abandoned", "left", "unfinished", "refused")
 ANY = "any"
 _LEFT = ("EXITWITHTIMEOUT", "EXITEMPTY", "EXITWITHKEY")
 _EVENTS = ("ENTERQUEUE", "CONNECT", "ABANDON", "RPBXREFUSED", *_LEFT)
+# The survey after a call (rpbx.survey). asked: it was played or could have been (the caller hung up
+# first); transferred: the agent passed the call on, so nobody is judged; off: answered without a
+# survey (switched off at that time, or a call from an extension).
+SURVEY_ON, SURVEY = "RPBXSURVEYON", "RPBXSURVEY"
+SURVEY_KINDS = ("asked", "transferred", "off")
+SURVEY_FILTERS = (*SURVEY_KINDS, "scored", "low", "1", "2", "3", "4", "5")
+LOW = 2  # this score and the ones below are followed up
+_MOVED = ("BLINDTRANSFER", "ATTENDEDTRANSFER")
 
 
 @dataclass(frozen=True)
@@ -32,6 +41,8 @@ class QueueFilter:
     wait_to: int | None = None  # seconds, not included
     member: str | None = None
     picked_up: bool = True  # with member: took the call, or let it ring
+    survey: str | None = None  # one of SURVEY_FILTERS; member is then who was judged
+    score_id: int | None = None  # the one call with this score
 
 
 def _number(value):
@@ -131,10 +142,107 @@ def not_picked_up(visit, start: datetime | None, end: datetime | None) -> Select
     )
 
 
+def score_expr(event=QueueEvent):
+    """The score of an event of the survey as text; anything that is not a score is not there."""
+    value = func.coalesce(event.data1, func.split_part(event.data, "|", 1))
+    return case((event.event == SURVEY, func.substring(value, "^[1-5]$")))
+
+
+def surveys(
+    legs_where: Sequence, start: datetime | None, end: datetime | None, queue: str = ANY
+) -> Select:
+    """One row per call that was answered in a queue: call_key, queue, kind (SURVEY_KINDS), member
+    (who is judged), score (a number or nothing), event_id (the score's), caller and start. A call
+    that was answered in several queues counts once, for the last one with a survey."""
+    q = QueueEvent
+
+    def last(*names: str):
+        return func.max(q.id).filter(q.event.in_(names))
+
+    where = [*_in_period(start, end), q.event.in_(("CONNECT", SURVEY_ON, SURVEY, *_MOVED))]
+    if queue != ANY:
+        where.append(q.queuename == QUEUE_PREFIX + queue)
+    events = (
+        select(
+            q.callid,
+            q.queuename,
+            last(SURVEY_ON).label("possible"),
+            last(SURVEY).label("played"),
+            last(*_MOVED).label("moved"),
+        )
+        .where(*where)
+        .group_by(q.callid, q.queuename)
+        .subquery()
+    )
+    key = call_key_expr()
+    legs = (
+        select(
+            key.label("call_key"),
+            CallRecord.uniqueid,
+            func.min(CallRecord.rpbx_from).label("caller"),
+            func.min(func.min(CallRecord.start)).over(partition_by=key).label("start"),
+        )
+        .where(*legs_where)
+        .group_by(key, CallRecord.uniqueid)
+        .subquery()
+    )
+    e, judged = events.c, aliased(QueueEvent)
+    rank = case(
+        (e.played.is_not(None), 0),
+        (e.possible > func.coalesce(e.moved, 0), 0),
+        (e.possible.is_not(None), 1),
+        else_=2,
+    )
+    rows = (
+        select(
+            legs.c.call_key,
+            func.substr(e.queuename, len(QUEUE_PREFIX) + 1).label("queue"),
+            rank.label("rank"),
+            case(*((rank == i, name) for i, name in enumerate(SURVEY_KINDS))).label("kind"),
+            judged.agent.label("member"),
+            cast(score_expr(judged), Integer).label("score"),
+            judged.id.label("event_id"),
+            legs.c.caller,
+            legs.c.start,
+        )
+        .join_from(events, legs, legs.c.uniqueid == e.callid)
+        .outerjoin(judged, judged.id == func.coalesce(e.played, e.possible))
+        .subquery()
+    )
+    r = rows.c
+    return (
+        select(rows)
+        .ext(distinct_on(r.call_key))
+        .order_by(r.call_key, r.rank, r.event_id.desc().nulls_last(), r.queue)
+    )
+
+
+def _survey_keys(
+    f: QueueFilter, legs_where: Sequence, start: datetime | None, end: datetime | None
+) -> Select:
+    s = surveys(legs_where, start, end, f.queue).subquery().c
+    query = select(s.call_key)
+    if f.survey in SURVEY_KINDS:
+        query = query.where(s.kind == f.survey)
+    elif f.survey == "scored":
+        query = query.where(s.score.is_not(None))
+    elif f.survey == "low":
+        query = query.where(s.score <= LOW)
+    elif f.survey:
+        query = query.where(s.score == int(f.survey))
+    if f.score_id is not None:
+        query = query.where(s.event_id == f.score_id, s.score.is_not(None))
+    if f.member:
+        query = query.where(s.member == f.member)
+    return query
+
+
 def keys(
     f: QueueFilter, legs_where: Sequence, start: datetime | None, end: datetime | None
 ) -> Select:
     """The calls a number of the queue report counts."""
+    if f.survey or f.score_id is not None:
+        return _survey_keys(f, legs_where, start, end)
     visit = visits(legs_where, start, end, f.queue).subquery()
     if f.member and not f.picked_up:
         missed = not_picked_up(visit, start, end).subquery().c

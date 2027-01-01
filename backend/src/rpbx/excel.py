@@ -26,6 +26,7 @@ from rpbx.reports import COUNTS, EXTENSION_COUNTS, QUEUE_COUNTS, Report
 MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 LANGUAGES = ("en", "fa")
 _DATE, _TIME, _PERCENT, _NUMBER = "yyyy-mm-dd", "yyyy-mm-dd hh:mm:ss", "0%", "[=0]0;[<0.1]0.00;0.0"
+_SCORE = "0.0"
 
 
 @cache
@@ -56,7 +57,7 @@ class Book:
         self.hour = self.book.add_format({"bold": True, "bottom": 1, "align": "center"})
         self.title = self.book.add_format({"bold": True, "font_size": 14})
         self.formats = {
-            f: self.book.add_format({"num_format": f}) for f in (_DATE, _TIME, _PERCENT)
+            f: self.book.add_format({"num_format": f}) for f in (_DATE, _TIME, _PERCENT, _SCORE)
         }
         self.shade = self.book.add_format({"num_format": _NUMBER, "align": "center"})
         self.text_format = self.book.add_format({"num_format": "@"})
@@ -126,6 +127,8 @@ class Book:
             sheet.write_datetime(row, column, value, self.formats[_DATE])
         elif isinstance(value, int):
             sheet.write_number(row, column, value)
+        elif isinstance(value, float):
+            sheet.write_number(row, column, value, self.formats[_SCORE])
         else:
             sheet.write_string(row, column, value, self.text_format)
 
@@ -262,9 +265,11 @@ def report_file(
     members: dict[str, list[dict]],
     trends: dict,
     rates: dict[str, dict],
+    survey: dict,
     language: str,
 ) -> BinaryIO:
-    """``trends`` and ``rates`` (by scale): of ``report_trends``, for the charts."""
+    """``trends`` and ``rates`` (by scale): of ``report_trends``, for the charts. ``survey``: of
+    ``report_survey``, with its spans by scale."""
     counts = [(key, 12) for key in COUNTS]
 
     def day_text(day: date) -> str:
@@ -322,6 +327,8 @@ def report_file(
             ),
         )
         excel_charts.add(charts, report, days, trends, rates)
+        if survey["since"]:  # never switched on: nothing about it
+            excel_charts.add_survey(charts, report, survey)
         charts.finish()
 
     return _file(language, fill)

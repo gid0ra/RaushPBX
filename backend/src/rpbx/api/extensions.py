@@ -232,7 +232,9 @@ async def update_extension(
     if body.enabled is not None:
         ext.enabled = body.enabled
         changed.append("enabled")
+    # Whoever sets the password or the PIN knows it: it opens the extension, or its mailbox.
     if body.password is not None:
+        need(user, "extensions.secrets")
         ext.secret_enc = box(request).encrypt(validate_sip_password(body.password))
         changed.append("password")
     details: dict[str, object] = {}
@@ -256,6 +258,8 @@ async def update_extension(
             ext.recording = recording
             changed.append("recording")
     if body.voicemail_pin is not None:
+        if ext.voicemail_pin_enc is not None:  # without one the mailbox was never on
+            need(user, "extensions.secrets")
         pin = validate_voicemail_pin(body.voicemail_pin, number)
         ext.voicemail_pin_enc = box(request).encrypt(pin)
         changed.append("voicemail_pin")
@@ -325,7 +329,7 @@ async def regenerate_secret(
     number: Number,
     request: Request,
     db: Db,
-    user: Admin,
+    user: Secrets,
     length: Annotated[
         int,
         Query(
@@ -370,7 +374,9 @@ async def reveal_voicemail_pin(number: Number, request: Request, db: Db, user: S
     response_model=PinOut,
     summary="Generate a new voicemail PIN (admin, audited)",
 )
-async def regenerate_voicemail_pin(number: Number, request: Request, db: Db, user: Admin) -> PinOut:
+async def regenerate_voicemail_pin(
+    number: Number, request: Request, db: Db, user: Secrets
+) -> PinOut:
     ext = await _get(db, number)
     pin = new_voicemail_pin(number)
     ext.voicemail_pin_enc = box(request).encrypt(pin)

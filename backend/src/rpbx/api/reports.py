@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.background import BackgroundTask
 
-from rpbx import excel, report_trends, reports
+from rpbx import excel, report_survey, report_trends, reports
 from rpbx.audit import audit
 from rpbx.auth.deps import client_ip, require
 from rpbx.call_settings import pbx_timezone
@@ -24,6 +24,7 @@ settings_router = APIRouter(prefix="/settings/reports", tags=["settings"])
 Db = Annotated[AsyncSession, Depends(get_db)]
 Viewer = Annotated[User, Depends(require("reports.view"))]
 Admin = Annotated[User, Depends(require("system.settings"))]
+Follower = Annotated[User, Depends(require("reports.manage"))]
 Direction = Literal["internal", "outbound", "inbound"]
 Language = Annotated[Literal["en", "fa"], Query(description="Language of the headings")]
 
@@ -278,6 +279,71 @@ class RatesReport(BaseModel):
     spans: list[RateSpan]
 
 
+class ScoreCount(BaseModel):
+    score: int
+    count: int
+
+
+class SurveyMember(BaseModel):
+    number: str
+    name: str
+    asked: int
+    scored: int
+    average: float | None
+
+
+class FollowUp(BaseModel):
+    done_at: datetime | None = Field(description="Empty = nobody has taken care of it yet")
+    done_by: str | None
+
+
+class LowScore(FollowUp):
+    event_id: int = Field(description="score_id of the call list")
+    score: int
+    member: str
+    member_name: str
+    queue: str
+    queue_name: str
+    caller: str
+    start: datetime
+
+
+class SurveySpan(BaseModel):
+    first: date
+    last: date
+    asked: int
+    scored: int
+    average: float | None = Field(description="Of all scores of the span; empty without one")
+    finished: bool
+
+
+class SurveyReport(BaseModel):
+    """Scores of the survey after a call in a queue. Each call counts once."""
+
+    queue: str
+    since: datetime | None = Field(description="The first call that could have a survey")
+    asked: int = Field(
+        description="Answered calls in which the survey was played or could have been: the base"
+    )
+    scored: int = Field(description="Calls with a score")
+    average: float | None = Field(description="Of all scores of the period, 1 to 5")
+    scores: list[ScoreCount]
+    transferred: int = Field(description="Passed on by the agent: no survey, not in asked")
+    off: int = Field(description="Answered without a survey: switched off, or from an extension")
+    members: list[SurveyMember] = Field(description="By name")
+    low_total: int = Field(description="Scores of 1 and 2")
+    low_done: int = Field(description="Of them, taken care of")
+    low: list[LowScore] = Field(
+        description=f"At most {report_survey.LOW_ROWS}: open ones first, then the newest"
+    )
+    scale: Literal["weeks", "months"]
+    spans: list[SurveySpan]
+
+
+class FollowUpChange(BaseModel):
+    done: bool
+
+
 class ReportSettings(BaseModel):
     answer_target: int = Field(
         description=f"Seconds in a queue that count as answered in time "
@@ -341,6 +407,52 @@ async def rates_report(
         return RatesReport(**found[scale])
 
 
+@router.get("/survey", response_model=SurveyReport, summary="Scores of the survey in a period")
+async def survey_report(
+    db: Db,
+    _user: Viewer,
+    period: Period,
+    slot: UseSlot,
+    scale: Literal["weeks", "months"] = "weeks",
+    lang: Annotated[
+        Literal["en", "fa"], Query(description="fa: weeks from Saturday, Shamsi months")
+    ] = "en",
+    queue: QueueNumber = "",
+) -> SurveyReport:
+    persian = lang == "fa"
+    whole = report_trends.rates_period(period.last, period.zone, [scale], persian)
+    async with slot(min(period.start, whole.start), max(period.end, whole.end)):
+        found = await report_survey.summary(db, period, queue)
+        trend = await report_survey.trend(db, period.last, period.zone, [scale], persian, queue)
+        return SurveyReport(**found, scale=scale, spans=trend[scale])
+
+
+@router.put(
+    "/survey/scores/{event_id}",
+    response_model=FollowUp,
+    summary="Mark a low score as taken care of (admin)",
+)
+async def put_follow_up(
+    event_id: Annotated[int, Path(ge=1, le=2**63 - 1)],
+    body: FollowUpChange,
+    request: Request,
+    db: Db,
+    user: Follower,
+) -> FollowUp:
+    now, changed = await report_survey.follow_up(db, event_id, body.done, user.username)
+    if changed:
+        audit(
+            db,
+            "survey.follow_up",
+            actor=user,
+            target=f"score:{event_id}",
+            ip=client_ip(request),
+            details={"done": body.done},
+        )
+    await db.commit()
+    return FollowUp(**now)
+
+
 @settings_router.get("", response_model=ReportSettings, summary="Report settings")
 async def get_settings(db: Db, _user: Viewer) -> ReportSettings:
     return ReportSettings(answer_target=await reports.answer_target(db))
@@ -395,6 +507,10 @@ async def call_report_file(
         }
         trends = await report_trends.trends(db, period)
         rates = await report_trends.rates(db, period.last, period.zone, scales, persian)
+        survey = await report_survey.summary(db, period)
+        survey["spans"] = await report_survey.trend(db, period.last, period.zone, scales, persian)
         await db.commit()  # the file needs no connection
-        file = await in_thread(excel.report_file, report, before, members, trends, rates, lang)
+        file = await in_thread(
+            excel.report_file, report, before, members, trends, rates, survey, lang
+        )
     return excel_response(file, f"report-{period.first}-{period.last}.xlsx")

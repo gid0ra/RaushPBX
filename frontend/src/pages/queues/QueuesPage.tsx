@@ -1,10 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
 
 import { type Extension, extensionsApi } from "../../api/extensions";
 import { cleanDest, type Destination, menusApi } from "../../api/ivr";
 import { musicApi } from "../../api/music";
+import { callSettingsApi } from "../../api/trunks";
 import {
   ANNOUNCE,
   type Announce,
@@ -211,6 +213,9 @@ function QueueForm({
   const chosenMusic = musicId === undefined ? (library.data?.new_queue_music_id ?? null) : musicId;
   const [announce, setAnnounce] = useState<Announce>(queue?.announce ?? "off");
   const [recording, setRecording] = useState(queue?.recording ?? "default");
+  const [survey, setSurvey] = useState(queue?.survey ?? false);
+  const settings = useQuery({ queryKey: ["routes", "settings"], queryFn: callSettingsApi.get }).data;
+  const noVoice = (settings?.survey_missing ?? []).length > 0;
   const [fallback, setFallback] = useState<Destination>(queue?.fallback ?? { type: "hangup" });
   const [touched, setTouched] = useState(false);
   const errors = validateQueue({
@@ -240,6 +245,7 @@ function QueueForm({
         music_id: musicId === undefined && !library.data ? undefined : chosenMusic,
         announce,
         recording,
+        survey,
         fallback: cleanDest(fallback),
       };
       if (queue) await callQueuesApi.update(queue.number, body);
@@ -266,7 +272,7 @@ function QueueForm({
     <FormPanel
       title={editing ? t("queues.editTitle", { number: queue.number }) : t("queues.createTitle")}
       initial={queue?.name.trim().charAt(0)}
-      values={{ number, name, members, strategy, ringTime, maxWait, maxCallers, wrapupTime, music, musicId, announce, recording, fallback }}
+      values={{ number, name, members, strategy, ringTime, maxWait, maxCallers, wrapupTime, music, musicId, announce, recording, survey, fallback }}
       unsaved={unsaved}
       saving={save.isPending}
       onSubmit={onSubmit}
@@ -387,6 +393,36 @@ function QueueForm({
       </FormGroup>
       <FormGroup title={t("recordings.one")}>
         <RecordingRule id="queue-recording" value={recording} onChange={setRecording} />
+      </FormGroup>
+      <FormGroup title={t("queues.group.after")}>
+        <div>
+          <Switch
+            id="queue-survey"
+            label={t("queues.field.survey")}
+            help={t("queues.form.surveyHelp")}
+            checked={survey}
+            disabled={noVoice && !survey}
+            onChange={setSurvey}
+          />
+          {noVoice ? (
+            <p role="status" className="mt-1 text-sm text-warn">
+              {t("queues.form.surveyNoVoice")}{" "}
+              <Link to="/system/prompts" className="underline">
+                {t("routes.settings.messagesFix")}
+              </Link>
+            </p>
+          ) : (
+            survey &&
+            settings?.survey === false && (
+              <p role="status" className="mt-1 text-sm text-warn">
+                {t("queues.form.surveyOff")}{" "}
+                <Link to="/routes" className="underline">
+                  {t("queues.form.surveyOffLink")}
+                </Link>
+              </p>
+            )
+          )}
+        </div>
       </FormGroup>
       <FormGroup title={t("form.nobodyAnswers")}>
         <DestinationPicker

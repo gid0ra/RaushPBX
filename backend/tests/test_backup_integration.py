@@ -395,6 +395,43 @@ def test_older_schema_is_migrated(first, second):
     assert sql(second, "SELECT number FROM extensions") == [("1001",)]
 
 
+@pytest.fixture
+def nora(first):
+    """Somebody with a role that an admin made, on the first device."""
+
+    def clean():
+        sql(first, "DELETE FROM users WHERE username = 'nora'")
+        sql(first, "DELETE FROM roles WHERE key = 'r1'")
+
+    clean()
+    sql(first, OWN_ROLE)
+    sql(first, "INSERT INTO users (username, password_hash, role) VALUES ('nora', 'x', 'r1')")
+    yield
+    clean()
+
+
+OWN_ROLE = "INSERT INTO roles (key, name, permissions) VALUES ('r1', 'Desk', '[\"hours.view\"]')"
+ROLES = "SELECT u.role, r.permissions::text FROM users u JOIN roles r ON r.key = u.role"
+
+
+def test_own_roles_move_with_a_restore(first, second, nora):
+    restore(second, asyncio.run(backup.create(first, PASS)))
+    assert sql(second, f"{ROLES} WHERE username = 'nora'") == [("r1", '["hours.view"]')]
+
+
+def test_a_backup_from_before_the_roles(first, second, nora):
+    """Its users stay what they were; the roles of this device go with all that is replaced."""
+    downgrade(first.database_url, "0033")
+    try:
+        file = asyncio.run(backup.create(first, PASS))
+    finally:
+        upgrade(first.database_url)
+    sql(second, OWN_ROLE)
+    assert restore(second, file)["revision"] == "0033"
+    assert sql(second, "SELECT key FROM roles ORDER BY key") == [("admin",), ("operator",)]
+    assert sql(second, f"{ROLES} WHERE username = 'nora'") == [("operator", "[]")]
+
+
 def test_every_secret_column_is_known():
     assert set(backup._secret_columns()) >= {
         ("extensions", "secret_enc"),

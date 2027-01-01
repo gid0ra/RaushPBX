@@ -41,6 +41,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from rpbx import queue_calls
 from rpbx.call_expr import (
     SERVICE,
+    SURVEY,
     answer_expr,
     call_key_expr,
     rank_expr,
@@ -51,7 +52,7 @@ from rpbx.call_expr import (
 )
 from rpbx.errors import AppError
 from rpbx.menus import MENU_MAX, MENU_MIN
-from rpbx.models import AppSetting, CallRecord, CallRecording, QueueEvent
+from rpbx.models import AppSetting, CallRecord, CallRecording, QueueEvent, SurveyFollowUp
 from rpbx.queues import QUEUE_MAX, QUEUE_MIN
 from rpbx.ring_groups import GROUP_MIN
 
@@ -241,7 +242,7 @@ def calls_query(f: CallFilter) -> Select:
             func.coalesce(CallRecord.rpbx_trunk, "").label("trunk"),
             result_expr().label("result"),
             func.coalesce(SERVICE, False).label("service"),
-            func.count().over(partition_by=call_key).label("records"),
+            func.count().filter(~SURVEY).over(partition_by=call_key).label("records"),
             reached.label("reached"),
             func.first_value(CallRecord.rpbx_ivr)
             .over(
@@ -435,6 +436,11 @@ async def delete_old(db: AsyncSession, now: datetime | None = None) -> int:
     cutoff = (now or datetime.now(UTC)) - timedelta(days=days)
     result = await db.execute(delete(CallRecord).where(CallRecord.start < cutoff))
     await db.execute(delete(QueueEvent).where(QueueEvent.time < cutoff))
+    await db.execute(
+        delete(SurveyFollowUp).where(
+            ~select(QueueEvent.id).where(QueueEvent.id == SurveyFollowUp.event_id).exists()
+        )
+    )
     await db.commit()
     return result.rowcount or 0
 

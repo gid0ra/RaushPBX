@@ -88,8 +88,9 @@ function rates(scale: string, since: string | null) {
 function backend(
   user = OPERATOR,
   since: { calls: string | null; queues: string | null } = { calls: "2026-01-01T00:00:00Z", queues: "2026-01-01T00:00:00Z" },
+  asked = 20,
 ) {
-  const saved: number[] = [];
+  const saved: unknown[] = [];
   const ok = (body: unknown) => ({ status: 200, body });
   const calls = fakeApi({
     "GET /auth/me": ok(user),
@@ -117,6 +118,11 @@ function backend(
     }),
     "GET /reports/trends": (_i, url) => ok(trends(url.searchParams.get("queue")!, url.searchParams.get("from")!, since)),
     "GET /reports/rates": (_i, url) => ok(rates(url.searchParams.get("scale")!, since.calls)),
+    "GET /reports/survey": (_i, url) => ok(survey(url.searchParams.get("queue")!, url.searchParams.get("scale")!, asked)),
+    "PUT /reports/survey/scores/71": (init) => {
+      saved.push(JSON.parse(String(init?.body)).done);
+      return ok({ done_at: "2026-12-27T09:00:00Z", done_by: "admin" });
+    },
     "PUT /settings/reports": (init) => {
       saved.push(JSON.parse(String(init?.body)).answer_target);
       return ok({ answer_target: saved.at(-1) });
@@ -127,6 +133,29 @@ function backend(
     "GET /trunks": ok([]),
   });
   return { calls, saved };
+}
+
+function survey(queue: string, scale: string, asked = 20) {
+  const low = { member: "1002", member_name: "Ali", queue: "2200", queue_name: "Sales", start: "2026-12-22T09:00:00Z" };
+  return {
+    queue, scale, asked, since: asked ? "2026-12-15T08:00:00Z" : null,
+    scored: 15, average: 4.2, transferred: 3, off: 0,
+    scores: [[5, 8], [4, 4], [3, 1], [2, 1], [1, 1]].map(([score, count]) => ({ score, count })),
+    members: [
+      { number: "1002", name: "Ali", asked: 6, scored: 3, average: 2 },
+      { number: "1001", name: "Sara", asked: 14, scored: 12, average: 4.75 },
+    ],
+    low_total: 2, low_done: 1,
+    low: [
+      { ...low, event_id: 71, score: 1, caller: "02155550001", done_at: null, done_by: null },
+      { ...low, event_id: 72, score: 2, caller: "02155550002", done_at: "2026-12-23T09:00:00Z", done_by: "sara" },
+    ],
+    spans: [
+      { first: "2026-12-07", last: "2026-12-13", asked: 0, scored: 0, average: null, finished: true },
+      { first: "2026-12-14", last: "2026-12-20", asked: 4, scored: 0, average: null, finished: true },
+      { first: "2026-12-21", last: "2026-12-27", asked, scored: 15, average: 4.2, finished: true },
+    ],
+  };
 }
 
 function open(path: string) {
@@ -364,8 +393,64 @@ describe("Sales manager's report", () => {
     expect(filterOf(within(screen.getByTestId("member-1001")).getAllByRole("link")[0])).toEqual({
       queue: "2200", member: "1001",
     });
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Trends – queue Sales (2200)");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Trends and satisfaction – queue Sales (2200)");
     await waitFor(() => expect(screen.getByTestId("lengths")).toHaveTextContent(/12 answered calls · before: .?9/));
+  });
+
+  it("shows the scores of the survey, and every number leads to its calls", async () => {
+    const { calls } = backend();
+    open(`/reports/trends?${WEEK}&n=2200`);
+    expect(await screen.findByTestId("survey-average")).toHaveTextContent("4.2 of 5");
+    const base = screen.getByTestId("survey-base");
+    expect(base).toHaveTextContent("15 scores from 20 answered calls (75%)");
+    const queue = { queue: "2200" };
+    expect(within(base).getAllByRole("link").map(filterOf)).toEqual([
+      { ...queue, survey: "scored" }, { ...queue, survey: "asked" },
+    ]);
+    expect(filterOf(within(screen.getByTestId("share-score5")).getByRole("link"))).toEqual({ ...queue, survey: "5" });
+    expect(filterOf(within(screen.getByTestId("survey-apart")).getByRole("link"))).toEqual({ ...queue, survey: "transferred" });
+    // Few scores: the average says that it is too early.
+    expect(screen.getByTestId("survey-member-1002")).toHaveTextContent(`2.0 · ${en["reports.survey.few"]}`);
+    expect(screen.getByTestId("survey-member-1001")).toHaveTextContent("Sara (1001)4.8121486%");
+    expect(within(screen.getByTestId("survey-member-1001")).getAllByRole("link").map(filterOf)).toEqual([
+      { ...queue, member: "1001", survey: "scored" }, { ...queue, member: "1001", survey: "asked" },
+    ]);
+    const trend = within(screen.getByTestId("survey-trend"));
+    expect(trend.getByTestId("row-2026-12-07")).toHaveTextContent(en["reports.noData"]); // before the survey
+    expect(trend.getByTestId("row-2026-12-14")).toHaveTextContent("04–"); // no score is not 0
+    expect(trend.getByTestId("row-2026-12-21")).toHaveTextContent("15204.2");
+    await userEvent.click(trend.getByRole("radio", { name: en["reports.scale.months"] }));
+    await waitFor(() => expect(calls).toContain(`GET /reports/survey?${WEEK}&scale=months&lang=en&queue=2200`));
+  });
+
+  it("marks a low score as followed up", async () => {
+    const { calls, saved } = backend(ADMIN);
+    open(`/reports/trends?${WEEK}`);
+    const low = within(await screen.findByTestId("low-71"));
+    expect(filterOf(low.getByRole("link"))).toEqual({ queue: "any", score_id: "71" });
+    expect(screen.getByTestId("low-count")).toHaveTextContent("2 low scores, 1 followed up");
+    expect(screen.getByTestId("low-72")).toHaveTextContent("sara");
+    const loads = () => calls.filter((c) => c.startsWith("GET /reports/survey?")).length;
+    const before = loads();
+    await userEvent.click(low.getByRole("button"));
+    await waitFor(() => expect(saved).toEqual([true]));
+    await waitFor(() => expect(loads()).toBe(before + 1)); // shows what others marked, too
+  });
+
+  it("operators see who followed up, and cannot mark", async () => {
+    backend(OPERATOR);
+    open(`/reports/trends?${WEEK}`);
+    expect(await screen.findByTestId("low-71")).toHaveTextContent(en["reports.survey.low.open"]);
+    expect(within(screen.getByTestId("survey-low")).queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("says once that there was no survey, without zeros", async () => {
+    backend(ADMIN, undefined, 0);
+    open(`/reports/trends?${WEEK}`);
+    expect(await screen.findByText(en["reports.survey.none"])).toBeInTheDocument();
+    for (const id of ["survey-trend", "survey-members", "survey-low"])
+      expect(screen.queryByTestId(id)).not.toBeInTheDocument();
+    expect(screen.getByTestId("survey")).not.toHaveTextContent(/\d/);
   });
 
   it("the trends say no data where nothing is stored", async () => {

@@ -247,6 +247,7 @@ Calls to other numbers go to the **default destination** in **Call settings** at
 - **Outside calls at the same time (all trunks)**: an overall limit; empty = no limit.
 - **Extensions get a second call while they are in a call**: on at first. Each extension can differ, see [below](#a-second-call-during-a-call).
 - **Tell callers why a call did not work**: on in new installations; after an update it is off until you switch it on. See [below](#messages-when-a-call-does-not-work).
+- **Survey after queue calls**: the main switch of the survey, off at first. See [Survey after a call](#survey-after-a-call).
 - Emergency numbers (`110`, `112`, `115`, `125`) are never blocked by a limit or a permission.
 
 ### Messages when a call does not work
@@ -308,6 +309,7 @@ Menu **Reports**, tab **Call records**, for admins and operators. Nobody can cha
   - **No route**: an incoming number without a route;
   - **Invalid number**: the number does not exist here. The caller hears a message in the language of the phone prompts, and the call ends.
 - **PBX service** is a call to the PBX itself, such as the echo test (600) or voicemail (`*97`). **Unknown** means the PBX took the call and nothing recorded says whether a person answered; it does not count as answered.
+- **Score 4 of 5** under the result: what the caller answered in the [survey after a queue call](#survey-after-a-call).
 - Calls to the PBX itself are in the list, but not in "calls today", the answered calls or any other count; they are shown apart.
 - Filters: days, extension, number (any part of it), direction, result and voice menu. For up to 31 days the page refreshes every 5 seconds; a longer period only when you open it again. Days and times are those of the PBX, whatever the time zone of your computer; its name is below the filters. The same goes for every time in the panel.
 - When you come from a number of a report, a line above the list says which calls are shown; **Remove** takes this extra filter away. The filters are in the address of the page, so a link to it shows the same list.
@@ -347,7 +349,7 @@ Menu **Recordings**, only for admins: an operator sees no recording, no button a
 
 ### Sales manager's report
 
-Menu **Reports**: **Summary**, **Queues**, **Extensions**, **Hours** and **Trends**. Choose a period at the top (at most 366 days); the tabs keep it. In Persian, "this month" and "last month" are Shamsi months. Every number is compared with the period before: as many days, right before the first one. Nearly every number is a link to the list of exactly the calls it counts; averages and talk times are not.
+Menu **Reports**: **Summary**, **Queues**, **Extensions**, **Hours** and **Trends and satisfaction**. Choose a period at the top (at most 366 days); the tabs keep it. In Persian, "this month" and "last month" are Shamsi months. Every number is compared with the period before: as many days, right before the first one. Nearly every number is a link to the list of exactly the calls it counts; averages and talk times are not.
 
 A long period with many calls takes some seconds; the panel then says "Calculating…". Only a few long reports run at the same time, so that calls and phones are not slowed down. When too many wait, the panel asks you to try again in a moment.
 
@@ -376,7 +378,7 @@ What the numbers mean:
 | **Where calls came from** | The last queue or ring group before the extension; **Direct** when there was none. |
 | **Talk time** | From the answer by a person to the end; waiting and voice menus are not in it. |
 
-**Trends** shows, for all calls or for one queue:
+**Trends and satisfaction** shows, for all calls or for one queue:
 
 | Chart | Counted |
 |---|---|
@@ -388,7 +390,23 @@ What the numbers mean:
 
 The line charts do not begin at 0 %: the lowest value of the scale is written beside them.
 
-- **Download Excel** saves the whole period: summary with the period before, days, hours, extensions, queues and members, with Shamsi and Gregorian dates. The sheet **Charts** has real Excel charts of the numbers in the same file: incoming calls per day, answer rate of 8 weeks and 12 months, answers in time per day, length of conversations, and the calls and talk time of the queue members. You can edit them, and they change with the numbers. The hours of the week are a table with colours, because Excel has no such chart. The file looks back 12 months, so with very many calls it takes a few seconds longer.
+**Customer satisfaction**, on the same page, comes from the [survey after a queue call](#survey-after-a-call). Without a survey in the period there is only one sentence.
+
+| Number | Counted |
+|---|---|
+| **Average** | All scores of the period, added up and divided by their number. It is never made from the averages of members or days. |
+| **Scores from answered calls** | The answered calls are those in which the survey was played or could have been, so also those in which the caller hung up first. The percentage is the share of them with a score. |
+| **Passed on by the member** | Calls that were transferred and had no survey afterwards. They are not in the answered calls above. |
+| **Answered without a survey** | The survey was switched off then, or the call came from an extension. Not in the answered calls above either. |
+| **Score 5 to 1** | How many callers pressed this key, and their share of all scores. |
+| **Average score** of 8 weeks or 12 months | Up to the end of the period. A week without a score is a gap, not 0. |
+| **Scores by member** | The score belongs to the member who picked up last. With fewer than 10 scores the average is grey: too few to judge. |
+| **Low scores to follow up** | Scores of 1 and 2, the open ones first. The time opens the call. At most 200 are listed. |
+
+- Every call counts once. If it was answered in several queues, the last one with a survey counts; with one queue chosen, only what happened there.
+- Call the customer back, then press **Followed up**: everybody sees who did it and when, and it is written to the audit log. If two people press it, the first one stays. **Undo** opens it again. Users who can only read see the list but cannot mark.
+
+- **Download Excel** saves the whole period: summary with the period before, days, hours, extensions, queues and members, with Shamsi and Gregorian dates. The sheet **Charts** has real Excel charts of the numbers in the same file: incoming calls per day, answer rate of 8 weeks and 12 months, answers in time per day, length of conversations, the calls and talk time of the queue members, and the scores of the survey. You can edit them, and they change with the numbers. The hours of the week are a table with colours, because Excel has no such chart. The file looks back 12 months, so with very many calls it takes a few seconds longer.
 - **Print or PDF** prints the page without the menu and filters, always in light colours, with the table of every chart. Choose "Save as PDF" in the print window for a file; its name says which report, queue or extension and which period.
 
 ## 12. Sounds
@@ -505,6 +523,31 @@ Menu **Queues**. In a queue, callers wait with music on hold until a member is f
 - **When nobody can take the call**: used after the longest wait, when the queue is full, and at once when no member is available (for example no phone is registered).
 - The dashboard shows the callers waiting and the state of every member. The counts of answered and abandoned calls start again when Asterisk restarts.
 - Deleting is refused while something still sends calls to the queue.
+
+### Survey after a call
+
+After a call in a queue, callers can be asked for a score from 1 (very poor) to 5 (excellent). Nothing is asked until you switch it on in two places:
+
+1. **Call routes** → **Call settings** → **Survey after queue calls**: the main switch.
+2. **Queues** → the queue → **Ask callers from outside for a score**.
+
+Both can be switched on only when the chosen voice has the three sentences of the survey (`rpbx-survey-ask`, `rpbx-survey-thanks` and `rpbx-survey-invalid`, see **System** → **Phone prompts**). If you later choose a voice without them, no survey plays.
+
+How it goes: the member says goodbye and **hangs up first**. The caller then hears the question and presses one key, which also works while the sentence is still playing. After a wrong key, or no key within 7 seconds, they are asked once more; then the call ends. Anyone can simply hang up. The member is free at once and does not wait for the survey.
+
+| Case | Survey |
+|---|---|
+| A caller from outside, the member hangs up first | yes |
+| The caller hangs up first | no |
+| A call from an extension | no |
+| The member transferred the call to an extension | no: it would not be clear who is judged |
+| The member transferred the call to another queue | the setting of that queue counts, and the score belongs to the member who picked up there |
+| The member first spoke with a member of another queue and then handed over | no |
+| Nobody picked up in the queue | no |
+
+- The score is shown with the call in **Call records**; averages and low scores are in **Reports** → **Trends and satisfaction**. Scores are kept as long as the call records and are in the backup.
+- A recording ends with the conversation; the survey is not recorded. Its seconds count in the length of the call, but not as talk time.
+- Ask your staff not to ask for a good score, and to let the caller hear the question: the survey starts only when they hang up first.
 
 ## 17. Voicemail
 

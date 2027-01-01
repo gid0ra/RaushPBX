@@ -26,6 +26,7 @@ GREEN, BLUE, RED, LINE = "#0B7A66", "#4A6FD0", "#C4473A", "#D9D9D9"
 WIDTH, HEIGHT, GAP = 640, 320, 16
 ROW = 20  # pixels
 LABELS = 16  # so many dates fit under a chart
+ENOUGH_SCORES = 10  # with fewer, an average says little about a person
 OFFICE_HOURS = (8, 17)  # shown also without calls, as in the panel
 
 
@@ -361,3 +362,117 @@ def _week(book: Book, report: Report, trends: dict) -> None:
     # One week or less: the counts themselves. Longer: an average, as in the panel.
     title = book.texts["col.weekAverage" if average else "col.weekCount"]
     book.shades("report.week", [title, *map(str, hours)], rows)
+
+
+def add_survey(charts: Charts, report: Report, survey: dict) -> None:
+    """Scores of the survey after a call in a queue (``report_survey``)."""
+    book, texts, zone = charts.book, charts.texts, report.period.zone
+    since = _since(survey["since"], zone)
+    if not survey["asked"] and not any(s["asked"] for s in survey["spans"]["months"]):
+        charts.empty.append(f"{texts['report.survey']}: {texts['noSurvey']}")
+        return
+    score = {"num_format": "0", "min": 1, "max": 5, "major_unit": 1}
+    shown = {"value": True, "font": {"size": 9}}
+
+    rows = [[s["score"], s["count"]] for s in reversed(survey["scores"])]
+    table = book.sheet("report.survey", [("score", 14), ("scored", 16)], rows, keep=True)
+    if survey["scored"]:
+        bars = table.series(0, 1, GREEN, gap=60, data_labels=shown)
+        most = max(table.values(1))
+        whole = {"num_format": "#,##0" if most > 10 else "General"}
+        charts.add({"type": "column"}, texts["report.survey"], [bars], {}, whole)
+    else:
+        charts.empty.append(f"{texts['report.survey']}: {texts['noSurvey']}")
+
+    for scale in ("weeks", "months"):
+        rows = []
+        for span in survey["spans"][scale]:
+            first, last = span["first"], span["last"]
+            text = _day(first, book.language)
+            row = [text if scale == "weeks" else text[:7], first, last, *[None] * 4, ""]
+            if last < since:
+                row[7] = texts["noData"]
+            else:
+                row[3:5] = span["asked"], span["scored"]
+                row[5] = Rate(4, 3, span["scored"] / span["asked"]) if span["asked"] else None
+                row[6] = span["average"]
+                if not span["finished"] or first < since:
+                    row[7] = texts["note.part"]
+            rows.append(row)
+        table = book.sheet(
+            f"report.survey_{scale}",
+            [
+                (scale, 14),
+                ("first", 18),
+                ("last", 18),
+                ("asked", 20),
+                ("scored", 16),
+                ("took_part", 16),
+                ("average", 16),
+                ("note", 30),
+            ],
+            rows,
+            keep=True,
+        )
+        if any(table.values(6)):
+            line = table.series(
+                0,
+                6,
+                GREEN,
+                line={"color": GREEN, "width": 2.25},
+                marker={
+                    "type": "circle",
+                    "size": 6,
+                    "fill": {"color": GREEN},
+                    "border": {"none": True},
+                },
+                data_labels=shown | {"position": "above", "num_format": "0.0"},
+            )
+            charts.add({"type": "line"}, texts[f"report.survey_{scale}"], [line], {}, score)
+
+    rows = [
+        [
+            m["number"],
+            m["name"],
+            m["asked"],
+            m["scored"],
+            Rate(3, 2, m["scored"] / m["asked"]) if m["asked"] else None,
+            m["average"],
+            texts["note.few"] if m["scored"] < ENOUGH_SCORES else "",
+        ]
+        for m in survey["members"]
+    ]
+    columns = [("number", 10), ("name", 24), ("asked", 20), ("scored", 16), ("took_part", 16)]
+    book.sheet("report.survey_members", [*columns, ("average", 16), ("note", 30)], rows)
+
+    def moment(value) -> str | object:
+        return value and value.astimezone(ZoneInfo(zone))
+
+    book.sheet(
+        "report.survey_low",
+        [
+            ("score", 10),
+            ("start", 20),
+            ("startShamsi", 20),
+            ("from", 18),
+            ("queue", 10),
+            ("number", 10),
+            ("name", 24),
+            ("done_at", 22),
+            ("done_by", 18),
+        ],
+        (
+            [
+                low["score"],
+                moment(low["start"]),
+                f"{shamsi.text(moment(low['start']).date())} {moment(low['start']):%H:%M:%S}",
+                low["caller"],
+                low["queue"],
+                low["member"],
+                low["member_name"],
+                moment(low["done_at"]),
+                low["done_by"],
+            ]
+            for low in survey["low"]
+        ),
+    )
