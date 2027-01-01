@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from rpbx import menus, own_voices, prompt_files, voices
+from rpbx import menus, own_voices, prompt_files, survey, voices
 from rpbx.api.asterisk import request_apply
 from rpbx.api.menus import Destination
 from rpbx.asterisk.render import SENTENCES
@@ -20,12 +20,14 @@ from rpbx.call_settings import (
     HANGUP,
     INBOUND_DEFAULT_KEY,
     MAX_OUTBOUND_KEY,
+    SURVEY_KEY,
     TIMEZONE_KEY,
     call_messages,
     call_waiting_default,
     inbound_default,
     max_outbound_calls,
     pbx_timezone,
+    survey_enabled,
 )
 from rpbx.config import Settings
 from rpbx.deps import get_session as get_db
@@ -69,6 +71,15 @@ class CallSettings(BaseModel):
         description="Prompts of these messages that the chosen voice does not have: callers hear"
         " only a tone there",
     )
+    survey: bool = Field(
+        default=False,
+        description="Main switch of the survey after queue calls; each queue has its own switch",
+    )
+    survey_missing: list[str] = Field(
+        default=[],
+        description="Prompts of the survey that the chosen voice does not have: then it does not"
+        " play and cannot be switched on",
+    )
 
 
 class CallSettingsUpdate(BaseModel):
@@ -82,6 +93,7 @@ class CallSettingsUpdate(BaseModel):
     timezone: str | None = Field(default=None, max_length=64, examples=["Asia/Tehran"])
     call_waiting: bool | None = None
     call_messages: bool | None = None
+    survey: bool | None = None
 
 
 async def _missing(db: AsyncSession, settings: Settings) -> list[str]:
@@ -103,6 +115,8 @@ async def _current(db: AsyncSession, settings: Settings) -> CallSettings:
         call_waiting=await call_waiting_default(db),
         call_messages=await call_messages(db),
         call_messages_missing=await _missing(db, settings),
+        survey=await survey_enabled(db),
+        survey_missing=await survey.missing(db, settings),
     )
 
 
@@ -159,6 +173,11 @@ async def put_call_settings(
     if body.call_messages is not None and body.call_messages != old.call_messages:
         await _store(db, CALL_MESSAGES_KEY, body.call_messages, delete_when_none=False)
         changes["call_messages"] = {"from": old.call_messages, "to": body.call_messages}
+    if body.survey is not None and body.survey != old.survey:
+        if body.survey:
+            await survey.check_voice(db, request.app.state.settings)
+        await _store(db, SURVEY_KEY, body.survey, delete_when_none=False)
+        changes["survey"] = {"from": old.survey, "to": body.survey}
     if changes:
         audit(
             db,

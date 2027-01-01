@@ -17,6 +17,7 @@ class QueueEvent(Base):
     written by our dialplan: the caller could not join (FULL, JOINEMPTY or JOINUNAVAIL).
     RPBXVOICEMAIL is also ours, and has no queue (NONE): a caller was in the mailbox of the
     extension in ``agent``; ``data1`` is "yes" if a message was stored, else "no". Since v0.10.
+    RPBXSURVEYON and RPBXSURVEY are ours too, see rpbx.survey. Since v0.10.
     When the database came up after Asterisk, the same values are in ``data``, separated by "|".
     """
 

@@ -283,6 +283,29 @@ function sameDest(a: Destination, b: Destination): boolean {
   return fields(a) === fields(b);
 }
 
+/** Sentences the chosen voice does not have, and where to add them. */
+function MissingPrompts({ text, names, readOnly }: { text: string; names: string[]; readOnly: boolean }) {
+  const { t } = useTranslation();
+  if (!names.length) return null;
+  return (
+    <div role="status" className="mt-1 text-sm text-warn">
+      <p>{t(text)}</p>
+      <ul className="list-disc ps-5">
+        {names.map((name) => (
+          <li key={name}>
+            {t(`callMessages.${name}`)} (<bdi dir="ltr">{name}</bdi>)
+          </li>
+        ))}
+      </ul>
+      {!readOnly && (
+        <Link to="/system/prompts" className="underline">
+          {t("routes.settings.messagesFix")}
+        </Link>
+      )}
+    </div>
+  );
+}
+
 function CallSettingsForm({
   initial,
   extensions,
@@ -304,13 +327,16 @@ function CallSettingsForm({
   const [waiting, setWaiting] = useState(initial.call_waiting);
   const [messages, setMessages] = useState(initial.call_messages);
   const missing = initial.call_messages_missing ?? [];
+  const [survey, setSurvey] = useState(initial.survey ?? false);
+  const surveyMissing = initial.survey_missing ?? [];
   const [saved, setSaved] = useState(false);
   const dirty =
     !readOnly &&
     (max.trim() !== String(initial.max_outbound_calls ?? "") ||
       !sameDest(fallback, initial.inbound_default) ||
       waiting !== initial.call_waiting ||
-      messages !== initial.call_messages);
+      messages !== initial.call_messages ||
+      survey !== (initial.survey ?? false));
   useEffect(() => onDirty(dirty), [dirty, onDirty]);
   const maxError = validateMaxOutbound(max) ? undefined : "routes.settings.maxInvalid";
   const fallbackError = destinationComplete(fallback) ? undefined : "destination.needed";
@@ -321,6 +347,7 @@ function CallSettingsForm({
         inbound_default: cleanDest(fallback),
         call_waiting: waiting,
         call_messages: messages,
+        survey,
       }),
     onSuccess: (data) => {
       queryClient.setQueryData(["routes", "settings"], data);
@@ -391,23 +418,18 @@ function CallSettingsForm({
           disabled={readOnly}
           onChange={setMessages}
         />
-        {messages && missing.length > 0 && (
-          <div role="status" className="mt-1 text-sm text-warn">
-            <p>{t("routes.settings.messagesMissing")}</p>
-            <ul className="list-disc ps-5">
-              {missing.map((name) => (
-                <li key={name}>
-                  {t(`callMessages.${name}`)} (<bdi dir="ltr">{name}</bdi>)
-                </li>
-              ))}
-            </ul>
-            {!readOnly && (
-              <Link to="/system/prompts" className="underline">
-                {t("routes.settings.messagesFix")}
-              </Link>
-            )}
-          </div>
-        )}
+        {messages && <MissingPrompts text="routes.settings.messagesMissing" names={missing} readOnly={readOnly} />}
+      </div>
+      <div>
+        <Switch
+          id="settings-survey"
+          label={t("routes.settings.survey")}
+          help={t("routes.settings.surveyHelp")}
+          checked={survey}
+          disabled={readOnly || (surveyMissing.length > 0 && !survey)}
+          onChange={setSurvey}
+        />
+        <MissingPrompts text="routes.settings.surveyMissing" names={surveyMissing} readOnly={readOnly} />
       </div>
       {dirty && (
         <p role="status" className={`${note.warn} text-sm`}>

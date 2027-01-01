@@ -75,6 +75,8 @@ export type QueueInput = {
   music_id?: number | null;
   announce: Announce;
   recording: RecordingRule;
+  /** Callers from outside are asked for a score after the call. */
+  survey?: boolean;
   fallback: Destination;
 };
 export type Queue = QueueInput & { number: string; created_at: string; updated_at: string };
@@ -130,6 +132,7 @@ export const QUEUE_ERRORS = [
   "queue.fallback_self",
   "music.not_found",
   "music.empty",
+  "survey.no_voice",
   "destination.invalid",
   "destination.unknown_extension",
   "destination.unknown_menu",

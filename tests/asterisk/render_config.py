@@ -23,6 +23,10 @@ Scenarios (the test provider is tests/trunksim on 127.0.0.1:5090, account 9000):
   recording        extensions 1095 to 1099, calls are recorded, but never those of 1097; 1099 on
                    request (*1); ring group 2100 (1096, 1098); queues 2200 (1096) and 2201
                    (1096), which is never recorded
+  survey           for survey.py, in the voice xx_test: outside callers (IP
+                   trunks at 127.0.1.1 to .40) reach queue 22xx as 55xx, where 11xx answers; all
+                   queues but 2213, 2217 and 2218 have a survey, in 2215 and 2217 agents
+                   rest 3 s after a call, 2201 and 2202 are recorded
   recording-off    the same with the main switch off and no rules
   cisco   as trunk, extension 1096 used by a Cisco 79xx phone (no force_rport), 1097 not
 """
@@ -218,12 +222,31 @@ def main() -> None:
             for n in ("2200", "2201")
         ]  # fmt: skip
         calls = call_recording(on, exts, queues)
+    elif scenario == "survey":
+        trunks = [
+            RenderedTrunk(f"out{i}", "ip", f"127.0.1.{i}", 5060, None, None, None, None, None, "ulaw")
+            for i in range(1, 41)
+        ]
+        exts = [
+            RenderedExtension(f"11{i:02d}", f"Smoke 11{i:02d}", f"Smoke11{i:02d}Password-123")
+            for i in range(1, 23)
+        ]
+        queues = [
+            RenderedQueue(
+                f"22{i:02d}", (f"11{i:02d}",), "ringall", 20, 60, 0, 3 if i in (15, 17) else 0, True,
+                "off", RenderedDest("hangup"), survey=i not in (13, 17, 18),
+                record="always" if i < 3 else "never" if i == 3 else "default",
+            )
+            for i in range(1, 19)
+        ]  # fmt: skip
+        inbound = [RenderedInbound(f"55{q.number[2:]}", RenderedDest("queue", q.number)) for q in queues]
+        calls = call_recording(False, exts, queues)
     elif scenario not in ("trunk", "nat"):
         sys.exit(f"unknown scenario {scenario}")
     files = render(
         exts,
         trunks,
-        ["127.0.0.1"],
+        ["127.0.0.1", *(t.host for t in trunks if scenario == "survey")],
         routes,
         max_outbound,
         inbound=inbound,
@@ -238,7 +261,7 @@ def main() -> None:
             ["127.0.1.0/24", "127.0.2.0/24"] if scenario == "networks" else ["127.0.0.0/8"]
         ),
         timezone="Asia/Tehran",
-        language="rpbx/voices/xx_test" if scenario == "voice" else "en",
+        language="rpbx/voices/xx_test" if scenario in ("voice", "survey") else "en",
         messages=scenario == "messages",
         music=[RenderedMusic(5, ("a" * 32, "b" * 32), any_start=True)] if scenario == "menu" else [],
         hold_music=5 if scenario == "menu" else None,

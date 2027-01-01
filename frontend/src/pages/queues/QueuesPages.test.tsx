@@ -12,7 +12,7 @@ import { ADMIN, fakeApi, OPERATOR } from "../../test/fakeApi";
 const NOW = "2026-12-23T00:00:00Z";
 const E = (number: string, display_name: string) => ({ number, display_name, enabled: true, call_permission: "national", outbound_caller_id: null, created_at: NOW, updated_at: NOW });
 
-function backend(me: object) {
+function backend(me: object, settings: object = {}) {
   const groups = new Map<string, Record<string, unknown>>();
   const queues = new Map<string, Record<string, unknown>>([
     ["2200", { number: "2200", name: "Support", members: ["1001"], strategy: "rrmemory", ring_time: 20, max_wait: 300,
@@ -36,6 +36,7 @@ function backend(me: object) {
       },
     },
     "GET /auth/me": { status: 200, body: me },
+    "GET /settings/calls": { status: 200, body: { survey: true, survey_missing: [], ...settings } },
     "GET /extensions": { status: 200, body: { items: [E("1001", "Reception"), E("1002", "Sales"), E("1003", "Boss")], total: 3, page: 1, page_size: 200 } },
     "GET /menus": { status: 200, body: [] },
     "GET /ring-groups": () => ({ status: 200, body: [...groups.values()] }),
@@ -143,6 +144,29 @@ describe("Queues page", () => {
     expect(sent[0].body).toMatchObject({ music: false });
   });
 
+  it("switches the survey of a queue on", async () => {
+    const { sent } = backend(ADMIN, { survey: false });
+    renderAt("/queues");
+    await userEvent.click(within(await screen.findByTestId("queue-2200")).getByRole("button", { name: en["common.edit"] }));
+    const form = await screen.findByRole("dialog");
+    expect(within(form).queryByText(en["queues.form.surveyOff"])).not.toBeInTheDocument();
+    await userEvent.click(within(form).getByRole("switch", { name: en["queues.field.survey"] }));
+    // It does nothing while the main switch is off.
+    expect(await within(form).findByText(en["queues.form.surveyOff"])).toBeInTheDocument();
+    expect(within(form).getByRole("link", { name: en["queues.form.surveyOffLink"] })).toHaveAttribute("href", "/routes");
+    await userEvent.click(within(form).getByRole("button", { name: en["common.save"] }));
+    await waitFor(() => expect(sent[0]?.body).toMatchObject({ survey: true }));
+  });
+
+  it("does not offer a survey the voice cannot play", async () => {
+    backend(ADMIN, { survey_missing: ["rpbx-survey-ask"] });
+    renderAt("/queues");
+    await userEvent.click(within(await screen.findByTestId("queue-2200")).getByRole("button", { name: en["common.edit"] }));
+    const form = await screen.findByRole("dialog");
+    expect(await within(form).findByText(en["queues.form.surveyNoVoice"])).toBeInTheDocument();
+    expect(within(form).getByRole("switch", { name: en["queues.field.survey"] })).toBeDisabled();
+  });
+
   it("edits a queue and shows a refused delete", async () => {
     const { sent } = backend(ADMIN);
     renderAt("/queues");
@@ -185,6 +209,7 @@ describe("Queues page", () => {
         music_id: 7,
         announce: "busy",
         recording: "default",
+        survey: false,
         fallback: { type: "hangup" },
       },
     });

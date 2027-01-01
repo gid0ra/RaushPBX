@@ -1,6 +1,7 @@
 """Call records: list with filters and paging, CSV export, summary (viewer reads), and the
 retention setting (admin changes)."""
 
+from dataclasses import asdict
 from datetime import date, datetime, time, timedelta
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -10,7 +11,7 @@ from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from rpbx import call_recordings, csv_io, excel
+from rpbx import call_recordings, csv_io, excel, survey
 from rpbx import call_records as cr
 from rpbx.api.recordings import RecordingOut
 from rpbx.api.reports import Counts, Language, excel_response
@@ -176,6 +177,12 @@ class MenuStepOut(BaseModel):
     keys: list[str] = Field(description='Keys pressed there; "-" = no valid key, fallback used')
 
 
+class ScoreOut(BaseModel):
+    queue: str
+    member: str = Field(description="The extension that picked up in the queue")
+    score: int = Field(ge=1, le=5, description="1 = very poor, 5 = excellent")
+
+
 class CallOut(BaseModel):
     id: int
     start: datetime | None
@@ -191,6 +198,9 @@ class CallOut(BaseModel):
     result: Result
     records: int = Field(description="Call records of this call (e.g. one per trunk tried)")
     menus: list[MenuStepOut] = Field(description="Voice menus the call passed, in order")
+    scores: list[ScoreOut] = Field(
+        default=[], description="What the caller answered in the survey, one for each queue"
+    )
     recording: RecordingOut | None = Field(
         default=None, description="Only with the permission recordings.listen"
     )
@@ -222,6 +232,9 @@ async def list_calls(
     async with slot(f.start_from, f.start_to):
         calls, total = await cr.list_calls(db, f, page, page_size)
     items = [CallOut.model_validate(c, from_attributes=True) for c in calls]
+    scores = await survey.of_calls(db, [c.key for c in calls])
+    for call, item in zip(calls, items, strict=True):
+        item.scores = [ScoreOut(**asdict(s)) for s in scores.get(call.key, [])]
     if "recordings.listen" in user.permissions:
         found = await call_recordings.of_calls(db, [c.key for c in calls])
         for call, item in zip(calls, items, strict=True):

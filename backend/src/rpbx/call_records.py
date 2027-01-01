@@ -41,6 +41,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from rpbx import queue_calls
 from rpbx.call_expr import (
     SERVICE,
+    SURVEY,
     answer_expr,
     call_key_expr,
     rank_expr,
@@ -241,7 +242,7 @@ def calls_query(f: CallFilter) -> Select:
             func.coalesce(CallRecord.rpbx_trunk, "").label("trunk"),
             result_expr().label("result"),
             func.coalesce(SERVICE, False).label("service"),
-            func.count().over(partition_by=call_key).label("records"),
+            func.count().filter(~SURVEY).over(partition_by=call_key).label("records"),
             reached.label("reached"),
             func.first_value(CallRecord.rpbx_ivr)
             .over(

@@ -786,6 +786,17 @@ sudo python3 "$REPO/tests/asterisk/recording.py" "$REC/calls"
 apply_conf recording-off
 sudo python3 "$REPO/tests/asterisk/recording.py" "$REC/calls" off
 
+step "survey after a call in a queue: who gets it, what they hear, and the queue log"
+prompts="$(mktemp -d)"
+python3 "$REPO/tests/asterisk/survey.py" sounds "$prompts"
+chmod -R a+rX "$prompts"
+docker exec "$NAME" mkdir -p /var/lib/asterisk/sounds/rpbx/voices/xx_test
+docker cp -q "$prompts/." "$NAME:/var/lib/asterisk/sounds/rpbx/voices/xx_test/"
+apply_conf survey
+sleep 2
+sudo python3 "$REPO/tests/asterisk/survey.py" "$REC/calls" \
+  docker exec -e PGPASSWORD=ci-db-password "$PG" psql -h 127.0.0.1 -p 5482 -U rpbx -d rpbx -At -F '|' -c
+
 step "phone networks: phones register from two subnets, not from others"
 apply_conf networks
 test "$(sip_register 1097 Smoke1097Password "" 127.0.1.9)" = source
