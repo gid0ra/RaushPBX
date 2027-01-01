@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import en from "../../locales/en.json";
+import fa from "../../locales/fa.json";
 import { App } from "../App";
 import i18n, { initI18n } from "../i18n";
 import { LanguageSwitcher } from "./LanguageSwitcher";
@@ -18,7 +19,7 @@ function open(path: string, user: object) {
 }
 
 const menu = () => screen.findByRole("navigation", { name: en["nav.main"] });
-const names = (root: HTMLElement) => within(root).getAllByRole("link").map((a) => a.textContent);
+const names = (root: HTMLElement) => within(root).getAllByRole("link").map((a) => a.getAttribute("aria-label") ?? a.textContent);
 
 describe("Side menu", () => {
   beforeEach(async () => {
@@ -77,7 +78,7 @@ describe("Side menu", () => {
     await userEvent.keyboard("{Enter}");
     expect(button).toHaveAttribute("aria-expanded", "true");
     await userEvent.tab();
-    expect(screen.getByRole("radio", { name: en["theme.system"] })).toHaveFocus();
+    expect(screen.getByRole("radio", { name: en["theme.light"] })).toHaveFocus();
     await userEvent.tab();
     expect(screen.getByRole("radio", { name: en["language.en"] })).toHaveFocus();
     await userEvent.tab();
@@ -142,5 +143,43 @@ describe("Side menu", () => {
     await userEvent.click(within(await menu()).getByRole("link", { name: en["nav.voicemail"] }));
     expect(button).toHaveAttribute("aria-expanded", "false");
     expect(window.location.pathname).toBe("/voicemail");
+  });
+
+  it("on small screens shows every page under its entry", async () => {
+    open("/phones", ADMIN);
+    await menu();
+    await userEvent.click(screen.getByRole("button", { name: en["nav.open"] }));
+    const links = within(await menu()).getAllByRole("link");
+    const pages = MENU.flatMap((g) => g.entries).flatMap((e) => e.pages.map((p) => p.to));
+    expect(links.map((a) => a.getAttribute("href"))).toEqual(pages);
+    expect(links.filter((a) => a.hasAttribute("aria-current")).map((a) => a.getAttribute("href"))).toEqual(["/phones"]);
+    await userEvent.click(within(await menu()).getByRole("link", { name: en["nav.ringGroups"] }));
+    expect(window.location.pathname).toBe("/ring-groups");
+    expect(screen.getByRole("button", { name: en["nav.open"] })).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("has a short name under each icon that is a part of the whole name", () => {
+    for (const words of [en, fa] as Record<string, string>[])
+      for (const entry of MENU.flatMap((g) => g.entries))
+        expect(words[entry.label].toLowerCase()).toContain(words[entry.short ?? entry.label].toLowerCase());
+  });
+
+  it("switches the theme with the button at the top, the same choice as in the user menu", async () => {
+    open("/voicemail", OPERATOR);
+    await userEvent.click(await screen.findByRole("button", { name: en["theme.toDark"] }));
+    expect(document.documentElement).toHaveClass("dark");
+    await userEvent.click(screen.getByTestId("current-user"));
+    expect(screen.getByRole("radio", { name: en["theme.dark"] })).toBeChecked();
+    await userEvent.click(screen.getByRole("radio", { name: en["theme.light"] }));
+    expect(screen.getByRole("button", { name: en["theme.toDark"] })).toBeInTheDocument();
+    expect(document.documentElement).not.toHaveClass("dark");
+  });
+
+  it("has exactly one title on every page", async () => {
+    for (const path of Object.keys(PAGE_PERMISSION)) {
+      open(path, ADMIN);
+      expect(await screen.findAllByRole("heading", { level: 1 }), path).toHaveLength(1);
+      cleanup();
+    }
   });
 });

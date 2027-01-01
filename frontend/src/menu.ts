@@ -2,7 +2,13 @@ import type { PagePath } from "./permissions";
 
 type Page = { to: PagePath; label: string };
 /** One menu entry. Pages that belong together share an entry and are switched with tabs. */
-export type MenuEntry = { label: string; icon: string; pages: Page[] };
+export type MenuEntry = {
+  label: string;
+  /** Under the icon, where the whole label is too long; a part of it. */
+  short?: string;
+  icon: string;
+  pages: Page[];
+};
 
 /** The menu. Only what exists is in it; who sees which page is in permissions.ts. */
 export const MENU: { label: string; entries: MenuEntry[] }[] = [
@@ -37,6 +43,7 @@ export const MENU: { label: string; entries: MenuEntry[] }[] = [
     entries: [
       {
         label: "nav.extensionsPhones",
+        short: "nav.extensions",
         icon: "M4 5h5l2 5-3 2a11 11 0 0 0 5 5l2-3 5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 2 7a2 2 0 0 1 2-2z",
         pages: [
           { to: "/extensions", label: "nav.extensions" },
@@ -45,6 +52,7 @@ export const MENU: { label: string; entries: MenuEntry[] }[] = [
       },
       {
         label: "nav.queuesGroups",
+        short: "nav.queues",
         icon: "M4 6h16M4 12h16M4 18h10",
         pages: [
           { to: "/queues", label: "nav.queues" },
@@ -53,6 +61,7 @@ export const MENU: { label: string; entries: MenuEntry[] }[] = [
       },
       {
         label: "nav.menusSounds",
+        short: "nav.short.menus",
         icon: "M12 3v5M12 8H6v4M12 8h6v4M4 12h4v4H4zM16 12h4v4h-4zM10 12h4v4h-4z",
         pages: [
           { to: "/menus", label: "nav.menus" },
@@ -63,6 +72,7 @@ export const MENU: { label: string; entries: MenuEntry[] }[] = [
       },
       {
         label: "nav.trunksRoutes",
+        short: "nav.short.lines",
         icon: "M4 7h13l-3-3M20 17H7l3 3",
         pages: [
           { to: "/trunks", label: "nav.trunks" },

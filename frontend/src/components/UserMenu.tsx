@@ -10,7 +10,7 @@ import { ThemeToggle } from "./ThemeToggle";
 
 const entry = "flex min-h-11 w-full items-center gap-2.5 rounded-md px-2.5 text-start hover:bg-key";
 
-/** The last row of the side menu: who is signed in. It opens a box above it. */
+/** The last row of the side menu: who is signed in. It opens a box above it, or beside the narrow menu. */
 export function UserMenu({ user, onAbout, onLogout }: { user: Me; onAbout: () => void; onLogout: () => void }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -47,7 +47,7 @@ export function UserMenu({ user, onAbout, onLogout }: { user: Me; onAbout: () =>
   }, [open]);
 
   return (
-    <div ref={root} className="relative mt-auto border-t border-line pt-2">
+    <div ref={root} className="relative mt-auto pt-1">
       <button
         ref={button}
         type="button"
@@ -55,21 +55,23 @@ export function UserMenu({ user, onAbout, onLogout }: { user: Me; onAbout: () =>
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onClick={() => setOpen(!open)}
-        className={`flex min-h-13 w-full items-center gap-2.5 rounded-md px-2.5 text-start hover:bg-key ${open ? "bg-key" : ""}`}
+        className={`on-side flex min-h-13 w-full items-center gap-2.5 rounded-lg px-2.5 text-start hover:text-side-on lg:flex-col lg:gap-1 lg:px-1 lg:py-1.5 lg:text-center ${open ? "bg-side-sel text-side-on" : ""}`}
       >
         <span
           aria-hidden="true"
-          className="flex size-8.5 shrink-0 items-center justify-center rounded-full bg-sel font-semibold text-on-sel"
+          className="flex size-8.5 shrink-0 items-center justify-center rounded-full bg-side-sel font-semibold text-side-on"
         >
           {[...user.username][0]?.toUpperCase()}
         </span>
-        <span className="min-w-0 flex-1 leading-snug">
-          <span dir="ltr" data-testid="current-user" className="block truncate font-semibold rtl:text-right">
+        <span className="min-w-0 flex-1 leading-snug lg:w-full">
+          <span dir="ltr" data-testid="current-user" className="block truncate font-semibold max-lg:rtl:text-right lg:text-[0.8125rem]">
             {user.username}
           </span>
-          <span className="block text-xs text-faint">{t(`role.${user.role}`)}</span>
+          <span className="block text-xs lg:sr-only">{t(`role.${user.role}`)}</span>
         </span>
-        <Icon path={open ? "M7 10l5 5 5-5" : "M7 14l5-5 5 5"} />
+        <span className="lg:hidden">
+          <Icon path={open ? "M7 10l5 5 5-5" : "M7 14l5-5 5 5"} />
+        </span>
       </button>
       {/* After the button in the page, so Tab goes from it into the box. */}
       {open && (
@@ -77,7 +79,7 @@ export function UserMenu({ user, onAbout, onLogout }: { user: Me; onAbout: () =>
           id={id}
           role="group"
           aria-label={t("nav.userMenu", { name: user.username })}
-          className="absolute inset-x-0 bottom-full z-10 mb-2 flex max-h-[calc(100vh-6rem)] flex-col gap-2.5 overflow-y-auto rounded-xl border border-line bg-panel p-2.5 shadow-xl"
+          className="absolute inset-x-0 bottom-full z-10 mb-2 flex max-h-[calc(100vh-6rem)] flex-col gap-2.5 overflow-y-auto rounded-lg border border-line bg-panel p-2.5 text-ink shadow-xl lg:inset-x-auto lg:start-full lg:bottom-0 lg:ms-3 lg:mb-0 lg:w-68"
         >
           {installation && (
             <p data-testid="installation-name" className="border-b border-line pb-2">

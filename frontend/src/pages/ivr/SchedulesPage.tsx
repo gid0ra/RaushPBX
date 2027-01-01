@@ -10,6 +10,7 @@ import { DateField } from "../../components/DateField";
 import { btn, Dialog, inputClass } from "../../components/Dialog";
 import { describedBy, EmptyNote, ErrorAlert, Field, rowClass, tableWrap, theadClass } from "../../components/Form";
 import { Spinner } from "../../components/Spinner";
+import { PageHead } from "../../components/PageHead";
 
 type Open = { kind: "create" } | { kind: "edit"; schedule: Schedule } | { kind: "delete"; schedule: Schedule } | null;
 
@@ -46,14 +47,13 @@ export function SchedulesPage() {
 
   return (
     <section className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="me-auto text-2xl font-bold">{t("hours.title")}</h1>
+      <PageHead title={t("hours.title")}>
         {canManage && (
           <button type="button" className={btn.primary} onClick={() => setOpen({ kind: "create" })}>
             {t("hours.create")}
           </button>
         )}
-      </div>
+      </PageHead>
       <p className="text-sm text-ink2">{t("hours.intro")}</p>
       {settings.data && <TimezoneForm key={settings.data.timezone} initial={settings.data.timezone} readOnly={!can("system.manage")} />}
       {schedules.isError && <ErrorAlert error={schedules.error} known={IVR_ERRORS} />}

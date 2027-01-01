@@ -64,7 +64,7 @@ export function EmptyNote({ children }: { children: ReactNode }) {
 }
 
 /** A box on the page; add the padding inside and the layout. */
-export const card = "rounded-lg border border-line bg-panel";
+export const card = "rounded-card bg-panel";
 
 /** Messages: a soft fill in the colour of the state. `ask` also has a border: it wants an answer. */
 export const note = {
@@ -80,8 +80,8 @@ export function Dot({ className }: { className: string }) {
   return <span aria-hidden="true" className={`inline-block size-2.5 shrink-0 rounded-full ${className}`} />;
 }
 
-export const tableWrap = `overflow-x-auto ${card}`;
-export const theadClass = "bg-canvas text-ink2";
+export const tableWrap = "overflow-x-auto rounded-lg bg-panel";
+export const theadClass = "text-muted";
 export const rowClass = "border-t border-line";
 
 /** Numbers and SIP values on a line of their own: they read left to right, also in Persian, and

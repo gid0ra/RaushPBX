@@ -38,6 +38,7 @@ import {
 import { useGroupsAndQueues } from "../../components/DestinationPicker";
 import { Spinner } from "../../components/Spinner";
 import { formatTime, pbxToday, pbxZone } from "../../format";
+import { PageHead } from "../../components/PageHead";
 
 export const PAGE_SIZE = 50;
 /** New calls show up within this time (acceptance: "within seconds"). */
@@ -152,8 +153,7 @@ export function CallRecordsPage() {
 
   return (
     <section className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="me-auto text-2xl font-bold">{t("calls.title")}</h1>
+      <PageHead title={t("calls.title")}>
         {enabled && (
           <DownloadButton url={exportUrl} name="call-records.csv" label={t("calls.export")} />
         )}
@@ -164,13 +164,13 @@ export function CallRecordsPage() {
             label={t("calls.exportExcel")}
           />
         )}
-      </div>
+      </PageHead>
 
       <form
         role="search"
         aria-label={t("calls.filter.title")}
         onSubmit={(e) => e.preventDefault()}
-        className={`${card} grid gap-3 p-4 sm:grid-cols-3 lg:grid-cols-7`}
+        className={`${card} grid gap-3 p-5 sm:grid-cols-3 lg:grid-cols-7`}
       >
         <Field id="cdr-from" label={t("calls.filter.from")}>
           <DateField id="cdr-from" value={form.dayFrom} onChange={(day) => set("dayFrom", day)} />

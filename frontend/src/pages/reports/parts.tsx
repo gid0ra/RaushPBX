@@ -11,6 +11,7 @@ import { pbxZone } from "../../format";
 import { pageTitle } from "../../i18n";
 import { coverage, dayCount, MAX_DAYS, type PeriodState, type Preset, presetRange, PRESETS } from "./period";
 import { useNumbers } from "./numbers";
+import { PageHead } from "../../components/PageHead";
 
 export const NONE = "–";
 // Keeps "77%" in order after Persian words.
@@ -76,28 +77,29 @@ export function ReportHead({
 
   return (
     <header className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="me-auto">
-          <h1 className="text-2xl font-bold">{title}</h1>
-          <p className="text-muted">
+      <PageHead
+        title={title}
+        sub={
+          <>
             {t("reports.period", { from: day(range.from), to: day(range.to) })} {"· "}
             <bdi dir="ltr">{pbxZone()}</bdi>
-          </p>
-        </div>
+          </>
+        }
+      >
         <DownloadButton
           url={reportsApi.excelUrl(range, i18n.language)}
           name={`report-${range.from}-${range.to}.xlsx`}
           label={t("reports.excel")}
         />
-        <button type="button" className={`${btn.secondary} print:hidden`} onClick={() => window.print()}>
+        <button type="button" className={btn.secondary} onClick={() => window.print()}>
           {t("reports.print")}
         </button>
-      </div>
+      </PageHead>
       <form
         role="search"
         aria-label={t("reports.filter")}
         onSubmit={(e) => e.preventDefault()}
-        className={`${card} grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4 print:hidden`}
+        className={`${card} grid gap-3 p-5 sm:grid-cols-2 lg:grid-cols-4 print:hidden`}
       >
         <Field id="report-preset" label={t("reports.preset")}>
           <select

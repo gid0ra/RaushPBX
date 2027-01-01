@@ -200,7 +200,7 @@ export function PhoneWebPasswordSettings() {
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate className={`${card} space-y-4 p-4`} data-testid="phone-web-default">
+    <form onSubmit={onSubmit} noValidate className={`${card} space-y-4 p-5`} data-testid="phone-web-default">
       <h2 className="text-lg font-semibold">{t("phones.web.defaultTitle")}</h2>
       <p className="text-sm text-ink2">{t("phones.web.defaultHelp")}</p>
       {save.isError && <ErrorAlert error={save.error} known={PHONE_ERRORS} />}

@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Link, Outlet, useLocation, useNavigate } from "react-router";
@@ -7,19 +7,21 @@ import { Link, Outlet, useLocation, useNavigate } from "react-router";
 import { installationApi, PUBLIC_INSTALLATION_KEY } from "../api/installation";
 import { useAuth } from "../auth";
 import { useInstallationName } from "../i18n";
-import { menuFor } from "../menu";
+import { type MenuEntry, menuFor } from "../menu";
 import { PAGE_PERMISSION } from "../permissions";
 import { About, LegalLinks } from "./About";
-import { Brand, Icon } from "./Icon";
+import { Icon } from "./Icon";
 import { LanguageSwitcher } from "./LanguageSwitcher";
+import { BrandName, Logo } from "./Logo";
 import { PageTabs } from "./PageTabs";
 import { ThemeToggle } from "./ThemeToggle";
 import { UserMenu } from "./UserMenu";
 
-const iconButton = "flex h-11 w-11 shrink-0 items-center justify-center rounded-md hover:bg-key";
+const iconButton = "flex h-11 w-11 shrink-0 items-center justify-center rounded-md hover:bg-side-sel";
 
 /**
- * Signed in: the menu at the side, on small screens behind a button. Otherwise (sign-in, first
+ * Signed in: the menu at the side, an icon with a short name for each entry. On small screens a
+ * button opens the whole menu, with every page under its entry. Otherwise (sign-in, first
  * setup) only a bar with the language and the theme. The page keeps its place in the tree, so
  * nothing typed is lost when the sign-in state becomes known.
  */
@@ -102,10 +104,13 @@ export function Layout() {
       {user && (
         <aside
           id="side-menu"
-          className={`${open ? "flex" : "hidden"} fixed inset-y-0 start-0 z-40 w-72 max-w-[85vw] flex-col print:hidden! gap-4 border-e border-line bg-side px-3 pb-3 pt-5 lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-58 lg:shrink-0`}
+          className={`${open ? "flex" : "hidden"} fixed inset-y-0 start-0 z-40 w-72 max-w-[85vw] flex-col gap-2 bg-side p-3 text-side-ink print:hidden! lg:sticky lg:inset-y-4 lg:z-30 lg:ms-4 lg:flex lg:h-[calc(100vh-2rem)] lg:w-25 lg:shrink-0 lg:rounded-card lg:px-2`}
         >
-          <div className="flex min-h-9 items-center justify-between ps-2.5">
-            <Brand name={t("app.name")} />
+          <div className="on-side flex items-center justify-between lg:justify-center">
+            <span className="flex items-center gap-2.5 ps-1 text-side-on lg:flex-col lg:gap-1 lg:ps-0 lg:pt-1 lg:pb-2">
+              <Logo size={36} white />
+              <BrandName name={t("app.name")} className="text-lg lg:text-[0.9375rem]" />
+            </span>
             <button
               ref={closeButton}
               type="button"
@@ -117,28 +122,31 @@ export function Layout() {
             </button>
           </div>
           {/* The padding leaves room for the focus ring. */}
-          <nav aria-label={t("nav.main")} className="-m-1 flex min-h-0 flex-col gap-4 overflow-y-auto p-1">
+          <nav
+            aria-label={t("nav.main")}
+            className="on-side -m-1 flex min-h-0 flex-col gap-3 overflow-y-auto p-1 [scrollbar-width:thin] lg:gap-1"
+          >
             {groups.map((group) => (
-              <div key={group.label} role="group" aria-label={t(group.label)} className="flex flex-col gap-0.5">
-                <span aria-hidden="true" className="px-2.5 pb-0.5 text-xs text-faint">
-                  {t(group.label)}
-                </span>
-                {group.entries.map((entry) => (
-                  <Link
-                    key={entry.label}
-                    to={entry.pages[0].to}
-                    aria-current={entry.label === current?.label ? "page" : undefined}
-                    onClick={() => {
-                      if (open) closeMenu(main.current);
-                    }}
-                    className={`flex min-h-11 items-center gap-2.5 rounded-md px-2.5 lg:min-h-9.5 ${
-                      entry.label === current?.label ? "bg-sel font-semibold text-on-sel" : "text-ink2 hover:bg-key"
-                    }`}
-                  >
-                    <Icon path={entry.icon} />
-                    {t(entry.label)}
-                  </Link>
-                ))}
+              <div key={group.label} role="group" aria-label={t(group.label)} className="flex flex-col gap-1">
+                {group.entries.map((entry) => {
+                  const here = entry.label === current?.label;
+                  return open ? (
+                    <FullEntry key={entry.label} entry={entry} here={here} pathname={pathname} onChoose={() => closeMenu(main.current)} />
+                  ) : (
+                    <Link
+                      key={entry.label}
+                      to={entry.pages[0].to}
+                      aria-label={t(entry.label)}
+                      aria-current={here ? "page" : undefined}
+                      className={`flex min-h-15 flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-1 text-center text-[0.8125rem] leading-tight ${
+                        here ? "bg-side-sel font-semibold text-side-on" : "hover:text-side-on"
+                      }`}
+                    >
+                      <Icon path={entry.icon} size={22} />
+                      {t(entry.short ?? entry.label)}
+                    </Link>
+                  );
+                })}
               </div>
             ))}
           </nav>
@@ -162,7 +170,7 @@ export function Layout() {
         )}
         {!loading && (
           <header
-            className={`flex items-center gap-3 border-b border-line bg-side px-4 py-2 ${user ? "lg:hidden" : "flex-wrap"}`}
+            className={`flex items-center gap-3 px-4 py-2 ${user ? "on-side bg-side text-side-on lg:hidden" : "flex-wrap"}`}
           >
             {user && (
               <button
@@ -177,7 +185,12 @@ export function Layout() {
                 <Icon path="M4 6h16M4 12h16M4 18h16" size={22} />
               </button>
             )}
-            <Brand name={t("app.name")} />
+            {user && (
+              <span className="flex items-center gap-2">
+                <Logo size={28} white />
+                <BrandName name={t("app.name")} className="text-lg" />
+              </span>
+            )}
             {!user && (
               <div className="ms-auto flex flex-wrap items-center gap-3">
                 <LanguageSwitcher />
@@ -192,7 +205,7 @@ export function Layout() {
             {t("auth.logoutFailed")}
           </p>
         )}
-        <main ref={main} id="main" tabIndex={-1} className="mx-auto max-w-7xl px-4 py-6 outline-none lg:px-8 print:max-w-none print:p-0">
+        <main ref={main} id="main" tabIndex={-1} className="mx-auto max-w-[100rem] p-4 outline-none print:max-w-none print:p-0">
           {user && current && current.pages.length > 1 && (
             <PageTabs label={t(current.label)} pages={current.pages} />
           )}
@@ -205,6 +218,48 @@ export function Layout() {
           </footer>
         )}
       </div>
+    </div>
+  );
+}
+
+/** An entry of the whole menu on a small screen: its pages are under it. */
+function FullEntry({
+  entry,
+  here,
+  pathname,
+  onChoose,
+}: {
+  entry: MenuEntry;
+  here: boolean;
+  pathname: string;
+  onChoose: () => void;
+}) {
+  const { t } = useTranslation();
+  const row = "flex min-h-11 items-center gap-2.5 rounded-md px-2.5";
+  const link = (to: string, children: ReactNode, chosen: boolean, under = false) => (
+    <Link
+      key={to}
+      to={to}
+      aria-current={chosen ? "page" : undefined}
+      onClick={onChoose}
+      className={`${row} ${under ? "ps-9.5" : ""} ${chosen ? "bg-side-sel font-semibold text-side-on" : "hover:text-side-on"}`}
+    >
+      {children}
+    </Link>
+  );
+  const title = (
+    <>
+      <Icon path={entry.icon} />
+      {t(entry.label)}
+    </>
+  );
+  if (entry.pages.length === 1) return link(entry.pages[0].to, title, here);
+  return (
+    <div role="group" aria-label={t(entry.label)}>
+      <span aria-hidden="true" className={`${row} text-side-on`}>
+        {title}
+      </span>
+      {entry.pages.map((page) => link(page.to, t(page.label), page.to === pathname, true))}
     </div>
   );
 }

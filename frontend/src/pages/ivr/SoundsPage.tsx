@@ -27,6 +27,7 @@ import {
 } from "../../components/Form";
 import { Spinner } from "../../components/Spinner";
 import { formatTime } from "../../format";
+import { PageHead } from "../../components/PageHead";
 
 type Open =
   | { kind: "create" }
@@ -60,14 +61,13 @@ export function SoundsPage() {
 
   return (
     <section className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="me-auto text-2xl font-bold">{t("sounds.title")}</h1>
+      <PageHead title={t("sounds.title")}>
         {canManage && (
           <button type="button" className={btn.primary} onClick={() => setOpen({ kind: "create" })}>
             {t("sounds.create")}
           </button>
         )}
-      </div>
+      </PageHead>
       <p className="text-sm text-ink2">{t("sounds.intro")}</p>
       {armed && <RecordingBanner armed={armed} sounds={sounds.data ?? []} canStop={canManage} onStopped={refresh} />}
       {sounds.isError && <ErrorAlert error={sounds.error} known={IVR_ERRORS} />}

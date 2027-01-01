@@ -74,7 +74,8 @@ ssh -L 8480:127.0.0.1:8480 user@server
 This works the same in Windows PowerShell, macOS and Linux. Then open **http://127.0.0.1:8480** in your browser and sign in. To open the panel on your network without a tunnel, see section 25.
 
 - The menu is at the side; on a phone or tablet it opens with the button at the top. Pages that belong together (such as extensions and phones) share an entry and are switched with tabs. The menu shows only what you may open.
-- The last row of the menu is the **user menu**: appearance (auto / light / dark), language (English / فارسی), **About RaushPBX** (version, license, source code, guide) and sign out. The browser remembers appearance and language.
+- The green menu beside the page has one entry for each subject; its pages are tabs at the top. On a phone the button ☰ opens the whole menu.
+- The last row of the menu is the **user menu**: appearance (auto / light / dark), language (English / فارسی), **About RaushPBX** (version, license, source code, guide) and sign out. The browser remembers appearance and language. A new browser starts in the light theme; the round button at the top of every page switches between light and dark.
 - After 5 wrong passwords the account is locked for 15 minutes. An admin can unlock it at once with `set-password`.
 - A session ends after 8 hours without use, and after 24 hours at most.
 

@@ -7,7 +7,7 @@ RaushPBX itself is under AGPL-3.0-or-later ([LICENSE](LICENSE)). It uses the par
 | Part | License | Where the text is |
 |---|---|---|
 | Libraries of the panel (React, React Router, TanStack Query, i18next and what they need; base styles of Tailwind CSS) | MIT | `/licenses.txt` of the panel, made at every build |
-| Font Vazirmatn | OFL-1.1 | `/licenses.txt` of the panel |
+| Fonts Vazirmatn and Inter (the name RaushPBX) | OFL-1.1 | `/licenses.txt` of the panel |
 | Python packages of the API | MIT, BSD, Apache-2.0, PSF-2.0; asyncssh: EPL-2.0 or GPL-2.0-or-later, used under the GPL | `*.dist-info` in the API image |
 | FFmpeg (Debian package), run as a separate program | GPL-2.0-or-later | `/usr/share/doc/ffmpeg` in the API image |
 | [Asterisk](https://www.asterisk.org) 24, a separate program that is controlled over ARI and AMI | GPL-2.0, with permission to link OpenSSL | `/usr/share/doc/asterisk` in the Asterisk image |
