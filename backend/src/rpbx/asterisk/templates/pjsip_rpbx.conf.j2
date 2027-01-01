@@ -14,6 +14,9 @@ set_var = GROUP(rpbx-ext)={{ e.number }}
 {% if language != "en" %}
 language = {{ language }}
 {% endif %}
+{% if hold_music %}
+moh_suggest = rpbx-music-{{ hold_music }}
+{% endif %}
 {% if e.fixed_port %}
 {% for net in phone_networks %}
 contact_permit = {{ net }}
@@ -42,6 +45,9 @@ transport = transport-udp
 context = from-trunk
 {% if language != "en" %}
 language = {{ language }}
+{% endif %}
+{% if hold_music %}
+moh_suggest = rpbx-music-{{ hold_music }}
 {% endif %}
 disallow = all
 allow = {{ t.codecs }}

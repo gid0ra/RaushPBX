@@ -11,7 +11,7 @@ import ipaddress
 import logging
 import secrets
 import socket
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Collection
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Literal, Protocol
@@ -20,6 +20,7 @@ from redis.asyncio import Redis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from rpbx import music as hold_music
 from rpbx import own_voices, prompt_files, voices
 from rpbx.asterisk import files
 from rpbx.asterisk.render import (
@@ -29,6 +30,7 @@ from rpbx.asterisk.render import (
     RenderedGroup,
     RenderedInbound,
     RenderedMenu,
+    RenderedMusic,
     RenderedQueue,
     RenderedRecording,
     RenderedRoute,
@@ -53,6 +55,7 @@ from rpbx.models import (
     Extension,
     InboundRoute,
     Menu,
+    Music,
     OutboundRoute,
     Phone,
     RingGroup,
@@ -71,7 +74,7 @@ log = logging.getLogger(__name__)
 LOCK_KEY = "rpbx:lock:asterisk_apply"
 # Verification gives up after this long, so reload + verify + rollback stay well inside the lock.
 VERIFY_DEADLINE_SECONDS = 60
-# Longer than the worst case: 12 reloads (6 modules, again on rollback; 10 s ARI timeout each)
+# Longer than the worst case: 14 reloads (7 modules, again on rollback; 10 s ARI timeout each)
 # + the verify deadline + margin.
 LOCK_TTL_MS = 300_000
 # A failed background apply is retried (the database is the truth: e.g. a deleted extension must
@@ -80,6 +83,7 @@ RETRY_MAX_SECONDS = 300
 RELOAD_MODULES = (
     "app_playback.so",  # say_rpbx.conf, before a call can have a new language code
     "app_voicemail.so",
+    "res_musiconhold.so",  # before the endpoints and queues that name a class
     "res_pjsip.so",
     "res_pjsip_outbound_registration.so",
     "app_queue.so",
@@ -300,8 +304,30 @@ async def _groups(
     return out
 
 
+async def _music(db: AsyncSession, sounds_dir: str | None) -> list[RenderedMusic]:
+    """Music classes for rendering. Tracks without their file are left out, and so is music
+    without any: who has chosen it plays the music of the image."""
+    if not sounds_dir:
+        return []
+    out = []
+    for m in await db.scalars(select(Music)):
+        found = tuple(
+            f
+            for f in hold_music.play_order(m)
+            if hold_music.file_path(Path(sounds_dir), f).exists()
+        )
+        if len(found) < len(m.tracks):
+            log.warning("music %s: %d files are missing", m.id, len(m.tracks) - len(found))
+        if found:
+            out.append(RenderedMusic(m.id, found, any_start=m.shuffle))
+    return out
+
+
 async def _queues(
-    db: AsyncSession, enabled_numbers: set[str], resolve: Callable[[dict], RenderedDest | None]
+    db: AsyncSession,
+    enabled_numbers: set[str],
+    resolve: Callable[[dict], RenderedDest | None],
+    music_ids: Collection[int] = (),
 ) -> list[RenderedQueue]:
     """Call queues for rendering: disabled extensions are left out; a fallback that is not
     available hangs up."""
@@ -326,6 +352,7 @@ async def _queues(
                 q.music,
                 q.announce,
                 fallback,
+                q.music_id if q.music_id in music_ids else None,
             )
         )
     return out
@@ -516,7 +543,10 @@ class Applier:
             phone_nets = await phone_networks(db, self.settings)
             menus = await _menus(db, resolve)
             groups = await _groups(db, enabled_numbers, resolve)
-            queues = await _queues(db, enabled_numbers, resolve)
+            music = await _music(db, self.settings.sounds_dir)
+            music_ids = {m.id for m in music}
+            hold = await hold_music.hold_music(db)
+            queues = await _queues(db, enabled_numbers, resolve, music_ids)
             armed = await current_recording(db)
             recording = (
                 RenderedRecording(
@@ -557,6 +587,8 @@ class Applier:
             sentences=sentences,
             english=voice.language == "en",
             say=say,
+            music=music,
+            hold_music=hold if hold in music_ids else None,
         )
         return contents, expected, len(trunks)
 

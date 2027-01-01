@@ -13,7 +13,7 @@ Scenarios (the test provider is tests/trunksim on 127.0.0.1:5090, account 9000):
   menu    as trunk, extensions 1098, 1099; menu 2000: key 1 -> 1099, direct dial on, 2 tries
           of 1 s, then menu 2001 (1 try, then hang up); ring groups 2100 (1098 and 1099
           together, then hang up) and 2101 (1098, then 1099, then menu 2001); queue 2200
-          (1098, 1099; then menu 2001)
+          (1098, 1099; then menu 2001); music 5 for the queue and for calls on hold
   voicemail        as trunk, extension 1098 with voicemail (PIN 1234), 1099 without;
                    02155550009 -> voicemail of 1098
   networks         as cisco, phone networks 127.0.1.0/24 and 127.0.2.0/24 only
@@ -35,6 +35,7 @@ from rpbx.asterisk.render import (
     RenderedGroup,
     RenderedInbound,
     RenderedMenu,
+    RenderedMusic,
     RenderedQueue,
     RenderedRecording,
     RenderedRoute,
@@ -153,7 +154,7 @@ def main() -> None:
         ]
         queues = [
             RenderedQueue("2200", ("1098", "1099"), "rrmemory", 5, 30, 0, 0, True, "always",
-                          RenderedDest("menu", "2001")),
+                          RenderedDest("menu", "2001"), 5),
         ]  # fmt: skip
     elif scenario == "voice":  # a queue whose member is not there, in a voice that is not English
         exts = [RenderedExtension("1098", "Smoke 1098", "Smoke1098Password-123")]
@@ -214,6 +215,8 @@ def main() -> None:
         timezone="Asia/Tehran",
         language="rpbx/voices/xx_test" if scenario == "voice" else "en",
         messages=scenario == "messages",
+        music=[RenderedMusic(5, ("a" * 32, "b" * 32), any_start=True)] if scenario == "menu" else [],
+        hold_music=5 if scenario == "menu" else None,
     )
     for name, content in files.items():
         (out / name).write_text(content, encoding="utf-8")

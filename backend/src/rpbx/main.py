@@ -23,6 +23,7 @@ from rpbx.api import (
     inbound_routes,
     installation,
     menus,
+    music,
     network,
     networks,
     outbound_routes,
@@ -54,6 +55,7 @@ from rpbx.db import make_engine, make_sessionmaker
 from rpbx.errors import install_error_handlers
 from rpbx.firewall import refresh_loop
 from rpbx.log import configure_logging
+from rpbx.music import cleanup_loop
 from rpbx.networks import expiry_loop
 from rpbx.queue_voice import first_position_loop
 from rpbx.report_slots import ReportSlots
@@ -135,6 +137,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     lambda: app.state.applier.request() if app.state.applier else None,
                 )
             )
+        music_cleanup = None
+        if settings.sounds_dir:
+            music_cleanup = asyncio.create_task(
+                cleanup_loop(app.state.sessionmaker, Path(settings.sounds_dir))
+            )
         # Voicemail PINs changed on phones (handed over through the recordings directory).
         vm_pins = None
         if settings.recordings_dir:
@@ -151,6 +158,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         finally:
             if vm_pins:
                 vm_pins.cancel()
+            if music_cleanup:
+                music_cleanup.cancel()
             if recordings:
                 recordings.cancel()
             if first_positions:
@@ -204,6 +213,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(reports.router, prefix="/api", dependencies=gate)
     app.include_router(reports.settings_router, prefix="/api", dependencies=gate)
     app.include_router(sounds.router, prefix="/api", dependencies=gate)
+    app.include_router(music.router, prefix="/api", dependencies=gate)
     app.include_router(prompts.router, prefix="/api", dependencies=gate)
     app.include_router(prompt_files.router, prefix="/api", dependencies=gate)
     app.include_router(own_voices.router, prefix="/api", dependencies=gate)

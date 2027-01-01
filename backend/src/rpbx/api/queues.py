@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from rpbx import menus, queues, ring_groups
+from rpbx import menus, music, queues, ring_groups
 from rpbx.api.asterisk import request_apply
 from rpbx.api.menus import Destination
 from rpbx.audit import audit
@@ -41,6 +41,13 @@ class QueueIn(BaseModel):
     max_callers: int = Field(default=0, description="Callers waiting at most (0 = no limit)")
     wrapup_time: int = Field(default=0, description="Seconds of rest after a call (0-300)")
     music: bool = Field(default=True, description="Music on hold; off: callers hear ringing")
+    music_id: int | None = Field(
+        default=None,
+        ge=1,
+        le=999_999_999,
+        description="Which music (see /api/music); null: the standard music. Without this field a "
+        "change keeps what was chosen",
+    )
     announce: Announce | None = Field(
         default=None,
         description="Tell callers their place: off; busy: only while no member is free; always: "
@@ -78,6 +85,7 @@ def _out(q: CallQueue) -> QueueOut:
         max_callers=q.max_callers,
         wrapup_time=q.wrapup_time,
         music=q.music,
+        music_id=q.music_id,
         announce=q.announce,  # type: ignore[arg-type]
         announce_position=q.announce != "off",
         fallback=Destination(**q.fallback),
@@ -115,9 +123,16 @@ async def _apply_body(db: AsyncSession, queue: CallQueue, body: QueueIn) -> dict
     queue.max_callers = queues.validate_range("max_callers", body.max_callers, queues.MAX_CALLERS)
     queue.wrapup_time = queues.validate_range("wrapup_time", body.wrapup_time, queues.WRAPUP_TIME)
     queue.music = body.music
+    if "music_id" in body.model_fields_set and body.music_id != queue.music_id:
+        queue.music_id = await music.choose(db, body.music_id)
     queue.announce = _announce(queue, body)
     queue.fallback = fallback
-    changed = {"members": queue.members, "announce": queue.announce, "fallback": fallback}
+    changed = {
+        "members": queue.members,
+        "music_id": queue.music_id,
+        "announce": queue.announce,
+        "fallback": fallback,
+    }
     return body.model_dump(exclude={"fallback", "announce_position"}) | changed
 
 

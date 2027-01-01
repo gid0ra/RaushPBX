@@ -7,6 +7,7 @@ from rpbx.models.call_record import CallRecord
 from rpbx.models.extension import Extension
 from rpbx.models.inbound_route import InboundRoute
 from rpbx.models.menu import Menu
+from rpbx.models.music import Music, MusicTrack
 from rpbx.models.outbound_route import OutboundRoute, OutboundRouteTrunk
 from rpbx.models.phone import Phone
 from rpbx.models.queue_event import QueueEvent
@@ -24,6 +25,8 @@ __all__ = [
     "Extension",
     "InboundRoute",
     "Menu",
+    "Music",
+    "MusicTrack",
     "OutboundRoute",
     "OutboundRouteTrunk",
     "Phone",

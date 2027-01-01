@@ -8,7 +8,7 @@ timeout = {{ q.ring_time }}
 retry = 5
 wrapuptime = {{ q.wrapup_time }}
 maxlen = {{ q.max_callers }}
-musicclass = default
+musicclass = {{ "rpbx-music-%d" % q.music_id if q.music_id else "default" }}
 ringinuse = no
 ; No member that can take calls: do not join, or leave (the fallback follows).
 joinempty = paused,unavailable,invalid,unknown
