@@ -75,8 +75,9 @@ This works the same in Windows PowerShell, macOS and Linux. Then open **http://1
 
 - The menu is at the side; on a phone or tablet it opens with the button at the top. Pages that belong together (such as extensions and phones) share an entry and are switched with tabs. The menu shows only what you may open.
 - The green menu beside the page has one entry for each subject; its pages are tabs at the top. On a phone the button ☰ opens the whole menu.
-- The last row of the menu is the **user menu**: appearance (auto / light / dark), language (English / فارسی), **About RaushPBX** (version, license, source code, guide) and sign out. The browser remembers appearance and language. A new browser starts in the light theme; the round button at the top of every page switches between light and dark.
+- The last row of the menu is the **user menu**: appearance (auto / light / dark), language (English / فارسی), **Change password**, **About RaushPBX** (version, license, source code, guide) and sign out. The browser remembers appearance and language. A new browser starts in the light theme; the round button at the top of every page switches between light and dark.
 - After 5 wrong passwords the account is locked for 15 minutes. An admin can unlock it at once with `set-password`.
+- **Change password** is for your own password, whatever your role. It needs your current password (wrong ones count like wrong logins) and a new one: at least 12 characters, not your user name, not an easy one such as `Password2027!`. Every other browser is signed out. Whoever forgot the password gets a new one on the server with `set-password`.
 - A session ends after 8 hours without use, and after 24 hours at most.
 
 ### Which installation is this?

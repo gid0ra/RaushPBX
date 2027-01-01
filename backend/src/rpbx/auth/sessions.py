@@ -61,6 +61,10 @@ async def delete_session(redis: Redis, session: Session) -> None:
     await pipe.execute()
 
 
+async def delete_token(redis: Redis, token: str, user_id: int) -> None:
+    await delete_session(redis, Session(key=_digest(token), user_id=user_id, created_at=0))
+
+
 async def delete_user_sessions(redis: Redis, user_id: int) -> int:
     keys = await redis.smembers(_USER_SESSIONS.format(user_id))
     pipe = redis.pipeline()

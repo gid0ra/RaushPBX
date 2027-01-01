@@ -9,8 +9,22 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from rpbx.audit import audit
 from rpbx.auth import ratelimit
 from rpbx.auth.deps import client_ip, current_session, current_user, over_https
-from rpbx.auth.passwords import DUMMY_HASH, hash_password, needs_rehash, verify_password
-from rpbx.auth.sessions import COOKIE_NAME, Session, create_session, delete_session
+from rpbx.auth.passwords import (
+    DUMMY_HASH,
+    MAX_PANEL_PASSWORD_LENGTH,
+    check_new_password,
+    hash_password,
+    needs_rehash,
+    verify_password,
+)
+from rpbx.auth.sessions import (
+    COOKIE_NAME,
+    Session,
+    create_session,
+    delete_session,
+    delete_token,
+    delete_user_sessions,
+)
 from rpbx.call_settings import pbx_timezone
 from rpbx.deps import get_session as get_db
 from rpbx.errors import AppError
@@ -23,6 +37,12 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 class LoginRequest(BaseModel):
     username: str = Field(min_length=1, max_length=64)
     password: str = Field(min_length=1, max_length=256)
+
+
+class PasswordChange(BaseModel):
+    # No limits here: the error of a limit would repeat what was sent.
+    current: str
+    new: str
 
 
 class UserOut(BaseModel):
@@ -50,6 +70,41 @@ async def _user_out(db: AsyncSession, user: User) -> UserOut:
 Db = Annotated[AsyncSession, Depends(get_db)]
 
 
+async def _count_attempt(request: Request, username: str) -> None:
+    settings = request.app.state.settings
+    wait = await ratelimit.reserve_attempt(
+        request.app.state.redis,
+        username,
+        client_ip(request),
+        settings.login_max_failures,
+        settings.login_lock_minutes * 60,
+    )
+    if wait:
+        raise AppError(
+            429,
+            "auth.too_many_attempts",
+            "Too many failed attempts, try again later",
+            headers={"Retry-After": str(wait)},
+        )
+
+
+async def _start_session(request: Request, response: Response, user_id: int) -> str:
+    settings = request.app.state.settings
+    token = await create_session(
+        request.app.state.redis, user_id, settings.session_idle_minutes * 60
+    )
+    response.set_cookie(
+        COOKIE_NAME,
+        token,
+        max_age=settings.session_absolute_hours * 3600,
+        httponly=True,
+        secure=settings.cookie_secure or over_https(request),
+        samesite="strict",
+        path="/",
+    )
+    return token
+
+
 @router.post(
     "/login",
     response_model=UserOut,
@@ -59,21 +114,10 @@ Db = Annotated[AsyncSession, Depends(get_db)]
     },
 )
 async def login(body: LoginRequest, request: Request, response: Response, db: Db) -> UserOut:
-    settings = request.app.state.settings
     redis = request.app.state.redis
     ip = client_ip(request)
     username = body.username.strip().lower()
-
-    wait = await ratelimit.reserve_attempt(
-        redis, username, ip, settings.login_max_failures, settings.login_lock_minutes * 60
-    )
-    if wait:
-        raise AppError(
-            429,
-            "auth.too_many_attempts",
-            "Too many failed logins, try again later",
-            headers={"Retry-After": str(wait)},
-        )
+    await _count_attempt(request, username)
 
     user = await db.scalar(select(User).where(User.username == username))
     valid = verify_password(user.password_hash if user else DUMMY_HASH, body.password)
@@ -85,20 +129,17 @@ async def login(body: LoginRequest, request: Request, response: Response, db: Db
     await ratelimit.reset(redis, username, ip)
     if needs_rehash(user.password_hash):
         user.password_hash = hash_password(body.password)
+    checked = user.password_hash
     user.last_login_at = datetime.now(UTC)
     audit(db, "auth.login", actor=user, ip=ip)
     await db.commit()
 
-    token = await create_session(redis, user.id, settings.session_idle_minutes * 60)
-    response.set_cookie(
-        COOKIE_NAME,
-        token,
-        max_age=settings.session_absolute_hours * 3600,
-        httponly=True,
-        secure=settings.cookie_secure or over_https(request),
-        samesite="strict",
-        path="/",
-    )
+    token = await _start_session(request, response, user.id)
+    # A password changed since it was checked above has ended all sessions, maybe before this one.
+    await db.refresh(user)
+    if user.password_hash != checked:
+        await delete_token(redis, token, user.id)
+        raise AppError(401, "auth.invalid_credentials", "Wrong username or password")
     return await _user_out(db, user)
 
 
@@ -119,3 +160,46 @@ async def logout(
 @router.get("/me", response_model=UserOut)
 async def me(user: Annotated[User, Depends(current_user)], db: Db) -> UserOut:
     return await _user_out(db, user)
+
+
+@router.put(
+    "/password",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Change your own password; your other sessions end",
+    responses={
+        422: {"description": "auth.wrong_password, or password.* when the new one is refused"},
+        429: {"description": "auth.too_many_attempts"},
+    },
+)
+async def change_password(
+    body: PasswordChange,
+    request: Request,
+    response: Response,
+    db: Db,
+    me: Annotated[User, Depends(current_user)],
+) -> None:
+    redis, ip = request.app.state.redis, client_ip(request)
+    # Counted together with wrong logins: an open browser is no way to guess the password.
+    await _count_attempt(request, me.username)
+    user = await db.scalar(
+        select(User)
+        .where(User.id == me.id)
+        .with_for_update(of=User)
+        .execution_options(populate_existing=True)
+    )
+    try:
+        if len(body.current) > MAX_PANEL_PASSWORD_LENGTH or not verify_password(
+            user.password_hash, body.current
+        ):
+            raise AppError(422, "auth.wrong_password", "The present password is wrong")
+        await ratelimit.reset(redis, user.username, ip)
+        check_new_password(body.new, user.username, user.password_hash)
+    except AppError as exc:
+        audit(db, "auth.password_change_refused", actor=user, ip=ip, details={"reason": exc.code})
+        await db.commit()
+        raise
+    user.password_hash = hash_password(body.new)
+    audit(db, "auth.password_changed", actor=user, ip=ip)
+    await db.commit()
+    await delete_user_sessions(redis, user.id)
+    await _start_session(request, response, user.id)

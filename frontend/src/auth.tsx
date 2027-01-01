@@ -1,7 +1,7 @@
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
 
-import { ApiError, apiGet, apiPost, type Me, setForbiddenHandler, setUnauthorizedHandler } from "./api/client";
+import { ApiError, apiGet, apiPost, apiPut, type Me, setForbiddenHandler, setUnauthorizedHandler } from "./api/client";
 import { NAMES_KEY } from "./api/names";
 import { setPbxZone } from "./format";
 import type { Permission } from "./permissions";
@@ -15,6 +15,8 @@ type AuthState = {
   signedOut: boolean;
   login: (username: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
+  /** The user's own; every other session of the user ends. */
+  changePassword: (current: string, next: string) => Promise<void>;
   /** For showing or hiding only; the API checks every request itself. */
   can: (permission: Permission) => boolean;
 };
@@ -46,9 +48,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [signedOut, setSignedOut] = useState(false);
   const { data, isPending } = useQuery({ queryKey: ME_KEY, queryFn: fetchMe, staleTime: 60_000 });
   const user = data ?? null;
+  const changing = useRef(false);
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
+      // A request that was on its way with the token from before the change.
+      if (changing.current) return;
       if (queryClient.getQueryData(ME_KEY)) setExpired(true);
       queryClient.setQueryData(ME_KEY, null);
     });
@@ -96,10 +101,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     forgetData(queryClient, null);
   }, [queryClient]);
 
+  const changePassword = useCallback(
+    async (current: string, next: string) => {
+      changing.current = true;
+      try {
+        await apiPut("/auth/password", { current, new: next });
+      } finally {
+        // Ends the panel's session if it is really over.
+        await queryClient.fetchQuery({ queryKey: ME_KEY, queryFn: fetchMe, staleTime: 0 }).catch(() => undefined);
+        changing.current = false;
+      }
+    },
+    [queryClient],
+  );
+
   const can = useCallback((permission: Permission) => !!user?.permissions.includes(permission), [user]);
 
   return (
-    <AuthContext.Provider value={{ user, loading: isPending, expired, signedOut, login, logout, can }}>
+    <AuthContext.Provider value={{ user, loading: isPending, expired, signedOut, login, logout, changePassword, can }}>
       {children}
     </AuthContext.Provider>
   );

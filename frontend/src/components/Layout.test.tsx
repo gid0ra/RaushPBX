@@ -82,6 +82,8 @@ describe("Side menu", () => {
     await userEvent.tab();
     expect(screen.getByRole("radio", { name: en["language.en"] })).toHaveFocus();
     await userEvent.tab();
+    expect(screen.getByRole("button", { name: en["password.title"] })).toHaveFocus();
+    await userEvent.tab();
     expect(screen.getByRole("button", { name: en["about.title"] })).toHaveFocus();
     await userEvent.tab();
     expect(screen.getByRole("button", { name: en["auth.logout"] })).toHaveFocus();

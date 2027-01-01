@@ -12,7 +12,17 @@ import { ThemeToggle } from "./ThemeToggle";
 const entry = "flex min-h-11 w-full items-center gap-2.5 rounded-md px-2.5 text-start hover:bg-key";
 
 /** The last row of the side menu: who is signed in. It opens a box above it, or beside the narrow menu. */
-export function UserMenu({ user, onAbout, onLogout }: { user: Me; onAbout: () => void; onLogout: () => void }) {
+export function UserMenu({
+  user,
+  onPassword,
+  onAbout,
+  onLogout,
+}: {
+  user: Me;
+  onPassword: () => void;
+  onAbout: () => void;
+  onLogout: () => void;
+}) {
   const { t } = useTranslation();
   const { can } = useAuth();
   const [open, setOpen] = useState(false);
@@ -102,6 +112,18 @@ export function UserMenu({ user, onAbout, onLogout }: { user: Me; onAbout: () =>
             <LanguageSwitcher />
           </div>
           <div className="border-t border-line pt-1.5">
+            <button
+              type="button"
+              className={entry}
+              onClick={() => {
+                setOpen(false);
+                button.current?.focus();
+                onPassword();
+              }}
+            >
+              <Icon path="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3" />
+              {t("password.title")}
+            </button>
             <button
               type="button"
               className={entry}
