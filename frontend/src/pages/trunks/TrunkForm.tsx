@@ -182,90 +182,90 @@ export function TrunkForm({
         {input.label}
       </div>
       <FormGroup title={t("trunks.group.connection")}>
-      <fieldset>
-        <legend className="text-sm font-medium">{t("trunks.field.type")}</legend>
-        <div className="mt-1 flex flex-wrap gap-4">
-          {TRUNK_TYPES.map((type) => (
-            <label key={type} className="flex items-center gap-2">
-              <input type="radio" name="trunk-type" checked={v.type === type} onChange={() => set("type", type)} />
-              <span>{t(`trunks.type.${type}`)}</span>
-            </label>
-          ))}
-        </div>
-        <p className="text-[0.8125rem] text-muted">{t(`trunks.typeHelp.${v.type}`)}</p>
-      </fieldset>
-      <div className={fields}>
-        {input.host}
-        {input.port}
-        {input.username}
-        <Field
-          id="trunk-password"
-          label={t("trunks.field.password")}
-          error={shown.password}
-          help={passwordHelp}
-        >
-          <input
+        <fieldset>
+          <legend className="text-sm font-medium">{t("trunks.field.type")}</legend>
+          <div className="mt-1 flex flex-wrap gap-4">
+            {TRUNK_TYPES.map((type) => (
+              <label key={type} className="flex items-center gap-2">
+                <input type="radio" name="trunk-type" checked={v.type === type} onChange={() => set("type", type)} />
+                <span>{t(`trunks.type.${type}`)}</span>
+              </label>
+            ))}
+          </div>
+          <p className="text-[0.8125rem] text-muted">{t(`trunks.typeHelp.${v.type}`)}</p>
+        </fieldset>
+        <div className={fields}>
+          {input.host}
+          {input.port}
+          {input.username}
+          <Field
             id="trunk-password"
-            type="password"
-            className={inputClass}
-            dir="ltr"
-            autoComplete="new-password"
-            value={v.password}
-            disabled={removePassword}
-            onChange={(e) => set("password", e.target.value)}
-            {...passwordAria}
+            label={t("trunks.field.password")}
+            error={shown.password}
+            help={passwordHelp}
+          >
+            <input
+              id="trunk-password"
+              type="password"
+              className={inputClass}
+              dir="ltr"
+              autoComplete="new-password"
+              value={v.password}
+              disabled={removePassword}
+              onChange={(e) => set("password", e.target.value)}
+              {...passwordAria}
+            />
+          </Field>
+        </div>
+        {trunk?.has_password && v.type === "ip" && (
+          <Switch
+            id="trunk-remove-password"
+            label={t("trunks.form.removePassword")}
+            checked={removePassword}
+            onChange={setRemovePassword}
           />
-        </Field>
-      </div>
-      {trunk?.has_password && v.type === "ip" && (
-        <Switch
-          id="trunk-remove-password"
-          label={t("trunks.form.removePassword")}
-          checked={removePassword}
-          onChange={setRemovePassword}
-        />
-      )}
+        )}
       </FormGroup>
       <FormGroup title={t("extensions.panel.calls")}>
-      <div className={fields}>
-        {input.caller_id}
-        {input.max_channels}
-      </div>
-      <fieldset>
-        <legend className="text-sm font-medium">{t("trunks.field.codecs")}</legend>
-        <div className="mt-1 flex flex-wrap gap-4" dir="ltr">
-          {CODECS.map((codec) => (
-            <label key={codec} className="flex items-center gap-1">
-              <input
-                type="checkbox"
-                checked={v.codecs.includes(codec)}
-                onChange={(e) =>
-                  set(
-                    "codecs",
-                    e.target.checked
-                      ? CODECS.filter((c) => c === codec || v.codecs.includes(c))
-                      : v.codecs.filter((c) => c !== codec),
-                  )
-                }
-              />
-              <span>{codec}</span>
-            </label>
-          ))}
+        <div className={fields}>
+          {input.caller_id}
+          {input.max_channels}
         </div>
-        {shown.codecs && <span className="text-sm text-bad">{t(shown.codecs)}</span>}
-      </fieldset>
+        <fieldset>
+          <legend className="text-sm font-medium">{t("trunks.field.codecs")}</legend>
+          <div className="mt-1 flex flex-wrap gap-4" dir="ltr">
+            {CODECS.map((codec) => (
+              <label key={codec} className="flex items-center gap-1">
+                <input
+                  type="checkbox"
+                  checked={v.codecs.includes(codec)}
+                  onChange={(e) =>
+                    set(
+                      "codecs",
+                      e.target.checked
+                        ? CODECS.filter((c) => c === codec || v.codecs.includes(c))
+                        : v.codecs.filter((c) => c !== codec),
+                    )
+                  }
+                />
+                <span>{codec}</span>
+              </label>
+            ))}
+          </div>
+          {shown.codecs && <span className="text-sm text-bad">{t(shown.codecs)}</span>}
+        </fieldset>
       </FormGroup>
       <FormGroup title={t("trunks.group.more")}>
-      <button type="button" className={btn.small} onClick={() => setAdvanced(!advanced)} aria-expanded={advanced}>
-        {advanced ? t("trunks.form.hideAdvanced") : t("trunks.form.showAdvanced")}
-      </button>
-      {advanced && (
-        <div className={fields}>
-          <div className={wide}>{input.auth_username}</div>
-          {input.from_user}
-          {input.from_domain}
-        </div>
-      )}
+        <button type="button" className={btn.small} onClick={() => setAdvanced(!advanced)} aria-expanded={advanced}>
+          {advanced ? t("trunks.form.hideAdvanced") : t("trunks.form.showAdvanced")}
+        </button>
+        {advanced && (
+          <div className={fields}>
+            <div className={wide}>{input.auth_username}</div>
+            {input.from_user}
+            {input.from_domain}
+          </div>
+        )}
       </FormGroup>
       <FormGroup title={t("trunks.status")}>
         <Switch id="trunk-enabled" label={t("trunks.field.enabled")} checked={v.enabled} onChange={(on) => set("enabled", on)} />
