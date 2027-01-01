@@ -166,7 +166,7 @@ Two settings in `app_settings`, each a list of IPv4 subnets (`rpbx.networks`): `
 
 ## NAT
 
-The public address set in the panel is appended to the UDP transport as `external_media_address` and `external_signaling_address`. `local_net` is the phone networks and loopback. The transport has `allow_reload = yes`, so a reload of `res_pjsip` applies it without a restart.
+The public address set in the panel is appended to the UDP transport as `external_media_address` and `external_signaling_address`. `local_net` is the phone networks and loopback. A reload of `res_pjsip` applies both without a restart. The transport has `allow_reload = no` on purpose: with `yes`, every change saved in the panel would close the SIP socket and open a new one, and calls in progress would lose their answers and hangups.
 
 ## Security
 

@@ -292,7 +292,7 @@ def test_cisco_7940_new_extension(request, pw, admin, ami):
 @pytest.mark.item(6)
 def test_grandstream_new_extension(request, pw, admin, ami):
     """Grandstream gets another extension: switched off and on, with the same link"""
-    a, b, mac = "1917", "1916", f"c074ad{random.getrandbits(24):06x}"
+    a, b, mac = "1918", "1916", f"c074ad{random.getrandbits(24):06x}"
     agent = "Grandstream GXP1625 1.0.7.81"
     body = {"vendor": "grandstream", "model": "GXP1625"}
     admin.post("/phones", {"mac": mac, **body, "extension": a})

@@ -19,6 +19,10 @@ Usage: sip_phone.py call <extension> <password> <number>
        sip_phone.py handed <the same as attended> <number 2>
          1 calls the number, phone 2 answers there and transfers 1 to number 2 (blind), where
          nobody is; prints for example "message=3.4 caller=ended"
+       sip_phone.py reload <extension> <password> <extension 2> <password 2> <command>
+         runs the command (new settings, loaded by the PBX) at three moments: just after phone 2
+         registered, which is slow to answer OPTIONS; while 1 talks to 2, then 2 hangs up; while 1
+         calls 2, which is busy; prints for example "answered=200 told=yes busy=486"
 """
 
 import hashlib
@@ -26,6 +30,7 @@ import queue
 import random
 import re
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -46,6 +51,7 @@ def header(msg: str, name: str) -> str:
 
 class Phone:
     tone = TONE
+    slow = 0.0  # seconds until it answers OPTIONS
 
     def __init__(self, user: str, password: str, address: str):
         self.user, self.password, self.address = user, password, address
@@ -71,6 +77,8 @@ class Phone:
                 self.ended |= msg.startswith("BYE")
                 if news := re.search(r"\r\n\r\nSIP/2\.0 (\d+)", msg):
                     self.progress = news.group(1)
+                if msg.startswith("OPTIONS"):
+                    time.sleep(self.slow)
                 self.reply(msg, "200 OK")
             elif msg.startswith("INVITE") and self.refuses:
                 invite = msg
@@ -378,6 +386,34 @@ def handed(user: str, password: str, user2: str, password2: str, number: str, nu
     b.register(0)
 
 
+def reload(user: str, password: str, user2: str, password2: str, command: str):
+    def load():
+        subprocess.run(command, shell=True, check=True)
+        time.sleep(1)
+
+    a, b = Phone(user, password, "127.0.0.2"), Phone(user2, password2, "127.0.0.3")
+    a.register()
+    b.slow = 0.35  # as a Cisco 7940
+    b.register()
+    time.sleep(0.2)
+    load()
+    dialog, _, answered = dial(a, user2)
+    load()
+    if b.ringing:
+        b.request("BYE", b.ringing["uri"], b.ringing)
+    time.sleep(1)
+    told = a.ended
+    b.refuses = "busy"
+    dialog, answer = a.invite(user2)
+    load()
+    while answer.startswith("SIP/2.0 1"):
+        answer = a.wait(r"SIP/2\.0 (?!100)", 20, dialog["id"])
+    a.ack(dialog, answer)
+    print(f"answered={answered.split()[1]} told={'yes' if told else 'no'} busy={answer.split()[1]}")
+    a.register(0)
+    b.register(0)
+
+
 if __name__ == "__main__":
-    commands = (call, transfer, attended, waiting, refuse, handed)
+    commands = (call, transfer, attended, waiting, refuse, handed, reload)
     {c.__name__: c for c in commands}[sys.argv[1]](*sys.argv[2:])
