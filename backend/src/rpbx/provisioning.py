@@ -377,7 +377,7 @@ class TftpFiles:
             if state is None:
                 raise tftp.Refused("closed")
             window, ttl = state
-            if window.number != phone.extension:
+            if window.numbers != phone.by_position:
                 raise tftp.Refused("extension_changed")
             if not await tftp_window.claim(self.redis, mac, ip, ttl):
                 # The first address that fetched the file owns the window: a second one asking
@@ -403,7 +403,8 @@ class TftpFiles:
 
 
 async def close_registered_windows(redis, ami, sessionmaker) -> list[str]:
-    """Close the TFTP windows of phones whose extension registered since; returns their MACs."""
+    """Close the TFTP windows of phones whose extensions have all registered since; returns their
+    MACs."""
     macs = await tftp_window.open_macs(redis)
     if not macs or ami is None:
         return []
@@ -412,10 +413,12 @@ async def close_registered_windows(redis, ami, sessionmaker) -> list[str]:
     except AmiError as exc:
         log.warning("tftp windows: contacts not read: %s", exc)
         return []
+    async with sessionmaker() as db:
+        enabled = set(await db.scalars(select(Extension.number).where(Extension.enabled)))
     closed = []
     for mac in macs:
         state = await tftp_window.get_window(redis, mac)
-        if state is None or not tftp_window.registered_since(state[0], events):
+        if state is None or tftp_window.missing(state[0], events, enabled) != []:
             continue
         if await tftp_window.close_window(redis, mac):
             closed.append(mac)
@@ -425,7 +428,10 @@ async def close_registered_windows(redis, ami, sessionmaker) -> list[str]:
                     "phone.tftp_close",
                     actor="provisioning",
                     target=mac,
-                    details={"reason": "registered", "extension": state[0].number},
+                    details={
+                        "reason": "registered",
+                        "extension": ", ".join(n for n in state[0].numbers if n),
+                    },
                 )
                 await db.commit()
     return closed

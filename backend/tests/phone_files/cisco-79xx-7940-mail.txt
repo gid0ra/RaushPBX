@@ -1,0 +1,18 @@
+# RaushPBX: settings for 001565ABCDEF (extension 1001), Cisco 7940/7960 with SIP firmware.
+# Generated; changes on the phone are overwritten. Shared settings are in SIPDefault.cnf.
+phone_label: "1001"
+proxy1_address: "192.0.2.10"
+proxy1_port: 5060
+line1_name: "1001"
+line1_shortname: "1001"
+line1_displayname: "Reception & <Sales> 1"
+line1_authname: "1001"
+line1_password: "s3cret&Pass"
+messages_uri: "*97"
+# A phone keeps old values in its memory until a file replaces them: clear what another PBX set.
+outbound_proxy: ""
+line2_name: "UNPROVISIONED"
+line2_shortname: ""
+line2_displayname: ""
+line2_authname: "UNPROVISIONED"
+line2_password: "UNPROVISIONED"

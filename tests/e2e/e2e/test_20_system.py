@@ -329,6 +329,104 @@ def test_grandstream_new_extension(request, pw, admin, ami):
         admin.delete(f"/phones/{mac}")
 
 
+def _accounts(vendor: str, file: str) -> dict[int, tuple[str, str]]:
+    """The accounts that are switched on in a phone's settings file: number and password."""
+    if vendor == "grandstream":
+        p = dict(re.findall(r"<(P\d+)>([^<]*)</", file))
+        codes = {1: ("P271", "P36", "P34"), 2: ("P401", "P405", "P406")}
+        return {i: (p[user], p[pw]) for i, (on, user, pw) in codes.items() if p.get(on) == "1"}
+    p = dict(re.findall(r'^(\w+): "?([^"\n]*)"?$', file, re.M))
+    found = {i: (p[f"line{i}_authname"], p[f"line{i}_password"]) for i in (1, 2)}
+    return {i: a for i, a in found.items() if a[0] != "UNPROVISIONED"}
+
+
+@pytest.mark.item(6)
+@pytest.mark.parametrize("vendor", ["cisco-79xx", "grandstream"])
+def test_two_extensions_on_one_phone(request, pw, admin, ami, vendor):
+    """Two extensions on a GXP1625 and a 7940: both register, call and are called; one is removed"""
+    a, b = "1919", "1916"
+    cisco = vendor == "cisco-79xx"
+    mac = f"{'001ebe' if cisco else 'c074ad'}{random.getrandbits(24):06x}"
+    agent = "Cisco-CP7940G/8.0" if cisco else "Grandstream GXP1625 1.0.7.81"
+    body = {"vendor": vendor, "model": "7940" if cisco else "GXP1625"}
+    admin.post("/phones", {"mac": mac, **body, "accounts": [a, b]})
+    admin.apply()
+    link = admin.get(f"/phones/{mac}/provisioning")["file_url"]
+
+    def fetch() -> dict[int, tuple[str, str]]:
+        if cisco:
+            content, err = lib.tftp_get(f"./SIP{mac.upper()}.cnf")
+            assert content, f"own file not served: {err}"
+            return _accounts(vendor, content.decode())
+        ua = {"User-Agent": f"Grandstream Model HW GXP1625 SW 1.0.7.81 DevId {mac}"}
+        answer = requests.get(link, headers=ua, timeout=5)
+        assert answer.status_code == 200, answer.status_code
+        return _accounts(vendor, answer.text)
+
+    sims: list[lib.CiscoSim] = []
+    try:
+        if cisco:
+            admin.post(f"/phones/{mac}/tftp")
+        given = fetch()
+        assert {i: n for i, (n, _) in given.items()} == {1: a, 2: b}
+        sims = [lib.CiscoSim(*given[i], 5068 + 2 * i, agent) for i in (1, 2)]
+        where = sims[0].register()
+        if cisco:
+            assert where == "named"
+            lib.wait_for(
+                lambda: admin.get(f"/phones/{mac}/tftp")["missing"] == [b], 15, 0.5, "one missing"
+            )
+            time.sleep(6)  # longer than rpbx_prov looks again
+            assert admin.get(f"/phones/{mac}/tftp")["open"], "closed after the first of two"
+        assert sims[1].register() == where
+        if cisco:
+            lib.wait_for(
+                lambda: not admin.get(f"/phones/{mac}/tftp")["open"], 15, 0.5, "file closed"
+            )
+        state = _update(admin, mac)
+        assert (state["settings_state"], state["registered"]) == ("current", [a, b]), state
+
+        with Phone("1900", pw["1900"]) as peer:
+            assert _rings(peer, a, *sims) == [True, False]
+            assert _rings(peer, b, *sims) == [False, True]
+            # A call on one does not make the other busy.
+            sims[0].rings = True
+            before = len(sims[0].invites)
+            at = peer.call(a)
+            lib.wait_for(lambda: len(sims[0].invites) > before, 10, 0.2, "account 1 rings")
+            with Phone("1901", pw["1901"]) as second:
+                assert _rings(second, b, *sims) == [False, True]
+            peer.hangup()
+            peer.wait_disconnected(at, 10)
+
+            # One is removed: off in the next file, and its registration ends.
+            admin.put(f"/phones/{mac}", {**body, "accounts": [a]})
+            admin.apply()
+            if cisco:
+                admin.post(f"/phones/{mac}/tftp")
+            assert {i: n for i, (n, _) in fetch().items()} == {1: a}
+            lib.wait_for(lambda: _contacts(ami, b, agent) == 0, 20, 0.5, "account 2 ended")
+            assert _contacts(ami, a, agent) == 1
+            assert _update(admin, mac)["registered"] == [a]
+            while sims:
+                sims.pop().close()
+
+            # Each calls with its own number.
+            for number, password in given.values():
+                with Phone(number, password) as caller:
+                    seen = peer.mark()
+                    at = caller.call("1900")
+                    caller.wait_confirmed(at)
+                    peer.wait_log(rf"From:.*sip:{number}@", 10, seen)
+                    caller.hangup()
+                    caller.wait_disconnected(at)
+        note(request, "both register, ring alone and call with their own number; removed one ended")
+    finally:
+        for sim in sims:
+            sim.close()
+        admin.delete(f"/phones/{mac}")
+
+
 # ------------------------------------------------------------------------------- item 7
 @pytest.mark.item(7)
 def test_20_calls(request, pw):

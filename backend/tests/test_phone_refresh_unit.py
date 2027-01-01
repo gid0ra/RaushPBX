@@ -1,12 +1,14 @@
 """Whose registration is it, what a NOTIFY may go to, and fingerprints of phone settings."""
 
 import asyncio
+from dataclasses import replace
 
 import pytest
 
 from rpbx import phone_refresh as pr
 from rpbx.asterisk.ami import AmiClient
 from rpbx.crypto import SecretBox
+from rpbx.phone_config import Account
 
 MAC = "001ebe123456"
 BOX = SecretBox("k" * 40)
@@ -64,20 +66,23 @@ def test_button_only_where_the_maker_describes_it(vendor, model, expected):
 
 
 def test_fingerprint_shows_a_change_and_hides_the_password():
-    account = ("1001", "Desk", "geheim-password", False)
-    first = pr.mark(BOX, "192.0.2.10", [account])
-    assert first == pr.mark(BOX, "192.0.2.10", [account]) and BOX.own_fingerprint(first)
+    account = Account(1, "1001", "Desk", "geheim-password", False)
+    first = pr.mark(BOX, "192.0.2.10", [account], ())
+    assert first == pr.mark(BOX, "192.0.2.10", [account], ()) and BOX.own_fingerprint(first)
     assert len(first) <= 80 and "geheim" not in first
     changed = [
-        pr.mark(BOX, "192.0.2.11", [account]),
-        pr.mark(BOX, "192.0.2.10", [("1002", *account[1:])]),
-        pr.mark(BOX, "192.0.2.10", [("1001", "Desk 2", *account[2:])]),
-        pr.mark(BOX, "192.0.2.10", [("1001", "Desk", "other", False)]),
-        pr.mark(BOX, "192.0.2.10", [("1001", "Desk", "geheim-password", True)]),
+        pr.mark(BOX, "192.0.2.11", [account], ()),
+        pr.mark(BOX, "192.0.2.10", [replace(account, number="1002")], ()),
+        pr.mark(BOX, "192.0.2.10", [replace(account, display_name="Desk 2")], ()),
+        pr.mark(BOX, "192.0.2.10", [replace(account, password="other")], ()),
+        pr.mark(BOX, "192.0.2.10", [replace(account, voicemail=True)], ()),
+        pr.mark(BOX, "192.0.2.10", [replace(account, position=2)], ()),
+        pr.mark(BOX, "192.0.2.10", [account, replace(account, position=2, number="1002")], ()),
+        pr.mark(BOX, "192.0.2.10", [account], (2,)),
     ]
-    assert len({first, *changed}) == 6
+    assert len({first, *changed}) == 9
     other = SecretBox("x" * 40)
-    assert pr.mark(other, "192.0.2.10", [account]) != first
+    assert pr.mark(other, "192.0.2.10", [account], ()) != first
     assert not other.own_fingerprint(first) and not other.own_fingerprint(None)
 
 

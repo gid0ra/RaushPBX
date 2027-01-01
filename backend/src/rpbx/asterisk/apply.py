@@ -230,9 +230,9 @@ def _fixed_port(phones: Collection[Phone]) -> set[str]:
     phone had before stays until the phone has fetched its new file (rpbx.phone_refresh): it goes
     on working with it. Unless another phone has the extension now."""
     cisco = [p for p in phones if p.vendor == "cisco-79xx"]
-    now = {p.extension for p in phones if p.extension}
+    now = {n for p in phones for n in p.numbers}
     before = {n for p in cisco for n in p.prov_fetched_extensions or []}
-    return {p.extension for p in cisco if p.extension} | (before - now)
+    return {n for p in cisco for n in p.numbers} | (before - now)
 
 
 def _names(language: str) -> frozenset[str]:

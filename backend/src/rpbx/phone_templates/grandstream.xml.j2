@@ -1,19 +1,36 @@
+{# P-values by account, from the maker's GXP16xx configuration template 1.0.7.86 #}
+{% set account_codes = {
+  1: {"active": 271, "name": 270, "server": 47, "user": 35, "auth": 36, "password": 34, "display": 3, "voicemail": 33, "waiting": 99},
+  2: {"active": 401, "name": 417, "server": 402, "user": 404, "auth": 405, "password": 406, "display": 407, "voicemail": 426, "waiting": 415},
+} %}
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- RaushPBX: settings for {{ mac }} (extension {{ number }}). Generated; changes on the phone are overwritten. -->
+<!-- RaushPBX: settings for {{ mac }} (extension {{ numbers }}). Generated; changes on the phone are overwritten. -->
 <gs_provision version="1">
   <mac>{{ mac }}</mac>
   <config version="1">
-    <!-- Account 1: active, name, SIP server, user ID, auth ID, password, display name -->
-    <P271>1</P271>
-    <P270>{{ number }}</P270>
-    <P47>{{ server }}:{{ sip_port }}</P47>
-    <P35>{{ number }}</P35>
-    <P36>{{ number }}</P36>
-    <P34>{{ password }}</P34>
-    <P3>{{ display_name }}</P3>
+{% for position, p in account_codes.items() %}
+{% set a = accounts.get(position) %}
+{% if a %}
+    <!-- Account {{ position }}: active, name, SIP server, user ID, auth ID, password, display name -->
+    <P{{ p.active }}>1</P{{ p.active }}>
+    <P{{ p.name }}>{{ a.number }}</P{{ p.name }}>
+    <P{{ p.server }}>{{ server }}:{{ sip_port }}</P{{ p.server }}>
+    <P{{ p.user }}>{{ a.number }}</P{{ p.user }}>
+    <P{{ p.auth }}>{{ a.number }}</P{{ p.auth }}>
+    <P{{ p.password }}>{{ a.password }}</P{{ p.password }}>
+    <P{{ p.display }}>{{ a.display_name }}</P{{ p.display }}>
     <!-- Voicemail access number; subscribe for message waiting -->
-    <P33>{{ voicemail_number if voicemail else "" }}</P33>
-    <P99>{{ 1 if voicemail else 0 }}</P99>
+    <P{{ p.voicemail }}>{{ voicemail_number if a.voicemail else "" }}</P{{ p.voicemail }}>
+    <P{{ p.waiting }}>{{ 1 if a.voicemail else 0 }}</P{{ p.waiting }}>
+{% elif position in off %}
+    <!-- Account {{ position }}: no longer in use. The phone keeps old values until a file replaces them. -->
+    <P{{ p.active }}>0</P{{ p.active }}>
+{% for code in (p.name, p.server, p.user, p.auth, p.password, p.display, p.voicemail) %}
+    <P{{ code }}></P{{ code }}>
+{% endfor %}
+    <P{{ p.waiting }}>0</P{{ p.waiting }}>
+{% endif %}
+{% endfor %}
 {% if web_password %}
     <!-- Password of the web page (user admin) -->
     <P2>{{ web_password }}</P2>

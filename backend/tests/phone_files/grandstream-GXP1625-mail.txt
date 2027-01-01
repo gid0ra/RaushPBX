@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- RaushPBX: settings for 001565abcdef (extension 1001). Generated; changes on the phone are overwritten. -->
+<gs_provision version="1">
+  <mac>001565abcdef</mac>
+  <config version="1">
+    <!-- Account 1: active, name, SIP server, user ID, auth ID, password, display name -->
+    <P271>1</P271>
+    <P270>1001</P270>
+    <P47>192.0.2.10:5060</P47>
+    <P35>1001</P35>
+    <P36>1001</P36>
+    <P34>s3cret&amp;Pass</P34>
+    <P3>Reception &amp; &lt;Sales&gt; &#34;1&#34;</P3>
+    <!-- Voicemail access number; subscribe for message waiting -->
+    <P33>*97</P33>
+    <P99>1</P99>
+    <!-- Password of the web page (user admin) -->
+    <P2>web&amp;Pass1</P2>
+    <!-- NTP server; time zone: custom (P246, POSIX TZ) -->
+    <P30>pool.ntp.org</P30>
+    <P64>customize</P64>
+    <P246>STD-3:30</P246>
+    <!-- Config server: HTTP, path of this phone's link -->
+    <P212>1</P212>
+    <P237>192.0.2.10:8485/p/x</P237>
+    <!-- Ask for this file at every start. The same option checks for firmware, so the firmware
+         server is the PBX too (HTTP), which has none: the phone never gets one from the
+         internet by itself. And it asks its user before any upgrade. -->
+    <P238>0</P238>
+    <P6767>1</P6767>
+    <P192>192.0.2.10:8485/fw</P192>
+    <P8375>1</P8375>
+  </config>
+</gs_provision>

@@ -5,8 +5,10 @@ import { Link } from "react-router";
 
 import { type Extension, extensionsApi } from "../../api/extensions";
 import {
+  extensionsOf,
   formatMac,
   isolatedMac,
+  maxAccounts,
   normalizeMac,
   type Phone,
   PHONE_ERRORS,
@@ -133,20 +135,19 @@ export function PhonesPage() {
                       <Ltr>{phone.model}</Ltr>
                     </td>
                     <td data-label={t("phones.field.extension")} className="p-3">
-                      {phone.extension ? (
-                        <>
-                          <Link to={`/extensions?n=${phone.extension}`} className="me-2 font-semibold text-link">
-                            <bdi dir="ltr">{phone.extension}</bdi>
+                      {extensionsOf(phone).map((number) => (
+                        <span key={number} className={extensionsOf(phone).length > 1 ? "block" : "me-4 inline-block"}>
+                          <Link to={`/extensions?n=${number}`} className="me-2 font-semibold text-link">
+                            <bdi dir="ltr">{number}</bdi>
                           </Link>
-                          {names.get(phone.extension)}
-                        </>
-                      ) : (
-                        <span className="text-muted">{t("phones.unassigned")}</span>
-                      )}
+                          {names.get(number)}
+                        </span>
+                      ))}
+                      {extensionsOf(phone).length === 0 && <span className="text-muted">{t("phones.unassigned")}</span>}
                       {phone.settings_state === "old" && (
                         <button
                           type="button"
-                          className="ms-2 inline-flex min-h-8 items-center rounded-full"
+                          className="inline-flex min-h-8 items-center rounded-full"
                           title={t("phones.update.old")}
                           onClick={() => go({ kind: "update", phone })}
                         >
@@ -170,7 +171,7 @@ export function PhonesPage() {
                     {canManage && (
                       <td className="p-3">
                         <div className="flex justify-end gap-2">
-                          {phone.extension && (
+                          {extensionsOf(phone).length > 0 && (
                             <button type="button" className={btn.small} onClick={() => go({ kind: "config", phone })}>
                               {t("phones.config")}
                             </button>
@@ -258,7 +259,7 @@ function PhoneForm({
   const [mac, setMac] = useState("");
   const [vendor, setVendor] = useState<Vendor>(phone?.vendor ?? "yealink");
   const [model, setModel] = useState(phone?.model ?? "");
-  const [extension, setExtension] = useState(phone?.extension ?? "");
+  const [accounts, setAccounts] = useState<(string | null)[]>(phone?.accounts ?? []);
   const [label, setLabel] = useState(phone?.label ?? "");
   const [firmware, setFirmware] = useState(phone?.firmware ?? "");
   const [webPassword, setWebPassword] = useState<WebPasswordChange>(undefined);
@@ -273,15 +274,22 @@ function PhoneForm({
   });
   const shown = touched ? errors : {};
   // Extensions that have no phone yet (and this phone's own).
-  const taken = new Set(phones.filter((p) => p.mac !== phone?.mac && p.extension).map((p) => p.extension));
+  const taken = new Set(phones.filter((p) => p.mac !== phone?.mac).flatMap(extensionsOf));
   const free = extensions.filter((x) => !taken.has(x.number));
+  // One field for each account of the model; with another model also for those still in use.
+  const most = maxAccounts(vendor, model);
+  const used = accounts.findLastIndex((n) => n !== null) + 1;
+  const tooMany = used > most;
+  const positions = Array.from({ length: Math.max(most, used) }, (_, i) => i);
+  const choose = (index: number, number: string | null) =>
+    setAccounts(positions.map((i) => (i === index ? number : (accounts[i] ?? null))));
 
   const save = useMutation({
     mutationFn: async () => {
       const body = {
         vendor,
         model: model.trim(),
-        extension: extension || null,
+        accounts: accounts.slice(0, used),
         label: label.trim(),
         firmware: usesFirmware ? firmware.trim() : "",
         ...(webPassword !== undefined && { web_password: webPassword }),
@@ -296,7 +304,7 @@ function PhoneForm({
 
   function onSubmit() {
     setTouched(true);
-    if (Object.keys(errors).length === 0 && !webError) save.mutate();
+    if (Object.keys(errors).length === 0 && !webError && !tooMany) save.mutate();
   }
 
   const aria = {
@@ -304,16 +312,14 @@ function PhoneForm({
     model: describedBy("phone-model", shown.model, true),
     label: describedBy("phone-label", shown.label),
     firmware: describedBy("phone-firmware", shown.firmware, true),
-    extension: describedBy("phone-extension", undefined, true),
     vendor: describedBy("phone-vendor", undefined, true),
   };
-  const extensionChoices = free.map((x) => ({ value: x.number, text: `${x.number} · ${x.display_name}` }));
 
   return (
     <FormPanel
       title={editing ? t("phones.editTitle", { mac: isolatedMac(phone.mac) }) : t("phones.createTitle")}
       sub={phone?.settings_state === "old" && <Pill tone="warn">{t("phones.update.old")}</Pill>}
-      values={{ mac, vendor, model, extension, label, firmware, webPassword }}
+      values={{ mac, vendor, model, accounts: accounts.slice(0, used), label, firmware, webPassword }}
       unsaved={unsaved}
       saving={save.isPending}
       onSubmit={onSubmit}
@@ -380,22 +386,38 @@ function PhoneForm({
             />
           </Field>
         )}
-        <Field id="phone-extension" label={t("phones.field.extension")} help={t("phones.form.extensionHelp")}>
-          <select
-            id="phone-extension"
-            className={inputClass}
-            value={extension}
-            onChange={(e) => setExtension(e.target.value)}
-            {...aria.extension}
-          >
-            <option value="">{t("phones.unassigned")}</option>
-            {extensionChoices.map((x) => (
-              <option key={x.value} value={x.value}>
-                {x.text}
-              </option>
-            ))}
-          </select>
-        </Field>
+        {positions.map((i) => {
+          const id = `phone-extension-${i + 1}`;
+          const own = accounts[i] ?? null;
+          const error = i >= most && own ? t("phones.form.tooMany", { max: most }) : undefined;
+          const help = i === 0 ? t("phones.form.extensionHelp") : t("phones.form.furtherHelp");
+          return (
+            <Field
+              key={id}
+              id={id}
+              label={positions.length === 1 ? t("phones.field.extension") : t("phones.field.account", { n: i + 1 })}
+              error={error}
+              help={help}
+            >
+              <select
+                id={id}
+                className={inputClass}
+                value={own ?? ""}
+                onChange={(e) => choose(i, e.target.value || null)}
+                {...describedBy(id, error, true)}
+              >
+                <option value="">{t("phones.unassigned")}</option>
+                {free
+                  .filter((x) => x.number === own || !accounts.includes(x.number))
+                  .map((x) => (
+                    <option key={x.number} value={x.number}>
+                      {`${x.number} · ${x.display_name}`}
+                    </option>
+                  ))}
+              </select>
+            </Field>
+          );
+        })}
         <Field id="phone-label" label={t("phones.field.label")} error={shown.label}>
           <input id="phone-label" className={inputClass} value={label} onChange={(e) => setLabel(e.target.value)} {...aria.label} />
         </Field>

@@ -13,7 +13,7 @@ const NOW = "2026-12-25T00:00:00Z";
 const MAC = "001ebe123456";
 
 function backend(me: object, vendor: Vendor, update: Partial<PhoneUpdate>, state: Phone["settings_state"] = "current") {
-  const phone = { mac: MAC, vendor, model: "7940", extension: "1001", label: "", firmware: "", has_link: true,
+  const phone = { mac: MAC, vendor, model: "7940", extension: "1001", accounts: ["1001"], max_accounts: 2, label: "", firmware: "", has_link: true,
     fetched_at: NOW, fetched_ip: "192.0.2.50", web_password: null, settings_state: state,
     old_extensions: state === "old" ? ["1001"] : [], created_at: NOW, updated_at: NOW };
   let now: PhoneUpdate = { settings_state: "old", old_extensions: ["1001"], fetched_at: NOW, registered: ["1001"],
@@ -35,7 +35,8 @@ function backend(me: object, vendor: Vendor, update: Partial<PhoneUpdate>, state
       return { status: 200, body: now };
     },
     [`GET /phones/${MAC}/tftp`]: { status: 200, body: { server: "192.0.2.10", file_name: "SIP001EBE123456.cnf",
-      open: false, expires_in: null, registration_check: null, fetched_at: null, fetched_ip: null, password_length: 12 } },
+      open: false, expires_in: null, registration_check: null, fetched_at: null, fetched_ip: null, password_length: 12,
+      password_lengths: { "1001": 12 }, missing: null } },
     "GET /extensions": { status: 200, body: { items: [ext("1001"), ext("1002")], total: 2, page: 1, page_size: 200 } },
   });
   window.history.pushState({}, "", "/phones");
@@ -91,7 +92,7 @@ describe("Phone with old settings", () => {
     expect(within(panel).getByText(en["phones.update.notRegistered"])).toBeInTheDocument();
   }, 15000);
 
-  it.each(["in_call", "not_registered", "no_asterisk"] as const)("says why not instead of the button: %s", async (send) => {
+  it.each(["in_call", "not_registered", "other_address", "no_asterisk"] as const)("says why not instead of the button: %s", async (send) => {
     backend(ADMIN, "cisco-79xx", { send }, "old");
     const panel = await openPanel();
     expect(await within(panel).findByText(en[`phones.update.cannot.${send}`])).toBeInTheDocument();

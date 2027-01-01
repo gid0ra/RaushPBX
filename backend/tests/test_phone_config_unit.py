@@ -2,6 +2,7 @@
 
 import ipaddress
 import xml.etree.ElementTree as ET  # our own output, not untrusted input
+from pathlib import Path
 
 import pytest
 
@@ -12,12 +13,17 @@ TEHRAN = phone_config.phone_timezone("Asia/Tehran", 2026)
 
 
 def _settings(**kw):
-    values = {
-        "mac": "001565abcdef",
+    first = {
+        "position": 1,
         "number": "1001",
         "display_name": "Reception & <Sales>",
         "password": "s3cret&Pass",
         "voicemail": True,
+    }
+    first.update({k: kw.pop(k) for k in list(kw) if k in first})
+    values = {
+        "mac": "001565abcdef",
+        "accounts": (phone_config.Account(**first),),
         "server": "192.0.2.10",
         "timezone": TEHRAN,
     }
@@ -121,6 +127,68 @@ def test_generic_lists_settings():
 def test_values_never_span_lines():
     with pytest.raises(AppError):
         phone_config.render("yealink", _settings(display_name="a\nconfig.evil = 1"))
+
+
+SECOND = phone_config.Account(2, "1002", "Second", "s3cond&Pass", False)
+
+
+@pytest.mark.parametrize(
+    "vendor, model, mail",
+    [
+        ("grandstream", "GXP1625", True),
+        ("cisco-79xx", "7940", True),
+        ("cisco-79xx", "7940", False),
+        ("cisco-79xx", "7960", True),
+    ],
+)
+def test_one_account_writes_the_same_file_as_before(vendor, model, mail):
+    """phone_files/ was written by the version that knew only one account."""
+    name = f"{vendor}-{model}-{'mail' if mail else 'nomail'}.txt"
+    before = (Path(__file__).parent / "phone_files" / name).read_text(encoding="utf-8")
+    now = _settings(
+        model=model,
+        voicemail=mail,
+        display_name='Reception & <Sales> "1"',
+        provision_url="http://192.0.2.10:8485/p/x",
+        web_password="web&Pass1" if vendor == "grandstream" else None,
+    )
+    assert phone_config.render(vendor, now) == before
+
+
+def _p_values(**kw):
+    text = phone_config.render("grandstream", _settings(model="GXP1625", **kw))
+    return {e.tag: e.text or "" for e in ET.fromstring(text.encode()).find("config")}  # noqa: S314
+
+
+def test_gxp1625_accounts():
+    codes = ("P401", "P417", "P402", "P404", "P405", "P406", "P407", "P426", "P415")
+    first = _settings().accounts[0]
+    two = _p_values(accounts=(first, SECOND))
+    assert two["P271"] == "1" and two["P34"] == "s3cret&Pass" and two["P99"] == "1"
+    assert [two[c] for c in codes] == [
+        *("1", "1002", "192.0.2.10:5060", "1002", "1002", "s3cond&Pass", "Second", "", "0")
+    ]
+    # Once given and not in use any more: off and empty. Never given: not mentioned at all, it may
+    # have been entered on the phone by hand.
+    assert [_p_values(off=(2,))[c] for c in codes] == ["0", *[""] * 7, "0"]
+    assert not set(codes) & set(_p_values())
+    only_second = _p_values(accounts=(SECOND,), off=(1,))
+    assert only_second["P271"] == "0" and only_second["P34"] == "" and only_second["P401"] == "1"
+
+
+def test_cisco_7940_accounts():
+    def lines(**kw):
+        text = phone_config.render("cisco-79xx", _settings(model="7940", **kw))
+        return dict(line.split(": ", 1) for line in text.splitlines() if not line.startswith("#"))
+
+    first = _settings().accounts[0]
+    two = lines(accounts=(first, SECOND))
+    assert two["line1_name"] == '"1001"' and two["line1_password"] == '"s3cret&Pass"'
+    assert two["line2_name"] == '"1002"' and two["line2_password"] == '"s3cond&Pass"'
+    assert two["messages_uri"] == '"*97"'  # one of the two has voicemail
+    only_second = lines(accounts=(SECOND,))
+    assert only_second["line1_name"] == '"UNPROVISIONED"' and only_second["line2_name"] == '"1002"'
+    assert only_second["messages_uri"] == '""'
 
 
 def test_lan_address():

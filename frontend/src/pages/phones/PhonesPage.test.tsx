@@ -16,13 +16,13 @@ const NO_WEB: WebPasswordState = { source: null, set_at: null, fetched: false, e
 
 function backend(me: object, ciscoFile = "SEP001EBE123456.cnf.xml", web: WebPasswordState = NO_WEB) {
   const phones = [
-    { mac: "001565abcdef", vendor: "yealink", model: "T54W", extension: "1001", label: "Desk", firmware: "",
+    { mac: "001565abcdef", vendor: "yealink", model: "T54W", extension: "1001", accounts: ["1001"], max_accounts: 1, label: "Desk", firmware: "",
       has_link: true, fetched_at: null, fetched_ip: null, web_password: web, created_at: NOW, updated_at: NOW },
-    { mac: "001ebe123456", vendor: "cisco-79xx", model: "7962", extension: "1003", label: "", firmware: "",
+    { mac: "001ebe123456", vendor: "cisco-79xx", model: "7962", extension: "1003", accounts: ["1003"], max_accounts: 1, label: "", firmware: "",
       has_link: true, fetched_at: null, fetched_ip: null, web_password: null, created_at: NOW, updated_at: NOW },
   ];
   const tftpClosed = { server: "192.0.2.10", file_name: ciscoFile, open: false, expires_in: null,
-    registration_check: null, fetched_at: null, fetched_ip: null, password_length: 24 };
+    registration_check: null, fetched_at: null, fetched_ip: null, password_length: 24, password_lengths: { "1003": 24 }, missing: null };
   let tftp: object = tftpClosed;
   const sent: { key: string; body?: unknown }[] = [];
   const ext = (n: string, name: string) => ({ number: n, display_name: name, enabled: true, call_permission: "national",
@@ -65,7 +65,7 @@ function backend(me: object, ciscoFile = "SEP001EBE123456.cnf.xml", web: WebPass
     },
     "POST /extensions/1003/regenerate-secret": () => {
       sent.push({ key: "short-password" });
-      tftp = { ...tftp, password_length: 12 };
+      tftp = { ...tftp, password_length: 12, password_lengths: { "1003": 12 } };
       return { status: 200, body: { number: "1003", password: "abcdefgh1234" } };
     },
     "PUT /phones/001565abcdef": (init) => {
@@ -137,8 +137,36 @@ describe("Phones page", () => {
     await userEvent.selectOptions(extSelect, "1002");
     await userEvent.click(within(dialog).getByRole("button", { name: en["common.save"] }));
     await waitFor(() => expect(sent).toHaveLength(1));
-    expect(sent[0]?.body).toMatchObject({ mac: "c0-74-ad-00-00-02", vendor: "grandstream", extension: "1002" });
+    expect(sent[0]?.body).toMatchObject({ mac: "c0-74-ad-00-00-02", vendor: "grandstream", accounts: ["1002"] });
     expect(await screen.findByTestId("phone-c074ad000002")).toBeInTheDocument();
+  });
+
+  it("gives a phone two extensions, and not more than its model can have", async () => {
+    const { sent } = backend(ADMIN);
+    renderAt("/phones");
+    await screen.findByTestId("phone-001565abcdef");
+    await userEvent.click(screen.getByRole("button", { name: en["phones.create"] }));
+    const dialog = await screen.findByRole("dialog");
+    const line = (n: number) => en["phones.field.account"].replace("{{n}}", String(n));
+    await userEvent.type(within(dialog).getByLabelText(en["phones.field.mac"]), "c074ad000002");
+    await userEvent.selectOptions(within(dialog).getByLabelText(en["phones.field.vendor"]), "grandstream");
+    expect(within(dialog).queryByLabelText(line(2))).toBeNull();
+    const model = within(dialog).getByLabelText(en["phones.field.model"]);
+    await userEvent.type(model, "GXP1625");
+    await userEvent.selectOptions(within(dialog).getByLabelText(line(2)), "1002");
+    // Once on a phone only.
+    expect(within(within(dialog).getByLabelText(line(1))).queryByText("1002 · Sales")).toBeNull();
+    // Another model: nothing is dropped, it has to be removed here first.
+    await userEvent.clear(model);
+    await userEvent.type(model, "GXP1610");
+    await userEvent.click(within(dialog).getByRole("button", { name: en["common.save"] }));
+    expect(within(dialog).getByText(en["phones.form.tooMany"].replace("{{max}}", "1"))).toBeInTheDocument();
+    expect(sent).toHaveLength(0);
+    await userEvent.clear(model);
+    await userEvent.type(model, "GXP1625");
+    await userEvent.click(within(dialog).getByRole("button", { name: en["common.save"] }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]?.body).toMatchObject({ model: "GXP1625", accounts: [null, "1002"] });
   });
 
   it("shows the provisioning link, renews it and shows the settings file", async () => {

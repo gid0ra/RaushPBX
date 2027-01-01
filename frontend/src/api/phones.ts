@@ -9,7 +9,12 @@ export type Phone = {
   mac: string;
   vendor: Vendor;
   model: string;
+  /** Extension of account 1. */
   extension: string | null;
+  /** Extensions of all accounts in order; null = the account is not in use. */
+  accounts: (string | null)[];
+  /** Accounts this brand and model can have. */
+  max_accounts: number;
   label: string;
   /** Cisco 79xx: firmware load to run; empty = keep the phone's own. */
   firmware: string;
@@ -70,7 +75,7 @@ export type SoftphoneLink = {
 };
 
 /** Cisco 79xx over TFTP: the phone's own file opens on request (15 minutes, or until its
- * extension registers). */
+ * extensions have registered). */
 export type TftpState = {
   server: string | null;
   file_name: string;
@@ -79,13 +84,29 @@ export type TftpState = {
   registration_check: boolean | null;
   fetched_at: string | null;
   fetched_ip: string | null;
+  /** While open: extensions that have not registered yet; null = not known. */
+  missing: string[] | null;
   password_length: number | null;
+  password_lengths: Record<string, number>;
 };
+
+/** Accounts by brand and model; the same list as in the API (rpbx.phones.ACCOUNTS). */
+const ACCOUNTS: { vendor: Vendor; model: RegExp; most: number }[] = [
+  { vendor: "grandstream", model: /gxp[ -]?1625(?![0-9])/i, most: 2 },
+  { vendor: "cisco-79xx", model: /(?<![0-9])7940(?![0-9])/, most: 2 },
+];
+
+export function maxAccounts(vendor: Vendor, model: string): number {
+  return ACCOUNTS.find((a) => a.vendor === vendor && a.model.test(model))?.most ?? 1;
+}
+
+/** The extensions of the accounts in use. */
+export const extensionsOf = (phone: Phone) => phone.accounts.filter((n) => n !== null);
 
 export type PhoneInput = {
   vendor: Vendor;
   model: string;
-  extension: string | null;
+  accounts: (string | null)[];
   label: string;
   firmware: string;
   /** Not sent = no change; "" = remove. */
@@ -136,6 +157,8 @@ export const PHONE_ERRORS = [
   "phone.not_found",
   "phone.unknown_extension",
   "phone.extension_taken",
+  "phone.extension_twice",
+  "phone.too_many_accounts",
   "phone.duplicate_in_file",
   "phone.no_extension",
   "phone.no_server_address",
