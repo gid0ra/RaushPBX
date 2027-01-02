@@ -100,6 +100,7 @@ export const MENU: { label: string; entries: MenuEntry[] }[] = [
           { to: "/system/backups", label: "system.backup.title" },
           { to: "/system/calls", label: "nav.systemCalls" },
           { to: "/system/prompts", label: "nav.systemPrompts" },
+          { to: "/system/users", label: "users.title" },
           { to: "/system/roles", label: "roles.title" },
         ],
       },

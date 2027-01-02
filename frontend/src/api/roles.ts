@@ -20,6 +20,7 @@ export type RoleList = { roles: PanelRole[]; grantable: string[] };
 export const ROLES_KEY = ["roles"];
 export const ROLE_ERRORS = [
   "auth.forbidden",
+  "auth.confirm_password",
   "role.more_than_own",
   "role.invalid_permission",
   "role.empty",

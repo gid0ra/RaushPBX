@@ -341,6 +341,7 @@ async def _dispatch(
         user = await _get_user(db, args.username)
         pw, generated = _password(args)
         user.password_hash = hash_password(pw)
+        user.must_change_password = False  # whoever is on the server knows what they do
         audit(db, "user.set_password", actor=CLI_ACTOR, target=user.username)
         await db.commit()
         await delete_user_sessions(redis, user.id)

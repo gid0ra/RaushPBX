@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from rpbx import roles
 from rpbx.audit import audit
-from rpbx.auth.deps import client_ip, require
+from rpbx.auth.deps import client_ip, require, require_sure
 from rpbx.deps import get_session as get_db
 from rpbx.errors import AppError
 from rpbx.models import PanelRole, User
@@ -21,6 +21,7 @@ router = APIRouter(prefix="/roles", tags=["roles"])
 
 Db = Annotated[AsyncSession, Depends(get_db)]
 Admin = Annotated[User, Depends(require("users.manage"))]
+SureAdmin = Annotated[User, Depends(require_sure("users.manage"))]
 Key = Annotated[str, Path(pattern=r"^[a-z0-9]{1,16}$")]
 
 
@@ -117,9 +118,12 @@ async def create_role(body: RoleIn, request: Request, db: Db, user: Admin) -> Ro
 
 
 @router.put(
-    "/{key}", response_model=RoleOut, summary="Change a role; it counts from the next request on"
+    "/{key}",
+    response_model=RoleOut,
+    summary="Change a role; it counts from the next request on",
+    responses={403: {"description": "auth.confirm_password: POST /api/auth/confirm first"}},
 )
-async def update_role(key: Key, body: RoleIn, request: Request, db: Db, user: Admin) -> RoleOut:
+async def update_role(key: Key, body: RoleIn, request: Request, db: Db, user: SureAdmin) -> RoleOut:
     role = await roles.get(db, key, lock=True)
     roles.check_own(role, user)
     before = {"name": role.name, "note": role.note, "permissions": sorted(role.permissions)}

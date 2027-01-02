@@ -86,6 +86,8 @@ export type Me = {
   /** Name of a role made here; the two fixed ones are translated. */
   role_name: string | null;
   permissions: string[];
+  /** The panel made the password: nothing else is open until the user has chosen one. */
+  must_change_password: boolean;
   last_login_at: string | null;
   timezone: string;
 };

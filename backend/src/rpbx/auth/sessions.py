@@ -15,6 +15,11 @@ from redis.asyncio import Redis
 COOKIE_NAME = "rpbx_session"
 _SESSION = "rpbx:sess:{}"
 _USER_SESSIONS = "rpbx:user_sess:{}"
+_CONFIRM = """
+if redis.call('exists', KEYS[1]) == 1 then
+  redis.call('hset', KEYS[1], 'confirmed', ARGV[1])
+end
+"""
 
 
 @dataclass(frozen=True)
@@ -22,6 +27,7 @@ class Session:
     key: str
     user_id: int
     created_at: float
+    confirmed_at: float  # when the user last gave the password
 
 
 def _digest(token: str) -> str:
@@ -46,12 +52,23 @@ async def load_session(
     data = await redis.hgetall(_SESSION.format(key))
     if not data:
         return None
-    session = Session(key=key, user_id=int(data["uid"]), created_at=float(data["created"]))
+    created = float(data["created"])
+    session = Session(
+        key=key,
+        user_id=int(data["uid"]),
+        created_at=created,
+        confirmed_at=float(data.get("confirmed", created)),
+    )
     if time.time() - session.created_at > absolute_seconds:
         await delete_session(redis, session)
         return None
     await redis.expire(_SESSION.format(key), idle_seconds)  # sliding idle timeout
     return session
+
+
+async def confirm_session(redis: Redis, session: Session) -> None:
+    """The password was given again. A session that has ended meanwhile does not come back."""
+    await redis.eval(_CONFIRM, 1, _SESSION.format(session.key), str(time.time()))
 
 
 async def delete_session(redis: Redis, session: Session) -> None:
@@ -62,7 +79,9 @@ async def delete_session(redis: Redis, session: Session) -> None:
 
 
 async def delete_token(redis: Redis, token: str, user_id: int) -> None:
-    await delete_session(redis, Session(key=_digest(token), user_id=user_id, created_at=0))
+    await delete_session(
+        redis, Session(key=_digest(token), user_id=user_id, created_at=0, confirmed_at=0)
+    )
 
 
 async def delete_user_sessions(redis: Redis, user_id: int) -> int:

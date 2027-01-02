@@ -17,6 +17,7 @@ import {
   SYSTEM,
 } from "../../api/roles";
 import { ConfirmDelete } from "../../components/ConfirmDelete";
+import { useConfirmed } from "../../components/ConfirmPassword";
 import { btn, inputClass } from "../../components/Dialog";
 import { describedBy, EmptyNote, ErrorAlert, Field, note as box, rowClass, tableWrap, theadClass } from "../../components/Form";
 import { Beside, fields, FormGroup, FormPanel, Switch } from "../../components/FormPanel";
@@ -50,6 +51,7 @@ export function RolesPage() {
   const list = useQuery({ queryKey: ROLES_KEY, queryFn: rolesApi.list });
   const nameOf = useRoleName();
   const unsaved = useUnsaved();
+  const { confirmed, question } = useConfirmed();
   const go = (next: Open) => unsaved.leave(() => setOpen(next));
   const close = () => setOpen(null);
   const editing = open?.kind === "edit" ? open.role.key : "";
@@ -72,6 +74,7 @@ export function RolesPage() {
               from={open.kind === "create" ? open.from : undefined}
               grantable={list.data.grantable}
               unsaved={unsaved}
+              confirmed={confirmed}
               onClose={close}
             />
           )
@@ -134,6 +137,7 @@ export function RolesPage() {
       </Beside>
 
       {unsaved.question}
+      {question}
       {open?.kind === "delete" && (
         <ConfirmDelete
           title={t("roles.deleteTitle", { name: open.role.name })}
@@ -173,6 +177,7 @@ function RoleForm({
   from,
   grantable,
   unsaved,
+  confirmed,
   onClose,
 }: {
   role?: PanelRole;
@@ -180,6 +185,7 @@ function RoleForm({
   from?: PanelRole;
   grantable: string[];
   unsaved: Unsaved;
+  confirmed: ReturnType<typeof useConfirmed>["confirmed"];
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -206,7 +212,7 @@ function RoleForm({
   const save = useMutation({
     mutationFn: () => {
       const body = { name: clean, note: note.trim(), permissions };
-      return role ? rolesApi.update(role.key, body) : rolesApi.create(body);
+      return role ? confirmed(() => rolesApi.update(role.key, body)) : rolesApi.create(body);
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ROLES_KEY });

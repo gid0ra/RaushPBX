@@ -1,6 +1,7 @@
 """Authentication and permission dependencies for routes."""
 
 import ipaddress
+import time
 from collections.abc import Awaitable, Callable
 
 from fastapi import Depends, Request
@@ -13,6 +14,9 @@ from rpbx.models import User
 from rpbx.permissions import ALL
 
 NOT_AUTHENTICATED = AppError(401, "auth.not_authenticated", "Login required")
+CHANGE_PASSWORD = AppError(403, "auth.password_change_needed", "Choose your own password first")
+CONFIRM_PASSWORD = AppError(403, "auth.confirm_password", "Give your password again")
+CONFIRMED_SECONDS = 10 * 60
 FORBIDDEN = AppError(403, "auth.forbidden", "Not allowed for your role")
 
 
@@ -55,13 +59,20 @@ async def current_session(request: Request) -> Session:
     return session
 
 
-async def current_user(
+async def signed_in_user(
     session: Session = Depends(current_session),  # noqa: B008
     db: AsyncSession = Depends(get_db),  # noqa: B008
 ) -> User:
     user = await db.get(User, session.user_id)
     if user is None or not user.is_active:
         raise NOT_AUTHENTICATED
+    return user
+
+
+async def current_user(user: User = Depends(signed_in_user)) -> User:  # noqa: B008
+    """Until the user has chosen a password of their own, nothing but that is open."""
+    if user.must_change_password:
+        raise CHANGE_PASSWORD
     return user
 
 
@@ -76,6 +87,21 @@ def require(*permissions: str) -> Callable[..., Awaitable[User]]:
         return user
 
     dependency.permissions = permissions
+    return dependency
+
+
+def require_sure(permission: str) -> Callable[..., Awaitable[User]]:
+    """For dangerous changes: as ``require``, and the user gave their own password a short time ago,
+    at the sign-in or with POST /api/auth/confirm. An open browser alone is not enough."""
+
+    async def dependency(
+        user: User = Depends(require(permission)),  # noqa: B008
+        session: Session = Depends(current_session),  # noqa: B008
+    ) -> User:
+        if time.time() - session.confirmed_at > CONFIRMED_SECONDS:
+            raise CONFIRM_PASSWORD
+        return user
+
     return dependency
 
 
