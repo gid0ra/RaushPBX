@@ -53,7 +53,7 @@ Without the wizard, on the server (prints a random password once):
 docker exec rpbx_api rpbx-admin create-user admin --role admin
 ```
 
-Other useful commands:
+Users are managed in the panel (section 4, **Users**). The same works on the server, also when nobody can sign in any more:
 
 | Task | Command |
 |---|---|
@@ -76,14 +76,26 @@ This works the same in Windows PowerShell, macOS and Linux. Then open **http://1
 - The menu is at the side; on a phone or tablet it opens with the button at the top. Pages that belong together (such as extensions and phones) share an entry and are switched with tabs. The menu shows only what you may open.
 - The green menu beside the page has one entry for each subject; its pages are tabs at the top. On a phone the button ☰ opens the whole menu.
 - The last row of the menu is the **user menu**: appearance (auto / light / dark), language (English / فارسی), **Change password**, **About RaushPBX** (version, license, source code, guide) and sign out. The browser remembers appearance and language. A new browser starts in the light theme; the round button at the top of every page switches between light and dark.
-- After 5 wrong passwords the account is locked for 15 minutes. An admin can unlock it at once with `set-password`.
-- **Change password** is for your own password, whatever your role. It needs your current password (wrong ones count like wrong logins) and a new one: at least 12 characters, not your user name, not an easy one such as `Password2027!`. Every other browser is signed out. Whoever forgot the password gets a new one on the server with `set-password`.
+- After 5 wrong passwords the account is locked for 15 minutes. It counts for each address the attempts come from.
+- **Change password** is for your own password, whatever your role. It needs your current password (wrong ones count like wrong logins) and a new one: at least 12 characters, not your user name, not an easy one such as `Password2027!`. Every other browser is signed out. Whoever forgot the password gets a new one from an admin (**Users**) or on the server with `set-password`.
 - A session ends after 8 hours without use, and after 24 hours at most.
 
 ### Which installation is this?
 
 - **Name:** **System** → **Status** → **Name of this installation**. It is shown in the user menu, first in the title of the browser tab, and on the sign-in page. Without a name only the user menu shows something: the name of the server.
 - **Test installation:** for a copy you only try things with, set `RPBX_TEST_INSTALLATION=on` in `.env` and start again (`docker compose ... up -d`, only `rpbx_api` is replaced). Every page, also the sign-in page, then has the band **Test installation**. The mark is not part of the data: a backup of a real installation restored on a test server does not remove it, and a backup of a test server does not bring it to a real one. It is not on printed reports.
+
+### Users
+
+**System** → **Users**, for everybody whose role has the right **Users and roles**.
+
+- **Add user:** choose a username and a role. The panel makes a password and shows it **once**. At the first sign-in the user has to choose their own; nothing else opens before that.
+- **New password** does the same for somebody who forgot theirs. The old one stops working and the user is signed out everywhere.
+- **Edit:** another role counts from the user's next click. Switching off **Active** signs the user out at once.
+- **Delete** cannot be undone. The audit log keeps the name.
+- Before adding, enabling, deleting, another role or a new password, and before changing a role, the panel asks for **your own** password, if you have not given it in the last 10 minutes.
+- Nobody changes themselves here (the own password is in the user menu), or somebody who may do more than they may. The last active admin always stays.
+- **Nobody can sign in any more?** On the server: `docker exec rpbx_api rpbx-admin set-password admin` prints a new password, `enable admin` switches a user on again, `create-user` makes a new one (section 3).
 
 ### Roles
 
@@ -109,7 +121,7 @@ Admin and Operator are fixed. For anything between them make a **role of your ow
 - Only the role Admin has recordings (settings, listening, download, deletion), restoring a backup and the pass phrase of the backups.
 - A change counts from the user's next click, without signing in again. A role that a user still has cannot be deleted, and the last active admin can neither be switched off nor get another role.
 - New roles and changes are in the audit log, with the rights before and after. A right that a later version adds belongs to Admin until you give it to a role.
-- Give a role to a user on the server: `docker exec rpbx_api rpbx-admin set-role ali --role "Front desk"`.
+- Give a role to a user in **Users**, or on the server: `docker exec rpbx_api rpbx-admin set-role ali --role "Front desk"`.
 - Roles are part of a backup. In a backup from before this version everybody is Admin or Operator, and a restore brings that back. Before you go back to a version without roles, give users with a role of your own the role Operator.
 
 

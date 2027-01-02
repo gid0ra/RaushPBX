@@ -25,6 +25,7 @@ export const PAGE_PERMISSION = {
   "/system/backups": "system.backups",
   "/system/calls": "system.settings",
   "/system/prompts": "sounds.manage",
+  "/system/users": "users.manage",
   "/system/roles": "users.manage",
 } as const;
 

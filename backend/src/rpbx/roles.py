@@ -90,6 +90,20 @@ async def find(db: AsyncSession, text: str) -> PanelRole | None:
     )
 
 
+async def one_at_a_time(db: AsyncSession, actor: User) -> None:
+    """Before a user or the rights of a role are changed. Changes wait here for each other, by the
+    lock that keeps the last admin: two admins who change each other would else wait forever. Who
+    was disabled, deleted or lost the right while waiting is too late."""
+    await get(db, Role.admin, lock=True)
+    now = await db.scalar(
+        select(User).where(User.id == actor.id).execution_options(populate_existing=True)
+    )
+    if now is None or not now.is_active or now.must_change_password:
+        raise AppError(401, "auth.not_authenticated", "Login required")
+    if "users.manage" not in now.permissions:
+        raise AppError(403, "auth.forbidden", "Not allowed for your role")
+
+
 def check_own(role: PanelRole, actor: User) -> None:
     """``actor`` may change this role."""
     if role.key in ROLES:

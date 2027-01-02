@@ -44,6 +44,7 @@ from rpbx.api import (
     status,
     trunks,
     updates,
+    users,
     voicemail,
 )
 from rpbx.asterisk.ami import AmiClient
@@ -249,4 +250,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(updates.router, prefix="/api", dependencies=gate)
     app.include_router(names.router, prefix="/api", dependencies=gate)
     app.include_router(roles.router, prefix="/api", dependencies=gate)
+    app.include_router(users.router, prefix="/api", dependencies=gate)
     return app
