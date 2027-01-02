@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from rpbx import menus, music, queues, ready_music, ring_groups, survey
+from rpbx import callers, menus, music, queues, ready_music, ring_groups, survey
 from rpbx.api.asterisk import request_apply
 from rpbx.api.menus import Destination
 from rpbx.audit import audit
@@ -144,7 +144,9 @@ async def _apply_body(
         raise AppError(422, "queue.fallback_self", "A queue cannot fall back to itself")
     await menus.check_destination(db, fallback)
     queue.name = validate_label(body.name)
-    queue.members = await ring_groups.clean_members(db, body.members)
+    members = await ring_groups.clean_members(db, body.members)
+    await callers.check_members(db, members)
+    queue.members = members
     queue.strategy = queues.validate_strategy(body.strategy)
     queue.ring_time = queues.validate_range("ring_time", body.ring_time, queues.RING_TIME)
     queue.max_wait = queues.validate_range("max_wait", body.max_wait, queues.MAX_WAIT)

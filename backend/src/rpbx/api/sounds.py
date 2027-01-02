@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from rpbx import sounds
+from rpbx import callers, sounds
 from rpbx.api.asterisk import request_apply
 from rpbx.audit import audit
 from rpbx.auth.deps import client_ip, require
@@ -154,9 +154,10 @@ async def rename_sound(
 )
 async def delete_sound(sound_id: SoundId, request: Request, db: Db, user: Admin) -> Response:
     sound = await _get(db, sound_id)
-    users = await menus_using_sound(db, sound.id)
+    users = [f"voice menu {m}" for m in await menus_using_sound(db, sound.id)]
+    users += await callers.using(db, "sound", str(sound.id))
     if users:
-        raise AppError(409, "sound.in_use", f"This sound is used by voice menu {', '.join(users)}")
+        raise AppError(409, "sound.in_use", f"This sound is used by {', '.join(users)}")
     rec = await sounds.current_recording(db)
     disarmed = rec is not None and rec.sound_id == sound.id and await sounds.disarm_recording(db)
     audit(db, "sound.delete", actor=user, target=f"sound:{sound.id}", ip=client_ip(request),

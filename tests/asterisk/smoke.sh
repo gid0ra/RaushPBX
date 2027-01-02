@@ -807,6 +807,12 @@ sleep 2
 sudo python3 "$REPO/tests/asterisk/survey.py" "$REC/calls" \
   docker exec -e PGPASSWORD=ci-db-password "$PG" psql -h 127.0.0.1 -p 5482 -U rpbx -d rpbx -At -F '|' -c
 
+step "who may call an extension: every way to reach it"
+apply_conf callers
+sleep 2
+python3 "$REPO/tests/asterisk/callers.py" \
+  docker exec -e PGPASSWORD=ci-db-password "$PG" psql -h 127.0.0.1 -p 5482 -U rpbx -d rpbx -At -F '|' -c
+
 step "phone networks: phones register from two subnets, not from others"
 apply_conf networks
 test "$(sip_register 1097 Smoke1097Password "" 127.0.1.9)" = source

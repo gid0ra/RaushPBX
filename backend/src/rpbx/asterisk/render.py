@@ -45,6 +45,44 @@ _env = Environment(
 
 
 @dataclass(frozen=True)
+class RenderedPlace:
+    """Where a caller goes who may not call an extension: another extension (target = its number),
+    the voicemail of the extension itself, or an announcement (target = sound id, "" = the prompt
+    of the voice)."""
+
+    type: str
+    target: str = ""
+
+    def __post_init__(self) -> None:
+        number = bool(re.fullmatch(r"[0-9]{1,9}", self.target, re.ASCII))
+        ok = {
+            "extension": number,
+            "voicemail": not self.target,
+            "announcement": number or not self.target,
+        }
+        if not ok.get(self.type):
+            raise ValueError(f"invalid place for callers {self.type!r} {self.target!r}")
+
+    @property
+    def sound(self) -> str:
+        return f"rpbx/sound-{self.target}" if self.target else "cannot-complete-as-dialed"
+
+
+@dataclass(frozen=True)
+class RenderedCallers:
+    """Who may call an extension (rpbx.callers). ``allowed``: extensions; ``outside``: where calls
+    from outside go, None = they are let through."""
+
+    allowed: tuple[str, ...]
+    other: RenderedPlace
+    outside: RenderedPlace | None
+
+    def __post_init__(self) -> None:
+        if not all(re.fullmatch(r"[0-9]{1,8}", n, re.ASCII) for n in self.allowed):
+            raise ValueError("invalid extension that may call")
+
+
+@dataclass(frozen=True)
 class RenderedExtension:
     number: str
     display_name: str
@@ -60,6 +98,8 @@ class RenderedExtension:
     call_waiting: bool = True
     # Recording of its calls, one of RECORDING.
     record: str = "default"
+    # None: everybody may call it.
+    callers: RenderedCallers | None = None
 
     def __post_init__(self) -> None:
         # The API validates these on input; check again so a bad row can never inject config.
@@ -79,6 +119,21 @@ class RenderedExtension:
             raise ValueError(f"invalid voicemail PIN for extension {self.number}")
         if self.record not in RECORDING:
             raise ValueError(f"invalid recording rule for extension {self.number}")
+        places = (self.callers.other, self.callers.outside) if self.callers else ()
+        for place in places:
+            if place and (
+                (place.type == "voicemail" and not self.voicemail)
+                or (place.type == "extension" and place.target == self.number)
+            ):
+                raise ValueError(f"invalid place for other callers of extension {self.number}")
+
+    @property
+    def last_place(self) -> RenderedPlace:
+        """For a caller who was sent on already, or is at the other place themselves."""
+        if self.voicemail:
+            return RenderedPlace("voicemail")
+        other = self.callers.other if self.callers else None
+        return other if other and other.type == "announcement" else RenderedPlace("announcement")
 
     @property
     def voicemail(self) -> bool:
@@ -561,6 +616,7 @@ def render(
             raise ValueError(f"inbound number {i.did}: office hours {i.schedule} are missing")
     rows = sorted(extensions, key=lambda e: int(e.number))
     single = [e for e in rows if not e.call_waiting]
+    limited = [e for e in rows if e.callers]
     queue_rows = sorted(queues, key=lambda q: int(q.number))
     music_rows = sorted(music, key=lambda m: m.id)
     chosen = {q.music_id for q in queue_rows} | {hold_music}
@@ -598,6 +654,8 @@ def render(
             queue_fallback="|".join(f"^{s}$" for s in QUEUE_FALLBACK_STATUSES),
             busy_sentence=busy_sentence,
             single=single,
+            limited=limited,
+            limited_numbers={e.number for e in limited},
             single_numbers={e.number for e in single},
             one_call=_ONE_CALL,
             told_busy=[e for e in rows if not e.voicemail and (messages or not e.call_waiting)],

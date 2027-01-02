@@ -1,11 +1,12 @@
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Path, Query, Request, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from rpbx import callers as caller_rules
 from rpbx import phones, voicemail
 from rpbx.api.asterisk import request_apply
 from rpbx.audit import audit
@@ -39,6 +40,26 @@ Secrets = Annotated[User, Depends(require("extensions.secrets"))]
 Number = Annotated[str, Path(pattern=r"^\d{1,8}$")]
 
 
+class CallerPlace(BaseModel):
+    type: Literal["extension", "voicemail", "announcement", "allow"] = Field(
+        description="voicemail: of the extension itself; allow: only for calls from outside"
+    )
+    target: str | None = Field(
+        default=None, max_length=9, description="Extension number, or sound id of an announcement"
+    )
+
+
+class Callers(BaseModel):
+    """Who may call an extension; everybody else goes to another place."""
+
+    extensions: list[str] = Field(default=[], description="These may call")
+    groups: list[str] = Field(default=[], description="The members of these ring groups may call")
+    other: CallerPlace = Field(description="Where everybody else goes")
+    outside: CallerPlace | None = Field(
+        default=None, description="Calls from outside; empty = as everybody else"
+    )
+
+
 class ExtensionOut(BaseModel):
     number: str
     display_name: str
@@ -48,6 +69,7 @@ class ExtensionOut(BaseModel):
     recording: str = "default"
     enabled: bool
     voicemail: bool = False
+    callers: Callers | None = Field(default=None, description="Empty = everybody may call it")
     created_at: datetime
     updated_at: datetime
 
@@ -93,6 +115,7 @@ class ExtensionCreate(BaseModel):
     voicemail_pin: str | None = Field(
         default=None, max_length=8, description="4-8 digits; empty = generated"
     )
+    callers: Callers | None = Field(default=None, description="Empty = everybody may call it")
 
 
 class ExtensionUpdate(BaseModel):
@@ -107,6 +130,7 @@ class ExtensionUpdate(BaseModel):
     recording: str | None = Field(default=None, max_length=16)
     voicemail: bool | None = None
     voicemail_pin: str | None = Field(default=None, max_length=8)
+    callers: Callers | None = Field(default=None, description="Send null for everybody")
 
 
 class SecretOut(BaseModel):
@@ -128,6 +152,10 @@ async def _get(db: AsyncSession, number: str) -> Extension:
     if ext is None:
         raise AppError(404, "extension.not_found", f"Extension {number} does not exist")
     return ext
+
+
+def _callers(value: Callers | None) -> dict | None:
+    return None if value is None else value.model_dump()
 
 
 def _recording(user: User, old: str, new: str) -> str:
@@ -189,6 +217,9 @@ async def create_extension(
         recording=_recording(user, "default", body.recording),
         enabled=body.enabled,
         voicemail=body.voicemail,
+        callers=await caller_rules.clean(
+            db, _callers(body.callers), number=number, voicemail=body.voicemail
+        ),
     )
     if body.voicemail or body.voicemail_pin:
         pin = validate_voicemail_pin(body.voicemail_pin, number) if body.voicemail_pin else None
@@ -207,6 +238,7 @@ async def create_extension(
             "call_permission": ext.call_permission,
             "voicemail": ext.voicemail,
             "recording": ext.recording,
+            "callers": ext.callers,
         },
     )
     await db.commit()
@@ -268,6 +300,22 @@ async def update_extension(
         changed.append("voicemail")
         if ext.voicemail and ext.voicemail_pin_enc is None:
             ext.voicemail_pin_enc = box(request).encrypt(new_voicemail_pin(number))
+    if "callers" in body.model_fields_set:
+        rule = await caller_rules.clean(
+            db, _callers(body.callers), number=number, voicemail=ext.voicemail
+        )
+        if rule != ext.callers:
+            if rule is not None and ext.callers is None:
+                await caller_rules.check_no_queue(db, number)
+            details["callers"] = {"from": ext.callers, "to": rule}
+            ext.callers = rule
+            changed.append("callers")
+    elif {"type": "voicemail"} in caller_rules.places(ext.callers) and not ext.voicemail:
+        raise AppError(
+            409,
+            "callers.voicemail_needed",
+            f"Callers who may not call extension {number} go to its voicemail",
+        )
     if "outbound_caller_id" in body.model_fields_set:
         cid = validate_caller_id(body.outbound_caller_id, "extension.invalid_caller_id")
         if cid != ext.outbound_caller_id:
@@ -297,6 +345,7 @@ async def delete_extension(number: Number, request: Request, db: Db, user: Admin
     users += [f"ring group {g}" for g in await groups_using_extension(db, number)]
     users += [f"queue {q}" for q in await queues_using_extension(db, number)]
     users += [f"{u} (voicemail)" for u in await destination_users(db, "voicemail", number)]
+    users += await caller_rules.using(db, "extension", number)
     phone = await phones.phone_of_extension(db, number)
     if phone is not None:
         users.append(f"phone {phones.format_mac(phone)}")

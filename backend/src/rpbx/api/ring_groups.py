@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from rpbx import menus, ring_groups
+from rpbx import callers, menus, ring_groups
 from rpbx.api.asterisk import request_apply
 from rpbx.api.menus import Destination
 from rpbx.audit import audit
@@ -144,6 +144,7 @@ async def update_group(
 async def delete_group(number: Number, request: Request, db: Db, user: Admin) -> Response:
     group = await _get(db, number)
     users = await ring_groups.destination_users(db, "group", number, skip_group=number)
+    users += await callers.using(db, "group", number)
     if users:
         raise AppError(409, "group.in_use", f"Ring group {number} is used by {', '.join(users)}")
     await db.delete(group)

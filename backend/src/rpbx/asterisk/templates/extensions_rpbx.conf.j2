@@ -8,10 +8,17 @@
 ; group or queue (RPBX_IVR_PATH) the call just ends as before, but a caller somebody handed over
 ; (BLINDTRANSFER) is told.
 {% endif %}
+{% if limited %}
+; An extension that not everybody may call asks [rpbx-caller] who is calling.
+{% endif %}
 [rpbx-extensions](+)
 {% for e in extensions %}
 exten => {{ e.number }},1,NoOp(RaushPBX call ${CALLERID(num)} -> {{ e.number }})
  same => n,Gosub(rpbx-cdr-extension,s,1({{ e.number }}))
+{% if e.callers %}
+ same => n,Gosub(rpbx-caller,s,1(${CONTEXT},{{ e.number }}))
+ same => n,GotoIf($["${DIALPLAN_EXISTS(rpbx-callers-{{ e.number }},${RPBX_WHO},1)}" != "1"]?rpbx-not-allowed,{{ e.number }},1)
+{% endif %}
 {% if record %}
  same => n,Gosub(rpbx-rec-caller,s,1)
 {% endif %}
@@ -40,6 +47,80 @@ exten => {{ e.number }},1,NoOp(RaushPBX call ${CALLERID(num)} -> {{ e.number }})
 {% endif %}
 {% endif %}
 {% endfor %}
+{% if limited %}
+
+;---------------------------------------------------------------- who may call an extension
+; Who is calling is told by the name of a PJSIP channel (PJSIP/<endpoint>-<id>), never by the caller
+; ID, which a phone or a provider can choose. Gosub(rpbx-caller,s,1(<context of the call>,<extension
+; called>)) sets RPBX_WHO: an extension, "outside" (a trunk) or "unknown", which may call nobody
+; here (for example a phone that forwards its calls by itself).
+;   RPBX_BY     the channel whose right counts. After a blind transfer that is the phone that handed
+;               the call over, and it stays so in a group or queue it was handed to. Whatever a
+;               caller reaches through a voice menu is their own choice: their own channel again.
+;   RPBX_OTHER  the call was sent to another place already. Once per call, so it cannot go round in
+;               a circle; "__" because a phone that forwards its calls makes a new channel.
+[rpbx-caller]
+exten => s,1,Set(LOCAL(by)=${CHANNEL})
+ same => n,GotoIf($["${ARG1}" = "rpbx-transfer"]?handed)
+ same => n,GotoIf($["${ARG1}" = "internal" | "${ARG1:0:9}" = "rpbx-ivr-"]?new)
+ same => n,GotoIf($["${ARG2}" != "" & "${RPBX_WRONG_BY}" = "${ARG2}"]?back)
+ same => n,ExecIf($["${RPBX_BY}" != ""]?Set(LOCAL(by)=${RPBX_BY}))
+ same => n,Goto(known)
+ same => n(handed),Set(LOCAL(by)=${IF($["${BLINDTRANSFER}" = ""]?unknown:${BLINDTRANSFER})})
+ same => n(new),ExecIf($["${CHANNEL:0:6}" = "PJSIP/"]?Set(__RPBX_OTHER=))
+ same => n(known),Set(RPBX_BY=${by})
+ same => n,Set(RPBX_WHO=unknown)
+ same => n,ExecIf($["${by:0:12}" = "PJSIP/trunk-"]?Set(RPBX_WHO=outside))
+ same => n,Set(LOCAL(number)=${IF($["${by:0:6}" = "PJSIP/"]?${FILTER(0-9,${CUT(by,-,1)})}:)})
+ same => n,ExecIf($["${number}" != ""]?Set(RPBX_WHO=${number}))
+ same => n,Return()
+; The phone handed a call over to a wrong number, and gets it back ([rpbx-wrong-number]).
+ same => n(back),Set(RPBX_WRONG_BY=)
+ same => n,Set(RPBX_WHO=${ARG2})
+ same => n,Return()
+{% for e in limited %}
+
+; May call {{ e.number }}:
+[rpbx-callers-{{ e.number }}]
+{% for n in [e.number] + (e.callers.allowed | reject("equalto", e.number) | list) %}
+exten => {{ n }},1,NoOp()
+{% endfor %}
+{% if not e.callers.outside %}
+exten => outside,1,NoOp()
+{% endif %}
+{% endfor %}
+{% macro go(place, e) %}
+{% if place.type == "extension" %}
+ same => n,GotoIf($["${RPBX_WHO}" = "{{ place.target }}"]?last)
+ same => n,QueueLog(NONE,${UNIQUEID},{{ e.number }},RPBXREDIRECTED,{{ place.target }})
+ same => n,Goto(rpbx-extensions,{{ place.target }},1)
+{% elif place.type == "voicemail" %}
+ same => n,QueueLog(NONE,${UNIQUEID},{{ e.number }},RPBXREDIRECTED,voicemail)
+ same => n,Goto(rpbx-voicemail,{{ e.number }},1)
+{% else %}
+ same => n,QueueLog(NONE,${UNIQUEID},{{ e.number }},RPBXREDIRECTED,announcement)
+ same => n,Set(CDR(rpbx_result)=denied)
+ same => n,Progress()
+ same => n,Wait(0.5)
+ same => n,Playback({{ place.sound }},noanswer)
+ same => n,Hangup(21)
+{% endif %}
+{% endmacro %}
+
+; Everybody else. The queue log keeps from which extension the call was sent on, and where to.
+[rpbx-not-allowed]
+{% for e in limited %}
+exten => {{ e.number }},1,GotoIf($["${RPBX_OTHER}" != ""]?last)
+ same => n,Set(__RPBX_OTHER={{ e.number }})
+{% if e.callers.outside and e.callers.outside != e.callers.other %}
+ same => n,GotoIf($["${RPBX_WHO}" = "outside"]?outside)
+{% endif %}
+{{ go(e.callers.other, e) }}{% if e.callers.outside and e.callers.outside != e.callers.other %}
+ same => n(outside),NoOp()
+{{ go(e.callers.outside, e) }}{% endif %}
+ same => n(last),NoOp(RaushPBX call to {{ e.number }}: not allowed, and no other place)
+{{ go(e.last_place, e) }}{% endfor %}
+{% endif %}
 {% if single %}
 
 ; Call waiting off: one call at a time for an extension. Its PJSIP endpoint puts every channel of
@@ -261,15 +342,20 @@ exten => *77,1,NoOp(RaushPBX record sound {{ recording.sound_id }} from ${CHANNE
 ; [rpbx-ivr-<number>], [rpbx-group-<number>] or [rpbx-queue-<number>] at s. RPBX_IVR_TRIES
 ; counts plays without a valid key; RPBX_IVR_STEPS counts menus, groups and queues in a call.
 [rpbx-menus](+)
+{% macro enter(number, context) %}
+{% if limited %}
+exten => {{ number }},1,Gosub(rpbx-caller,s,1(${CONTEXT}))
+ same => n,Goto({{ context }}-{{ number }},s,1)
+{% else %}
+exten => {{ number }},1,Goto({{ context }}-{{ number }},s,1)
+{% endif %}
+{% endmacro %}
 {% for m in menus %}
-exten => {{ m.number }},1,Goto(rpbx-ivr-{{ m.number }},s,1)
-{% endfor %}
+{{ enter(m.number, "rpbx-ivr") }}{% endfor %}
 {% for g in groups %}
-exten => {{ g.number }},1,Goto(rpbx-group-{{ g.number }},s,1)
-{% endfor %}
+{{ enter(g.number, "rpbx-group") }}{% endfor %}
 {% for q in queues %}
-exten => {{ q.number }},1,Goto(rpbx-queue-{{ q.number }},s,1)
-{% endfor %}
+{{ enter(q.number, "rpbx-queue") }}{% endfor %}
 {% for m in menus %}
 
 ;---------------------------------------------------------------- menu {{ m.number }}
@@ -296,6 +382,9 @@ exten => s,1,Set(RPBX_IVR_STEPS=$[0${RPBX_IVR_STEPS} + 1])
  same => n,Hangup()
 {% for key, dest in m.options %}
 exten => {{ key }},1,Gosub(rpbx-cdr-key,s,1({{ key }}))
+{% if limited %}
+ same => n,Gosub(rpbx-caller,s,1(${CONTEXT}))
+{% endif %}
  same => n,{{ dest.app() }}
 {% endfor %}
 exten => t,1,Goto(retry,1)
@@ -306,6 +395,9 @@ exten => retry,1,Set(RPBX_IVR_TRIES=$[${RPBX_IVR_TRIES} + 1])
 {% endif %}
  same => n,GotoIf($[${RPBX_IVR_TRIES} < {{ m.tries }}]?s,play)
  same => n,Gosub(rpbx-cdr-key,s,1(-))
+{% if limited %}
+ same => n,Gosub(rpbx-caller,s,1(${CONTEXT}))
+{% endif %}
  same => n,{{ m.fallback.app() }}
 {% endfor %}
 {% for g in groups %}
@@ -320,13 +412,33 @@ exten => s,1,Set(RPBX_IVR_STEPS=$[0${RPBX_IVR_STEPS} + 1])
 {% if record %}
  same => n,Gosub(rpbx-rec-caller,s,1)
 {% endif %}
-{% if g.members and g.strategy == "ringall" %}
+{% set some = g.members | select("in", limited_numbers) | list %}
+{% if some %}
+; Members that the caller may not call ({{ some | join(", ") }}) do not ring for them.
+ same => n,Gosub(rpbx-caller,s,1(${CONTEXT}))
+{% endif %}
+{% if some and g.strategy == "ringall" %}
+ same => n,Set(RPBX_RING={% for m in g.members if m not in limited_numbers %}&PJSIP/{{ m }}{% endfor %})
+{% for m in some %}
+ same => n,ExecIf($["${DIALPLAN_EXISTS(rpbx-callers-{{ m }},${RPBX_WHO},1)}" = "1"]?Set(RPBX_RING=${RPBX_RING}&PJSIP/{{ m }}))
+{% endfor %}
+ same => n,GotoIf($["${RPBX_RING}" = ""]?nobody)
+ same => n,Dial(${RPBX_RING:1},{{ g.ring_time }},{{ one_call if g.members | select("in", single_numbers) | list else from_caller }}U({{ picked_up }}))
+ same => n,GotoIf($["${DIALSTATUS}" = "ANSWER"]?done)
+ same => n(nobody),NoOp()
+{% elif g.members and g.strategy == "ringall" %}
  same => n,Dial({% for m in g.members %}PJSIP/{{ m }}{{ "&" if not loop.last }}{% endfor %},{{ g.ring_time }},{{ one_call if g.members | select("in", single_numbers) | list else from_caller }}U({{ picked_up }}))
  same => n,GotoIf($["${DIALSTATUS}" = "ANSWER"]?done)
 {% else %}
 {% for m in g.members %}
+{% if m in limited_numbers %}
+ same => n,GotoIf($["${DIALPLAN_EXISTS(rpbx-callers-{{ m }},${RPBX_WHO},1)}" != "1"]?not{{ m }})
+{% endif %}
  same => n,Dial(PJSIP/{{ m }},{{ g.ring_time }},{{ one_call if m in single_numbers else from_caller }}U({{ picked_up }}))
  same => n,GotoIf($["${DIALSTATUS}" = "ANSWER"]?done)
+{% if m in limited_numbers %}
+ same => n(not{{ m }}),NoOp()
+{% endif %}
 {% endfor %}
 {% endif %}
  same => n,{{ g.fallback.app() }}

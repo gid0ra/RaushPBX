@@ -27,6 +27,7 @@ Scenarios (the test provider is tests/trunksim on 127.0.0.1:5090, account 9000):
                    trunks at 127.0.1.1 to .40) reach queue 22xx as 55xx, where 11xx answers; all
                    queues but 2213, 2217 and 2218 have a survey, in 2215 and 2217 agents
                    rest 3 s after a call, 2201 and 2202 are recorded
+  callers          for callers.py, which tells who may call whom
   recording-off    the same with the main switch off and no rules
   cisco   as trunk, extension 1096 used by a Cisco 79xx phone (no force_rport), 1097 not
 """
@@ -38,12 +39,14 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from rpbx.asterisk.render import (
+    RenderedCallers,
     RenderedDest,
     RenderedExtension,
     RenderedGroup,
     RenderedInbound,
     RenderedMenu,
     RenderedMusic,
+    RenderedPlace,
     RenderedQueue,
     RenderedRecording,
     RenderedRoute,
@@ -241,12 +244,43 @@ def main() -> None:
         ]  # fmt: skip
         inbound = [RenderedInbound(f"55{q.number[2:]}", RenderedDest("queue", q.number)) for q in queues]
         calls = call_recording(False, exts, queues)
+    elif scenario == "callers":
+        trunks = [
+            RenderedTrunk(f"out{i}", "ip", f"127.0.1.{i}", 5060, None, None, None, None, None, "ulaw")
+            for i in (1, 2)
+        ]
+        ext, secretary = lambda n: RenderedDest("extension", n), RenderedPlace("extension", "1202")
+        rules = {
+            "1201": RenderedCallers(("1202", "1203"), secretary, secretary),
+            "1205": RenderedCallers(("1202",), RenderedPlace("voicemail"), None),
+            "1206": RenderedCallers(("1202",), *[RenderedPlace("extension", "1207")] * 2),
+            "1207": RenderedCallers((), *[RenderedPlace("extension", "1206")] * 2),
+        }
+        exts = [
+            RenderedExtension(
+                n, f"Smoke {n}", f"Smoke{n}Password-123", callers=rules.get(n),
+                voicemail_pin="1234" if n == "1205" else None,
+            )
+            for n in (f"120{i}" for i in range(1, 9))
+        ]  # fmt: skip
+        groups = [
+            RenderedGroup("2100", ("1201", "1204"), "ringall", 20, RenderedDest("hangup")),
+            RenderedGroup("2101", ("1201", "1203"), "hunt", 20, RenderedDest("hangup")),
+            RenderedGroup("2102", ("1201",), "ringall", 20, ext("1204")),
+        ]
+        menus = [RenderedMenu("2000", None, None, 2, 1, True, (("5", ext("1201")),), ext("1201"))]
+        queues = [
+            RenderedQueue("2200", (), "ringall", 20, 60, 0, 0, True, "off", ext("1201")),
+        ]
+        targets = (ext("1201"), RenderedDest("menu", "2000"), ext("1205"), RenderedDest("group", "2100"),
+                   RenderedDest("queue", "2200"), ext("1206"), ext("1204"))  # fmt: skip
+        inbound = [RenderedInbound(f"550{i}", d) for i, d in enumerate(targets, 1)]
     elif scenario not in ("trunk", "nat"):
         sys.exit(f"unknown scenario {scenario}")
     files = render(
         exts,
         trunks,
-        ["127.0.0.1", *(t.host for t in trunks if scenario == "survey")],
+        ["127.0.0.1", *(t.host for t in trunks if scenario in ("survey", "callers"))],
         routes,
         max_outbound,
         inbound=inbound,

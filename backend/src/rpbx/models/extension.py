@@ -1,6 +1,8 @@
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import Boolean, DateTime, String, Text, func
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from rpbx.db import Base
@@ -28,6 +30,8 @@ class Extension(Base):
     # Voicemail box <number>@rpbx; the PIN is a Fernet token like the SIP password.
     voicemail: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     voicemail_pin_enc: Mapped[str | None] = mapped_column(Text)
+    # Who may call it and where other callers go (rpbx.callers); None = everybody.
+    callers: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

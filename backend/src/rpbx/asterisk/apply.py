@@ -28,12 +28,14 @@ from rpbx.asterisk.render import (
     NOTIFY_ENDPOINT,
     SENTENCES,
     SURVEY_SENTENCES,
+    RenderedCallers,
     RenderedDest,
     RenderedExtension,
     RenderedGroup,
     RenderedInbound,
     RenderedMenu,
     RenderedMusic,
+    RenderedPlace,
     RenderedQueue,
     RenderedRecording,
     RenderedRoute,
@@ -235,6 +237,50 @@ def _fixed_port(phones: Collection[Phone]) -> set[str]:
     now = {n for p in phones for n in p.numbers}
     before = {n for p in cisco for n in p.prov_fetched_extensions or []}
     return {n for p in cisco for n in p.numbers} | (before - now)
+
+
+async def _callers(db: AsyncSession, rows: Collection[Extension]) -> dict[str, RenderedCallers]:
+    """Who may call which extension, for those that not everybody may call. ``rows``: the enabled
+    extensions. A place that is not available becomes the announcement of the voice."""
+    limited = [e for e in rows if e.callers]
+    if not limited:
+        return {}
+    members = {g.number: g.members for g in await db.scalars(select(RingGroup))}
+    with_audio = set(await db.scalars(select(Sound.id).where(Sound.duration_ms.is_not(None))))
+    enabled = {e.number for e in rows}
+
+    def place(ext: Extension, value: dict) -> RenderedPlace:
+        kind, target = value["type"], value.get("target") or ""
+        if (
+            (kind == "extension" and target not in enabled)
+            or (kind == "voicemail" and not (ext.voicemail and ext.voicemail_pin_enc))
+            or (kind == "announcement" and target and int(target) not in with_audio)
+        ):
+            log.warning(
+                "extension %s: %s %s for other callers is not available, they hear an announcement",
+                ext.number,
+                kind,
+                target,
+            )
+            return RenderedPlace("announcement")
+        return RenderedPlace(kind, target)
+
+    out = {}
+    for e in limited:
+        rule = e.callers
+        allowed = {*rule["extensions"], *(n for g in rule["groups"] for n in members.get(g, ()))}
+        other = place(e, rule["other"])
+        outside = rule["outside"]
+        out[e.number] = RenderedCallers(
+            tuple(sorted(allowed, key=int)),
+            other,
+            None
+            if outside == {"type": "allow"}
+            else place(e, outside)
+            if outside is not None
+            else other,
+        )
+    return out
 
 
 def _names(language: str) -> frozenset[str]:
@@ -467,6 +513,7 @@ class Applier:
             fixed_port = _fixed_port((await db.scalars(select(Phone))).all())
             waiting = await call_waiting_default(db)
             messages = await call_messages(db)
+            callers = await _callers(db, rows)
             exts = [
                 RenderedExtension(
                     number=e.number,
@@ -482,6 +529,7 @@ class Applier:
                     fixed_port=e.number in fixed_port,
                     call_waiting=waiting if e.call_waiting == "default" else e.call_waiting == "on",
                     record=e.recording,
+                    callers=callers.get(e.number),
                 )
                 for e in rows
             ]
@@ -583,7 +631,12 @@ class Applier:
             music_ids = {m.id for m in music}
             hold = await hold_music.hold_music(db)
             queues = await _queues(
-                db, enabled_numbers, resolve, music_ids, await survey_enabled(db)
+                db,
+                # Queues ring their members for every caller (rpbx.callers.check_no_queue).
+                enabled_numbers - callers.keys(),
+                resolve,
+                music_ids,
+                await survey_enabled(db),
             )
             record_all = await record_all_calls(db)
             armed = await current_recording(db)
