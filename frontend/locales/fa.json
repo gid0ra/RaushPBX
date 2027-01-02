@@ -1861,5 +1861,20 @@
   "recordings.download": "دانلود",
   "recordings.downloadSides": "دانلود جداگانهٔ هر طرف",
   "recordings.deleteTitle": "حذف ضبط",
-  "recordings.deleteConfirm": "صدای این مکالمه پاک می‌شود و قابل برگشت نیست. گزارش تماس می‌ماند."
+  "recordings.deleteConfirm": "صدای این مکالمه پاک می‌شود و قابل برگشت نیست. گزارش تماس می‌ماند.",
+  "password.title": "تغییر رمز",
+  "password.current": "رمز فعلی",
+  "password.currentNeeded": "رمز فعلی را وارد کنید.",
+  "password.new": "رمز تازه",
+  "password.again": "تکرار رمز تازه",
+  "password.show": "نمایش رمزها",
+  "password.save": "تغییر رمز",
+  "password.others": "در همهٔ مرورگرهای دیگر از حساب خارج می‌شوید.",
+  "password.changed": "رمز شما تغییر کرد. همهٔ مرورگرهای دیگر از حساب خارج شدند.",
+  "errors.auth.wrong_password": "رمز فعلی اشتباه است.",
+  "errors.password.too_short": "رمز باید دست‌کم ۱۲ نویسه باشد.",
+  "errors.password.too_long": "رمز بیش از حد طولانی است.",
+  "errors.password.is_username": "رمز نباید همان نام کاربری باشد.",
+  "errors.password.common": "حدس زدن این رمز خیلی آسان است.",
+  "errors.password.same": "این همان رمز فعلی شماست."
 }

@@ -24,6 +24,7 @@ OPEN = {
     "/api/auth/login",
     "/api/auth/logout",
     "/api/auth/me",
+    "/api/auth/password",  # only one's own
     "/api/setup",
     "/api/setup/backup",
     "/api/setup/check",

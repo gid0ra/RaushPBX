@@ -13,6 +13,7 @@ import { About, LegalLinks } from "./About";
 import { Icon } from "./Icon";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 import { BrandName, Logo } from "./Logo";
+import { OwnPassword } from "./OwnPassword";
 import { PageTabs } from "./PageTabs";
 import { ThemeToggle } from "./ThemeToggle";
 import { UserMenu } from "./UserMenu";
@@ -32,6 +33,7 @@ export function Layout() {
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
   const [about, setAbout] = useState(false);
+  const [password, setPassword] = useState(false);
   const [logoutFailed, setLogoutFailed] = useState(false);
   const openButton = useRef<HTMLButtonElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
@@ -152,6 +154,10 @@ export function Layout() {
           </nav>
           <UserMenu
             user={user}
+            onPassword={() => {
+              if (open) closeMenu();
+              setPassword(true);
+            }}
             onAbout={() => {
               if (open) closeMenu();
               setAbout(true);
@@ -211,6 +217,7 @@ export function Layout() {
           )}
           <Outlet />
         </main>
+        {user && password && <OwnPassword user={user} onClose={() => setPassword(false)} />}
         {user && about && <About onClose={() => setAbout(false)} />}
         {!loading && !user && (
           <footer className="px-4 pb-6 text-center print:hidden">

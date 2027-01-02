@@ -1861,5 +1861,20 @@
   "recordings.download": "Download",
   "recordings.downloadSides": "Download each side separately",
   "recordings.deleteTitle": "Delete recording",
-  "recordings.deleteConfirm": "The audio of this call is deleted and cannot be brought back. The call record stays."
+  "recordings.deleteConfirm": "The audio of this call is deleted and cannot be brought back. The call record stays.",
+  "password.title": "Change password",
+  "password.current": "Current password",
+  "password.currentNeeded": "Enter your current password.",
+  "password.new": "New password",
+  "password.again": "New password again",
+  "password.show": "Show passwords",
+  "password.save": "Change password",
+  "password.others": "You will be signed out in every other browser.",
+  "password.changed": "Your password is changed. Every other browser is signed out.",
+  "errors.auth.wrong_password": "The current password is wrong.",
+  "errors.password.too_short": "The password needs at least 12 characters.",
+  "errors.password.too_long": "The password is too long.",
+  "errors.password.is_username": "The password must not be your user name.",
+  "errors.password.common": "This password is too easy to guess.",
+  "errors.password.same": "This is already your password."
 }
