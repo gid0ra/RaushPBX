@@ -167,7 +167,9 @@ function Allowed({
         <ul className="space-y-1" data-testid={`${id}-list`}>
           {rows.map((row) => (
             <li key={row.key} className="flex items-center gap-2 text-sm">
-              <bdi className="me-auto min-w-0 wrap-anywhere">{row.text}</bdi>
+              <span className="me-auto min-w-0 wrap-anywhere">
+                <bdi>{row.text}</bdi>
+              </span>
               <button
                 type="button"
                 className={btn.small}

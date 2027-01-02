@@ -21,7 +21,7 @@
   "callWaiting.on": "On",
   "callers.addLabel": "Extension or ring group to add",
   "callers.allowIt": "Add to the list",
-  "callers.allowed": "May call",
+  "callers.allowed": "Allowed to call",
   "callers.help.all": "Everyone can call this extension.",
   "callers.help.chosen": "Calls from others go to another place.",
   "callers.inQueue": "This extension is in a queue ({{queues}}). Take it out there first, then save.",

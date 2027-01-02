@@ -42,8 +42,8 @@ function backend(me: object, initial: Ext[] = [ext("1001", "Reception"), ext("10
     "GET /auth/me": { status: 200, body: me },
     "GET /extensions": (_init, url) => {
       const q = (url.searchParams.get("search") ?? "").toLowerCase();
-      const page = Number(url.searchParams.get("page"));
-      const size = Number(url.searchParams.get("page_size"));
+      const page = Number(url.searchParams.get("page") ?? 1);
+      const size = Number(url.searchParams.get("page_size") ?? 200);
       const all = [...db.values()]
         .filter((e) => !q || e.number.includes(q) || e.display_name.toLowerCase().includes(q))
         .sort((a, b) => a.number.localeCompare(b.number));

@@ -8,6 +8,7 @@
 - Roles of your own (**System** → **Roles**): for each section nothing, see or change. Passwords, listening to voicemail and each part of the system settings are rights of their own. The API checks every request, not only the panel. Admin and Operator stay as they are, and every user keeps their role. Recordings and restoring a backup stay with Admin.
 - Every user can change their own password (**user menu** → **Change password**). Their other browsers are signed out at once. Passwords that are easy to guess are refused.
 - **System** → **Users**: add, disable and delete users, give a role or a new password. The panel shows a new password once, and the user chooses their own at the first sign-in. Dangerous changes ask for your own password again. `rpbx-admin` works as before and is the way back in. Existing users and passwords stay as they are.
+- **Who may call** an extension (**Extensions** → **Edit**): everyone, or only chosen extensions and ring groups. Everyone else goes to another extension, the voicemail or a message; calls from outside can have a place of their own. It holds for direct calls, transfers, voice menus, ring groups and inbound routes, and the caller is known by the phone, not by the number it shows. Such an extension cannot be a member of a queue. The call records show where a call was redirected from. **After the update every extension stays open to everyone.**
 
 ### Changed
 - The last active admin can no longer be switched off or get another role, also not with `rpbx-admin`.

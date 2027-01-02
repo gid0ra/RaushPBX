@@ -151,10 +151,30 @@ Menu **Extensions**. Numbers are **1000–1999**.
 - **New extension**: number and name. Leave the password empty to get a strong one. The password is shown once after saving; copy it into the phone.
 - **Click a row** to see everything about the extension beside the list (on a phone, over the page): what is registered and from which address, its desk phone, what it may call, voicemail with its messages, the queues and ring groups it belongs to, and links to its report and its calls. The buttons below are in this panel; operators see it without them.
 - **Password**: shows the current SIP password (every view is written to the audit log). **New password** creates a new one; the phone stops working until you enter the new password.
-- **Edit**: opens the settings beside the list: name, number shown outside, outside calls (section 10), second call during a call, voicemail (section 17), and whether the extension is on. An extension that is off cannot register. A line next to **Save** says when something is not saved yet, and the panel asks before changes are lost. **Cancel** drops them.
+- **Edit**: opens the settings beside the list: name, number shown outside, outside calls (section 10), second call during a call, [who may call it](#who-may-call-an-extension), voicemail (section 17), and whether the extension is on. An extension that is off cannot register. A line next to **Save** says when something is not saved yet, and the panel asks before changes are lost. **Cancel** drops them.
 - **Delete**: removes the extension; its phone stops working.
 
 Changes reach Asterisk within a few seconds without dropping calls. If Asterisk rejects a change, the previous configuration is restored.
+
+### Who may call an extension
+
+At first everyone can call every extension. To protect one, for example that of a manager, open **Extensions** → **Edit** → **Who may call** and choose **Chosen people**:
+
+- **Allowed to call**: extensions and ring groups. A ring group stands for its members; whoever joins the group later may call too, and whoever leaves it may not.
+- **Everyone else goes to**: another extension (for example the secretary), the voicemail of this extension, or a message and then the end of the call. The message is the standard one or one of your **Sounds**.
+- **Calls from outside**: the same place, straight to this extension, or a place of their own.
+
+What you can rely on:
+
+- The PBX knows the caller by the phone that is signed in, not by the number it shows. A call from a trunk is always "from outside", whatever number it brings.
+- The rule holds on every way to the extension: dialled directly, through a voice menu, a ring group, an inbound route or a fallback. It also works while the panel is off.
+- **Transfers**: the right of the person who transfers counts. So put the secretary in the list: the panel reminds you when the extension that takes the other calls is not in it. Somebody who may not call cannot get there by a transfer either.
+- **Ring groups**: for a caller who may not call, only this member does not ring. If nobody else is left, the call goes to the fallback of the group.
+- **Queues**: such an extension cannot be a member of a queue. If it is one already, the form says in which queue; take it out there first.
+- A call is sent on only once. If the other extension is limited too, and the caller may not call it, the caller gets the voicemail of that extension, or the message.
+- A phone that forwards its calls by itself (a setting in the phone) does not pass on a right: a forwarded call counts as not allowed.
+- **Call records** show under the result where a call was redirected from.
+- The CSV file of extensions does not contain this rule. An import leaves it as it is.
 
 ### Set up a phone or softphone
 
@@ -335,6 +355,7 @@ Menu **Reports**, tab **Call records**, for everybody whose role sees the report
   - **Invalid number**: the number does not exist here. The caller hears a message in the language of the phone prompts, and the call ends.
 - **PBX service** is a call to the PBX itself, such as the echo test (600) or voicemail (`*97`). **Unknown** means the PBX took the call and nothing recorded says whether a person answered; it does not count as answered.
 - **Score 4 of 5** under the result: what the caller answered in the [survey after a queue call](#survey-after-a-call).
+- **Redirected from 1001 to 1002** under the result: the caller [may not call](#who-may-call-an-extension) 1001 and was sent on.
 - Calls to the PBX itself are in the list, but not in "calls today", the answered calls or any other count; they are shown apart.
 - Filters: days, extension, number (any part of it), direction, result and voice menu. For up to 31 days the page refreshes every 5 seconds; a longer period only when you open it again. Days and times are those of the PBX, whatever the time zone of your computer; its name is below the filters. The same goes for every time in the panel.
 - When you come from a number of a report, a line above the list says which calls are shown; **Remove** takes this extra filter away. The filters are in the address of the page, so a link to it shows the same list.
@@ -535,7 +556,7 @@ Menu **Ring groups**. A ring group rings several extensions for one number, for 
 Menu **Queues**. In a queue, callers wait with music on hold until a member is free, for example for support.
 
 - **Number**: 2200–2299, reached like a ring group.
-- **Members**: up to 20 extensions. A member whose phone is not registered is skipped.
+- **Members**: up to 20 extensions. A member whose phone is not registered is skipped. An extension that only chosen people [may call](#who-may-call-an-extension) cannot be a member.
 - **Who gets the next call**: **All free members** (all ring together), **In list order**, **Take turns**, **Idle the longest**, **Fewest calls** or **At random**.
 - **Ring time**: how long a member's phone rings on each try (5–120 seconds); then the next one is tried, until the caller has waited the **Longest wait** (10–3600 seconds).
 - **Most callers waiting**: 0 = no limit. **Rest after a call**: a member gets no new call for this many seconds after one ends.
