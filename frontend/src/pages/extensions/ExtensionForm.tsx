@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { callersError, type Callers } from "../../api/callers";
 import {
   CALL_WAITING,
   type CallWaiting,
@@ -14,6 +15,7 @@ import {
 import type { RecordingRule as Rule } from "../../api/recordings";
 import { PERMISSIONS, type Permission, validateCallerId } from "../../api/trunks";
 import { useAuth } from "../../auth";
+import { CallerRule } from "../../components/CallerRule";
 import { inputClass } from "../../components/Dialog";
 import { describedBy, ErrorAlert, Field, Pill } from "../../components/Form";
 import { fields, FormGroup, FormPanel, Switch } from "../../components/FormPanel";
@@ -48,6 +50,7 @@ export function ExtensionForm({
   const [callWaiting, setCallWaiting] = useState<CallWaiting>(extension?.call_waiting ?? "default");
   const [recording, setRecording] = useState<Rule>(extension?.recording ?? "default");
   const [voicemail, setVoicemail] = useState(extension?.voicemail ?? false);
+  const [callers, setCallers] = useState<Callers | null>(extension?.callers ?? null);
   const [pin, setPin] = useState("");
   const [touched, setTouched] = useState(false);
 
@@ -59,6 +62,8 @@ export function ExtensionForm({
     voicemail_pin: voicemail ? pin : "",
   });
   if (!validateCallerId(callerId)) fieldErrors.outbound_caller_id = "common.callerIdInvalid";
+  const noPlace = callersError(callers);
+  if (noPlace) fieldErrors.callers = noPlace;
   const shown = touched ? fieldErrors : {};
 
   const save = useMutation({
@@ -71,6 +76,7 @@ export function ExtensionForm({
         call_waiting: callWaiting,
         recording,
         voicemail,
+        callers,
         ...(voicemail && pin ? { voicemail_pin: pin } : {}),
       };
       if (extension) {
@@ -126,7 +132,7 @@ export function ExtensionForm({
           </>
         )
       }
-      values={{ number, name, password, permission, callerId, callWaiting, recording, voicemail, pin, enabled }}
+      values={{ number, name, password, permission, callerId, callWaiting, recording, voicemail, callers, pin, enabled }}
       unsaved={unsaved}
       saving={save.isPending}
       onSubmit={onSubmit}
@@ -221,6 +227,14 @@ export function ExtensionForm({
           {can("recordings.settings") && (
             <RecordingRule id="ext-recording" value={recording} onChange={setRecording} />
           )}
+          <CallerRule
+            id="ext-callers"
+            number={extension?.number}
+            voicemail={voicemail}
+            value={callers}
+            onChange={setCallers}
+            error={shown.callers}
+          />
         </div>
       </FormGroup>
       <FormGroup title={t("extensions.form.noAnswer")}>

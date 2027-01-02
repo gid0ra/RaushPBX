@@ -41,6 +41,9 @@ export type Call = {
   menus: { number: string; keys: string[] }[];
   /** Scores from 1 to 5 of the survey, one for each queue. */
   scores?: { queue: string; member: string; score: number }[];
+  /** The caller might not call `extension` and was sent on: to another extension, "voicemail" or an
+   * "announcement". */
+  redirects?: { extension: string; to: string }[];
   /** Only for users who may listen. */
   recording?: Recording | null;
 };

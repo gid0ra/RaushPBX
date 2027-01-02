@@ -419,6 +419,14 @@ function CallRow({
       <td className="p-3">
         <CallResult result={call.result} />
         {attempts && <span className="block text-xs text-muted">{attempts}</span>}
+        {call.redirects?.map((r, i) => (
+          <span key={i} className="block text-xs text-ink2">
+            {t(
+              r.to === "voicemail" || r.to === "announcement" ? `calls.redirected.${r.to}` : "calls.redirected.extension",
+              r,
+            )}
+          </span>
+        ))}
         {call.scores?.map((s, _, all) => (
           <span key={s.queue} className="block text-xs text-ink2">
             {t(all.length > 1 ? "calls.scoreQueue" : "calls.score", s)}

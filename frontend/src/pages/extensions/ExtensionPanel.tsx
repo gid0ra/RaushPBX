@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 
+import type { Callers } from "../../api/callers";
 import {
   type Extension,
   EXTENSION_ERRORS,
@@ -14,6 +15,7 @@ import { formatMac, phonesApi } from "../../api/phones";
 import { callQueuesApi, ringGroupsApi } from "../../api/queues";
 import { voicemailApi } from "../../api/voicemail";
 import { useAuth } from "../../auth";
+import { useCallerText } from "../../components/CallerRule";
 import { btn } from "../../components/Dialog";
 import { card, Dot, ErrorAlert, Ltr, type Tone } from "../../components/Form";
 import { overPage } from "../../components/FormPanel";
@@ -125,10 +127,12 @@ export function ExtensionPanel({
             </Item>
             <Item label={t("extensions.form.callWaiting")}>{t(`callWaiting.${ext.call_waiting}`)}</Item>
             <Item label={t("recordings.rule")}>{t(`recordings.rule.${ext.recording ?? "default"}`)}</Item>
+            <Item label={t("callers.rule")}>{t(ext.callers ? "callers.rule.chosen" : "callers.rule.all")}</Item>
             <Item label={t("extensions.voicemail")}>
               {ext.voicemail ? <Messages number={number} /> : t("extensions.panel.voicemailOff")}
             </Item>
           </Part>
+          {ext.callers && <MayCall rule={ext.callers} />}
           <Membership number={number} />
           {canReport && (
             <p className="flex flex-wrap gap-x-5 gap-y-1">
@@ -257,6 +261,19 @@ function Messages({ number }: { number: string }) {
     <Link to="/voicemail" className="text-link">
       {t("extensions.panel.messages", { fresh: num(box.new), old: num(box.old) })}
     </Link>
+  );
+}
+
+/** Who may call the extension, and where the others go. */
+function MayCall({ rule }: { rule: Callers }) {
+  const { t } = useTranslation();
+  const text = useCallerText()(rule);
+  return (
+    <Part title={t("callers.rule.chosen")}>
+      <Item label={t("callers.allowed")}>{text.who}</Item>
+      <Item label={t("callers.other")}>{text.other}</Item>
+      <Item label={t("callers.outside")}>{text.outside}</Item>
+    </Part>
   );
 }
 

@@ -18,6 +18,7 @@ export function MembersEditor({
   extensions,
   onChange,
   error,
+  noLimited = false,
 }: {
   id: string;
   label: string;
@@ -27,9 +28,13 @@ export function MembersEditor({
   onChange: (members: string[]) => void;
   /** Translation key of the error. */
   error?: string;
+  /** Extensions that only chosen people may call are named, but cannot be added (queues). */
+  noLimited?: boolean;
 }) {
   const { t, i18n } = useTranslation();
-  const free = extensions.filter((e) => !members.includes(e.number));
+  const others = extensions.filter((e) => !members.includes(e.number));
+  const limited = noLimited ? others.filter((e) => e.limited) : [];
+  const free = others.filter((e) => !limited.includes(e));
   const [pick, setPick] = useState("");
   const chosen = free.some((e) => e.number === pick) ? pick : (free[0]?.number ?? "");
   const nameOf = (n: string) => extensions.find((e) => e.number === n)?.display_name ?? "?";
@@ -103,6 +108,11 @@ export function MembersEditor({
             {t("members.add")}
           </button>
         </div>
+      )}
+      {limited.length > 0 && (
+        <p className="text-[0.8125rem] text-muted" data-testid={`${id}-limited`}>
+          {t("members.limited", { numbers: limited.map((e) => e.number).join(t("members.separator")) })}
+        </p>
       )}
       {error ? (
         <span id={`${id}-error`} className="block text-[0.8125rem] text-bad">

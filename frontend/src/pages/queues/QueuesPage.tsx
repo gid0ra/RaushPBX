@@ -299,6 +299,7 @@ function QueueForm({
         id="queue-members"
         label={t("queues.field.members")}
         help={t("queues.form.membersHelp")}
+        noLimited
         members={members}
         extensions={extensions}
         onChange={setMembers}

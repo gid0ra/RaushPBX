@@ -172,6 +172,29 @@ describe("Extensions page", () => {
     expect(db.get("1002")).toMatchObject({ call_waiting: "off" });
   });
 
+  it("limits who may call one extension", async () => {
+    const { db } = backend(ADMIN);
+    renderAt("/extensions");
+    const panel = await openPanel("1002");
+    expect(panel).toHaveTextContent(en["callers.rule"] + en["callers.rule.all"]);
+    await userEvent.click(within(panel).getByRole("button", { name: en["common.edit"] }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.selectOptions(within(dialog).getByLabelText(en["callers.rule"]), "chosen");
+    // It is in a queue: said before saving.
+    expect(await within(dialog).findByText(/This extension is in a queue \(Support\)/)).toBeInTheDocument();
+    await within(dialog).findByRole("option", { name: "1001 · Reception" });
+    await userEvent.selectOptions(within(dialog).getByLabelText(en["callers.other"]), "extension");
+    await userEvent.click(within(dialog).getByRole("button", { name: en["callers.allowIt"] }));
+    await userEvent.click(within(dialog).getByRole("button", { name: en["common.save"] }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(db.get("1002")).toMatchObject({
+      callers: { extensions: ["1001"], groups: [], other: { type: "extension", target: "1001" }, outside: null },
+    });
+    const after = await openPanel("1002");
+    await waitFor(() => expect(after).toHaveTextContent(en["callers.allowed"] + "1001 · Reception"));
+    expect(after).toHaveTextContent(en["callers.outside"] + en["callers.outside.same"]);
+  });
+
   it("edits the call permission and the outside caller ID", async () => {
     const { db } = backend(ADMIN);
     renderAt("/extensions");

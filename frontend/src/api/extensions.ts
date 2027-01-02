@@ -1,4 +1,5 @@
 import type { ImportReport } from "../components/ImportDialog";
+import { CALLER_ERRORS, type Callers } from "./callers";
 import { apiDelete, apiGet, apiPatch, apiPost } from "./client";
 import type { RecordingRule } from "./recordings";
 import type { Permission } from "./trunks";
@@ -16,6 +17,8 @@ export type Extension = {
   call_waiting: CallWaiting;
   recording: RecordingRule;
   voicemail: boolean;
+  /** Who may call it; null = everybody. */
+  callers?: Callers | null;
   created_at: string;
   updated_at: string;
 };
@@ -28,6 +31,7 @@ export type ExtensionInput = {
   call_waiting: CallWaiting;
   recording: RecordingRule;
   voicemail: boolean;
+  callers: Callers | null;
   /** New voicemail PIN; left out = keep (or generate when voicemail is turned on). */
   voicemail_pin?: string;
 };
@@ -83,6 +87,7 @@ export const EXTENSION_ERRORS = [
   "extension.trivial_voicemail_pin",
   "extension.no_voicemail",
   "extension.in_use",
+  ...CALLER_ERRORS,
   "voicemail.unavailable",
   "extension.duplicate_in_file",
   "csv.invalid_boolean",

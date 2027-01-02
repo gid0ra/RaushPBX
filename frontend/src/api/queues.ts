@@ -130,6 +130,7 @@ export const QUEUE_ERRORS = [
   "queue.invalid_wrapup_time",
   "recording.invalid_rule",
   "queue.fallback_self",
+  "queue.restricted_member",
   "music.not_found",
   "music.empty",
   "survey.no_voice",
