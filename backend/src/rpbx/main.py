@@ -16,6 +16,7 @@ from rpbx.api import (
     call_records,
     call_settings,
     certificate,
+    extension_setup,
     extensions,
     extensions_csv,
     health,
@@ -214,8 +215,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     gate = [Depends(networks.management_gate)]
     app.include_router(setup.router, prefix="/api", dependencies=gate)
     app.include_router(auth.router, prefix="/api", dependencies=gate)
-    # CSV routes first: their fixed paths must win over /extensions/{number}.
+    # These first: their fixed paths must win over /extensions/{number}.
     app.include_router(extensions_csv.router, prefix="/api", dependencies=gate)
+    app.include_router(extension_setup.router, prefix="/api", dependencies=gate)
     app.include_router(extensions.router, prefix="/api", dependencies=gate)
     app.include_router(asterisk.router, prefix="/api", dependencies=gate)
     app.include_router(status.router, prefix="/api", dependencies=gate)

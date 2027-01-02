@@ -13,6 +13,7 @@ import { ADMIN, fakeApi, OPERATOR } from "../../test/fakeApi";
 type Ext = {
   number: string;
   display_name: string;
+  department: string;
   enabled: boolean;
   call_permission: string;
   outbound_caller_id: string | null;
@@ -26,6 +27,7 @@ function ext(number: string, name: string, enabled = true): Ext {
   return {
     number,
     display_name: name,
+    department: "",
     enabled,
     call_permission: "national",
     outbound_caller_id: null,
@@ -45,6 +47,7 @@ function backend(me: object, initial: Ext[] = [ext("1001", "Reception"), ext("10
       const page = Number(url.searchParams.get("page"));
       const size = Number(url.searchParams.get("page_size"));
       const all = [...db.values()]
+        .filter((e) => !url.searchParams.get("department") || e.department === url.searchParams.get("department"))
         .filter((e) => !q || e.number.includes(q) || e.display_name.toLowerCase().includes(q))
         .sort((a, b) => a.number.localeCompare(b.number));
       return {
@@ -73,7 +76,7 @@ function backend(me: object, initial: Ext[] = [ext("1001", "Reception"), ext("10
     "GET /extensions/1030": () => ({ status: 200, body: db.get("1030") }),
     "GET /phones": {
       status: 200,
-      body: [{ mac: "001122334455", vendor: "yealink", model: "T46U", extension: "1001", label: "", fetched_at: null }],
+      body: [{ mac: "001122334455", vendor: "yealink", model: "T46U", extension: "1001", accounts: ["1001"], label: "", fetched_at: null }],
     },
     "GET /queues": {
       status: 200,
@@ -83,12 +86,10 @@ function backend(me: object, initial: Ext[] = [ext("1001", "Reception"), ext("10
       ],
     },
     "GET /ring-groups": { status: 200, body: [] },
-    "POST /extensions": (init) => {
-      const body = JSON.parse(String(init?.body));
-      if (db.has(body.number)) return { status: 409, body: { error: { code: "extension.exists" } } };
-      db.set(body.number, ext(body.number, body.display_name, body.enabled));
-      return { status: 201, body: { ...db.get(body.number), password: body.password ?? "GeneratedPass1234567" } };
-    },
+    "GET /extensions/departments": () => ({
+      status: 200,
+      body: [...new Set([...db.values()].map((e) => e.department).filter(Boolean))],
+    }),
     "PATCH /extensions/1002": (init) => {
       const body = JSON.parse(String(init?.body));
       db.set("1002", { ...db.get("1002")!, ...body });
@@ -241,25 +242,28 @@ describe("Extensions page", () => {
     expect(screen.getByText("Page 2 of 2")).toBeInTheDocument();
   });
 
-  it("admin creates an extension and sees its password once", async () => {
-    const { db } = backend(ADMIN);
+  it("filters by department and changes it", async () => {
+    const sales = { ...ext("1001", "Reception"), department: "Sales" };
+    const { db, calls } = backend(ADMIN, [sales, ext("1002", "Workshop")]);
     renderAt("/extensions");
-    await userEvent.click(await screen.findByRole("button", { name: en["extensions.create"] }));
-    const dialog = screen.getByRole("dialog");
-    await userEvent.click(within(dialog).getByRole("button", { name: en["common.save"] }));
-    expect(within(dialog).getByText(en["extensions.form.numberInvalid"])).toBeInTheDocument();
-    await userEvent.type(within(dialog).getByLabelText(en["extensions.number"]), "1001");
-    await userEvent.type(within(dialog).getByLabelText(en["extensions.name"]), "Dup");
-    await userEvent.click(within(dialog).getByRole("button", { name: en["common.save"] }));
-    expect(await within(dialog).findByRole("alert")).toHaveTextContent(en["errors.extension.exists"]);
+    expect(await screen.findByTestId("ext-1001")).toHaveTextContent("Sales");
+    await userEvent.selectOptions(await screen.findByLabelText(en["extensions.department"]), "Sales");
+    await waitFor(() => expect(screen.queryByTestId("ext-1002")).not.toBeInTheDocument());
+    expect(calls.some((c) => c.includes("department=Sales"))).toBe(true);
+    await userEvent.selectOptions(screen.getByLabelText(en["extensions.department"]), "");
 
-    await userEvent.clear(within(dialog).getByLabelText(en["extensions.number"]));
-    await userEvent.type(within(dialog).getByLabelText(en["extensions.number"]), "1011");
-    await userEvent.click(within(dialog).getByRole("button", { name: en["common.save"] }));
-    expect(await screen.findByTestId("secret")).toHaveTextContent("GeneratedPass1234567");
-    expect(db.has("1011")).toBe(true);
-    await userEvent.click(screen.getByRole("button", { name: en["common.done"] }));
-    expect(await screen.findByTestId("ext-1011")).toBeInTheDocument();
+    await userEvent.click(within(await openPanel("1002")).getByRole("button", { name: en["common.edit"] }));
+    const form = screen.getByTestId("form-panel");
+    const field = within(form).getByLabelText(en["extensions.department"]);
+    expect(field.getAttribute("list")).toBe("ext-departments");
+    expect(document.querySelector("#ext-departments option")).toHaveValue("Sales");
+    await userEvent.type(field, "a<b");
+    await userEvent.click(within(form).getByRole("button", { name: en["common.save"] }));
+    expect(field).toHaveAccessibleDescription(en["extensions.form.departmentInvalid"]);
+    await userEvent.clear(field);
+    await userEvent.type(field, " Service ");
+    await userEvent.click(within(form).getByRole("button", { name: en["common.save"] }));
+    await waitFor(() => expect(db.get("1002")?.department).toBe("Service"));
   });
 
   it("admin edits, reveals, regenerates and deletes", async () => {
@@ -386,8 +390,7 @@ describe("validateExtension", () => {
     expect(validateExtension({ number: "10a", display_name: "x" }).number).toBeDefined();
     expect(validateExtension({ display_name: "" }).display_name).toBeDefined();
     expect(validateExtension({ display_name: "a<b" }).display_name).toBeDefined();
-    expect(validateExtension({ display_name: "x", password: "short1" }).password).toBeDefined();
-    expect(validateExtension({ display_name: "x", password: "abcdefghijklmnop" }).password).toBeDefined();
-    expect(validateExtension({ display_name: "x", password: "abcdefghijklmno1" })).toEqual({});
+    expect(validateExtension({ display_name: "x", department: "Sales" })).toEqual({});
+    expect(validateExtension({ display_name: "x", department: "a;b" }).department).toBeDefined();
   });
 });

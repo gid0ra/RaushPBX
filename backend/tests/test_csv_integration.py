@@ -110,6 +110,16 @@ def test_import_then_export(client):
     assert "extension.import" in asyncio.run(_actions())
 
 
+def test_departments_keep_one_spelling(client):
+    login(client)
+    head = "number,display_name,department\n"
+    upload(client, head + "1001,A,Sales\n", dry_run=False)
+    upload(client, head + "1002,B,SALES\n1003,C,Front desk\n1004,D,front  Desk\n", dry_run=False)
+    assert client.get("/api/extensions/departments").json() == ["Front desk", "Sales"]
+    plain = client.get("/api/extensions/export").content.decode("utf-8-sig")
+    assert "1002,B,,true,default,Sales" in plain and "1004,D,,true,default,Front desk" in plain
+
+
 def test_one_bad_row_saves_nothing(client):
     login(client)
     body = GOOD + '1003,Bad"Name,,\n'

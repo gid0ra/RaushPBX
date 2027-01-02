@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { errorKey } from "../../api/client";
@@ -14,7 +14,7 @@ import { WebPasswordStatus } from "./WebPassword";
 
 /** Setting up one phone (admin): its provisioning link, where to enter it, and the settings
  * file. Both hold or give the SIP password; the API audits every view. */
-export function ConfigDialog({ phone, onClose }: { phone: Phone; onClose: () => void }) {
+export function ConfigDialog({ phone, top, onClose }: { phone: Phone; top?: ReactNode; onClose: () => void }) {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const [confirm, setConfirm] = useState<"renew" | "revoke" | null>(null);
@@ -62,6 +62,7 @@ export function ConfigDialog({ phone, onClose }: { phone: Phone; onClose: () => 
       }
     >
       <div className="space-y-4">
+        {top}
         {error && (
           <p role="alert" className="text-bad">
             {t(errorKey(error, PHONE_ERRORS))}

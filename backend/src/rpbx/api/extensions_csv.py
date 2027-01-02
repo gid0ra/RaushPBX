@@ -13,7 +13,7 @@ from rpbx.api.asterisk import request_apply
 from rpbx.audit import audit
 from rpbx.auth.deps import client_ip, need, require
 from rpbx.deps import get_session as get_db
-from rpbx.extensions import new_sip_password
+from rpbx.extensions import departments, new_sip_password, same_department
 from rpbx.models import Extension, User
 
 router = APIRouter(prefix="/extensions", tags=["extensions"])
@@ -98,11 +98,16 @@ async def import_extensions(
     box = request.app.state.secret_box
     for r in valid:
         voicemail.purge_mailbox(request.app.state.settings.voicemail_dir, r.number)
+    known = await departments(db)
     for r in valid:
+        department = same_department(r.department, known)
+        if department and department not in known:
+            known.append(department)
         db.add(
             Extension(
                 number=r.number,
                 display_name=r.display_name,
+                department=department,
                 secret_enc=box.encrypt(r.password or new_sip_password()),
                 enabled=r.enabled,
                 call_waiting=r.call_waiting,
@@ -141,6 +146,7 @@ async def export_extensions(
             box.decrypt(e.secret_enc) if include_secrets else "",
             "true" if e.enabled else "false",
             e.call_waiting,
+            e.department,
         ]
         for e in exts
     ]

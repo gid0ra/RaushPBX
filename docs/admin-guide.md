@@ -148,10 +148,17 @@ Extension states: **Online** (registered and answering), **Not responding** (reg
 
 Menu **Extensions**. Numbers are **1000–1999**.
 
-- **New extension**: number and name. Leave the password empty to get a strong one. The password is shown once after saving; copy it into the phone.
+- **New extension** asks in four steps, beside the list (on a phone, over the page). Nothing is created before the last button; then everything is created together, or nothing when one part is refused. **Change** in the review goes back to a step.
+  1. **Person**: the name that phones show, and the department if you use departments. **Access to the panel** also creates a user of the panel (section 4); only who may change users sees it.
+  2. **Extension**: the first free number is suggested and can be changed. Outside calls (section 10) and voicemail (section 17).
+  3. **Phone**: connect it later, a softphone, a phone from the list that has no extension, or a new phone. Only what that model needs is asked, for most phones the MAC address on its label. Only who may change phones sees more than "later".
+  4. **Review**.
+
+  Afterwards the guide for connecting exactly this phone opens (section 18), and it says when the phone is connected. The SIP password is made automatically; a phone that you set up by hand gets it with **Password**. The other settings are in **Edit**.
+- **Department** is optional. While you type, departments that are in use are suggested, and one that differs only in spaces or letter forms is saved with the spelling in use. The list shows it, the search finds it, and a filter appears once there is a department.
 - **Click a row** to see everything about the extension beside the list (on a phone, over the page): what is registered and from which address, its desk phone, what it may call, voicemail with its messages, the queues and ring groups it belongs to, and links to its report and its calls. The buttons below are in this panel; operators see it without them.
 - **Password**: shows the current SIP password (every view is written to the audit log). **New password** creates a new one; the phone stops working until you enter the new password.
-- **Edit**: opens the settings beside the list: name, number shown outside, outside calls (section 10), second call during a call, voicemail (section 17), and whether the extension is on. An extension that is off cannot register. A line next to **Save** says when something is not saved yet, and the panel asks before changes are lost. **Cancel** drops them.
+- **Edit**: opens the settings beside the list: name, department, number shown outside, outside calls (section 10), second call during a call, voicemail (section 17), and whether the extension is on. An extension that is off cannot register. A line next to **Save** says when something is not saved yet, and the panel asks before changes are lost. **Cancel** drops them.
 - **Delete**: removes the extension; its phone stops working.
 
 Changes reach Asterisk within a few seconds without dropping calls. If Asterisk rejects a change, the previous configuration is restored.
@@ -174,9 +181,9 @@ Dial `600` for the echo test (you hear yourself) or another extension number.
 **Import CSV** opens a wizard. Use **Download a template** for the right format:
 
 ```csv
-number,display_name,password,enabled,call_waiting
-1001,Reception,,true,default
-1002,Sales,,true,default
+number,display_name,password,enabled,call_waiting,department
+1001,Reception,,true,default,
+1002,Sales,,true,default,Sales
 ```
 
 | Column | Required | Rule |
@@ -186,6 +193,7 @@ number,display_name,password,enabled,call_waiting
 | `password` | no | empty = generated; otherwise 16–64 characters with letters and digits |
 | `enabled` | no | `true` / `false` (also `yes`/`no`, `1`/`0`); empty = true |
 | `call_waiting` | no | `default`, `on` or `off` (section 9, *A second call during a call*); empty = default |
+| `department` | no | up to 64 characters, without `" < > ; \`; a file without this column still works |
 
 The file must be UTF-8, at most 1 MB and 2000 rows. After you choose the file, it is **checked first** and every problem is listed by row. Nothing is saved until the file is clean and you press **Import**. Fix the file and choose it again.
 

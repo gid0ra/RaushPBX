@@ -8,6 +8,7 @@ import random
 import re
 import socket
 import time
+import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -338,6 +339,56 @@ def _accounts(vendor: str, file: str) -> dict[int, tuple[str, str]]:
     p = dict(re.findall(r'^(\w+): "?([^"\n]*)"?$', file, re.M))
     found = {i: (p[f"line{i}_authname"], p[f"line{i}_password"]) for i in (1, 2)}
     return {i: a for i, a in found.items() if a[0] != "UNPROVISIONED"}
+
+
+@pytest.mark.item(6)
+@pytest.mark.parametrize("kind", ["grandstream", "cisco-79xx", "softphone"])
+def test_new_extension_with_phone(request, pw, admin, kind):
+    """A new extension with its phone in one step: the phone registers and is called"""
+    number, mac = "1920", f"{random.getrandbits(48) & 0xFCFFFFFFFFFF:012x}"
+    body = {"request_id": str(uuid.uuid4()), "number": number, "display_name": "E2E new"}
+    model = {"grandstream": "GXP1625", "cisco-79xx": "7940"}.get(kind)
+    if model:
+        body["new_phone"] = {"mac": mac, "vendor": kind, "model": model}
+    # Outside "try": an extension 1920 that is not from this test is refused and stays.
+    made = admin.post("/extensions/setup", body)
+    phone = None
+    try:
+        assert made["extension"]["number"] == number and not made["repeated"]
+        assert made["phone"] == (mac if model else None)
+        again = admin.post("/extensions/setup", body)
+        assert again["repeated"], "the same request made a second one"
+        lib.wait_for(
+            lambda: admin.get(f"/extensions/{number}/active")["active"], 20, 0.5, "active in Asterisk"
+        )
+        if kind == "cisco-79xx":
+            admin.post(f"/phones/{mac}/tftp")
+            content, err = lib.tftp_get(f"SIP{mac.upper()}.cnf")
+            assert content, err
+            user, password = _accounts(kind, content.decode())[1]
+        elif kind == "grandstream":
+            link = admin.get(f"/phones/{mac}/provisioning")["file_url"]
+            agent = {"User-Agent": f"Grandstream Model HW GXP1625 SW 1.0.7.81 DevId {mac}"}
+            user, password = _accounts(kind, requests.get(link, headers=agent, timeout=5).text)[1]
+        else:
+            url = admin.post(f"/phones/softphone/{number}")["url"]
+            file = requests.get(url, headers={"User-Agent": "LinphoneAndroid/5.2"}, timeout=5).text
+            user, password = (
+                re.search(rf'name="{name}"[^>]*>([^<]*)<', file).group(1)
+                for name in ("username", "passwd")
+            )
+        assert user == number
+        phone = lib.CiscoSim(user, password, 5070)
+        phone.register()
+        with Phone("1900", pw["1900"]) as caller:
+            assert _rings(caller, number, phone) == [True]
+        note(request, "made once; registered with the settings it got; a call rings")
+    finally:
+        if phone:
+            phone.close()
+        if model:
+            admin.delete(f"/phones/{mac}")
+        admin.delete(f"/extensions/{number}")
 
 
 @pytest.mark.item(6)

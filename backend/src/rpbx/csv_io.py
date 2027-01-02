@@ -8,12 +8,13 @@ from dataclasses import dataclass, field
 from rpbx.errors import AppError
 from rpbx.extensions import (
     validate_call_waiting,
+    validate_department,
     validate_display_name,
     validate_number,
     validate_sip_password,
 )
 
-COLUMNS = ["number", "display_name", "password", "enabled", "call_waiting"]
+COLUMNS = ["number", "display_name", "password", "enabled", "call_waiting", "department"]
 REQUIRED = {"number", "display_name"}
 MAX_ROWS = 2000
 MAX_BYTES = 1_000_000
@@ -39,6 +40,7 @@ class ParsedRow:
     password: str | None
     enabled: bool
     call_waiting: str = "default"
+    department: str = ""
 
 
 @dataclass
@@ -95,10 +97,11 @@ def parse(text: str, ext_min: int, ext_max: int) -> ParseResult:
             row_errors.append(
                 RowError(i, "enabled", "csv.invalid_boolean", "enabled must be true or false")
             )
-        # Files made before v0.10 do not have this column.
+        # Older files do not have this column, nor the next one.
         waiting = check(
             "call_waiting", validate_call_waiting, values.get("call_waiting") or "default"
         )
+        department = check("department", validate_department, values.get("department", ""))
         if number and number in seen:
             row_errors.append(
                 RowError(
@@ -115,7 +118,15 @@ def parse(text: str, ext_min: int, ext_max: int) -> ParseResult:
             result.errors.extend(row_errors)
         else:
             result.rows.append(
-                ParsedRow(i, number, name, password, enabled_raw not in FALSE, waiting)  # type: ignore[arg-type]
+                ParsedRow(
+                    i,
+                    number,  # type: ignore[arg-type]
+                    name,  # type: ignore[arg-type]
+                    password,
+                    enabled_raw not in FALSE,
+                    waiting,  # type: ignore[arg-type]
+                    department,  # type: ignore[arg-type]
+                )
             )
     return result
 
@@ -134,6 +145,9 @@ def render(rows: Iterable[list[str]], header: list[str]) -> str:
 
 
 TEMPLATE = render(
-    [["1001", "Reception", "", "true", "default"], ["1002", "Sales", "", "true", "default"]],
+    [
+        ["1001", "Reception", "", "true", "default", ""],
+        ["1002", "Anna", "", "true", "default", "Sales"],
+    ],
     COLUMNS,
 )

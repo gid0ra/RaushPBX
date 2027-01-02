@@ -154,6 +154,7 @@ export const PHONE_ERRORS = [
   "phone.no_web_password",
   "phone.web_password_not_set",
   "phone.exists",
+  "phone.has_extension",
   "phone.not_found",
   "phone.unknown_extension",
   "phone.extension_taken",

@@ -19,52 +19,49 @@ import { describedBy, ErrorAlert, Field, Pill } from "../../components/Form";
 import { fields, FormGroup, FormPanel, Switch } from "../../components/FormPanel";
 import { RecordingRule } from "../../components/RecordingRule";
 import type { Unsaved } from "../../components/Unsaved";
+import { DepartmentField } from "./DepartmentField";
 import { STATE_TONE, stateOf } from "./ExtensionPanel";
 
-/** Create (no `extension`) or edit an extension. `onCreated` gets the new SIP password. */
+/** The settings of one extension. A new one is made step by step (NewExtensionForm). */
 export function ExtensionForm({
   extension,
   status,
   unsaved,
   onClose,
-  onCreated,
 }: {
-  extension?: Extension;
+  extension: Extension;
   status?: ExtensionStatus;
   unsaved: Unsaved;
   onClose: () => void;
-  onCreated?: (number: string, password: string) => void;
 }) {
   const { t } = useTranslation();
   const { can } = useAuth();
   const queryClient = useQueryClient();
-  const editing = !!extension;
-  const [number, setNumber] = useState("");
-  const [name, setName] = useState(extension?.display_name ?? "");
-  const [enabled, setEnabled] = useState(extension?.enabled ?? true);
-  const [password, setPassword] = useState("");
-  const [permission, setPermission] = useState<Permission>(extension?.call_permission ?? "national");
-  const [callerId, setCallerId] = useState(extension?.outbound_caller_id ?? "");
-  const [callWaiting, setCallWaiting] = useState<CallWaiting>(extension?.call_waiting ?? "default");
-  const [recording, setRecording] = useState<Rule>(extension?.recording ?? "default");
-  const [voicemail, setVoicemail] = useState(extension?.voicemail ?? false);
+  const [name, setName] = useState(extension.display_name);
+  const [department, setDepartment] = useState(extension.department);
+  const [enabled, setEnabled] = useState(extension.enabled);
+  const [permission, setPermission] = useState<Permission>(extension.call_permission);
+  const [callerId, setCallerId] = useState(extension.outbound_caller_id ?? "");
+  const [callWaiting, setCallWaiting] = useState<CallWaiting>(extension.call_waiting);
+  const [recording, setRecording] = useState<Rule>(extension.recording ?? "default");
+  const [voicemail, setVoicemail] = useState(extension.voicemail);
   const [pin, setPin] = useState("");
   const [touched, setTouched] = useState(false);
 
   const fieldErrors = validateExtension({
-    number: editing ? undefined : number,
-    current: extension?.number,
+    current: extension.number,
     display_name: name,
-    password: editing ? undefined : password,
+    department,
     voicemail_pin: voicemail ? pin : "",
   });
   if (!validateCallerId(callerId)) fieldErrors.outbound_caller_id = "common.callerIdInvalid";
   const shown = touched ? fieldErrors : {};
 
   const save = useMutation({
-    mutationFn: async () => {
-      const common = {
+    mutationFn: () =>
+      extensionsApi.update(extension.number, {
         display_name: name.trim(),
+        department: department.trim(),
         enabled,
         call_permission: permission,
         outbound_caller_id: callerId.trim() || null,
@@ -72,22 +69,10 @@ export function ExtensionForm({
         recording,
         voicemail,
         ...(voicemail && pin ? { voicemail_pin: pin } : {}),
-      };
-      if (extension) {
-        await extensionsApi.update(extension.number, common);
-        return null;
-      }
-      const created = await extensionsApi.create({
-        number: number.trim(),
-        ...common,
-        ...(password ? { password } : {}),
-      });
-      return created;
-    },
-    onSuccess: (created) => {
+      }),
+    onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["extensions"] });
-      if (created) onCreated?.(created.number, created.password);
-      else onClose();
+      onClose();
     },
   });
 
@@ -96,18 +81,14 @@ export function ExtensionForm({
     if (Object.keys(fieldErrors).length === 0) save.mutate();
   }
 
-  const state = extension && stateOf(extension, status);
+  const state = stateOf(extension, status);
   const device = status?.contacts[0]?.user_agent;
   const permissionHelp = t("extensions.form.permissionHelp");
   const waitingHelp = t("extensions.form.callWaitingHelp");
   const callerIdHelp = t("extensions.form.callerIdHelp");
-  const numberHelp = t("extensions.form.numberHelp");
-  const passwordHelp = t("extensions.form.passwordHelp");
-  const pinHelp = t(extension?.voicemail ? "extensions.form.pinHelpKeep" : "extensions.form.pinHelp");
+  const pinHelp = t(extension.voicemail ? "extensions.form.pinHelpKeep" : "extensions.form.pinHelp");
   const aria = {
-    number: describedBy("ext-number", shown.number, numberHelp),
     name: describedBy("ext-name", shown.display_name),
-    password: describedBy("ext-password", shown.password, passwordHelp),
     callerid: describedBy("ext-callerid", shown.outbound_caller_id, callerIdHelp),
     permission: describedBy("ext-permission", undefined, permissionHelp),
     waiting: describedBy("ext-waiting", undefined, waitingHelp),
@@ -116,17 +97,15 @@ export function ExtensionForm({
 
   return (
     <FormPanel
-      title={editing ? t("extensions.editTitle", { number: extension.number }) : t("extensions.createTitle")}
-      initial={extension?.display_name.trim().charAt(0)}
+      title={t("extensions.editTitle", { number: extension.number })}
+      initial={extension.display_name.trim().charAt(0)}
       sub={
-        state && (
-          <>
-            <Pill tone={STATE_TONE[state]}>{t(`extensions.state.${state}`)}</Pill>
-            {device && <bdi dir="ltr">{device}</bdi>}
-          </>
-        )
+        <>
+          <Pill tone={STATE_TONE[state]}>{t(`extensions.state.${state}`)}</Pill>
+          {device && <bdi dir="ltr">{device}</bdi>}
+        </>
       }
-      values={{ number, name, password, permission, callerId, callWaiting, recording, voicemail, pin, enabled }}
+      values={{ name, department, permission, callerId, callWaiting, recording, voicemail, pin, enabled }}
       unsaved={unsaved}
       saving={save.isPending}
       onSubmit={onSubmit}
@@ -134,19 +113,6 @@ export function ExtensionForm({
     >
       {save.isError && <ErrorAlert error={save.error} known={EXTENSION_ERRORS} />}
       <div className={fields}>
-        {!editing && (
-          <Field id="ext-number" label={t("extensions.number")} error={shown.number} help={numberHelp}>
-            <input
-              id="ext-number"
-              className={inputClass}
-              inputMode="numeric"
-              dir="ltr"
-              value={number}
-              onChange={(e) => setNumber(e.target.value)}
-              {...aria.number}
-            />
-          </Field>
-        )}
         <Field id="ext-name" label={t("extensions.name")} error={shown.display_name}>
           <input
             id="ext-name"
@@ -156,19 +122,7 @@ export function ExtensionForm({
             {...aria.name}
           />
         </Field>
-        {!editing && (
-          <Field id="ext-password" label={t("extensions.form.password")} error={shown.password} help={passwordHelp}>
-            <input
-              id="ext-password"
-              className={inputClass}
-              dir="ltr"
-              autoComplete="off"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              {...aria.password}
-            />
-          </Field>
-        )}
+        <DepartmentField value={department} error={shown.department} onChange={setDepartment} />
         <Field
           id="ext-callerid"
           label={t("extensions.form.callerId")}
@@ -231,7 +185,7 @@ export function ExtensionForm({
           checked={voicemail}
           onChange={setVoicemail}
         />
-        {voicemail && (!editing || can("extensions.secrets")) && (
+        {voicemail && can("extensions.secrets") && (
           <div className={fields}>
             <Field id="ext-pin" label={t("extensions.form.pin")} error={shown.voicemail_pin} help={pinHelp}>
               <input

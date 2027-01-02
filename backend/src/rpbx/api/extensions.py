@@ -4,6 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Path, Query, Request, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from rpbx import phones, voicemail
@@ -16,9 +17,12 @@ from rpbx.errors import AppError
 from rpbx.extensions import (
     SHORT_SIP_PASSWORD_LENGTH,
     SIP_PASSWORD_LENGTH,
+    departments,
     new_sip_password,
     new_voicemail_pin,
+    same_department,
     validate_call_waiting,
+    validate_department,
     validate_display_name,
     validate_number,
     validate_recording,
@@ -42,6 +46,7 @@ Number = Annotated[str, Path(pattern=r"^\d{1,8}$")]
 class ExtensionOut(BaseModel):
     number: str
     display_name: str
+    department: str = ""
     call_permission: str = "national"
     outbound_caller_id: str | None = None
     call_waiting: str = "default"
@@ -68,6 +73,12 @@ class ExtensionPage(BaseModel):
 class ExtensionCreate(BaseModel):
     number: str = Field(max_length=8, examples=["1010"])
     display_name: str = Field(max_length=200, examples=["Reception"])
+    department: str = Field(
+        default="",
+        max_length=200,
+        description="Optional. One that is in use already keeps its spelling",
+        examples=["Sales"],
+    )
     password: str | None = Field(default=None, description="Leave empty to generate one")
     outbound_caller_id: str | None = Field(
         default=None, max_length=24, description="Caller ID for outside calls; empty = trunk's"
@@ -97,6 +108,7 @@ class ExtensionCreate(BaseModel):
 
 class ExtensionUpdate(BaseModel):
     display_name: str | None = Field(default=None, max_length=200)
+    department: str | None = Field(default=None, max_length=200, description='Send "" to remove')
     enabled: bool | None = None
     password: str | None = None
     outbound_caller_id: str | None = Field(
@@ -130,6 +142,10 @@ async def _get(db: AsyncSession, number: str) -> Extension:
     return ext
 
 
+def number_taken(number: str) -> AppError:
+    return AppError(409, "extension.exists", f"Extension {number} already exists")
+
+
 def _recording(user: User, old: str, new: str) -> str:
     new = validate_recording(new)
     if new != old:
@@ -141,14 +157,27 @@ def _recording(user: User, old: str, new: str) -> str:
 async def list_extensions(
     db: Db,
     _user: Viewer,
-    search: Annotated[str | None, Query(max_length=64)] = None,
+    search: Annotated[
+        str | None, Query(max_length=64, description="Part of the number, name or department")
+    ] = None,
+    department: Annotated[
+        str | None, Query(max_length=64, description='Only this one; "" = without one')
+    ] = None,
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=200)] = 50,
 ) -> ExtensionPage:
     query = select(Extension)
     if search:
         like = f"%{search.strip()}%"
-        query = query.where(or_(Extension.number.like(like), Extension.display_name.ilike(like)))
+        query = query.where(
+            or_(
+                Extension.number.like(like),
+                Extension.display_name.ilike(like),
+                Extension.department.ilike(like),
+            )
+        )
+    if department is not None:
+        query = query.where(Extension.department == department)
     total = await db.scalar(select(func.count()).select_from(query.subquery())) or 0
     rows = await db.scalars(
         query.order_by(Extension.number).offset((page - 1) * page_size).limit(page_size)
@@ -161,25 +190,31 @@ async def list_extensions(
     )
 
 
-@router.post(
-    "",
-    response_model=ExtensionCreated,
-    status_code=status.HTTP_201_CREATED,
-    summary="Create an extension (admin)",
-)
-async def create_extension(
-    body: ExtensionCreate, request: Request, db: Db, user: Admin
-) -> ExtensionCreated:
+async def add_extension(
+    db: AsyncSession,
+    request: Request,
+    user: User,
+    body: ExtensionCreate,
+    *,
+    password_length: int = SIP_PASSWORD_LENGTH,
+    setup_request: str | None = None,
+) -> tuple[Extension, str]:
+    """The new extension and its SIP password, in the current transaction; the caller commits."""
     settings = request.app.state.settings
     number = validate_number(body.number.strip(), settings.extension_min, settings.extension_max)
     name = validate_display_name(body.display_name)
-    password = validate_sip_password(body.password) if body.password else new_sip_password()
+    department = validate_department(body.department)
+    password = (
+        validate_sip_password(body.password) if body.password else new_sip_password(password_length)
+    )
     if await db.scalar(select(Extension.id).where(Extension.number == number)):
-        raise AppError(409, "extension.exists", f"Extension {number} already exists")
+        raise number_taken(number)
 
     ext = Extension(
         number=number,
         display_name=name,
+        department=same_department(department, await departments(db)),
+        setup_request=setup_request,
         secret_enc=box(request).encrypt(password),
         outbound_caller_id=validate_caller_id(
             body.outbound_caller_id, "extension.invalid_caller_id"
@@ -195,7 +230,7 @@ async def create_extension(
         ext.voicemail_pin_enc = box(request).encrypt(pin or new_voicemail_pin(number))
     # A message that reached the old mailbox after its extension was deleted (before Asterisk
     # reloaded) must not go to the new owner of the number.
-    voicemail.purge_mailbox(request.app.state.settings.voicemail_dir, number)
+    voicemail.purge_mailbox(settings.voicemail_dir, number)
     db.add(ext)
     audit(
         db,
@@ -209,7 +244,24 @@ async def create_extension(
             "recording": ext.recording,
         },
     )
-    await db.commit()
+    return ext, password
+
+
+@router.post(
+    "",
+    response_model=ExtensionCreated,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create an extension (admin)",
+)
+async def create_extension(
+    body: ExtensionCreate, request: Request, db: Db, user: Admin
+) -> ExtensionCreated:
+    ext, password = await add_extension(db, request, user, body)
+    try:
+        await db.commit()
+    except IntegrityError as exc:  # somebody was faster
+        await db.rollback()
+        raise number_taken(body.number.strip()) from exc
     request_apply(request)
     await db.refresh(ext)
     return ExtensionCreated(**ExtensionOut.model_validate(ext).model_dump(), password=password)
@@ -229,6 +281,13 @@ async def update_extension(
     if body.display_name is not None:
         ext.display_name = validate_display_name(body.display_name)
         changed.append("display_name")
+    if body.department is not None:
+        department = same_department(
+            validate_department(body.department), await departments(db, without=number)
+        )
+        if department != ext.department:
+            ext.department = department
+            changed.append("department")
     if body.enabled is not None:
         ext.enabled = body.enabled
         changed.append("enabled")

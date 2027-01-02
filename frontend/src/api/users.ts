@@ -32,6 +32,8 @@ export const USER_ERRORS = [
   "user.not_found",
 ] as const;
 
+export const USERNAME = /^[a-z0-9][a-z0-9._-]{2,63}$/;
+
 export const usersApi = {
   list: () => apiGet<UserList>("/users"),
   create: (body: { username: string; role: string }) => apiPost<NewPassword>("/users", body),

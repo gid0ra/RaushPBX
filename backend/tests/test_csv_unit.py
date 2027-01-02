@@ -71,7 +71,7 @@ def test_bad_encoding_and_size():
 
 def test_export_neutralises_formulas_and_has_bom():
     out = csv_io.render([["1001", "=HYPERLINK(1)", "", "true"]], csv_io.COLUMNS)
-    assert out.startswith("\ufeffnumber,display_name,password,enabled,call_waiting\r\n")
+    assert out.startswith("\ufeffnumber,display_name,password,enabled,call_waiting,department\r\n")
     assert "'=HYPERLINK(1)" in out
 
 
@@ -86,3 +86,12 @@ def test_call_waiting_column():
     assert [(e.field, e.code) for e in bad.errors] == [
         ("call_waiting", "extension.invalid_call_waiting")
     ]
+
+
+def test_department_column():
+    rows = parse("number,display_name,department\n1001,A, Front  desk \n1002,B,\n1003,C,a<b\n")
+    assert [r.department for r in rows.rows] == ["Front desk", ""]
+    assert [(e.row, e.field, e.code) for e in rows.errors] == [
+        (3, "department", "extension.invalid_department")
+    ]
+    assert parse("number,display_name\n1001,A\n").rows[0].department == ""

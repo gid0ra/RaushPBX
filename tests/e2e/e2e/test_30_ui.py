@@ -302,7 +302,7 @@ def test_crud_extension(request, admin_page, admin, data):
     page = admin_page
     page.goto(f"{WEB}/extensions")
     # The list has pages of 25: with the PBX's own extensions, 1919 may not be on the first.
-    page.get_by_placeholder("Search by number or name").fill("1919")
+    page.get_by_placeholder("Search by number, name or department").fill("1919")
     # The row opens the panel beside the list; the buttons are there.
     panel = page.get_by_test_id("ext-panel")
     _row(page, "1919").click()
@@ -317,16 +317,16 @@ def test_crud_extension(request, admin_page, admin, data):
     expect(panel).to_be_hidden()
     expect(page.get_by_role("row").filter(has_text="E2E 1919 edited")).to_have_count(0, timeout=10000)
     page.get_by_role("button", name="New extension").click()
-    d = _dialog(page)
-    d.get_by_label("Number").fill("1919")
-    d.get_by_label("Name").fill("E2E 1919")
-    d.get_by_role("button", name="Save").click()
-    # The new password is shown once; close that view.
-    page.wait_for_timeout(1000)
-    if page.get_by_role("dialog").count():
-        page.get_by_role("dialog").get_by_role(
-            "button", name=re.compile("Done|Close")
-        ).first.click()
+    # Step by step: person, extension, phone ("I connect it later"), review.
+    form = page.get_by_test_id("form-panel")
+    form.get_by_label("Name").fill("E2E 1919")
+    form.get_by_role("button", name="Next").click()
+    form.get_by_label("Extension number").fill("1919")
+    form.get_by_role("button", name="Next").click()
+    form.get_by_role("button", name="Next").click()
+    form.get_by_role("button", name="Create extension").click()
+    expect(form).to_be_hidden(timeout=15000)
+    expect(page.get_by_test_id("made")).to_contain_text("1919")
     expect(_row(page, "E2E 1919")).to_be_visible()
     data["passwords"]["1919"] = admin.get("/extensions/1919/secret")["password"]
     _no_console_errors(request, page)

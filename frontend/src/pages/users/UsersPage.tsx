@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { type NewPassword, type PanelUser, USER_ERRORS, type UserList, USERS_KEY, usersApi } from "../../api/users";
+import { type NewPassword, type PanelUser, USER_ERRORS, USERNAME, type UserList, USERS_KEY, usersApi } from "../../api/users";
 import { ConfirmDelete } from "../../components/ConfirmDelete";
 import { useConfirmed } from "../../components/ConfirmPassword";
 import { btn, Dialog, inputClass } from "../../components/Dialog";
@@ -11,6 +11,7 @@ import { Beside, FormPanel, Switch } from "../../components/FormPanel";
 import { PageHead } from "../../components/PageHead";
 import { SecretView } from "../../components/SecretView";
 import { Spinner } from "../../components/Spinner";
+import { useRoleName } from "../../components/useRoleName";
 import { type Unsaved, useUnsaved } from "../../components/Unsaved";
 import { formatTime, isolate } from "../../format";
 
@@ -22,13 +23,6 @@ type Open =
 type Confirmed = ReturnType<typeof useConfirmed>["confirmed"];
 
 const WHEN = { dateStyle: "medium", timeStyle: "short" } as const;
-const USERNAME = /^[a-z0-9][a-z0-9._-]{2,63}$/;
-
-/** The two fixed roles are named by the panel, the others by whoever made them. */
-function useRoleName() {
-  const { t } = useTranslation();
-  return (key: string, name: string | null) => name ?? t(`role.${key}`);
-}
 
 export function UsersPage() {
   const { t, i18n } = useTranslation();

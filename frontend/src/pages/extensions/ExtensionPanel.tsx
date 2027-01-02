@@ -20,6 +20,8 @@ import { overPage } from "../../components/FormPanel";
 import { Spinner } from "../../components/Spinner";
 import { formatTime } from "../../format";
 import type { Open } from "./ExtensionsPage";
+import { MadeNote } from "./MadeNow";
+import type { Made } from "./NewExtensionForm";
 
 export const STATE_DOT: Record<ExtensionState, string> = {
   online: "bg-good",
@@ -48,6 +50,7 @@ export function ExtensionPanel({
   number,
   listed,
   status,
+  made,
   onOpen,
   onClose,
 }: {
@@ -55,6 +58,8 @@ export function ExtensionPanel({
   /** The extension as the list has it; it may be on another page of the list. */
   listed: Extension | undefined;
   status: ExtensionStatus | undefined;
+  /** It was made a moment ago. */
+  made?: Made;
   onOpen: (open: Open) => void;
   onClose: () => void;
 }) {
@@ -93,6 +98,7 @@ export function ExtensionPanel({
               </>
             )}
           </h2>
+          {ext?.department && <p className="text-muted">{ext.department}</p>}
           {state && (
             <p className="flex items-center gap-2">
               <Dot className={STATE_DOT[state]} />
@@ -109,6 +115,7 @@ export function ExtensionPanel({
           <span aria-hidden="true">×</span>
         </button>
       </div>
+      {made && <MadeNote made={made} status={status} />}
       {!ext && own.isError && <ErrorAlert error={own.error} known={EXTENSION_ERRORS} />}
       {!ext && own.isPending && <Spinner />}
       {ext && (

@@ -262,8 +262,8 @@ async def list_phones(request: Request, db: Db, _: Viewer) -> list[PhoneOut]:
     return await _outs(request, db, list(rows))
 
 
-@router.post("", response_model=PhoneOut, status_code=201, summary="Add a phone (admin)")
-async def create_phone(body: PhoneCreate, request: Request, db: Db, user: Admin) -> PhoneOut:
+async def add_phone(db: AsyncSession, request: Request, user: User, body: PhoneCreate) -> Phone:
+    """The new phone, in the current transaction; the caller commits."""
     mac = phones.normalize_mac(body.mac)
     if await db.scalar(select(Phone.id).where(Phone.mac == mac)) is not None:
         raise AppError(409, "phone.exists", f"Phone {phones.format_mac(mac)} already exists")
@@ -276,11 +276,44 @@ async def create_phone(body: PhoneCreate, request: Request, db: Db, user: Admin)
         db, "phone.create", actor=user, target=mac, ip=client_ip(request), details=_details(phone)
     )
     _audit_web_password(db, request, user, phone, web_change)
+    return phone
+
+
+@router.post("", response_model=PhoneOut, status_code=201, summary="Add a phone (admin)")
+async def create_phone(body: PhoneCreate, request: Request, db: Db, user: Admin) -> PhoneOut:
+    phone = await add_phone(db, request, user, body)
     await db.commit()
     await db.refresh(phone)
     if _needs_apply(None, (phone.vendor, phone.numbers)):
         request_apply(request)
     return await _one(request, db, phone)
+
+
+async def give_extension(
+    db: AsyncSession, request: Request, user: User, mac: str, number: str
+) -> Phone:
+    """Puts an extension on a phone that is in the list and has none; the caller commits."""
+    phone = await db.scalar(
+        select(Phone)
+        .where(Phone.mac == phones.normalize_mac(mac))
+        .with_for_update(of=Phone)
+        .execution_options(populate_existing=True)
+    )
+    if phone is None:
+        raise AppError(404, "phone.not_found", "Phone not found")
+    if phone.numbers:
+        raise AppError(409, "phone.has_extension", "This phone has an extension already")
+    phone.set_accounts([number])
+    await tftp_window.close_window(request.app.state.redis, phone.mac)
+    audit(
+        db,
+        "phone.update",
+        actor=user,
+        target=phone.mac,
+        ip=client_ip(request),
+        details=_details(phone),
+    )
+    return phone
 
 
 @router.get("/export", summary="Export phones as CSV")

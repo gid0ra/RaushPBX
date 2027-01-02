@@ -10,17 +10,12 @@ import { SecretView } from "../../components/SecretView";
 import { Spinner } from "../../components/Spinner";
 import { note } from "../../components/Form";
 
-/**
- * SIP password of one extension (admin). With `initial` (just created) nothing is
- * fetched; otherwise the password is revealed on open, which the API audits.
- */
+/** SIP password of one extension (admin). It is revealed on open, which the API audits. */
 export function SecretDialog({
   number,
-  initial,
   onClose,
 }: {
   number: string;
-  initial?: string;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -29,12 +24,11 @@ export function SecretDialog({
   const reveal = useQuery({
     queryKey: ["extension-secret", number],
     queryFn: () => extensionsApi.reveal(number),
-    enabled: !initial,
     gcTime: 0,
     staleTime: Infinity,
   });
   const regenerate = useMutation({ mutationFn: () => extensionsApi.regenerate(number) });
-  const password = regenerate.data?.password ?? initial ?? reveal.data?.password;
+  const password = regenerate.data?.password ?? reveal.data?.password;
   const error = regenerate.error ?? reveal.error;
 
   return (
@@ -48,7 +42,6 @@ export function SecretDialog({
       }
     >
       <div className="space-y-4">
-        {initial && <p>{t("extensions.createdNote")}</p>}
         {regenerate.isSuccess && (
           <p role="status" className="text-good">
             {t("extensions.regenerated")}

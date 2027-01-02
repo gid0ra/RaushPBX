@@ -3,9 +3,15 @@
 import itertools
 import re
 import secrets
+import unicodedata
+from collections.abc import Iterable
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from rpbx.auth.passwords import generate_password
 from rpbx.errors import AppError
+from rpbx.models import Extension
 
 # Characters that are safe inside pjsip.conf values. Must start with a letter or digit, so a
 # CSV export never begins a cell with a formula character.
@@ -67,6 +73,46 @@ def validate_display_name(name: str) -> str:
             'Display name: 1-64 characters, without " < > ; \\',
         )
     return name
+
+
+def validate_department(name: str) -> str:
+    name = " ".join(name.split())
+    if len(name) > 64 or any(c in FORBIDDEN_NAME_CHARS for c in name):
+        raise AppError(
+            422,
+            "extension.invalid_department",
+            'Department: up to 64 characters, without " < > ; \\',
+        )
+    return name if _department_key(name) else ""
+
+
+def _department_key(name: str) -> str:
+    """Spaces, half spaces, upper or lower case, and the Arabic forms of two Persian letters make
+    no difference."""
+    text = unicodedata.normalize("NFKC", name).casefold().replace("ي", "ی").replace("ك", "ک")
+    return "".join(c for c in text if not c.isspace() and c not in "\u200c\u200d")
+
+
+def same_department(name: str, known: Iterable[str]) -> str:
+    """The spelling already in use for this department, or ``name`` as it is."""
+    key = _department_key(name)
+    return next((d for d in known if d == name), None) or next(
+        (d for d in known if _department_key(d) == key), name
+    )
+
+
+async def departments(db: AsyncSession, *, without: str | None = None) -> list[str]:
+    """In use now; ``without`` = not counting this extension."""
+    query = select(Extension.department).where(Extension.department != "")
+    if without is not None:
+        query = query.where(Extension.number != without)
+    return sorted(set(await db.scalars(query)), key=str.casefold)
+
+
+async def free_number(db: AsyncSession, minimum: int, maximum: int) -> str | None:
+    """The lowest number of the range that no extension has; None = all are in use."""
+    used = set(await db.scalars(select(Extension.number)))
+    return next((str(n) for n in range(minimum, maximum + 1) if str(n) not in used), None)
 
 
 def validate_sip_password(password: str) -> str:

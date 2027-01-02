@@ -129,16 +129,11 @@ async def list_users(db: Db, actor: Admin) -> UsersOut:
     )
 
 
-@router.post(
-    "",
-    response_model=NewPassword,
-    status_code=status.HTTP_201_CREATED,
-    summary="Make a user; the password is shown once",
-    responses=CONFIRM,
-)
-async def create_user(
-    body: UserIn, request: Request, response: Response, db: Db, actor: SureAdmin
-) -> NewPassword:
+async def add_user(
+    db: AsyncSession, request: Request, actor: User, body: UserIn
+) -> tuple[User, str]:
+    """The new user and the password, in the current transaction; the caller has checked that the
+    actor is sure (``check_sure``), and commits. A name in use fails then."""
     username = body.username.strip().lower()
     if not USERNAME_RE.match(username):
         raise AppError(422, "user.invalid_username", "3-64 characters: a-z 0-9 . _ -")
@@ -160,11 +155,29 @@ async def create_user(
         ip=client_ip(request),
         details={"role": role.name},
     )
+    return user, password
+
+
+def name_taken() -> AppError:
+    return AppError(409, "user.exists", "A user with this name already exists")
+
+
+@router.post(
+    "",
+    response_model=NewPassword,
+    status_code=status.HTTP_201_CREATED,
+    summary="Make a user; the password is shown once",
+    responses=CONFIRM,
+)
+async def create_user(
+    body: UserIn, request: Request, response: Response, db: Db, actor: SureAdmin
+) -> NewPassword:
+    user, password = await add_user(db, request, actor, body)
     try:
         await db.commit()
     except IntegrityError as exc:
         await db.rollback()
-        raise AppError(409, "user.exists", "A user with this name already exists") from exc
+        raise name_taken() from exc
     await db.refresh(user)
     response.headers["Cache-Control"] = "no-store"
     return NewPassword(user=_out(user, user.role_row, actor), password=password)

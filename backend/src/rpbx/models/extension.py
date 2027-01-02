@@ -12,6 +12,11 @@ class Extension(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     number: Mapped[str] = mapped_column(String(8), unique=True, nullable=False)
     display_name: Mapped[str] = mapped_column(String(64), nullable=False)
+    # Free text, "" = none; see rpbx.extensions.same_department for the spelling.
+    department: Mapped[str] = mapped_column(String(64), nullable=False, server_default="")
+    # Which request of the step-by-step form made it (rpbx.api.extension_setup), so that the same
+    # request sent again makes nothing twice. None = made in another way.
+    setup_request: Mapped[str | None] = mapped_column(String(64), unique=True)
     # Fernet token (see rpbx.crypto); never returned by the API except via the audited reveal.
     secret_enc: Mapped[str] = mapped_column(Text, nullable=False)
     # Highest call category allowed (rpbx.routes.PERMISSIONS); international only by an admin.

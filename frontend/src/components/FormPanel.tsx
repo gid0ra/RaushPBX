@@ -38,6 +38,8 @@ export function FormPanel({
   saving,
   onSubmit,
   onClose,
+  head,
+  footer,
   children,
 }: {
   title: string;
@@ -50,6 +52,10 @@ export function FormPanel({
   saving: boolean;
   onSubmit: () => void;
   onClose: () => void;
+  /** Always in sight under the title, such as the steps of a form. */
+  head?: ReactNode;
+  /** Buttons of a form that is not simply saved, in place of Cancel and Save. */
+  footer?: ReactNode;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -118,6 +124,7 @@ export function FormPanel({
           <span aria-hidden="true">×</span>
         </button>
       </div>
+      {head && <div className="px-5 pb-3">{head}</div>}
       <form
         noValidate
         className="flex min-h-0 flex-1 flex-col"
@@ -128,15 +135,19 @@ export function FormPanel({
       >
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 pt-1 pb-4">{children}</div>
         <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line px-5 py-3">
-          <p role="status" className="me-auto text-[0.8125rem] text-warn">
-            {dirty && t("unsaved.short")}
-          </p>
-          <button type="button" onClick={onClose} className={btn.secondary}>
-            {t("common.cancel")}
-          </button>
-          <button type="submit" disabled={saving} className={btn.primary}>
-            {saving ? t("common.saving") : t("common.save")}
-          </button>
+          {footer ?? (
+            <>
+              <p role="status" className="me-auto text-[0.8125rem] text-warn">
+                {dirty && t("unsaved.short")}
+              </p>
+              <button type="button" onClick={onClose} className={btn.secondary}>
+                {t("common.cancel")}
+              </button>
+              <button type="submit" disabled={saving} className={btn.primary}>
+                {saving ? t("common.saving") : t("common.save")}
+              </button>
+            </>
+          )}
         </div>
       </form>
     </div>
