@@ -452,3 +452,27 @@ def test_existing_users_keep_their_role_over_the_update(admin):
         return {r.key: r.permissions for r in await db.scalars(select(PanelRole))}
 
     assert _db(rows) == {"admin": [], "operator": []}
+
+
+def test_a_group_opens_an_extension_only_with_the_right_for_extensions(admin, other):
+    """The members of a group may call an extension whose rule names it (rpbx.callers)."""
+    for n in ("1001", "1002", "1003"):
+        admin.post("/api/extensions", json={"number": n, "display_name": n})
+    group = {"name": "Board", "members": ["1002"], "fallback": {"type": "hangup"}}
+    assert admin.post("/api/ring-groups", json=group | {"number": "2100"}).status_code == 201
+    rule = {"groups": ["2100"], "other": {"type": "announcement"}}
+    assert admin.patch("/api/extensions/1001", json={"callers": rule}).status_code == 200
+    key = _role(admin, "Groups", "groups.manage")["key"]
+    _as(other, "gina", key)
+
+    def save(client, *members):
+        return client.put("/api/ring-groups/2100", json=group | {"members": list(members)})
+
+    assert save(other, "1002").status_code == 200
+    assert _code(save(other, "1002", "1003")) == (403, "auth.forbidden")
+    assert admin.get("/api/ring-groups/2100").json()["members"] == ["1002"]
+    assert save(admin, "1002", "1003").status_code == 200
+    assert _audit("group.update")[-1].details["opened"] == ["extension 1001 (who may call)"]
+    assert save(other, "1003").status_code == 200  # fewer may call
+    assert admin.patch("/api/extensions/1001", json={"callers": None}).status_code == 200
+    assert save(other, "1003", "1002").status_code == 200

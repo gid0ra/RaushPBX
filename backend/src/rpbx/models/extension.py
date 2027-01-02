@@ -1,8 +1,9 @@
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Boolean, DateTime, String, Text, func
+from sqlalchemy import Boolean, ColumnElement, DateTime, String, Text, func
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import Mapped, mapped_column
 
 from rpbx.db import Base
@@ -38,3 +39,13 @@ class Extension(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )
+
+    @hybrid_property
+    def limited(self) -> bool:
+        """Not everybody may call it."""
+        return self.callers is not None
+
+    @limited.inplace.expression
+    @classmethod
+    def _limited(cls) -> ColumnElement[bool]:
+        return cls.callers.is_not(None)

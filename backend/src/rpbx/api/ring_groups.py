@@ -12,7 +12,7 @@ from rpbx import callers, menus, ring_groups
 from rpbx.api.asterisk import request_apply
 from rpbx.api.menus import Destination
 from rpbx.audit import audit
-from rpbx.auth.deps import client_ip, require
+from rpbx.auth.deps import client_ip, need, require
 from rpbx.deps import get_session as get_db
 from rpbx.errors import AppError
 from rpbx.models import Menu, RingGroup, User
@@ -127,7 +127,13 @@ async def update_group(
     number: Number, body: GroupIn, request: Request, db: Db, user: Admin
 ) -> GroupOut:
     group = await _get(db, number)
+    before = set(group.members)
     details = await _apply_body(db, group, body)
+    # New members get the right to call the extensions whose rule names this group.
+    added = not before.issuperset(group.members)
+    if added and (opened := await callers.using(db, "group", number)):
+        need(user, "extensions.manage")
+        details["opened"] = opened
     audit(db, "group.update", actor=user, target=f"group:{number}", ip=client_ip(request),
           details=details)  # fmt: skip
     await db.commit()

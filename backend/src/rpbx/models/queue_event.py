@@ -18,8 +18,8 @@ class QueueEvent(Base):
     RPBXVOICEMAIL is also ours, and has no queue (NONE): a caller was in the mailbox of the
     extension in ``agent``; ``data1`` is "yes" if a message was stored, else "no". Since v0.10.
     RPBXSURVEYON and RPBXSURVEY are ours too, see rpbx.survey. Since v0.10.
-    RPBXREDIRECTED too: the caller may not call the extension in ``agent`` and was sent to the one in
-    ``data1`` instead, or to "voicemail" or an "announcement" (rpbx.callers). Since v0.11.
+    RPBXREDIRECTED too: the caller may not call the extension in ``agent`` and was sent to the one
+    in ``data1`` instead, or to "voicemail" or an "announcement" (rpbx.callers). Since v0.11.
     When the database came up after Asterisk, the same values are in ``data``, separated by "|".
     """
 

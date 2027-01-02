@@ -31,6 +31,7 @@ class ExtensionName(_Row):
     display_name: str
     enabled: bool
     voicemail: bool
+    limited: bool = Field(description="Not everybody may call it, so it cannot be in a queue")
 
 
 class NumberName(_Row):

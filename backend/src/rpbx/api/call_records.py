@@ -11,7 +11,7 @@ from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from rpbx import call_recordings, csv_io, excel, survey
+from rpbx import call_recordings, callers, csv_io, excel, survey
 from rpbx import call_records as cr
 from rpbx.api.recordings import RecordingOut
 from rpbx.api.reports import Counts, Language, excel_response
@@ -202,6 +202,11 @@ class ScoreOut(BaseModel):
     score: int = Field(ge=1, le=5, description="1 = very poor, 5 = excellent")
 
 
+class RedirectOut(BaseModel):
+    extension: str = Field(description="The caller may not call this one")
+    to: str = Field(description='Another extension, "voicemail" or "announcement"')
+
+
 class CallOut(BaseModel):
     id: int
     start: datetime | None
@@ -219,6 +224,9 @@ class CallOut(BaseModel):
     menus: list[MenuStepOut] = Field(description="Voice menus the call passed, in order")
     scores: list[ScoreOut] = Field(
         default=[], description="What the caller answered in the survey, one for each queue"
+    )
+    redirects: list[RedirectOut] = Field(
+        default=[], description="Where a caller was sent who may not call an extension"
     )
     recording: RecordingOut | None = Field(
         default=None, description="Only with the permission recordings.listen"
@@ -252,8 +260,10 @@ async def list_calls(
         calls, total = await cr.list_calls(db, f, page, page_size)
     items = [CallOut.model_validate(c, from_attributes=True) for c in calls]
     scores = await survey.of_calls(db, [c.key for c in calls])
+    redirects = await callers.of_calls(db, [c.key for c in calls])
     for call, item in zip(calls, items, strict=True):
         item.scores = [ScoreOut(**asdict(s)) for s in scores.get(call.key, [])]
+        item.redirects = [RedirectOut(**asdict(r)) for r in redirects.get(call.key, [])]
     if "recordings.listen" in user.permissions:
         found = await call_recordings.of_calls(db, [c.key for c in calls])
         for call, item in zip(calls, items, strict=True):

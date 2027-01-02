@@ -13,15 +13,18 @@ Asterisk checks it in the dialplan ([rpbx-caller] in the template), also while t
 """
 
 import re
+from collections.abc import Collection
+from dataclasses import dataclass
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from rpbx.errors import AppError
-from rpbx.models import CallQueue, Extension, RingGroup, Sound
+from rpbx.models import CallQueue, CallRecord, Extension, QueueEvent, RingGroup, Sound
 
 MAX_CHOSEN = 200
+REDIRECTED = "RPBXREDIRECTED"  # in the queue log, see QueueEvent
 PLACE_TYPES = ("extension", "voicemail", "announcement")
 _DIGITS_RE = re.compile(r"^[0-9]{1,8}\Z")
 
@@ -149,3 +152,34 @@ async def using(db: AsyncSession, kind: str, target: str) -> list[str]:
             or {"type": place, "target": target} in places(e.callers)
         )
     ]
+
+
+@dataclass(frozen=True)
+class Redirect:
+    """A call to ``extension`` by somebody who may not call it went to ``to``: another extension,
+    "voicemail" or "announcement"."""
+
+    extension: str
+    to: str
+
+
+async def of_calls(db: AsyncSession, keys: Collection[str]) -> dict[str, list[Redirect]]:
+    """The redirects of these calls (``call_records.Call.key``), in order."""
+    if not keys:
+        return {}
+    records = (
+        select(CallRecord.uniqueid, CallRecord.linkedid)
+        .where(CallRecord.linkedid.in_(keys))
+        .distinct()
+        .subquery()
+    )
+    rows = await db.execute(
+        select(records.c.linkedid, QueueEvent.agent, QueueEvent.data1)
+        .join_from(QueueEvent, records, records.c.uniqueid == QueueEvent.callid)
+        .where(QueueEvent.event == REDIRECTED)
+        .order_by(QueueEvent.id)
+    )
+    found: dict[str, list[Redirect]] = {}
+    for key, extension, to in rows:
+        found.setdefault(key, []).append(Redirect(extension or "", to or ""))
+    return found
