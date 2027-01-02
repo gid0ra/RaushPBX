@@ -93,7 +93,7 @@ This works the same in Windows PowerShell, macOS and Linux. Then open **http://1
 - **New password** does the same for somebody who forgot theirs. The old one stops working and the user is signed out everywhere.
 - **Edit:** another role counts from the user's next click. Switching off **Active** signs the user out at once.
 - **Delete** cannot be undone. The audit log keeps the name.
-- Before adding, deleting, another role or a new password, and before changing a role, the panel asks for **your own** password, if you have not given it in the last 10 minutes.
+- Before adding, enabling, deleting, another role or a new password, and before changing a role, the panel asks for **your own** password, if you have not given it in the last 10 minutes.
 - Nobody changes themselves here (the own password is in the user menu), or somebody who may do more than they may. The last active admin always stays.
 - **Nobody can sign in any more?** On the server: `docker exec rpbx_api rpbx-admin set-password admin` prints a new password, `enable admin` switches a user on again, `create-user` makes a new one (section 3).
 

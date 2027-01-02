@@ -237,6 +237,28 @@ def test_two_admins_cannot_remove_each_other(two, _again):
     assert 200 in answers and not set(answers) - {200, 401, 409}, answers
 
 
+@pytest.mark.parametrize("change", [{"is_active": False}, {"role": "operator"}])
+def test_who_loses_the_right_while_waiting_is_too_late(two, change):
+    one, other = two
+    asyncio.run(_add_user("second", Role.admin))
+    assert login(other, "second").status_code == 200
+
+    async def work(db):
+        """Holds the lock until the request waits for it, then takes the right away."""
+        loop = asyncio.get_running_loop()
+        await db.scalar(select(PanelRole).where(PanelRole.key == "admin").with_for_update())
+        body = {"username": "nora", "role": "admin"}
+        answer = loop.run_in_executor(None, lambda: other.post("/api/users", json=body))
+        await asyncio.sleep(1)
+        assert not answer.done()
+        await db.execute(update(User).where(User.username == "second").values(**change))
+        await db.commit()
+        return await answer
+
+    assert _db(work).status_code in (401, 403)
+    assert "nora" not in _ids(one)
+
+
 def test_dangerous_changes_need_the_password_again(two):
     one, _ = two
     url = f"/api/users/{_ids(one)['oper']}"
@@ -247,6 +269,7 @@ def test_dangerous_changes_need_the_password_again(two):
         lambda: one.put(f"{url}/role", json={"role": "admin"}),
         lambda: one.post(f"{url}/password"),
         lambda: one.put("/api/roles/desk", json={"name": "Desk", "permissions": ["hours.view"]}),
+        lambda: one.put(f"{url}/active", json={"active": True}),
         lambda: one.delete(url),
     ]
     for change in dangerous:

@@ -11,12 +11,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from rpbx import roles
 from rpbx.audit import audit
-from rpbx.auth.deps import client_ip, require, require_sure
+from rpbx.auth.deps import check_sure, client_ip, current_session, require, require_sure
 from rpbx.auth.passwords import generate_password, hash_password
-from rpbx.auth.sessions import delete_user_sessions
+from rpbx.auth.sessions import Session, delete_user_sessions
 from rpbx.deps import get_session as get_db
 from rpbx.errors import AppError
-from rpbx.models import PanelRole, Role, User
+from rpbx.models import PanelRole, User
 from rpbx.permissions import ROLES
 from rpbx.setup import USERNAME_RE
 
@@ -91,9 +91,8 @@ def _out(user: User, role: PanelRole, actor: User) -> PanelUserOut:
 
 
 async def _target(db: AsyncSession, user_id: int, actor: User) -> User:
-    """The user to change, locked until the end of the transaction. One change at a time, by the
-    lock that keeps the last admin: two admins who change each other would wait for each other."""
-    await roles.get(db, Role.admin, lock=True)
+    """The user to change, locked until the end of the transaction."""
+    await roles.one_at_a_time(db, actor)
     user = await db.scalar(
         select(User)
         .where(User.id == user_id)
@@ -143,6 +142,7 @@ async def create_user(
     username = body.username.strip().lower()
     if not USERNAME_RE.match(username):
         raise AppError(422, "user.invalid_username", "3-64 characters: a-z 0-9 . _ -")
+    await roles.one_at_a_time(db, actor)
     role = await _role(db, body.role, actor)
     password = generate_password()
     user = User(
@@ -202,10 +202,18 @@ async def set_role(
     "/{user_id}/active",
     response_model=PanelUserOut,
     summary="Disable or enable a user; disabling signs the user out",
+    responses={403: {"description": "auth.confirm_password, only to enable"}},
 )
 async def set_active(
-    user_id: UserId, body: ActiveIn, request: Request, db: Db, actor: Admin
+    user_id: UserId,
+    body: ActiveIn,
+    request: Request,
+    db: Db,
+    actor: Admin,
+    session: Annotated[Session, Depends(current_session)],
 ) -> PanelUserOut:
+    if body.active:
+        check_sure(session)
     user = await _target(db, user_id, actor)
     if user.is_active != body.active:
         if not body.active:

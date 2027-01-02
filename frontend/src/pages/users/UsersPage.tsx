@@ -247,7 +247,7 @@ function UserForm({
       // First what takes something away: an error in between leaves the user with less, not more.
       if (active !== user.is_active && !active) await usersApi.setActive(user.id, false);
       if (role !== user.role) await confirmed(() => usersApi.setRole(user.id, role));
-      if (active !== user.is_active && active) await usersApi.setActive(user.id, true);
+      if (active !== user.is_active && active) await confirmed(() => usersApi.setActive(user.id, true));
       return null;
     },
     onSuccess: (made) => {

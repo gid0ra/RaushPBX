@@ -90,16 +90,21 @@ def require(*permissions: str) -> Callable[..., Awaitable[User]]:
     return dependency
 
 
+def check_sure(session: Session) -> None:
+    """The user gave their own password a short time ago, at the sign-in or with
+    POST /api/auth/confirm. For dangerous changes an open browser alone is not enough."""
+    if time.time() - session.confirmed_at > CONFIRMED_SECONDS:
+        raise CONFIRM_PASSWORD
+
+
 def require_sure(permission: str) -> Callable[..., Awaitable[User]]:
-    """For dangerous changes: as ``require``, and the user gave their own password a short time ago,
-    at the sign-in or with POST /api/auth/confirm. An open browser alone is not enough."""
+    """As ``require``, for dangerous changes (see ``check_sure``)."""
 
     async def dependency(
         user: User = Depends(require(permission)),  # noqa: B008
         session: Session = Depends(current_session),  # noqa: B008
     ) -> User:
-        if time.time() - session.confirmed_at > CONFIRMED_SECONDS:
-            raise CONFIRM_PASSWORD
+        check_sure(session)
         return user
 
     return dependency

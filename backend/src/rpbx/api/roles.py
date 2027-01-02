@@ -124,6 +124,7 @@ async def create_role(body: RoleIn, request: Request, db: Db, user: Admin) -> Ro
     responses={403: {"description": "auth.confirm_password: POST /api/auth/confirm first"}},
 )
 async def update_role(key: Key, body: RoleIn, request: Request, db: Db, user: SureAdmin) -> RoleOut:
+    await roles.one_at_a_time(db, user)
     role = await roles.get(db, key, lock=True)
     roles.check_own(role, user)
     before = {"name": role.name, "note": role.note, "permissions": sorted(role.permissions)}
